@@ -17,8 +17,8 @@ export function estimates(S, mile, hoursPerDay) {
   return { mph, screen, totalHours: total / mph, leftHours: left / mph, days, leftDays, finish, playTotal: total / screen, playLeft: left / screen };
 }
 
-export function statsHTML(S, mile, hoursPerDay, sheltersTotal) {
-  const e = estimates(S, mile, hoursPerDay), row = (a, b) => `<div class="row"><span>${a}</span><b>${b}</b></div>`;
+export function statsHTML(S, mile, hoursPerDay, sheltersTotal, done = mile) {
+  const e = estimates(S, done, hoursPerDay), row = (a, b) => `<div class="row"><span>${a}</span><b>${b}</b></div>`;
   let h = '<h3>Your hike so far</h3>' +
     row('Miles walked', (S.hiked / D.MI).toFixed(2)) + row('Trail position', `mile ${mile.toFixed(1)} of ${D.META.total}`) +
     row('Climbed', Math.round(S.up * 3.28084).toLocaleString() + ' ft') + row('Descended', Math.round(S.down * 3.28084).toLocaleString() + ' ft') +

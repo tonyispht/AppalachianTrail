@@ -7,11 +7,12 @@ export const ATM = {
   uTime: { value: 0 }, uSunDir: { value: new THREE.Vector3(1, 0.5, 0) }, uSunCol: { value: C(0xffe2b0) },
   uHorizon: { value: C(0xbfd4e4) }, uZenith: { value: C(0x4f84c4) }, uAir: { value: C(0x6f93bd) },
   uHaze: { value: 1 / 17000 }, uMist: { value: 0.001 }, uMistY: { value: 0 }, uNight: { value: 0 },
-  uWet: { value: 0 }, uPool: { value: 0 }, uRain: { value: 0 }
+  uWet: { value: 0 }, uPool: { value: 0 }, uRain: { value: 0 },
+  uFall: { value: 0 }, uFresh: { value: 0 }, uBare: { value: 0 }, uSnow: { value: 0 }
 };
 
 export const SKY_GLSL = `
-uniform vec3 uSunDir, uSunCol, uHorizon, uZenith, uAir; uniform float uHaze, uMist, uMistY, uNight, uTime, uWet, uPool, uRain;
+uniform vec3 uSunDir, uSunCol, uHorizon, uZenith, uAir; uniform float uHaze, uMist, uMistY, uNight, uTime, uWet, uPool, uRain, uFall, uFresh, uBare, uSnow;
 vec3 skyBase(vec3 d){
   float up = clamp(d.y,0.0,1.0);
   vec3 c = mix(uHorizon, uZenith, pow(up,0.55));
@@ -121,10 +122,10 @@ export function makeLights(scene) {
 }
 
 // hour 0..24, weather 0 (clear) .. 1 (fog)
-export function applyTime(hour, fog, L, farL, rain = 0) {
-  const day = (hour - 6.1) / 14.3;                  // sunrise 06:06, sunset 20:24
-  const ang = day >= 0 && day <= 1 ? day * Math.PI : Math.PI + ((hour - 20.4 + 24) % 24) / 9.7 * Math.PI;
-  const sy = Math.sin(ang) * (day >= 0 && day <= 1 ? 0.92 : 0.5);
+export function applyTime(hour, fog, L, farL, rain = 0, sunT = { rise: 6.1, set: 20.4, high: 0.92 }) {
+  const len = sunT.set - sunT.rise, day = (hour - sunT.rise) / len, up = day >= 0 && day <= 1;
+  const ang = up ? day * Math.PI : Math.PI + ((hour - sunT.set + 24) % 24) / (24 - len) * Math.PI;
+  const sy = Math.sin(ang) * (up ? sunT.high : 0.5);
   const h = Math.sqrt(Math.max(0, 1 - sy * sy));
   ATM.uSunDir.value.set(Math.cos(ang) * h, sy, Math.abs(Math.sin(ang)) * h * 0.85 + 0.1).normalize();
   const y = ATM.uSunDir.value.y;

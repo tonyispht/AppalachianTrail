@@ -1,0 +1,339 @@
+// Everything that happens along the way: setup, water, towns, people, animals, journal and planner.
+import * as L from '../data/logistics.json';
+import * as J from './journey.js';
+import * as U from './supplies.js';
+import * as C from './culture.js';
+import { itinerary, toCSV } from './planner.js';
+import { hiker, bear, moose, cooler, post } from './critters.js';
+import { groundH } from './world.js';
+import { clamp } from './util.js';
+
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+const row = (a, b) => `<div class="row"><span>${a}</span><b>${b}</b></div>`;
+const LEVEL = ['limited resupply', 'partial resupply', 'full resupply'], FOOD_CAP = [4, 8, 14];
+const STANDOFF = { hiker: 3.2, magic: 3.4, fork: 4.5, bear: 12, moose: 17 };
+
+export function createTrail(G) {
+  const { D, scene } = G, MI = D.MI, TOTAL = D.META.total;
+  const towns = L.towns.map(([m, name, level]) => ({ kind: 'town', m, name, level }));
+  // where the public data has no water for a long way, add small sources and say that they are unmapped
+  const water = [];
+  let prev = 0;
+  for (const [m, name, src] of [...L.water, [TOTAL, '', 'end']]) {
+    const gap = m - prev;
+    if (gap > 9) for (let i = 1, n = Math.ceil(gap / 7); i < n; i++) water.push([+(prev + gap * i / n).toFixed(1), 'trickle (not a mapped source)', 'unmapped']);
+    if (src !== 'end') water.push([m, name, src]);
+    prev = m;
+  }
+  const points = [...towns, ...water.map(([m, name, src]) => ({ kind: 'water', m, name, src })), ...C.encounters(TOTAL)]
+    .map((e) => Object.assign(e, { s: e.m * MI })).sort((a, b) => a.s - b.s);
+  G.world.keepClear(points.filter((e) => STANDOFF[e.kind]).map((e) => e.s));
+
+  const S = () => G.S;
+  const mile = () => S().s / MI;
+  const dir = () => J.dirOf(S());
+  const prog = () => J.progress(S(), mile(), TOTAL);
+  const day = () => J.trailDay(S(), mile(), TOTAL);
+  const date = () => J.dateFor(S().start, day());
+  const temp = (rain = 0) => J.temperature(date(), D.latAt(S().s), D.eleAt(S().s), S().hour, rain);
+  const season = () => J.season(date(), D.latAt(S().s), D.eleAt(S().s));
+  const sun = () => J.sun(date(), D.latAt(S().s));
+  const key = (e) => `${e.kind}:${e.id || e.m}:${S().leg}`;
+  const you = () => S().name || 'friend';
+
+  /* ---------- journal ---------- */
+  let photos = {};
+  try { photos = JSON.parse(localStorage.getItem('at-hike-photos')) || {}; } catch {}
+  function note(text, photo) {
+    const e = { day: day(), date: J.fmtDate(date()), mile: +mile().toFixed(1), text };
+    if (photo) {
+      e.photo = 'p' + Date.now().toString(36) + Math.floor(Math.random() * 1e4);
+      photos[e.photo] = photo;
+      const ids = Object.keys(photos);
+      while (ids.length > 30) delete photos[ids.shift()];
+      try { localStorage.setItem('at-hike-photos', JSON.stringify(photos)); } catch {}
+    }
+    S().journal.push(e);
+    if (S().journal.length > 300) S().journal.splice(0, S().journal.findIndex((x) => !x.photo) + 1 || 1);
+  }
+  function snapshot(text) {
+    const img = G.capture();
+    note(text || `${D.stateAt(mile())}, mile ${mile().toFixed(1)}`, img);
+    G.toast('📷 Photo added to your journal', `mile ${mile().toFixed(1)}`, 3);
+    G.save();
+  }
+
+  /* ---------- panels ---------- */
+  let acts = {}, resume = false;
+  function ask(title, html, choices) {                        // a stop on the trail
+    resume = true; G.setWalking(false); G.setMode('event'); $('bottom').style.visibility = 'hidden';
+    acts = {};
+    $('event').innerHTML = `<h2>${title}</h2>${html}<div class="choices">${choices.map(([label, fn], i) => (acts[i] = fn, `<button data-a="${i}">${label}</button>`)).join('')}</div>`;
+    $('event').classList.remove('hidden');
+  }
+  function done(msg) {
+    $('event').classList.add('hidden'); $('bottom').style.visibility = '';
+    G.setMode('hike'); if (resume) G.setWalking(true);
+    if (msg) G.toast(msg[0], msg[1] || '', 6);
+    G.save();
+  }
+  $('event').addEventListener('click', (ev) => { const b = ev.target.closest('button[data-a]'); if (b) acts[b.dataset.a](); });
+
+  let sacts = {};
+  function sheet(html) { sacts = {}; $('sheet').innerHTML = html; $('sheet').classList.remove('hidden'); $('sheet').scrollTop = 0; }
+  const closeSheet = () => $('sheet').classList.add('hidden');
+  $('sheet').addEventListener('click', (ev) => { const b = ev.target.closest('button[data-s]'); if (b && sacts[b.dataset.s]) sacts[b.dataset.s](); });
+
+  /* ---------- new hike ---------- */
+  function setup(begin) {
+    const st = S(), name = st.name || C.NAMES[Math.floor(Math.random() * C.NAMES.length)];
+    sheet(`<h2>Plan your thru-hike</h2>
+      <label class="opt"><span>Trail name</span><span><input id="su_name" maxlength="18" value="${esc(name)}"> <button data-s="dice" title="Another name">🎲</button></span></label>
+      <label class="opt"><span>Direction</span><select id="su_route">${Object.entries(J.ROUTES).map(([k, v]) => `<option value="${k}">${v}</option>`).join('')}</select></label>
+      <label class="opt"><span>Start date</span><input id="su_date" type="date" value="${J.DEFAULT_START.nobo}"></label>
+      <label class="opt"><span>Calendar pace</span><select id="su_mpd">${[10, 12, 14, 16, 18, 20].map((n) => `<option value="${n}"${n === 16 ? ' selected' : ''}>${n} miles a day</option>`).join('')}</select></label>
+      <label class="opt"><span>Pack</span><select id="su_pack">${Object.entries(U.PACKS).map(([k, p]) => `<option value="${k}"${k === 'standard' ? ' selected' : ''}>${p.name}: ${p.base} lb base</option>`).join('')}</select></label>
+      <p id="su_warn" class="warn"></p>
+      <p>The season, daylight and weather follow your start date and calendar pace. Water, food, weight and feet are yours to look after.</p>
+      <div class="choices"><button data-s="go" class="primary">Start at the trailhead</button></div>`);
+    const val = () => ({ route: $('su_route').value, start: $('su_date').value || J.DEFAULT_START[$('su_route').value], mpd: +$('su_mpd').value });
+    const check = () => { const v = val(); $('su_warn').textContent = J.warnings(v.route, v.start, v.mpd, TOTAL).join(' '); };
+    $('su_route').onchange = () => { $('su_date').value = J.DEFAULT_START[$('su_route').value]; check(); };
+    $('su_date').onchange = $('su_mpd').onchange = check;
+    check();
+    sacts.dice = () => { $('su_name').value = C.NAMES[Math.floor(Math.random() * C.NAMES.length)]; };
+    sacts.go = () => {
+      const v = val(), t = S();
+      Object.assign(t, v, { name: $('su_name').value.trim() || 'Wanderer', pack: $('su_pack').value, leg: 1, s: J.startMile(v.route, TOTAL) * MI });
+      t.water = U.PACKS[t.pack].water; t.food = 8;
+      closeSheet();
+      note(`${t.name} set out ${v.route === 'sobo' ? 'from Katahdin, heading south' : v.route === 'flip' ? 'north from Harpers Ferry' : 'north from Springer Mountain'}.`);
+      begin();
+    };
+  }
+
+  /* ---------- water and town ---------- */
+  const nextOf = (list, m) => (dir() > 0 ? list.find((x) => x[0] > m + 0.05) : [...list].reverse().find((x) => x[0] < m - 0.05));
+  const townList = L.towns;
+  function ahead2() {
+    const m = mile(), w = nextOf(water, m), t = nextOf(townList, m);
+    return { water: w && { name: w[1], mi: Math.abs(w[0] - m) }, town: t && { name: t[1], mi: Math.abs(t[0] - m), level: t[2] } };
+  }
+  function atWater(e) {
+    const st = S(), cap = U.pack(st).water;
+    if (st.water > cap * 0.55) return;
+    const n = ahead2().water;
+    ask('💧 ' + esc(e.name), `<p>You are carrying ${st.water.toFixed(1)} of ${cap} L.${n ? ` Next water in ${n.mi.toFixed(1)} mi.` : ''}</p>${e.src === 'unmapped' ? '<p><small>The public water data has a gap here, so this source is made up for the game.</small></p>' : ''}`, [
+      [`Fill up (+${((cap - st.water) * 2.2).toFixed(1)} lb)`, () => { U.fill(st); done(['Bottles full', 'cold and clear']); }],
+      ['Take one liter', () => { st.water = Math.min(cap, st.water + 1); done(); }],
+      ['Walk on', () => done()]
+    ]);
+  }
+  function atTown(e) {
+    const st = S(), cap = FOOD_CAP[e.level];
+    const redraw = (msg) => {
+      ask('🏘️ ' + esc(e.name), `<p>Mile ${e.m} · ${LEVEL[e.level]} · off the trail, by shuttle or thumb.</p>
+        <p>Food ${st.food.toFixed(1)} lb · pack ${U.weight(st).toFixed(0)} lb · feet ${Math.round(100 - st.blisters)}% · moleskin ${st.kits}</p>${msg ? `<p class="good">${msg}</p>` : ''}`, [
+        ...[2, 4, 6].filter((d) => st.food < cap && (d === 2 || d * 2 <= cap)).map((d) => [`Buy ${d} days of food (${d * 2} lb)`, () => { st.food = Math.min(cap, st.food + d * 2); redraw(`Resupplied. ${e.level < 2 ? 'The shelves here are thin.' : ''}`); }]),
+        ['🍔 Town meal', () => { st.energy = 100; st.meals++; G.passTime(1); redraw('A burger, fries and most of a pie.'); }],
+        ['🩹 Buy moleskin', () => { st.kits = Math.min(6, st.kits + 3); redraw('Three patches in the hip belt.'); }],
+        ['🛏️ Stay the night (zero the legs)', () => {
+          st.nights++; st.energy = 100; U.rest(st, 45); st.zeros++; st.hour = 7.5; st.day++; st.wet = 0;
+          note(`Stayed in ${e.name}. Shower, laundry, a real bed.`); redraw('Clean socks. You feel almost human.');
+        }],
+        ['🥾 Back to the trail', () => { U.fill(st); done(['Back on the white blazes']); }]
+      ]);
+    };
+    note(`Came into town: ${e.name}.`);
+    redraw();
+  }
+
+  /* ---------- encounters ---------- */
+  function atHiker(e) {
+    const st = S(), h = C.HIKERS[Math.floor(e.pick * C.HIKERS.length)], met = st.met[h.id] || 0;
+    const line = C.hikerLine(h, { you: you(), met, done: prog(), blisters: st.blisters, water: st.water, rain: G.rain(), season: J.seasonName(season()) });
+    st.met[h.id] = met + 1;
+    if (!met) note(`Met ${h.name}, ${h.about}.`);
+    ask(`🥾 ${h.name}`, `<p><i>“${esc(line)}”</i></p>`, [
+      ['📷 Photo together', () => { snapshot(`${you()} and ${h.name}`); done(); }],
+      ['Share a snack', () => { st.food = Math.max(0, st.food - 0.2); st.energy = Math.min(100, st.energy + 8); done([`${h.name} grins`, 'good company helps']); }],
+      ['See you up the trail', () => done()]
+    ]);
+  }
+  function atMagic() {
+    const st = S();
+    ask('✨ Trail magic', '<p>A cooler by the trail, left by a stranger. “For thru-hikers. Take what you need. Happy trails!”</p>', [
+      ['Take a soda and a snack', () => { st.energy = Math.min(100, st.energy + 30); st.water = Math.min(U.pack(st).water, st.water + 0.5); st.food = Math.min(14, st.food + 0.5); note('Trail magic: a cold soda out of a stranger’s cooler.'); done(['Cold soda', 'the best thing you have ever tasted']); }],
+      ['Sign the lid', () => { note(`Signed a trail magic cooler: “Thank you! ${you()}”`); done(['Signed', `“Thank you! ${you()}”`]); }],
+      ['Leave it for the next hiker', () => done()]
+    ]);
+  }
+  function atFork(e) {
+    const st = S(), leftRight = e.pick < 0.5, se = season();
+    const poor = G.night() > 0.5 || G.fog() > 0.5 || G.rain() > 0.4 || st.energy < 35 || se.snow > 0.5;
+    const white = poor ? 'a pale patch that could be paint or lichen' : 'a white paint rectangle', blue = poor ? 'a dim mark, hard to tell the colour' : 'a blue paint rectangle';
+    const wrong = () => {
+      const extra = 0.3 + e.pick * 0.9;
+      U.walk(st, extra, 0, temp(), st.wet); st.hiked += extra * MI; st.hikerSec += extra / 2 * 3600; st.energy = Math.max(0, st.energy - extra * 5); G.passTime(extra / 2);
+      note(`Took a wrong turn and walked ${extra.toFixed(1)} extra miles.`);
+      done(['Wrong turn', `the blazes stopped. ${extra.toFixed(1)} extra miles back to the junction`]);
+    };
+    ask('🔀 A junction', `<p>${poor ? 'It is hard to see. ' : ''}On the left tree: ${leftRight ? white : blue}. On the right tree: ${leftRight ? blue : white}.</p><p><small>The A.T. is marked in white. Blue blazes lead to side trails.</small></p>`, [
+      ['⬅️ Go left', () => (leftRight ? done(['Still on the A.T.']) : wrong())],
+      ['➡️ Go right', () => (leftRight ? wrong() : done(['Still on the A.T.']))],
+      ['🗺️ Check the map (10 minutes)', () => { G.passTime(1 / 6); done(['Map out, bearings checked', 'you take the right branch']); }]
+    ]);
+  }
+  function leave(e) { const o = objs.get(e); if (o) o.leaving = 0.001; }
+  function atBear(e) {
+    const st = S();
+    const go = (msg, entry) => { leave(e); note(entry || 'A black bear on the trail.'); done(msg); };
+    ask('🐻 Black bear', '<p>About forty feet ahead, nosing through the leaves. It has noticed you.</p>', [
+      ['👏 Stand tall and make noise', () => go(['The bear ambles off', 'exactly right'], 'Met a black bear. Made myself big and loud, and it left.')],
+      ['↩️ Back away slowly and wait', () => { G.passTime(0.25); go(['You give it room', 'a quarter hour later the trail is clear']); }],
+      ['📷 Step closer for a photo', () => {
+        snapshot('A black bear, too close');
+        if (e.pick < 0.45) { const lost = Math.min(st.food, 2); st.food -= lost; st.energy = Math.max(0, st.energy - 20); go(['Bluff charge!', `you drop your food bag: ${lost.toFixed(1)} lb gone`], 'Got too close to a bear. It charged and kept my dinner.'); }
+        else go(['You got the shot', 'and got lucky'], 'Photographed a black bear. Closer than I should have.');
+      }],
+      ['🏃 Run', () => { st.energy = Math.max(0, st.energy - 30); st.blisters = Math.min(100, st.blisters + 10); go(['Never run from a bear', 'it chased a few steps. Your legs and feet paid'], 'Ran from a bear. Do not do that again.'); }]
+    ]);
+  }
+  function atMoose(e) {
+    const st = S();
+    const go = (msg, entry) => { leave(e); note(entry || 'A moose standing in the trail, big as a truck.'); done(msg); };
+    ask('🫎 Moose', '<p>A moose is standing square in the trail, ears up.</p>', [
+      ['🌲 Loop wide around through the trees', () => { st.hiked += 0.2 * MI; st.energy = Math.max(0, st.energy - 5); G.passTime(0.2); go(['Given plenty of room']); }],
+      ['⏳ Wait for it to move', () => { G.passTime(0.5); go(['It wanders off', 'half an hour well spent']); }],
+      ['📷 Walk up for a photo', () => {
+        snapshot('Moose!');
+        if (e.pick < 0.5) { st.energy = Math.max(0, st.energy - 30); G.passTime(0.3); go(['It charges!', 'you dive behind a spruce'], 'A moose charged me. I hid behind a tree.'); }
+        else go(['It only stares', 'that could have gone badly']);
+      }]
+    ]);
+  }
+  const HANDLE = { water: atWater, town: atTown, hiker: atHiker, magic: atMagic, fork: atFork, bear: atBear, moose: atMoose };
+
+  // the first thing within `move` metres of walking: how far to go before stopping for it
+  function next(move) {
+    const s = S().s, d = dir();
+    let best = null;
+    for (const e of points) {
+      const ahead = (e.s - s) * d, stop = STANDOFF[e.kind] || 0;
+      if (ahead > move + 20 || ahead <= stop - 6 || (stop === 0 && ahead <= 1e-6)) continue;
+      if (stop && S().past[key(e)]) continue;
+      const go = Math.max(0, ahead - stop);
+      if (go <= move && (!best || go < best.go)) best = { go, e };
+    }
+    return best;
+  }
+  function fire(e) { if (STANDOFF[e.kind]) S().past[key(e)] = 1; HANDLE[e.kind](e); }
+
+  /* ---------- things standing beside the trail ---------- */
+  const objs = new Map(), P = {}, Q = {};
+  function build(e) {
+    const g = [], a = D.pathPos(Math.max(0, e.s - 3), P), b = D.pathPos(Math.min(D.TOTAL_M, e.s + 3), Q);
+    const len = Math.hypot(b.x - a.x, b.z - a.z) || 1, d = dir(), fx = (b.x - a.x) / len * d, fz = (b.z - a.z) / len * d, p = D.pathPos(e.s, {});
+    const put = (o, side, along = 0, turn = 0) => {
+      const x = p.x - fz * side + fx * along, z = p.z + fx * side + fz * along;
+      o.position.set(x, groundH(x, z), z); o.rotation.y = Math.atan2(-fx, -fz) + turn; scene.add(o); g.push({ o, x, z, rx: -fz, rz: fx });
+    };
+    if (e.kind === 'hiker') { const h = C.HIKERS[Math.floor(e.pick * C.HIKERS.length)]; put(hiker(h.coat, h.pack), 0.75, 0, 0.25); }
+    if (e.kind === 'magic') put(cooler(), 1.3, 0, -0.35);
+    if (e.kind === 'fork') { const l = e.pick < 0.5; put(post(l ? 0xf4f2ea : 0x2b63c4), -1.05); put(post(l ? 0x2b63c4 : 0xf4f2ea), 1.05); }
+    if (e.kind === 'bear') put(bear(), 0.3, 0, 0.55);
+    if (e.kind === 'moose') put(moose(), 0.2, 0, 1.25);
+    return { g, leaving: 0 };
+  }
+  const drop = (o) => o.g.forEach((x) => scene.remove(x.o));
+  function tick(t, dt) {
+    const s = S().s, d = dir();
+    for (const e of points) {
+      if (!STANDOFF[e.kind]) continue;
+      const ahead = (e.s - s) * d;
+      let o = objs.get(e);
+      const want = ahead < 90 && ahead > -25 && (!o || o.leaving < 6);
+      if (o && !want) { drop(o); objs.delete(e); continue; }
+      if (!o && want && !S().past[key(e)]) { o = build(e); objs.set(e, o); }
+      if (!o) continue;
+      for (const { o: m, rx, rz } of o.g) {
+        if (o.leaving) {                                        // the animal walks off into the woods
+          m.position.x += rx * dt * 3.2; m.position.z += rz * dt * 3.2; m.position.y = groundH(m.position.x, m.position.z);
+          m.rotation.y = Math.atan2(rx, rz);
+        }
+        if (m.userData.head) m.userData.head.rotation.x = Math.sin(t * 0.8) * 0.18 + 0.08;
+      }
+      if (o.leaving) o.leaving += dt;
+    }
+  }
+  const reset = () => { for (const o of objs.values()) drop(o); objs.clear(); $('event').classList.add('hidden'); closeSheet(); };
+  // where to look while stopped in front of something
+  function focus() {
+    for (const [e, o] of objs) if (Math.abs(e.s - S().s) < 20 && !o.leaving && e.kind !== 'fork') { const m = o.g[0].o; return { x: m.position.x, z: m.position.z }; }
+    return null;
+  }
+
+  /* ---------- pack, logbook, journal, planner ---------- */
+  function packSheet(msg) {
+    const st = S(), a = ahead2();
+    sheet(`<h2>🎒 ${esc(you())}’s pack</h2>${msg ? `<p class="good">${msg}</p>` : ''}
+      ${row('Pack weight', `${U.weight(st).toFixed(1)} lb (${U.pack(st).base} lb base)`)}${row('Water', `${st.water.toFixed(1)} of ${U.pack(st).water} L`)}
+      ${row('Food', `${st.food.toFixed(1)} lb · about ${(st.food / U.FOOD_PER_MILE).toFixed(0)} miles`)}${row('Feet', st.blisters < 15 ? 'fine' : st.blisters < 45 ? `hot spots (${Math.round(st.blisters)}%)` : `blistered (${Math.round(st.blisters)}%)`)}
+      ${row('Moleskin', `${st.kits} patches`)}${row('Energy', `${Math.round(st.energy)}%`)}${row('Temperature', `${Math.round(temp(G.rain()))}°F`)}
+      ${a.water ? row('Next water', `${a.water.mi.toFixed(1)} mi · ${esc(a.water.name)}`) : ''}${a.town ? row('Next town', `${a.town.mi.toFixed(1)} mi · ${esc(a.town.name)} (${LEVEL[a.town.level]})`) : ''}
+      <p>Walking speed ${Math.round(U.speedFactor(st) * 100)}% of normal. Every extra pound and every blister slows you.</p>
+      <div class="choices"><button data-s="eat">🥜 Eat a snack (0.4 lb)</button><button data-s="skin"${st.kits ? '' : ' disabled'}>🩹 Treat feet with moleskin</button>
+      <button data-s="dump">Pour out a liter (lighter pack)</button><button data-s="close">Close</button></div>`);
+    sacts = {
+      eat: () => packSheet(U.eat(st, 0.4, 18) ? 'Trail mix. Better already.' : 'The food bag is empty. Find a town.'),
+      skin: () => { st.kits--; U.moleskin(st); G.passTime(0.15); packSheet('Taped up. The hot spots ease.'); },
+      dump: () => { st.water = Math.max(0, st.water - 1); packSheet('Two pounds lighter.'); },
+      close: () => { closeSheet(); G.save(); }
+    };
+  }
+  function logbook(sh) {
+    const st = S(), mine = st.logs[sh.m];
+    sheet(`<h2>📖 ${esc(sh.n)}</h2><p>The register, in a plastic bag nailed to the wall. Entries are written for the game.</p>
+      ${C.logbook(sh.m).map((x) => `<p class="entry">“${esc(x.t)}” <b>— ${esc(x.n)}</b></p>`).join('')}
+      ${mine ? `<p class="entry mine">“${esc(mine)}” <b>— ${esc(you())}</b></p>` : `<p><input id="lg_text" maxlength="120" placeholder="Write your entry…" style="width:100%"></p>`}
+      <div class="choices">${mine ? '' : '<button data-s="sign">✍️ Sign the logbook</button>'}<button data-s="close">Close the book</button></div>`);
+    sacts = {
+      sign: () => { const t = $('lg_text').value.trim() || `${you()} was here.`; st.logs[sh.m] = t; note(`Signed the register at ${sh.n}: “${t}”`); G.save(); logbook(sh); },
+      close: closeSheet
+    };
+  }
+  function journal() {
+    const st = S(), items = [...st.journal].reverse();
+    sheet(`<h2>📓 ${esc(you())}’s journal</h2>${items.length ? '' : '<p>Nothing yet. Walk a while, or take a photo.</p>'}
+      ${items.map((e) => `<p class="entry"><small>Day ${e.day} · ${e.date} · mile ${e.mile}</small><br>${esc(e.text)}${e.photo && photos[e.photo] ? `<img src="${photos[e.photo]}" alt="">` : ''}</p>`).join('')}
+      <div class="choices"><button data-s="save">⬇️ Save journal as a page</button><button data-s="close">Close</button></div>`);
+    sacts = {
+      close: closeSheet,
+      save: () => download(`${you()} AT journal.html`, 'text/html', `<!doctype html><meta charset="utf-8"><title>${esc(you())} on the Appalachian Trail</title><body style="font:16px Georgia;max-width:640px;margin:30px auto;padding:0 16px"><h1>${esc(you())} on the Appalachian Trail</h1>${st.journal.map((e) => `<h3>Day ${e.day} · ${e.date} · mile ${e.mile}</h3><p>${esc(e.text)}</p>${e.photo && photos[e.photo] ? `<img style="width:100%" src="${photos[e.photo]}">` : ''}`).join('')}`)
+    };
+  }
+  function download(name, type, text) {
+    const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([text], { type })); a.download = name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+  }
+  const planData = { total: TOTAL, shelters: D.META.shelters, towns: L.towns, water, eleFt: (m) => D.eleAt(clamp(m, 0, TOTAL) * MI) * 3.28084, latAt: (m) => D.latAt(clamp(m, 0, TOTAL) * MI) };
+  function planner(opts) {
+    const st = S(), o = opts || { route: st.route, start: st.start, mpd: st.mpd, zeroEvery: 7 };
+    const days = itinerary(o, planData), warn = J.warnings(o.route, o.start, o.mpd, TOTAL, days.length, days.findIndex((x) => x.sleep.startsWith('Summit')) + 1);
+    sheet(`<h2>🗓️ Itinerary planner</h2>
+      <label class="opt"><span>Direction</span><select id="pl_route">${Object.entries(J.ROUTES).map(([k, v]) => `<option value="${k}"${k === o.route ? ' selected' : ''}>${v}</option>`).join('')}</select></label>
+      <label class="opt"><span>Start date</span><input id="pl_date" type="date" value="${o.start}"></label>
+      <label class="opt"><span>Miles per hiking day</span><input id="pl_mpd" type="number" min="6" max="30" value="${o.mpd}"></label>
+      <label class="opt"><span>Zero days</span><select id="pl_zero">${[[0, 'None'], [7, 'One a week'], [10, 'One in ten days'], [14, 'One in two weeks']].map(([v, t]) => `<option value="${v}"${v === o.zeroEvery ? ' selected' : ''}>${t}</option>`).join('')}</select></label>
+      <p><b>${days.length} days</b>, finishing about ${J.fmtDate(days.at(-1).date)} ${days.at(-1).date.getUTCFullYear()} · ${(TOTAL / days.filter((d) => d.miles).length).toFixed(1)} mi per walking day</p>
+      ${warn.length ? `<p class="warn">${warn.join(' ')}</p>` : ''}
+      <div class="choices"><button data-s="csv">⬇️ Download as a spreadsheet (CSV)</button><button data-s="close">Close</button></div>
+      <div class="plan">${days.map((d) => `<div class="day"><b>Day ${d.day} · ${J.fmtDate(d.date)}</b> ${d.miles ? `${d.miles.toFixed(1)} mi (mile ${d.from.toFixed(0)} → ${d.to.toFixed(0)}), ${Math.round(d.up).toLocaleString()} ft up` : ''}<br><small>${d.miles ? '⛺ ' : ''}${esc(d.sleep)}${d.towns.length ? ' · 🏘️ ' + esc(d.towns.join(', ')) : ''}${d.miles ? ` · 💧 ${d.water} · ${d.season}` : ''}</small></div>`).join('')}</div>`);
+    const again = () => planner({ route: $('pl_route').value, start: $('pl_date').value || o.start, mpd: clamp(+$('pl_mpd').value || 14, 6, 30), zeroEvery: +$('pl_zero').value });
+    $('pl_route').onchange = () => { $('pl_date').value = J.DEFAULT_START[$('pl_route').value]; again(); };
+    $('pl_date').onchange = $('pl_mpd').onchange = $('pl_zero').onchange = again;
+    sacts = { csv: () => download('AT itinerary.csv', 'text/csv', toCSV(days)), close: closeSheet };
+  }
+
+  return { next, fire, tick, reset, focus, setup, packSheet, logbook, journal, planner, snapshot, note, ahead: ahead2, day, date, temp, season, sun, prog, dir, points, water, ask, done };
+}

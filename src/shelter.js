@@ -204,7 +204,7 @@ const STRUCTURES = {
   amchut: (G, M, R) => cabin(G, M, R, { W2: 13, Dp: 6, H: 3.4, mat: M.shingle, roof: M.metal, windows: [-5.2, -3.8, -2.4, 2.4, 3.8, 5.2], rows: [1.6, 2.9] })
 };
 
-export function buildShelter(scene, W, sh) {
+export function buildShelter(scene, W, sh, dir = 1) {   // dir: -1 when hiking southbound
   const M = W.M, s = sh.m * D.MI, sc = Math.min(Math.max(s, 6), D.TOTAL_M - 6);
   const p = D.pathPos(sc, {}), a = D.pathPos(sc - 5, {}), b = D.pathPos(sc + 5, {});
   const L = Math.hypot(b.x - a.x, b.z - a.z) || 1, fx = (b.x - a.x) / L, fz = (b.z - a.z) / L;
@@ -246,11 +246,11 @@ export function buildShelter(scene, W, sh) {
   scene.add(G);
 
   // trailside sign, facing the hiker
-  const sp = D.pathPos(Math.max(2, sc - 7), {});
+  const sp = D.pathPos(Math.min(D.TOTAL_M - 2, Math.max(2, sc - 7 * dir)), {});
   const post = new THREE.Group();
   const sx = sp.x + nx * 1.7, sz = sp.z + nz * 1.7;
   post.position.set(sx, groundH(sx, sz), sz);
-  post.rotation.y = Math.atan2(-fx, -fz) - side * 0.35;
+  post.rotation.y = Math.atan2(-fx * dir, -fz * dir) - side * dir * 0.35;
   post.add(logM(wood, 1.7, 0.08, 0, 0.7, 0));
   const face = new THREE.Mesh(new THREE.PlaneGeometry(1.25, 0.62), atmo(new THREE.MeshStandardMaterial({ map: sign([[sh.n, 46, 86], [`Mile ${sh.m.toFixed(1)}  ·  ${sh.e.toLocaleString()} ft`, 34, 150], [sh.off ? 'side trail →' : 'Appalachian Trail', 30, 206]]), roughness: 0.8 }), 'sign'));
   face.position.set(0, 1.45, 0.1); post.add(face);

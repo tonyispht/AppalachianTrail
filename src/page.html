@@ -24,8 +24,23 @@ button:active{background:rgba(80,100,60,.7)}
 #bottom>*{pointer-events:auto}
 #profile{width:100%;max-width:440px;height:58px;align-self:center;opacity:.85}
 #ctrl{display:flex;gap:7px;justify-content:center;flex-wrap:wrap}
-#walk{min-width:120px;font-weight:700;background:rgba(108,132,52,.82)}
+#chips{display:flex;gap:5px;justify-content:center;flex-wrap:wrap;pointer-events:none}
+#chips span{background:rgba(14,26,18,.66);border:1px solid rgba(240,232,200,.2);border-radius:12px;padding:2px 8px;font-size:12px;white-space:nowrap}
+#chips span.low{background:rgba(150,60,30,.85);border-color:#ffb08a}
+#ctrl button{padding:9px 12px}
+#walk{min-width:96px;font-weight:700;background:rgba(108,132,52,.82)}
 #walk.stop{background:rgba(140,82,40,.82)}
+.pair{display:flex;gap:6px}.pair button{flex:1;padding:8px 4px;font-size:13px}
+#event{position:fixed;left:50%;bottom:max(14px,env(safe-area-inset-bottom));transform:translateX(-50%);width:min(440px,94vw);max-height:62vh;overflow:auto;padding:13px 16px;box-sizing:border-box;text-align:center;z-index:4}
+#event h2{margin:0 0 4px;font:600 21px Georgia,serif}#event p{margin:6px 0;font-size:13px;opacity:.92}#event .choices{gap:6px}
+#sheet{z-index:9}
+#sheet input{font:inherit;background:#1c2c20;color:#f3efe2;border:1px solid #586a50;border-radius:8px;padding:5px;box-sizing:border-box;max-width:200px}
+#sheet input#su_name{width:128px}#sheet input#pl_mpd{width:76px}#sheet button[data-s=dice]{padding:5px 9px}
+#sheet .entry{border-bottom:1px solid rgba(240,232,200,.14);padding-bottom:6px}#sheet .entry.mine{color:#f1d98c}#sheet .entry img{display:block;width:100%;max-height:300px;object-fit:cover;border-radius:8px;margin-top:5px}
+.plan .day{padding:6px 0;border-bottom:1px solid rgba(240,232,200,.12);font-size:13px}
+p.warn{color:#ffb98a}p.good{color:#c4e59a}
+button.primary{background:rgba(108,132,52,.9);font-weight:700}button:disabled{opacity:.45}
+@media (max-width:400px){#ctrl{gap:4px}#ctrl button{padding:9px 10px}#ctrl #walk{min-width:80px}#chips{gap:3px}#chips span{padding:2px 5px;font-size:11.5px}}
 .modal{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);width:min(430px,92vw);max-height:84vh;overflow:auto;padding:16px 18px;box-sizing:border-box;z-index:5}
 #arrive,#camp{position:fixed;left:50%;bottom:max(14px,env(safe-area-inset-bottom));transform:translateX(-50%);width:min(440px,94vw);padding:13px 16px;box-sizing:border-box;text-align:center;z-index:4}
 #arrive{max-height:62vh;overflow:auto}
@@ -58,14 +73,17 @@ select,input[type=range]{font:inherit;background:#1c2c20;color:#f3efe2;border:1p
     <div id="next"></div>
   </div>
   <div id="bottom">
+    <div id="chips"></div>
     <canvas id="profile"></canvas>
-    <div id="ctrl"><button id="walk">▶ Walk</button><button id="pace"></button><button id="statsBtn">📊 Stats</button><button id="menuBtn">☰ Menu</button></div>
+    <div id="ctrl"><button id="walk">▶ Walk</button><button id="pace"></button><button id="packBtn" title="Pack">🎒</button><button id="photoBtn" title="Take a photo">📷</button><button id="statsBtn" title="Stats">📊</button><button id="menuBtn" title="Menu">☰</button></div>
   </div>
 </div>
 <div id="toast" style="opacity:0"></div>
 <div id="arrive" class="panel hidden"></div>
 <div id="camp" class="panel hidden"></div>
 <div id="statsBox" class="modal panel hidden"></div>
+<div id="event" class="panel hidden"></div>
+<div id="sheet" class="modal panel hidden"></div>
 <div id="menu" class="modal panel hidden">
   <h2>Menu</h2>
   <div class="opt"><span>Graphics</span><select id="quality"><option value="low">Low</option><option value="med">Medium</option><option value="high">High</option></select></div>
@@ -74,15 +92,16 @@ select,input[type=range]{font:inherit;background:#1c2c20;color:#f3efe2;border:1p
   <div class="opt"><span>Length of a day</span><select id="dayLen"><option value="12">12 minutes</option><option value="24">24 minutes</option><option value="60">1 hour</option><option value="0">Time stands still</option></select></div>
   <div class="opt"><span>Hiking hours per day (estimates)</span><select id="hpd"><option>6</option><option>8</option><option>10</option><option>12</option></select></div>
   <div class="choices">
-    <button id="snack">🥜 Eat a trail snack</button>
+    <button id="journalBtn">📓 Journal and photos</button>
+    <button id="planBtn">🗓️ Itinerary planner</button>
     <button id="guideBtn">🗺️ Shelter guide and scouting</button>
     <button id="sound">🔊 Sound: on</button>
     <button id="full">⛶ Full screen</button>
-    <button id="restart">↺ Start over at Springer</button>
+    <button id="restart">↺ Start a new thru-hike</button>
     <button data-close>Close</button>
   </div>
   <p>Drag to look around. Keys: W or Space walk, ← → look, F full screen.</p>
-  <p style="opacity:.65">Trail line: National Park Service / ATC. Shelter miles: 2026 A.T. Thru-Hikers' Companion, via tnlandforms.us. Elevation: SRTM and 3DEP via AWS Terrain Tiles. A game, not a navigation aid.</p>
+  <p style="opacity:.65">Trail line: National Park Service / ATC. Shelter miles: 2026 A.T. Thru-Hikers' Companion, via tnlandforms.us. Elevation: SRTM and 3DEP via AWS Terrain Tiles (slopes drawn 1.6× taller; the numbers are true). Resupply towns: The Trek. Water: Georgia ATC, National Park Service and shelter sites, with made-up trickles in gaps. Hikers and logbook entries are fictional. A game, not a navigation aid.</p>
 </div>
 <div id="guide" class="modal panel hidden"><h2>Shelter guide</h2><p>Jumping ahead is for scouting. It does not add to your miles walked.</p><div id="guideList"></div><div class="choices"><button data-close>Close</button></div></div>
 <div id="title" class="hidden">

@@ -6,6 +6,15 @@ A first-person hiking game. Start on Springer Mountain, Georgia, and walk all
 **Play:** open `index.html` in a browser (it is one self-contained file), or, with
 GitHub Pages turned on, https://tonyispht.github.io/AppalachianTrail/
 
+## The thru-hike
+
+- **Plan:** trail name, northbound, southbound or flip-flop, start date, calendar pace and pack weight. An itinerary planner gives a day-by-day table and a CSV download.
+- **Logistics:** water sources and resupply towns at their trail miles, food, water and pack weight to manage, blisters and moleskin.
+- **Culture:** shelter logbooks to read and sign, trail magic, recurring hikers, a photo journal you can save.
+- **Challenges:** seasons and daylight that follow your start date, snow, black bears, moose and wrong turns.
+
+Town miles come from The Trek's resupply list. Water points come from the Georgia Appalachian Trail Club, the National Park Service (Shenandoah and A.T. bridges) and shelter sites. Where no public data exists for more than 9 miles, the game adds a trickle and labels it as not mapped. Hikers, logbook entries and encounter locations are invented. The scene is drawn 1.6 times taller than life so slopes read as they feel; on-screen elevation, grade and climb are true.
+
 ## What is real
 - **The route** follows the National Park Service / ATC centerline.
 - **The climbs** come from public elevation data, so grades and ridges match.
