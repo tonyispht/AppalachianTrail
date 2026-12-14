@@ -1,0 +1,151 @@
+// Sky dome, day/night colours, lights and the shared atmosphere (aerial haze + mist).
+import * as THREE from 'three';
+import { clamp, lerp, smooth } from './util.js';
+
+const C = (h) => new THREE.Color(h);
+export const ATM = {
+  uTime: { value: 0 }, uSunDir: { value: new THREE.Vector3(1, 0.5, 0) }, uSunCol: { value: C(0xffe2b0) },
+  uHorizon: { value: C(0xbfd4e4) }, uZenith: { value: C(0x4f84c4) }, uAir: { value: C(0x6f93bd) },
+  uHaze: { value: 1 / 17000 }, uMist: { value: 0.001 }, uMistY: { value: 0 }, uNight: { value: 0 }
+};
+
+export const SKY_GLSL = `
+uniform vec3 uSunDir, uSunCol, uHorizon, uZenith, uAir; uniform float uHaze, uMist, uMistY, uNight, uTime;
+vec3 skyBase(vec3 d){
+  float up = clamp(d.y,0.0,1.0);
+  vec3 c = mix(uHorizon, uZenith, pow(up,0.55));
+  float s = max(dot(d,uSunDir),0.0);
+  float low = 1.0 - smoothstep(0.0,0.45,abs(uSunDir.y));
+  vec3 flat_ = normalize(vec3(uSunDir.x,0.0,uSunDir.z)+1e-4);
+  float side = max(dot(normalize(vec3(d.x,0.0,d.z)+1e-4),flat_),0.0);
+  c = mix(c, uSunCol*1.15, low*(1.0-uNight)*pow(side,2.5)*pow(1.0-up,3.0)*0.85);
+  c += uSunCol*(pow(s,8.0)*0.22 + pow(s,120.0)*0.5)*(1.0-uNight);
+  return c;
+}
+vec3 atmosphere(vec3 col, vec3 wp, vec3 cam){
+  vec3 v = wp - cam; float dist = length(v); vec3 d = v/max(dist,1e-3);
+  float h = 1.0 - exp(-dist*uHaze);
+  vec3 far = skyBase(normalize(vec3(d.x, max(d.y,0.015), d.z)));
+  vec3 air = mix(uAir, far, smoothstep(0.25,0.95,h));
+  col = mix(col, air, clamp(h*1.05,0.0,0.97));
+  float low = exp(-max((wp.y+cam.y)*0.5 - uMistY, 0.0)/130.0);
+  float m = 1.0 - exp(-dist*uMist*low);
+  vec3 mc = mix(uHorizon, vec3(1.0)*dot(uHorizon,vec3(0.33)), 0.5)*1.08 + uSunCol*pow(max(dot(d,uSunDir),0.0),6.0)*0.6*(1.0-uNight);
+  return mix(col, mc, m);
+}`;
+
+// patch a built-in material: replace three's fog with our atmosphere
+export function atmo(mat, key, extra) {
+  mat.fog = false;
+  mat.onBeforeCompile = (sh) => {
+    Object.assign(sh.uniforms, ATM);
+    sh.vertexShader = 'varying vec3 vW;\n' + sh.vertexShader.replace('#include <project_vertex>', `#include <project_vertex>
+      { vec4 wp = vec4(transformed,1.0);
+        #ifdef USE_INSTANCING
+          wp = instanceMatrix*wp;
+        #endif
+        vW = (modelMatrix*wp).xyz; }`);
+    sh.fragmentShader = 'varying vec3 vW;\n' + SKY_GLSL + '\n' + sh.fragmentShader.replace('#include <fog_fragment>', 'gl_FragColor.rgb = atmosphere(gl_FragColor.rgb, vW, cameraPosition);');
+    if (extra) extra(sh);
+  };
+  mat.customProgramCacheKey = () => key;
+  return mat;
+}
+
+export function makeSky() {
+  const mat = new THREE.ShaderMaterial({
+    side: THREE.BackSide, depthWrite: false, depthTest: false, uniforms: ATM,
+    vertexShader: 'varying vec3 d; void main(){ d=position; vec4 p=projectionMatrix*vec4(mat3(viewMatrix)*position,1.0); gl_Position=p.xyww; }',
+    fragmentShader: `${SKY_GLSL}
+    varying vec3 d;
+    float h2(vec2 p){ return fract(sin(dot(p,vec2(127.1,311.7)))*43758.55); }
+    float n2(vec2 p){ vec2 i=floor(p),f=fract(p); f=f*f*(3.-2.*f); return mix(mix(h2(i),h2(i+vec2(1,0)),f.x),mix(h2(i+vec2(0,1)),h2(i+vec2(1,1)),f.x),f.y); }
+    float fbm(vec2 p){ float a=0.5,s=0.; for(int i=0;i<5;i++){ s+=a*n2(p); p=p*2.03+7.1; a*=0.5; } return s; }
+    void main(){
+      vec3 v = normalize(d);
+      vec3 c = skyBase(v);
+      if(uNight>0.01 && v.y>0.0){
+        vec3 q = v*260.0; vec3 i = floor(q); float s = fract(sin(dot(i,vec3(12.9,78.2,37.7)))*43758.5);
+        float st = step(0.985,s)*smoothstep(0.5,0.1,length(fract(q)-0.5));
+        c += st*uNight*(0.5+0.5*sin(uTime*2.0+s*400.0))*1.6*smoothstep(0.0,0.2,v.y);
+        float mw = exp(-pow(dot(v,normalize(vec3(0.5,0.3,0.8))),2.0)*30.0);
+        c += mw*fbm(v.xz*14.0+v.y*9.0)*uNight*vec3(0.05,0.06,0.09);
+        vec3 moon = normalize(vec3(-uSunDir.x, abs(uSunDir.y)*0.8+0.25, -uSunDir.z+0.3));
+        float m = dot(v,moon);
+        c += uNight*(smoothstep(0.99984,0.99991,m)*vec3(1.5,1.55,1.6)*(0.7+0.5*n2(v.xz*240.0)) + pow(max(m,0.0),900.0)*0.18);
+      }
+      float s = dot(v,uSunDir);
+      c += uSunCol*smoothstep(0.99975,0.99988,s)*14.0*(1.0-uNight);
+      if(v.y>0.0){
+        vec2 p = v.xz/(v.y+0.12)*1.3 + uTime*0.004;
+        float f = fbm(p + fbm(p*1.7)*0.9);
+        float cl = smoothstep(0.46,0.78,f)*smoothstep(0.0,0.1,v.y);
+        vec3 lit = mix(uHorizon*1.05, uSunCol*1.3, 0.35+0.5*pow(max(s,0.0),3.0));
+        vec3 cc = mix(lit, uZenith*0.75+uHorizon*0.25, smoothstep(0.55,0.9,f));
+        cc = mix(cc, vec3(0.025,0.032,0.055), uNight*0.92);
+        c = mix(c, cc, cl*0.82);
+      }
+      c = mix(c, atmosphere(c, cameraPosition+v*400.0, cameraPosition), 0.75*exp(-max(v.y,0.0)*9.0));
+      gl_FragColor = vec4(c,1.0);
+    }`
+  });
+  const m = new THREE.Mesh(new THREE.SphereGeometry(1000, 32, 20), mat);
+  m.frustumCulled = false; m.renderOrder = -10;
+  return m;
+}
+
+const KEYS = [ // sun height -> horizon, zenith, air, sun colour, sun power, sky light
+  [-0.3, 0x0a1226, 0x02050f, 0x0a1020, 0x8899cc, 0.0, 0.10],
+  [-0.08, 0x41395c, 0x121c3f, 0x2a2e50, 0xff7a5a, 0.0, 0.2],
+  [0.02, 0xf2a071, 0x45609a, 0x6c6a94, 0xff8840, 1.6, 0.5],
+  [0.16, 0xf6d3a4, 0x5b8cc8, 0x7b94b8, 0xffc47c, 3.2, 0.85],
+  [0.45, 0xc4daea, 0x4a82c8, 0x6d95c2, 0xfff0d6, 4.1, 1.15],
+  [1.0, 0xb8d3ea, 0x3d76c2, 0x6791c4, 0xfff6e8, 4.3, 1.25]
+];
+const A = C(0), B = C(0);
+const mixc = (out, a, b, t) => out.set(a).lerp(B.set(b), t);
+
+export function makeLights(scene) {
+  const hemi = new THREE.HemisphereLight(0xcfe0ff, 0x3a2c14, 1);
+  const sun = new THREE.DirectionalLight(0xffffff, 3);
+  sun.castShadow = true;
+  Object.assign(sun.shadow.camera, { left: -32, right: 32, top: 32, bottom: -32, near: 1, far: 140 });
+  sun.shadow.bias = -0.0005; sun.shadow.normalBias = 0.06;
+  scene.add(hemi, sun, sun.target);
+  return { hemi, sun };
+}
+
+// hour 0..24, weather 0 (clear) .. 1 (fog)
+export function applyTime(hour, fog, L, farL) {
+  const day = (hour - 6.1) / 14.3;                  // sunrise 06:06, sunset 20:24
+  const ang = day >= 0 && day <= 1 ? day * Math.PI : Math.PI + ((hour - 20.4 + 24) % 24) / 9.7 * Math.PI;
+  const sy = Math.sin(ang) * (day >= 0 && day <= 1 ? 0.92 : 0.5);
+  const h = Math.sqrt(Math.max(0, 1 - sy * sy));
+  ATM.uSunDir.value.set(Math.cos(ang) * h, sy, Math.abs(Math.sin(ang)) * h * 0.85 + 0.1).normalize();
+  const y = ATM.uSunDir.value.y;
+  let i = 0; while (i < KEYS.length - 2 && y > KEYS[i + 1][0]) i++;
+  const a = KEYS[i], b = KEYS[i + 1], t = clamp((y - a[0]) / (b[0] - a[0]), 0, 1);
+  mixc(ATM.uHorizon.value, a[1], b[1], t); mixc(ATM.uZenith.value, a[2], b[2], t);
+  mixc(ATM.uAir.value, a[3], b[3], t); mixc(ATM.uSunCol.value, a[4], b[4], t);
+  const night = 1 - smooth(-0.14, 0.04, y);
+  ATM.uNight.value = night;
+  const power = lerp(a[5], b[5], t) * (1 - fog * 0.7), sky = lerp(a[6], b[6], t);
+  const grey = A.copy(ATM.uHorizon.value); const lum = grey.r * 0.3 + grey.g * 0.55 + grey.b * 0.15;
+  ATM.uZenith.value.lerp(B.setRGB(lum * 0.85, lum * 0.9, lum * 0.95), fog * 0.75);
+  ATM.uHorizon.value.lerp(B.setRGB(lum, lum * 1.02, lum * 1.03), fog * 0.6);
+  for (const l of [L, farL]) {
+    if (night > 0.5) { // moonlight
+      l.sun.color.set(0x8ea8e0); l.sun.intensity = 0.55 * (night - 0.5) * 2 * (1 - fog * 0.6);
+      l.dir = l.dir || new THREE.Vector3();
+      l.dir.set(-ATM.uSunDir.value.x, Math.abs(y) * 0.8 + 0.3, -ATM.uSunDir.value.z + 0.3).normalize();
+    } else {
+      l.sun.color.copy(ATM.uSunCol.value); l.sun.intensity = power * (1 - night * 2);
+      l.dir = l.dir || new THREE.Vector3();
+      l.dir.copy(ATM.uSunDir.value); l.dir.y = Math.max(0.06, l.dir.y); l.dir.normalize();
+    }
+    l.hemi.color.copy(ATM.uHorizon.value).lerp(ATM.uZenith.value, 0.4).lerp(B.set(0xffffff), 0.35 * (1 - night));
+    l.hemi.groundColor.set(0x4a3a1c).multiplyScalar(0.4 + sky * 0.8);
+    l.hemi.intensity = sky * (1.35 + fog * 0.5) + 0.12 + 0.55 * smooth(-0.1, 0.05, y) * (1 - smooth(0.1, 0.45, y));
+  }
+  return { night, sunUp: y };
+}

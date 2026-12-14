@@ -1,0 +1,98 @@
+// Real trail data: NPS/ATC centerline, published shelter mileages, and public elevation tiles.
+import META from '../data/trail.json';
+export { META };
+export const MI = 1609.344;
+export const TOTAL_M = META.total * MI;
+
+async function gunzip(b64) {
+  const bin = atob(b64), u = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i);
+  const s = new Blob([u]).stream().pipeThrough(new DecompressionStream('gzip'));
+  return new Uint8Array(await new Response(s).arrayBuffer());
+}
+
+let LAT, LON, ELE, NEAR, FAR;
+
+class Dem {
+  constructor(cfg, head, raw) {
+    Object.assign(this, cfg);
+    const h = new Int32Array(head.buffer, 0, head.length >> 2), n = h[0], T = cfg.T, total = n * T * T;
+    const data = new Int16Array(total);
+    for (let i = 0; i < total; i++) { const z = raw[i] | (raw[total + i] << 8); data[i] = (z >>> 1) ^ -(z & 1); }
+    this.map = new Map();
+    for (let k = 0; k < n; k++) {
+      const a = data.subarray(k * T * T, (k + 1) * T * T);
+      for (let x = 1; x < T; x++) a[x] += a[x - 1];
+      for (let y = 1; y < T; y++) {
+        a[y * T] += a[(y - 1) * T];
+        for (let x = 1; x < T; x++) a[y * T + x] += a[y * T + x - 1] + a[(y - 1) * T + x] - a[(y - 1) * T + x - 1];
+      }
+      this.map.set(h[1 + k * 2] * 100000 + h[2 + k * 2], a);
+    }
+  }
+  cell(ix, iy) {
+    const T = this.T, tx = Math.floor(ix / T), ty = Math.floor(iy / T);
+    const a = this.map.get(tx * 100000 + ty);
+    return a === undefined ? NaN : a[(iy - ty * T) * T + ix - tx * T] * this.q;
+  }
+  at(lat, lon) {
+    const gx = lon / this.dlon, gy = lat / this.dlat, x = Math.floor(gx), y = Math.floor(gy), fx = gx - x, fy = gy - y;
+    const a = this.cell(x, y), b = this.cell(x + 1, y), c = this.cell(x, y + 1), d = this.cell(x + 1, y + 1);
+    return (a + (b - a) * fx) * (1 - fy) + (c + (d - c) * fx) * fy;
+  }
+}
+
+export async function loadData(B) {
+  const [path, nh, nd, fh, fd] = await Promise.all([B.path, B.nearHead, B.near, B.farHead, B.far].map(gunzip));
+  const n = META.n, d = new Int16Array(path.buffer);
+  LAT = new Float64Array(n); LON = new Float64Array(n); ELE = new Float32Array(n);
+  let [a, o, e] = META.base;
+  for (let i = 0; i < n; i++) {
+    a += d[i]; o += d[n + i]; e += d[2 * n + i];
+    LAT[i] = a / 1e6; LON[i] = o / 1e6; ELE[i] = e / 10;
+  }
+  NEAR = new Dem(META.near, nh, nd);
+  FAR = new Dem(META.far, fh, fd);
+}
+
+const idx = (s) => Math.max(0, Math.min(META.n - 1.001, s / META.step));
+function cr(A, s) { // Catmull-Rom
+  const x = idx(s), i = Math.floor(x), t = x - i, n = META.n - 1;
+  const p0 = A[Math.max(0, i - 1)], p1 = A[i], p2 = A[Math.min(n, i + 1)], p3 = A[Math.min(n, i + 2)];
+  return p1 + 0.5 * t * (p2 - p0 + t * (2 * p0 - 5 * p1 + 4 * p2 - p3 + t * (3 * (p1 - p2) + p3 - p0)));
+}
+export const latAt = (s) => cr(LAT, s);
+export const lonAt = (s) => cr(LON, s);
+export const eleAt = (s) => cr(ELE, s);
+export const gradeAt = (s) => (eleAt(s + 15) - eleAt(s - 15)) / 30;
+
+export function demNear(lat, lon) {
+  const h = NEAR.at(lat, lon);
+  return Number.isNaN(h) ? demFar(lat, lon) : h;
+}
+export function demFar(lat, lon) {
+  const h = FAR.at(lat, lon);
+  return Number.isNaN(h) ? 200 : h;
+}
+
+// Local flat frame in metres: x east, z south, y elevation
+export const frame = { lat0: 34.6, lon0: -84.2, kx: 91600, kz: 110950, id: 0 };
+export function setFrame(s) {
+  frame.lat0 = latAt(s); frame.lon0 = lonAt(s);
+  frame.kx = 111320 * Math.cos(frame.lat0 * Math.PI / 180);
+  frame.id++;
+}
+export const latOf = (z) => frame.lat0 - z / frame.kz;
+export const lonOf = (x) => frame.lon0 + x / frame.kx;
+export function pathPos(s, out) {
+  out.x = (lonAt(s) - frame.lon0) * frame.kx;
+  out.z = -(latAt(s) - frame.lat0) * frame.kz;
+  out.y = eleAt(s);
+  return out;
+}
+
+export function stateAt(mi) {
+  let s = 'GA';
+  for (const [m, st] of META.states) if (mi >= m) s = st; else break;
+  return s;
+}

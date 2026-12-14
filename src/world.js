@@ -1,0 +1,603 @@
+// Terrain (three levels of detail), streamed vegetation and distant tree impostors.
+import * as THREE from 'three';
+import * as D from './data.js';
+import { atmo, ATM } from './sky.js';
+import { biomeAt, isBald, rockiness } from './biome.js';
+import { makeSpecies } from './plants.js';
+import { rng, hash2, noise2, clamp, lerp, smooth } from './util.js';
+
+const CH = 24, VN = 17, HALF_B = 1200, CELL_B = 12;
+export const QUALITY = {
+  low: { r: 62, ground: 26, density: 0.6, imp: 0.45, shadow: 1024, pr: 0.85, msaa: 0 },
+  med: { r: 84, ground: 40, density: 0.85, imp: 0.8, shadow: 2048, pr: 1.15, msaa: 4 },
+  high: { r: 108, ground: 56, density: 1, imp: 1, shadow: 2048, pr: 1.7, msaa: 4 }
+};
+
+/* ---------- where is the trail? ---------- */
+const HS = 24;
+let hash = new Map(), pts = [], win = { a: 0, b: 0, frame: -1 };
+const key = (i, j) => i * 100003 + j;
+export function buildPathIndex(s) {
+  const a = Math.max(0, s - 3200), b = Math.min(D.TOTAL_M, s + 3200);
+  hash = new Map(); pts = []; win = { a, b, frame: D.frame.id, s };
+  const p = {};
+  for (let u = a; u <= b + 3; u += 4) {
+    D.pathPos(Math.min(u, D.TOTAL_M), p);
+    const k = pts.length;
+    pts.push({ x: p.x, y: p.y, z: p.z, s: u });
+    const h = key(Math.floor(p.x / HS), Math.floor(p.z / HS));
+    let l = hash.get(h); if (!l) hash.set(h, l = []); l.push(k);
+  }
+}
+export function needsPathIndex(s) { return win.frame !== D.frame.id || Math.abs(s - win.s) > 900; }
+const near = { d: 0, side: 0, y: 0, s: 0, x: 0, z: 0 };
+export function nearest(x, z, R) {
+  const i = Math.floor(x / HS), j = Math.floor(z / HS), n = Math.ceil(R / HS);
+  let best = R * R, bk = -1;
+  for (let ring = 0; ring <= n; ring++) {
+    if (bk >= 0 && (ring - 1) * HS * (ring - 1) * HS > best) break;
+    for (let a = -ring; a <= ring; a++) for (let b = -ring; b <= ring; b++) {
+      if (Math.max(Math.abs(a), Math.abs(b)) !== ring) continue;
+      const l = hash.get(key(i + a, j + b)); if (!l) continue;
+      for (const k of l) { const p = pts[k], d = (p.x - x) ** 2 + (p.z - z) ** 2; if (d < best) { best = d; bk = k; } }
+    }
+  }
+  if (bk < 0) return null;
+  let found = false;
+  for (const k of [bk - 1, bk]) {
+    const p = pts[k], q = pts[k + 1]; if (!p || !q) continue;
+    const dx = q.x - p.x, dz = q.z - p.z, L = dx * dx + dz * dz || 1;
+    const t = clamp(((x - p.x) * dx + (z - p.z) * dz) / L, 0, 1);
+    const cx = p.x + dx * t, cz = p.z + dz * t, d = Math.hypot(x - cx, z - cz);
+    if (!found || d < near.d) {
+      found = true; near.d = d; near.side = (dx * (z - cz) - dz * (x - cx)) > 0 ? 1 : -1;   // +1 = right of travel
+      near.y = lerp(p.y, q.y, t); near.s = lerp(p.s, q.s, t); near.x = cx; near.z = cz;
+    }
+  }
+  return found ? near : null;
+}
+
+/* ---------- ground height ---------- */
+export const pads = [];                              // flattened shelter sites {x,z,y,r}
+const demXZ = (x, z) => D.demNear(D.latOf(z), D.lonOf(x));
+export function groundH(x, z, info) {
+  let h = demXZ(x, z);
+  const n = nearest(x, z, 160);
+  let d = 999, side = 0;
+  if (n) {
+    d = n.d; side = n.side;
+    const corr = n.y - demXZ(n.x, n.z);
+    h += corr * (1 - smooth(10, 150, d));
+    const rough = (noise2(x * 0.16, z * 0.16) - 0.5) * 1.5 + (noise2(x * 0.55, z * 0.55) - 0.5) * 0.35;
+    h += rough * smooth(1.3, 8, d);
+    h += Math.min(Math.max(d - 0.9, 0), 2.5) * 0.16 * noise2(x * 0.07, z * 0.07);      // sunken tread
+    h = lerp(n.y + (noise2(x * 1.3, z * 1.3) - 0.5) * 0.07, h, smooth(0.6, 3.2, d));
+    h -= 0.09 * (1 - smooth(0.35, 0.95, d));
+  } else {
+    h += (noise2(x * 0.02, z * 0.02) - 0.5) * 6;
+  }
+  for (const p of pads) {
+    const q = Math.hypot(x - p.x, z - p.z);
+    if (q < p.r + 7) h = lerp(p.y, h, smooth(p.r, p.r + 7, q));
+  }
+  if (info) { info.d = d; info.side = side; info.s = n ? n.s : -1; info.y = n ? n.y : h; }
+  return h;
+}
+
+/* ---------- materials ---------- */
+const uHole = { value: new THREE.Vector4() }, uHoleB = { value: new THREE.Vector4() };
+export function makeMaterials(T) {
+  const wind = (sh, amt) => {
+    sh.vertexShader = 'uniform float uTime;\n' + sh.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
+      vec3 ip = vec3(0.0);
+      #ifdef USE_INSTANCING
+        ip = instanceMatrix[3].xyz;
+      #endif
+      float sway = clamp(length(position.xz)*0.3+position.y*0.07, 0.0, 1.3);
+      float ph = uTime*1.25 + ip.x*0.31 + ip.z*0.23 + position.x*0.8 + position.z*0.7;
+      transformed.x += sin(ph)*${amt.toFixed(3)}*sway;
+      transformed.y += sin(ph*1.7)*${(amt * 0.45).toFixed(3)}*sway;
+      transformed.z += cos(ph*0.8)*${(amt * 0.6).toFixed(3)}*sway;`);
+  };
+  const leaf = (map, amt, glow = 1) => atmo(new THREE.MeshStandardMaterial({
+    map, vertexColors: true, side: THREE.DoubleSide, alphaTest: 0.42, roughness: 0.78, metalness: 0, alphaToCoverage: true
+  }), 'leaf' + amt + glow, (sh) => {
+    wind(sh, amt);
+    sh.fragmentShader = sh.fragmentShader
+      .replace('#include <alphatest_fragment>', `
+        { vec2 tc = vMapUv*vec2(textureSize(map,0)); vec2 dx=dFdx(tc), dy=dFdy(tc);
+          diffuseColor.a *= 1.0 + max(0.0, 0.5*log2(max(dot(dx,dx),dot(dy,dy))))*0.3; }
+        #include <alphatest_fragment>`)
+      .replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\n normal *= faceDirection;')
+      .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+        { vec3 sv = normalize((viewMatrix*vec4(uSunDir,0.0)).xyz);
+          float back = pow(max(dot(-normalize(vViewPosition), sv),0.0),3.0);
+          totalEmissiveRadiance += diffuseColor.rgb*uSunCol*(1.0-uNight)*(0.06+back*0.85)*${glow.toFixed(2)}; }`);
+  });
+  const solid = (t, rough, ns, extra) => atmo(new THREE.MeshStandardMaterial({
+    map: t.map, normalMap: t.normal, normalScale: new THREE.Vector2(ns, ns), roughness: rough, vertexColors: true
+  }), 'solid' + (extra || ''), extra === 'moss' ? (sh) => {
+    sh.uniforms.tMoss = { value: T.moss.map };
+    sh.fragmentShader = 'uniform sampler2D tMoss;\n' + sh.fragmentShader.replace('#include <map_fragment>', `#include <map_fragment>
+      { float up = smoothstep(0.05,0.6, normalize((vec4(vNormal,0.0)*viewMatrix).xyz).y + (texture2D(map, vW.xz*0.9).g-0.3));
+        diffuseColor.rgb = mix(diffuseColor.rgb, texture2D(tMoss, vW.xz*0.8+vW.y).rgb*1.25, up); }`);
+  } : undefined);
+  const M = {
+    oak: leaf(T.oak, 0.05), beech: leaf(T.beech, 0.06, 1.4), rhodo: leaf(T.rhodo, 0.035, 0.7), laurel: leaf(T.laurel, 0.035, 0.7),
+    azalea: leaf(T.azalea, 0.035, 0.9), needle: leaf(T.needle, 0.03, 0.5), fern: leaf(T.fern, 0.05), grass: leaf(T.grass, 0.07),
+    herb: leaf(T.herb, 0.05), twig: leaf(T.twig, 0.012, 0.1),
+    bark: solid(T.bark, 0.92, 1.3), barkPale: solid(T.barkPale, 0.85, 1.0), barkFir: solid(T.barkFir, 0.95, 1.3),
+    rock: solid(T.rock, 0.82, 1.4), mossrock: solid(T.rock, 0.88, 1.4, 'moss'), mosslog: solid(T.bark, 0.9, 1.2, 'moss'),
+    plank: solid(T.plank, 0.8, 1.0, ''),
+    blaze: atmo(new THREE.MeshStandardMaterial({ color: 0xf4f2ea, roughness: 0.6, emissive: 0x34332f }), 'blaze')
+  };
+  // terrain: blends litter, moss, dirt and rock in the shader
+  M.ground = atmo(new THREE.MeshStandardMaterial({ roughness: 0.93, vertexColors: true, map: T.litter.map }), 'ground', (sh) => {
+    Object.assign(sh.uniforms, { tMoss: { value: T.moss.map }, tDirt: { value: T.dirt.map }, tRock: { value: T.rock.map },
+      nLit: { value: T.litter.normal }, nDirt: { value: T.dirt.normal }, nRock: { value: T.rock.normal } });
+    sh.vertexShader = 'attribute float aTrail; attribute vec3 aMix; varying float vTrail; varying vec3 vMix;\n' +
+      sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vTrail=aTrail; vMix=aMix;');
+    sh.fragmentShader = `uniform sampler2D tMoss,tDirt,tRock,nLit,nDirt,nRock; varying float vTrail; varying vec3 vMix;
+      float gh(vec2 p){ return fract(sin(dot(p,vec2(127.1,311.7)))*43758.55); }
+      float gn(vec2 p){ vec2 i=floor(p),f=fract(p); f=f*f*(3.-2.*f); return mix(mix(gh(i),gh(i+vec2(1,0)),f.x),mix(gh(i+vec2(0,1)),gh(i+vec2(1,1)),f.x),f.y); }
+    ` + sh.fragmentShader
+      .replace('#include <map_fragment>', `
+        vec2 w = vW.xz;
+        float nz = gn(w*0.35)*0.65 + gn(w*1.9)*0.35;
+        vec3 lit = texture2D(map, w*0.42).rgb, moss = texture2D(tMoss, w*0.55).rgb;
+        float wm = smoothstep(0.38,0.62, vMix.x + (nz-0.5)*0.9);
+        float wr = smoothstep(0.4,0.6, vMix.y + (gn(w*0.8)-0.5)*0.8);
+        float wg = vMix.z;
+        vec3 g = mix(lit, moss*vec3(0.92,0.86,0.8), wm);
+        g = mix(g, moss*vec3(1.2,1.02,0.72)*(0.75+0.5*gn(w*3.0)), wg);
+        g = mix(g, texture2D(tRock, w*0.3).rgb*0.95, wr);
+        float tw = 0.62 + (gn(w*1.3)-0.5)*0.55 + (gn(w*5.0)-0.5)*0.18;
+        float trail = 1.0 - smoothstep(tw-0.13, tw+0.13, abs(vTrail));
+        vec3 dirt = texture2D(tDirt, w*0.55).rgb*(0.85+0.3*gn(w*0.23));
+        dirt = mix(dirt, texture2D(tRock, w*0.45).rgb*0.9, wr*0.8);
+        diffuseColor.rgb *= mix(g, dirt, trail)*(0.86+0.28*gn(w*0.06));`)
+      .replace('#include <normal_fragment_maps>', `
+        { vec3 tn = mix(texture2D(nLit, w*0.42).xyz, texture2D(nDirt, w*0.55).xyz, trail);
+          tn = mix(tn, texture2D(nRock, w*0.3).xyz, wr*(1.0-trail*0.6))*2.0-1.0;
+          normal = normalize(normal + (viewMatrix*vec4(tn.x, 0.0, -tn.y, 0.0)).xyz*1.1); }`);
+  });
+  // far terrain: forest canopy painted with noise
+  const distant = (key, hole, inner, drop) => atmo(new THREE.MeshStandardMaterial({ roughness: 1, vertexColors: true }), key, (sh) => {
+    sh.uniforms.uHole = hole;
+    sh.vertexShader = 'uniform vec4 uHole; attribute float aForest; varying float vForest; varying vec3 vP;\n' + sh.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
+      vForest=aForest; vP=(modelMatrix*vec4(position,1.0)).xyz;
+      if(vP.x>uHole.x-${inner}. && vP.x<uHole.z+${inner}. && vP.z>uHole.y-${inner}. && vP.z<uHole.w+${inner}.) transformed.y -= ${drop}.0;`);
+    sh.fragmentShader = `uniform vec4 uHole; varying float vForest; varying vec3 vP;
+      float gh(vec2 p){ return fract(sin(dot(p,vec2(127.1,311.7)))*43758.55); }
+      float gn(vec2 p){ vec2 i=floor(p),f=fract(p); f=f*f*(3.-2.*f); return mix(mix(gh(i),gh(i+vec2(1,0)),f.x),mix(gh(i+vec2(0,1)),gh(i+vec2(1,1)),f.x),f.y); }
+    ` + sh.fragmentShader
+      .replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>
+        if(vP.x>uHole.x+${inner}. && vP.x<uHole.z-${inner}. && vP.z>uHole.y+${inner}. && vP.z<uHole.w-${inner}.) discard;`)
+      .replace('#include <color_fragment>', `#include <color_fragment>
+        { float c1 = gn(vP.xz*0.11), c2 = gn(vP.xz*0.027+9.0), c3=gn(vP.xz*0.004);
+          diffuseColor.rgb *= mix(0.92+0.16*c2, (0.45+0.9*c1)*(0.75+0.5*c2), vForest)*(0.82+0.36*c3); }`);
+  });
+  M.mid = distant('mid', uHole, 14, 4);
+  M.far = distant('far', uHoleB, 90, 30);
+  M.impostor = atmo(new THREE.MeshStandardMaterial({ map: T.impostor, alphaTest: 0.45, side: THREE.DoubleSide, roughness: 1, alphaToCoverage: true }), 'impostor', (sh) => {
+    sh.uniforms.uImp = uImp;
+    sh.vertexShader = 'uniform float uImp;\n' + sh.vertexShader
+      .replace('#include <uv_vertex>', '#include <uv_vertex>\n vMapUv.x = vMapUv.x*0.5 + step(0.5, instanceColor.b)*0.5;')
+      .replace('#include <begin_vertex>', `#include <begin_vertex>
+        if(distance(instanceMatrix[3].xz, cameraPosition.xz) < uImp) transformed *= 0.0;`)
+      // instanceColor.b carries the species, so keep it out of the tint
+      .replace('#include <color_vertex>', '#include <color_vertex>\n vColor.b = vColor.g*0.7;');
+    sh.fragmentShader = sh.fragmentShader
+      .replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\n normal *= faceDirection;')
+      .replace('#include <alphatest_fragment>', 'diffuseColor.a *= 1.25;\n #include <alphatest_fragment>')
+      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n totalEmissiveRadiance += diffuseColor.rgb*uSunCol*(1.0-uNight)*0.07;');
+  });
+  return M;
+}
+const uImp = { value: 70 };
+
+/* ---------- vertex colouring shared by distant terrain ---------- */
+const COL = new THREE.Color();
+function farColor(out, x, z, h, mi, lat, dPath) {
+  if (h < 1) return { c: out.setRGB(0.05, 0.11, 0.17), f: 0 };
+  const b = biomeAt(mi, h, lat);
+  const v = noise2(x * 0.0021, z * 0.0021), v2 = noise2(x * 0.009, z * 0.009);
+  if (b === 'alpine') return { c: out.setRGB(0.2 + v * 0.1, 0.19 + v * 0.09, 0.15 + v * 0.07), f: 0.15 };
+  if (b === 'bald' && dPath < 420) return { c: out.setRGB(0.16 + v * 0.08, 0.21 + v2 * 0.07, 0.05), f: 0.1 };
+  const conifer = b === 'sprucefir' || b === 'pine' || (lat > 43.4 && h > 700);
+  if (conifer && v > 0.3) out.setRGB(0.022 + v2 * 0.015, 0.058 + v2 * 0.025, 0.035);
+  else out.setRGB(0.045 + v * 0.05, 0.105 + v2 * 0.055, 0.022 + v * 0.012);
+  if (v2 > 0.83 && h < 700) out.setRGB(0.13, 0.16, 0.05);                                   // valley fields
+  return { c: out, f: 1 };
+}
+
+function gridGeo(n) {
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(n * n * 3), 3));
+  g.setAttribute('normal', new THREE.BufferAttribute(new Float32Array(n * n * 3), 3));
+  g.setAttribute('color', new THREE.BufferAttribute(new Float32Array(n * n * 3), 3));
+  const idx = new Uint32Array((n - 1) * (n - 1) * 6);
+  let k = 0;
+  for (let j = 0; j < n - 1; j++) for (let i = 0; i < n - 1; i++) {
+    const a = j * n + i, b = a + 1, c = a + n, d = c + 1;
+    idx[k++] = a; idx[k++] = c; idx[k++] = b; idx[k++] = b; idx[k++] = c; idx[k++] = d;
+  }
+  g.setIndex(new THREE.BufferAttribute(idx, 1));
+  return g;
+}
+function gridNormals(g, n) {
+  const P = g.attributes.position.array, N = g.attributes.normal.array;
+  for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
+    const l = (j * n + Math.max(i - 1, 0)) * 3, r = (j * n + Math.min(i + 1, n - 1)) * 3, u = (Math.max(j - 1, 0) * n + i) * 3, d = (Math.min(j + 1, n - 1) * n + i) * 3;
+    const sx = (P[r + 1] - P[l + 1]) / (P[r] - P[l]), sz = (P[d + 1] - P[u + 1]) / (P[d + 2] - P[u + 2]);
+    const len = Math.hypot(sx, 1, sz), o = (j * n + i) * 3;
+    N[o] = -sx / len; N[o + 1] = 1 / len; N[o + 2] = -sz / len;
+  }
+}
+
+/* ---------- the world ---------- */
+const CAP = { oak: 500, beech: 420, maple: 300, sapling: 700, spruce: 620, fir: 620, tallspruce: 360, krumm: 260, pole: 520, rhodo: 420,
+  laurel: 500, azalea: 260, bush: 700, greenrhodo: 300, fern: 2400, grass: 5200, herb: 2400, rock: 300, mossrock: 420, stone: 1500,
+  log: 90, step: 260, root: 200, blaze: 40, post: 30, trunk: 30 };
+const SHADOWLESS = new Set(['grass', 'herb', 'blaze']);
+const M4 = new THREE.Matrix4(), Q = new THREE.Quaternion(), E = new THREE.Euler(), P3 = new THREE.Vector3(), S3 = new THREE.Vector3();
+
+export class World {
+  constructor(scene, farScene, T) {
+    this.scene = scene; this.farScene = farScene;
+    this.M = makeMaterials(T);
+    this.species = makeSpecies();
+    this.inst = {};
+    for (const [name, parts] of Object.entries(this.species)) {
+      this.inst[name] = parts.map((p) => {
+        const m = new THREE.InstancedMesh(p.geo, this.M[p.mat], CAP[name]);
+        m.castShadow = !SHADOWLESS.has(name); m.receiveShadow = true; m.frustumCulled = false; m.count = 0;
+        m.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(CAP[name] * 3).fill(1), 3);
+        scene.add(m);
+        return m;
+      });
+    }
+    this.chunks = new Map(); this.queue = []; this.q = QUALITY.med; this.dirty = true; this.vistas = [];
+    // mid terrain
+    const nb = HALF_B * 2 / CELL_B + 1;
+    this.nb = nb;
+    const gb = gridGeo(nb);
+    gb.setAttribute('aForest', new THREE.BufferAttribute(new Float32Array(nb * nb), 1));
+    this.mid = new THREE.Mesh(gb, this.M.mid); this.mid.receiveShadow = false; this.mid.frustumCulled = false; scene.add(this.mid);
+    // far terrain: spacing grows with distance
+    this.nf = 221;
+    const gf = gridGeo(this.nf);
+    gf.setAttribute('aForest', new THREE.BufferAttribute(new Float32Array(this.nf * this.nf), 1));
+    this.far = new THREE.Mesh(gf, this.M.far); this.far.frustumCulled = false; farScene.add(this.far);
+    // impostor forest
+    const ig = new THREE.BufferGeometry();
+    ig.setAttribute('position', new THREE.Float32BufferAttribute([-0.5, 0, 0, 0.5, 0, 0, 0.5, 1, 0, -0.5, 1, 0, 0, 0, -0.5, 0, 0, 0.5, 0, 1, 0.5, 0, 1, -0.5], 3));
+    ig.setAttribute('uv', new THREE.Float32BufferAttribute([0, 0, 1, 0, 1, 1, 0, 1, 0, 0, 1, 0, 1, 1, 0, 1], 2));
+    ig.setAttribute('normal', new THREE.Float32BufferAttribute(Array(8).fill([0, 1, 0]).flat(), 3));
+    ig.setIndex([0, 1, 2, 0, 2, 3, 4, 5, 6, 4, 6, 7]);
+    this.imp = new THREE.InstancedMesh(ig, this.M.impostor, 12000);
+    this.imp.frustumCulled = false; this.imp.count = 0;
+    this.imp.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(36000), 3);
+    scene.add(this.imp);
+    this.midC = null; this.farC = null;
+  }
+
+  reset() {
+    for (const c of this.chunks.values()) this.drop(c);
+    this.chunks.clear(); this.queue = []; this.midC = this.farC = null; this.dirty = true;
+  }
+  setQuality(q) { this.q = QUALITY[q]; this.reset(); }
+  drop(c) { if (c.mesh) { this.scene.remove(c.mesh); c.mesh.geometry.dispose(); } }
+
+  // cleared viewpoints at the Park Service's official vistas
+  setVistas(s) {
+    this.vistas = [];
+    const p = {};
+    for (const [mi, name, L, R] of D.META.vistas) {
+      const vs = mi * D.MI;
+      if (Math.abs(vs - s) > 2500) continue;
+      D.pathPos(vs, p);
+      this.vistas.push({ x: p.x, z: p.z, L, R, name });
+    }
+  }
+  openedByVista(x, z, d) {
+    if (d < 2.2) return false;
+    for (const v of this.vistas) {
+      const dx = x - v.x, dz = z - v.z, r2 = dx * dx + dz * dz;
+      if (r2 > 110 * 110 || r2 < 4) continue;
+      if (!v.L && !v.R) { if (r2 < 14 * 14) return true; continue; }
+      const b = (Math.atan2(dx, -dz) * 180 / Math.PI + 360) % 360, span = (v.R - v.L + 360) % 360 || 360;
+      if ((b - v.L + 360) % 360 <= span) return true;
+    }
+    return false;
+  }
+
+  buildChunk(cx, cz) {
+    const x0 = cx * CH, z0 = cz * CH, step = CH / (VN - 1);
+    const g = gridGeo(VN), P = g.attributes.position.array, col = g.attributes.color.array;
+    const trail = new Float32Array(VN * VN), mix = new Float32Array(VN * VN * 3), info = {};
+    const gi = nearest(x0 + CH / 2, z0 + CH / 2, 170);
+    const mid = gi ? gi.s / D.MI : this.playerMile;
+    const lat = D.latOf(z0), y0 = groundH(x0 + CH / 2, z0 + CH / 2);
+    const bio = biomeAt(mid, gi ? gi.y : y0, lat), rk = rockiness(mid, bio);
+    for (let j = 0; j < VN; j++) for (let i = 0; i < VN; i++) {
+      const k = j * VN + i, x = x0 + i * step, z = z0 + j * step, h = groundH(x, z, info);
+      P[k * 3] = x; P[k * 3 + 1] = h; P[k * 3 + 2] = z;
+      trail[k] = info.d > 50 ? 50 : info.d * info.side;
+      const hx = groundH(x + 1.5, z) - h, hz = groundH(x, z + 1.5) - h;
+      const slope = Math.hypot(hx, hz) / 1.5, n = noise2(x * 0.05, z * 0.05);
+      let moss = bio === 'sprucefir' ? 0.78 : bio === 'rhodo' ? 0.45 : bio === 'pine' ? 0.62 : 0.25 + n * 0.45;
+      let rock = smooth(0.75, 1.3, slope) * 0.8 + rk * 0.18, grass = 0;
+      if (bio === 'bald') { grass = 0.95; moss = 0.6; }
+      if (bio === 'alpine') { rock = 0.55 + noise2(x * 0.11, z * 0.11) * 0.45; grass = 0.45; moss = 0.3; }
+      if (info.d < 1.2) rock = rk * 0.6;
+      mix[k * 3] = moss; mix[k * 3 + 1] = rock; mix[k * 3 + 2] = grass;
+      const t = 0.92 + noise2(x * 0.4, z * 0.4) * 0.16;
+      col[k * 3] = t; col[k * 3 + 1] = t; col[k * 3 + 2] = t;
+    }
+    g.setAttribute('aTrail', new THREE.BufferAttribute(trail, 1));
+    g.setAttribute('aMix', new THREE.BufferAttribute(mix, 3));
+    g.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(VN * VN * 2), 2));
+    // smooth normals from the height field, matching neighbours
+    const N = g.attributes.normal.array, H = (i, j) => (i >= 0 && i < VN && j >= 0 && j < VN) ? P[(j * VN + i) * 3 + 1] : groundH(x0 + i * step, z0 + j * step);
+    for (let j = 0; j < VN; j++) for (let i = 0; i < VN; i++) {
+      const sx = (H(i + 1, j) - H(i - 1, j)) / (2 * step), sz = (H(i, j + 1) - H(i, j - 1)) / (2 * step), l = Math.hypot(sx, 1, sz), o = (j * VN + i) * 3;
+      N[o] = -sx / l; N[o + 1] = 1 / l; N[o + 2] = -sz / l;
+    }
+    const mesh = new THREE.Mesh(g, this.M.ground);
+    mesh.receiveShadow = true;
+    mesh.castShadow = false;
+    g.computeBoundingSphere();
+    this.scene.add(mesh);
+    const c = { cx, cz, mesh, items: {} };
+    this.plant(c, bio, rk, mid);
+    return c;
+  }
+
+  plant(c, bio, rk, mid) {
+    const x0 = c.cx * CH, z0 = c.cz * CH, dens = this.q.density;
+    const R = rng((Math.imul(Math.round(D.latOf(z0) * 4000), 73856093) ^ Math.imul(Math.round(D.lonOf(x0) * 4000), 19349663)) >>> 0);
+    const info = {}, items = c.items;
+    const add = (name, x, y, z, yaw, s, sy = s, rx = 0, rz = 0, tint) => {
+      let a = items[name]; if (!a) a = items[name] = { m: [], c: [] };
+      M4.compose(P3.set(x, y, z), Q.setFromEuler(E.set(rx, yaw, rz, 'YXZ')), S3.set(s, sy, s));
+      for (let i = 0; i < 16; i++) a.m.push(M4.elements[i]);
+      if (tint) a.c.push(tint[0], tint[1], tint[2]);
+      else { const h = R(); a.c.push(0.82 + h * 0.34, 0.86 + R() * 0.26, 0.8 + R() * 0.24); }
+    };
+    const pick = (list) => { let t = R(); for (const [n, w] of list) { if ((t -= w) <= 0) return n; } return null; };
+    const scatter = (spacing, fn) => {
+      const n = Math.max(1, Math.round(CH / spacing));
+      for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
+        const x = x0 + (i + R()) * CH / n, z = z0 + (j + R()) * CH / n;
+        const h = groundH(x, z, info);
+        fn(x, h, z, info.d, info.side, info.s);
+      }
+    };
+    // ridge "windows": thin the trees on the side where the mountain falls away
+    const openCache = new Map();
+    const windowed = (ps, side) => {
+      if (ps < 0) return 0;
+      const k = Math.round(ps / 60) * 2 + (side > 0 ? 1 : 0);
+      let v = openCache.get(k);
+      if (v === undefined) {
+        const s = Math.round(ps / 60) * 60, a = D.pathPos(s - 12, {}), b = D.pathPos(s + 12, {}), l = Math.hypot(b.x - a.x, b.z - a.z) || 1;
+        const rx = -(b.z - a.z) / l * side, rz = (b.x - a.x) / l * side;
+        const drop = D.eleAt(s) - demXZ((a.x + b.x) / 2 + rx * 260, (a.z + b.z) / 2 + rz * 260);
+        v = drop > 40 && noise2(s / 320, side * 7.3) > 0.42 ? smooth(40, 90, drop) * 0.92 : 0;
+        openCache.set(k, v);
+      }
+      return v;
+    };
+
+    const TREES = {
+      hardwood: [['oak', 0.3], ['beech', 0.26], ['maple', 0.18], ['sapling', 0.2], ['pole', 0.03]],
+      laurel: [['oak', 0.28], ['beech', 0.2], ['pole', 0.2], ['sapling', 0.22]],
+      rhodo: [['oak', 0.2], ['beech', 0.14], ['maple', 0.16], ['sapling', 0.2], ['spruce', 0.1]],
+      sprucefir: [['spruce', 0.32], ['fir', 0.36], ['tallspruce', 0.12], ['pole', 0.14]],
+      pine: [['pole', 0.3], ['tallspruce', 0.28], ['spruce', 0.2], ['fir', 0.14], ['sapling', 0.06]],
+      bald: [['sapling', 0.004], ['fir', 0.004]],
+      alpine: [['krumm', 0.07]]
+    };
+    scatter(bio === 'pine' || bio === 'sprucefir' ? 3.4 : bio === 'bald' || bio === 'alpine' ? 6 : 4.2, (x, h, z, d, side, ps) => {
+      if (d < 1.9 || R() > dens + 0.1) return;
+      if (this.openedByVista(x, z, d) || onPad(x, z, 6)) return;
+      const w = bio === 'bald' || bio === 'alpine' ? 0 : windowed(ps, side);
+      if (d < 70 && R() < w) return;
+      const n = pick(TREES[bio]); if (!n) return;
+      if (n === 'krumm' && d < 3.5) return;
+      const s = (0.72 + R() * 0.6) * (n === 'krumm' ? 0.65 : 1);
+      const lean = d < 5 ? -side * 0.05 : (R() - 0.5) * 0.08;
+      add(n, x, h - 0.05, z, R() * 7, s * (d < 3 ? 0.75 : 1), s, (R() - 0.5) * 0.08, lean);
+    });
+
+    const SHRUBS = {
+      hardwood: [['bush', 0.24], ['sapling', 0.07]], laurel: [['laurel', 0.55], ['bush', 0.14]], rhodo: [['greenrhodo', 0.35], ['bush', 0.1]],
+      sprucefir: [['fir', 0.09], ['bush', 0.04]], pine: [['fir', 0.05]], bald: [['azalea', 0.26], ['bush', 0.12]], alpine: [['krumm', 0.07], ['bush', 0.04]]
+    };
+    scatter(2.9, (x, h, z, d, side, ps) => {
+      if (d < 1.5 || onPad(x, z, 1) || R() > dens) return;
+      if (bio === 'bald' && noise2(x * 0.06, z * 0.06) < (d < 9 ? 0.4 : 0.6)) return;
+      const w = windowed(ps, side);
+      const n = pick(SHRUBS[bio]); if (!n) return;
+      if (d < 30 && R() < w * 0.75) return;
+      let s = 0.6 + R() * 0.7;
+      if (this.openedByVista(x, z, d) || w > 0.3) s *= 0.55;
+      if (d < 2.4) s *= 0.7;
+      add(n, x, h - (n === 'fir' ? 0.1 : 0.02), z, R() * 7, n === 'fir' ? s * 0.3 : s);
+    });
+
+    const COVER = {
+      hardwood: [['herb', 0.3], ['fern', 0.1], ['grass', 0.14]], laurel: [['herb', 0.18], ['fern', 0.08], ['grass', 0.16]],
+      rhodo: [['fern', 0.3], ['herb', 0.14]], sprucefir: [['fern', 0.22], ['herb', 0.08]], pine: [['herb', 0.14], ['fern', 0.16], ['grass', 0.08]],
+      bald: [['grass', 0.72], ['herb', 0.2]], alpine: [['grass', 0.16]]
+    };
+    scatter(1.05, (x, h, z, d, side) => {
+      if (d < 0.75 || onPad(x, z, 0)) return;
+      const patch = noise2(x * 0.11 + 40, z * 0.11), r = R();
+      if (r > dens * (0.45 + patch * 1.1)) return;
+      let n = pick(COVER[bio]); if (!n) return;
+      if (d < 2.6 && (bio === 'hardwood' || bio === 'laurel') && R() < 0.5) n = 'grass';
+      const s = (0.5 + R() * 0.75) * (d < 1.4 ? 0.55 : 1) * (bio === 'bald' || bio === 'alpine' ? 0.62 : 1);
+      add(n, x, h - 0.02, z, R() * 7, s);
+    });
+    // rocks, logs, mossy boulders
+    scatter(5, (x, h, z, d, side) => {
+      if (d < 1.6 || onPad(x, z, 1)) return;
+      const r = R();
+      if (r < 0.05 + rk * 0.14) {
+        const s = 0.25 + R() * R() * (d > 4 ? 1.9 : 0.6);
+        add(bio === 'alpine' || bio === 'bald' ? 'rock' : 'mossrock', x, h + s * 0.12, z, R() * 7, s, s * (0.6 + R() * 0.7), 0, (R() - 0.5) * 0.3, [0.9, 0.92, 0.9]);
+      } else if (r < 0.085 + rk * 0.14 && d > 3.6 && bio !== 'bald' && bio !== 'alpine') {
+        add('log', x, h + 0.16, z, R() * 7, 0.6 + R() * 0.7, undefined, 0, (R() - 0.5) * 0.15);
+      }
+    });
+    // things that belong to the path itself
+    for (let k = 0; k < pts.length - 1; k++) {
+      const p = pts[k];
+      if (p.x < x0 || p.x >= x0 + CH || p.z < z0 || p.z >= z0 + CH) continue;
+      const q = pts[k + 1], dx = q.x - p.x, dz = q.z - p.z, l = Math.hypot(dx, dz) || 1, fx = dx / l, fz = dz / l, rx = -fz, rz = fx;
+      const heading = Math.atan2(-fx, -fz), grade = (q.y - p.y) / 4, u = Math.round(p.s / 4);
+      const at = (along, lat) => { const x = p.x + fx * along + rx * lat, z = p.z + fz * along + rz * lat; return [x, groundH(x, z), z]; };
+      // log steps on the steep pitches
+      if (bio !== 'alpine' && bio !== 'bald' && Math.abs(grade) > 0.13 && hash2(u >> 5, 3) > 0.35) for (const t of [0.4, 2.4]) {
+        const [x, h, z] = at(t, (R() - 0.5) * 0.2);
+        add('step', x, h + 0.04, z, heading + (R() - 0.5) * 0.25, 0.75 + R() * 0.2, 0.9);
+      }
+      const stones = 1 + rk * 7;
+      for (let i = 0; i < stones; i++) {
+        if (R() > 0.7) continue;
+        const [x, h, z] = at(R() * 4, (R() - 0.5) * (R() < 0.6 ? 1.3 : 2.6));
+        const s = 0.04 + R() * R() * (0.14 + rk * 0.2);
+        add('stone', x, h + s * 0.08, z, R() * 7, s, s * (0.7 + R()), 0, 0, [0.95, 0.9, 0.82]);
+      }
+      if ((bio === 'sprucefir' || bio === 'rhodo' || bio === 'hardwood') && R() < 0.14) {
+        const [x, h, z] = at(R() * 4, (R() - 0.5) * 0.8);
+        add('root', x, h - 0.015, z, heading + (R() - 0.5) * 1.2, 0.5 + R() * 0.5, 0.5);
+      }
+      // rhododendron tunnel: arching stems on both sides
+      if (bio === 'rhodo') for (const side of [-1, 1]) {
+        if (R() > 0.88) continue;
+        const [x, h, z] = at(R() * 4, side * (2.1 + R() * 1.2));
+        add('rhodo', x, h - 0.1, z, heading + (side > 0 ? Math.PI : 0) + (R() - 0.5) * 0.5, 0.85 + R() * 0.35);
+      }
+      // white blazes: on a trunk in the woods, on a post or rock in the open
+      if (u % 16 === 0) {
+        const side = hash2(u, 9) < 0.5 ? -1 : 1, [x, h, z] = at(2, side * 1.55);
+        const open = bio === 'bald' || bio === 'alpine';
+        add(open ? 'post' : 'trunk', x, h - 0.05, z, 0, 1);
+        add('blaze', x + Math.sin(heading) * (open ? 0.085 : 0.17), h + 1.4, z + Math.cos(heading) * (open ? 0.085 : 0.17), heading, 1, 1, 0, 0, [1, 1, 1]);
+      }
+      // cairns above treeline
+      if (bio === 'alpine' && u % 7 === 0) {
+        const [x, h, z] = at(1, (hash2(u, 4) < 0.5 ? -1 : 1) * 1.5);
+        for (let i = 0; i < 4; i++) add('stone', x, h + 0.1 + i * 0.17, z, R() * 7, 0.3 - i * 0.05, 0.3, 0, 0, [1.05, 1.03, 0.98]);
+      }
+    }
+  }
+
+  // copy chunk instances into the shared instanced meshes, nearest first
+  compose(px, pz) {
+    const list = [...this.chunks.values()].map((c) => [Math.hypot((c.cx + 0.5) * CH - px, (c.cz + 0.5) * CH - pz), c]).sort((a, b) => a[0] - b[0]);
+    const count = {};
+    for (const [dist, c] of list) {
+      for (const [name, a] of Object.entries(c.items)) {
+        if ((name === 'grass' || name === 'herb' || name === 'fern' || name === 'stone') && dist > this.q.ground) continue;
+        const have = count[name] || 0, n = Math.min(a.c.length / 3, CAP[name] - have);
+        if (n <= 0) continue;
+        if (!a.fm) { a.fm = new Float32Array(a.m); a.fc = new Float32Array(a.c); }
+        for (const mesh of this.inst[name]) {
+          mesh.instanceMatrix.array.set(a.fm.subarray(0, n * 16), have * 16);
+          mesh.instanceColor.array.set(a.fc.subarray(0, n * 3), have * 3);
+        }
+        count[name] = have + n;
+      }
+    }
+    for (const [name, meshes] of Object.entries(this.inst)) for (const m of meshes) {
+      m.count = count[name] || 0; m.instanceMatrix.needsUpdate = true; m.instanceColor.needsUpdate = true;
+    }
+  }
+
+  buildMid(px, pz) {
+    const cx = Math.round(px / 120) * 120, cz = Math.round(pz / 120) * 120, n = this.nb, g = this.mid.geometry;
+    const P = g.attributes.position.array, C = g.attributes.color.array, F = g.attributes.aForest.array, info = {};
+    for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
+      const k = j * n + i, x = cx - HALF_B + i * CELL_B, z = cz - HALF_B + j * CELL_B, h = groundH(x, z, info);
+      P[k * 3] = x; P[k * 3 + 1] = h; P[k * 3 + 2] = z;
+      const { c, f } = farColor(COL, x, z, h, info.s >= 0 ? info.s / D.MI : this.playerMile, D.latOf(z), info.d);
+      C[k * 3] = c.r; C[k * 3 + 1] = c.g; C[k * 3 + 2] = c.b; F[k] = f * 0.8;
+    }
+    gridNormals(g, n);
+    for (const a of Object.values(g.attributes)) a.needsUpdate = true;
+    this.midC = [cx, cz];
+    uHoleB.value.set(cx - HALF_B, cz - HALF_B, cx + HALF_B, cz + HALF_B);
+    this.buildImpostors(cx, cz);
+  }
+
+  buildImpostors(cx, cz) {
+    const S = 13 / Math.sqrt(this.q.imp), half = 760, m = this.imp.instanceMatrix.array, col = this.imp.instanceColor.array, info = {};
+    let n = 0;
+    const i0 = Math.floor((cx - half) / S), i1 = Math.floor((cx + half) / S), j0 = Math.floor((cz - half) / S), j1 = Math.floor((cz + half) / S);
+    for (let j = j0; j <= j1 && n < 12000; j++) for (let i = i0; i <= i1 && n < 12000; i++) {
+      const x = (i + hash2(i, j)) * S, z = (j + hash2(j, i + 7)) * S;
+      if ((x - cx) ** 2 + (z - cz) ** 2 > half * half) continue;
+      const h = groundH(x, z, info);
+      if (info.d < 6 || h < 2 || onPad(x, z, 4)) continue;
+      const mi = info.s >= 0 ? info.s / D.MI : this.playerMile, b = biomeAt(mi, h, D.latOf(z));
+      if (b === 'alpine' || (b === 'bald' && info.d < 420) || this.openedByVista(x, z, info.d)) continue;
+      const con = b === 'sprucefir' || b === 'pine' ? hash2(i, j + 3) < 0.85 : hash2(i, j + 3) < 0.12;
+      const s = 0.7 + hash2(i + 5, j) * 0.7, w = (con ? 6 : 10) * s, ht = (con ? 13 : 10.5) * s;
+      M4.compose(P3.set(x, h - 1.2, z), Q.setFromEuler(E.set(0, hash2(i, j + 11) * 7, 0)), S3.set(w, ht, w));
+      M4.toArray(m, n * 16);
+      const t = 0.48 + hash2(i + 2, j + 2) * 0.3;
+      col[n * 3] = t; col[n * 3 + 1] = t * 1.05; col[n * 3 + 2] = con ? 0.9 : 0.1;
+      n++;
+    }
+    this.imp.count = n; this.imp.instanceMatrix.needsUpdate = true; this.imp.instanceColor.needsUpdate = true;
+  }
+
+  buildFar(px, pz) {
+    const cx = Math.round(px / 700) * 700, cz = Math.round(pz / 700) * 700, n = this.nf, g = this.far.geometry;
+    const P = g.attributes.position.array, C = g.attributes.color.array, F = g.attributes.aForest.array;
+    const map = (u) => Math.sign(u) * (3200 * Math.abs(u) + 27000 * Math.pow(Math.abs(u), 2.4));
+    for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
+      const k = j * n + i, ox = map(i / (n - 1) * 2 - 1), oz = map(j / (n - 1) * 2 - 1), x = cx + ox, z = cz + oz;
+      const lat = D.latOf(z), lon = D.lonOf(x), d = Math.hypot(ox, oz);
+      const h = d < 2000 ? D.demNear(lat, lon) : D.demFar(lat, lon);
+      P[k * 3] = x; P[k * 3 + 1] = Math.max(h, 0) - d * d / 12.8e6 - 2; P[k * 3 + 2] = z;     // earth curvature
+      const { c, f } = farColor(COL, x, z, h, this.playerMile, lat, d);
+      C[k * 3] = c.r; C[k * 3 + 1] = c.g; C[k * 3 + 2] = c.b; F[k] = f;
+    }
+    gridNormals(g, n);
+    for (const a of Object.values(g.attributes)) a.needsUpdate = true;
+    this.farC = [cx, cz];
+  }
+
+  // stream around the player; budget = how many chunks to build this frame
+  update(px, pz, s, budget = 1) {
+    this.playerMile = s / D.MI;
+    if (needsPathIndex(s)) { buildPathIndex(s); this.setVistas(s); }
+    const R = this.q.r, k = Math.ceil(R / CH), pcx = Math.floor(px / CH), pcz = Math.floor(pz / CH);
+    const want = [];
+    for (let j = -k; j <= k; j++) for (let i = -k; i <= k; i++) {
+      const cx = pcx + i, cz = pcz + j, id = cx + ',' + cz;
+      if (!this.chunks.has(id)) want.push([i * i + j * j, id, cx, cz]);
+    }
+    want.sort((a, b) => a[0] - b[0]);
+    for (const [, id, cx, cz] of want.slice(0, budget)) { this.chunks.set(id, this.buildChunk(cx, cz)); this.dirty = true; }
+    for (const [id, c] of this.chunks) if (Math.abs(c.cx - pcx) > k + 1 || Math.abs(c.cz - pcz) > k + 1) { this.drop(c); this.chunks.delete(id); this.dirty = true; }
+    // the hole in the mid terrain = the block of detail chunks that is complete
+    let r = 0;
+    ring: for (; r <= k; r++) for (let j = -r; j <= r; j++) for (let i = -r; i <= r; i++) if (!this.chunks.has((pcx + i) + ',' + (pcz + j))) { break ring; }
+    r--;
+    if (r >= 1) uHole.value.set((pcx - r) * CH, (pcz - r) * CH, (pcx + r + 1) * CH, (pcz + r + 1) * CH); else uHole.value.set(0, 0, 0, 0);
+    uImp.value = Math.max(20, r * CH);
+    let did = want.length > 0;
+    if (!this.midC || Math.hypot(px - this.midC[0], pz - this.midC[1]) > 170) { this.buildMid(px, pz); did = true; }
+    else if (!this.farC || Math.hypot(px - this.farC[0], pz - this.farC[1]) > 800) { this.buildFar(px, pz); did = true; }
+    if (!this.farC) this.buildFar(px, pz);
+    if (this.dirty && (want.length <= budget || (this.tick = (this.tick || 0) + 1) % 6 === 0)) { this.compose(px, pz); this.dirty = false; }
+    return Math.max(0, want.length - budget) + (did ? 0 : 0);
+  }
+}
+function onPad(x, z, m) { for (const p of pads) if (Math.hypot(x - p.x, z - p.z) < p.r + m) return true; return false; }

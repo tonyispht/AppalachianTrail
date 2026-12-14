@@ -1,0 +1,54 @@
+// All sound is synthesised: wind, birds, crickets, footsteps, campfire.
+export function makeAudio() {
+  let ctx, master, wind, windF, noise, birdT = 1, cricketT = 0, fireT = 0, on = true;
+  function start() {
+    if (ctx) { ctx.resume(); return; }
+    const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return;
+    ctx = new AC(); master = ctx.createGain(); master.gain.value = on ? 0.7 : 0; master.connect(ctx.destination);
+    noise = ctx.createBuffer(1, ctx.sampleRate * 3, ctx.sampleRate);
+    const d = noise.getChannelData(0); let b = 0;
+    for (let i = 0; i < d.length; i++) { b = b * 0.96 + (Math.random() * 2 - 1) * 0.04; d[i] = b * 4; }
+    const src = ctx.createBufferSource(); src.buffer = noise; src.loop = true;
+    windF = ctx.createBiquadFilter(); windF.type = 'lowpass'; windF.frequency.value = 500;
+    wind = ctx.createGain(); wind.gain.value = 0.15;
+    src.connect(windF).connect(wind).connect(master); src.start();
+  }
+  function tone(f0, f1, dur, vol, type = 'sine', delay = 0, pan = 0) {
+    const t = ctx.currentTime + delay, o = ctx.createOscillator(), g = ctx.createGain();
+    o.type = type; o.frequency.setValueAtTime(f0, t); o.frequency.exponentialRampToValueAtTime(f1, t + dur);
+    g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(vol, t + dur * 0.2); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    const p = ctx.createStereoPanner ? ctx.createStereoPanner() : null;
+    if (p) { p.pan.value = pan; o.connect(g).connect(p).connect(master); } else o.connect(g).connect(master);
+    o.start(t); o.stop(t + dur + 0.02);
+  }
+  function burst(freq, q, dur, vol) {
+    const t = ctx.currentTime, s = ctx.createBufferSource(), f = ctx.createBiquadFilter(), g = ctx.createGain();
+    s.buffer = noise; f.type = 'bandpass'; f.frequency.value = freq; f.Q.value = q;
+    g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    s.connect(f).connect(g).connect(master); s.start(t, Math.random() * 2, dur + 0.02);
+  }
+  return {
+    start,
+    toggle() { on = !on; if (master) master.gain.value = on ? 0.7 : 0; return on; },
+    get on() { return on; },
+    step(rocky) { if (!ctx) return; burst(rocky ? 1700 + Math.random() * 900 : 650 + Math.random() * 500, 0.8, rocky ? 0.09 : 0.14, rocky ? 0.3 : 0.45); },
+    tick(dt, { night, open, fire, t }) {
+      if (!ctx) return;
+      const gust = 0.5 + 0.5 * Math.sin(t * 0.17) * Math.sin(t * 0.071 + 2);
+      wind.gain.value = 0.07 + open * 0.3 + gust * 0.1; windF.frequency.value = 320 + open * 500 + gust * 300;
+      birdT -= dt;
+      if (night < 0.3 && birdT <= 0) {
+        birdT = 0.8 + Math.random() * 4;
+        const base = 2200 + Math.random() * 2400, pan = Math.random() * 1.6 - 0.8, n = 1 + (Math.random() * 5 | 0);
+        for (let i = 0; i < n; i++) tone(base * (1 + Math.random() * 0.2), base * (0.75 + Math.random() * 0.5), 0.07 + Math.random() * 0.12, 0.035, 'sine', i * 0.15, pan);
+      } else if (night > 0.8 && birdT <= 0) {
+        birdT = 9 + Math.random() * 14;
+        [0, 0.45, 0.7, 1.25].forEach((d) => tone(390, 330, 0.3, 0.06, 'sine', d, 0.4));      // barred owl
+      }
+      cricketT -= dt;
+      if (night > 0.5 && cricketT <= 0) { cricketT = 0.5 + Math.random() * 0.25; for (let i = 0; i < 4; i++) tone(4300, 4250, 0.035, 0.012 * night, 'sine', i * 0.05, -0.5); }
+      fireT -= dt;
+      if (fire && fireT <= 0) { fireT = 0.04 + Math.random() * 0.18; burst(1200 + Math.random() * 3000, 3, 0.05, Math.random() * 0.35); }
+    }
+  };
+}

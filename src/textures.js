@@ -1,0 +1,267 @@
+// Every texture is painted on a canvas at start-up: no image files.
+import * as THREE from 'three';
+import { rng } from './util.js';
+
+function canvas(w, h) {
+  const c = document.createElement('canvas'); c.width = w; c.height = h;
+  return [c, c.getContext('2d', { willReadFrequently: true })];
+}
+function dataTex(data, w, h, srgb, repeat) {
+  const t = new THREE.DataTexture(data, w, h, THREE.RGBAFormat);
+  if (srgb) t.colorSpace = THREE.SRGBColorSpace;
+  t.wrapS = t.wrapT = repeat ? THREE.RepeatWrapping : THREE.ClampToEdgeWrapping;
+  t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter;
+  t.generateMipmaps = true; t.anisotropy = 8; t.needsUpdate = true;
+  return t;
+}
+function normalFrom(c, strength, repeat) {
+  const w = c.width, h = c.height, src = c.getContext('2d').getImageData(0, 0, w, h).data;
+  const ht = new Float32Array(w * h), out = new Uint8Array(w * h * 4);
+  for (let i = 0; i < w * h; i++) ht[i] = (src[i * 4] * 0.3 + src[i * 4 + 1] * 0.6 + src[i * 4 + 2] * 0.1) / 255;
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    const nx = -(ht[y * w + (x + 1) % w] - ht[y * w + (x + w - 1) % w]) * strength;
+    const ny = -(ht[((y + 1) % h) * w + x] - ht[((y + h - 1) % h) * w + x]) * strength;
+    const l = Math.hypot(nx, ny, 1), o = (y * w + x) * 4;
+    out[o] = (nx / l * 0.5 + 0.5) * 255; out[o + 1] = (ny / l * 0.5 + 0.5) * 255; out[o + 2] = (1 / l * 0.5 + 0.5) * 255; out[o + 3] = 255;
+  }
+  return dataTex(out, w, h, false, repeat);
+}
+// bleed the leaf colour into transparent pixels so mip levels don't get dark halos
+function cutout(c, bleed) {
+  const w = c.width, h = c.height, d = c.getContext('2d').getImageData(0, 0, w, h).data;
+  const out = new Uint8Array(d);
+  for (let i = 0; i < d.length; i += 4) if (d[i + 3] < 60) { out[i] = bleed[0]; out[i + 1] = bleed[1]; out[i + 2] = bleed[2]; }
+  return dataTex(out, w, h, true, false);
+}
+
+function leaf(g, x, y, a, len, wid, hue, sat, lit) {
+  g.save(); g.translate(x, y); g.rotate(a);
+  const gr = g.createLinearGradient(-wid / 2, 0, wid / 2, len);
+  gr.addColorStop(0, `hsl(${hue},${sat}%,${lit * 0.7}%)`);
+  gr.addColorStop(0.55, `hsl(${hue - 6},${sat}%,${lit}%)`);
+  gr.addColorStop(1, `hsl(${hue - 14},${sat}%,${lit * 1.2}%)`);
+  g.fillStyle = gr; g.beginPath(); g.moveTo(0, 0);
+  g.bezierCurveTo(wid * 0.75, len * 0.18, wid * 0.6, len * 0.7, 0, len);
+  g.bezierCurveTo(-wid * 0.6, len * 0.7, -wid * 0.75, len * 0.18, 0, 0); g.fill();
+  g.strokeStyle = `hsla(${hue - 20},${sat}%,${lit * 1.65}%,.7)`; g.lineWidth = Math.max(0.8, wid * 0.05);
+  g.beginPath(); g.moveTo(0, 0); g.lineTo(0, len * 0.92); g.stroke();
+  g.restore();
+}
+function set(w, h, bleed, draw) {
+  const [c, g] = canvas(w, h); draw(g);
+  return cutout(c, bleed);
+}
+function wrap(g, S, x, y, fn) {
+  for (const dx of [-S, 0, S]) for (const dy of [-S, 0, S]) {
+    if (x + dx < -90 || x + dx > S + 90 || y + dy < -90 || y + dy > S + 90) continue;
+    g.save(); g.translate(x + dx, y + dy); fn(); g.restore();
+  }
+}
+function tex(c, strength, srgb = true) {
+  const map = new THREE.CanvasTexture(c);
+  if (srgb) map.colorSpace = THREE.SRGBColorSpace;
+  map.wrapS = map.wrapT = THREE.RepeatWrapping; map.anisotropy = 8;
+  return { map, normal: normalFrom(c, strength, true) };
+}
+
+export function makeTextures() {
+  const r = rng(7);
+  const T = {};
+  const cluster = (hue, sat, lit, n, len, wid) => set(512, 512, [50, 86, 30], (g) => {
+    for (let i = 0; i < n; i++) {
+      const a = r() * 7, d = Math.sqrt(r()) * 185, k = i / n;
+      leaf(g, 256 + Math.cos(a) * d, 256 + Math.sin(a) * d, a - 1.57 + (r() - 0.5) * 1.6,
+        len * (0.7 + r() * 0.6), wid * (0.7 + r() * 0.6), hue + (r() - 0.5) * 22, sat, lit * (0.6 + k * 0.5) + r() * 7);
+    }
+  });
+  T.oak = cluster(92, 52, 30, 170, 58, 32);
+  T.beech = cluster(78, 62, 37, 190, 46, 26);
+  // rhododendron / laurel: whorls of long glossy leaves
+  const whorl = (hue, lit, flower) => set(512, 512, flower ? [190, 190, 175] : [40, 74, 26], (g) => {
+    for (let k = 0; k < 17; k++) {
+      const x = 90 + r() * 332, y = 90 + r() * 332, n = 6 + (r() * 3 | 0), rot = r() * 7;
+      for (let i = 0; i < n; i++) leaf(g, x, y, rot + i / n * 6.283 + (r() - 0.5) * 0.3, 62 + r() * 30, 22 + r() * 8, hue + r() * 16, 48, lit + k * 0.7 + r() * 6);
+      if (flower && r() < 0.72) for (let i = 0; i < 26; i++) {
+        const fx = x + (r() - 0.5) * 62, fy = y + (r() - 0.5) * 50, s = 6 + r() * 6;
+        for (let p = 0; p < 5; p++) {
+          g.fillStyle = `hsl(${flower[0] + r() * flower[3]},${flower[1]}%,${flower[2] + r() * 10}%)`;
+          g.beginPath(); g.ellipse(fx + Math.cos(p * 1.256) * s * 0.6, fy + Math.sin(p * 1.256) * s * 0.6, s * 0.62, s * 0.44, p * 1.256, 0, 7); g.fill();
+        }
+        g.fillStyle = flower[0] > 300 ? '#a5485f' : '#8c3a10'; g.beginPath(); g.arc(fx, fy, s * 0.2, 0, 7); g.fill();
+      }
+    }
+  });
+  T.rhodo = whorl(96, 21);
+  T.laurel = whorl(94, 24, [335, 55, 85, 20]);
+  T.azalea = whorl(98, 25, [16, 96, 50, 20]);
+  // spruce / fir spray
+  T.needle = set(512, 512, [36, 66, 40], (g) => {
+    g.lineCap = 'round';
+    const spray = (x, y, a, len, w) => {
+      g.strokeStyle = '#3b2d1e'; g.lineWidth = w;
+      const dx = Math.cos(a), dy = Math.sin(a);
+      g.beginPath(); g.moveTo(x, y); g.lineTo(x + dx * len, y + dy * len); g.stroke();
+      for (let t = 0; t < len; t += 4) for (const s of [-1, 1]) {
+        const na = a + s * (0.75 + r() * 0.5), l = (14 + r() * 13) * (1 - t / len * 0.5);
+        g.strokeStyle = `hsl(${115 + r() * 40},${28 + r() * 22}%,${13 + r() * 18 + t / len * 8}%)`; g.lineWidth = 2.6;
+        g.beginPath(); g.moveTo(x + dx * t, y + dy * t); g.lineTo(x + dx * t + Math.cos(na) * l, y + dy * t + Math.sin(na) * l); g.stroke();
+      }
+    };
+    spray(256, 500, -1.57, 470, 7);
+    for (let i = 0; i < 15; i++) for (const s of [-1, 1]) {
+      const y = 480 - i * 28 - (s > 0 ? 12 : 0);
+      spray(256, y, -1.57 + s * (0.95 - i * 0.02), (220 - i * 10) * (0.85 + r() * 0.3), 3.5);
+    }
+  });
+  T.fern = set(256, 768, [62, 112, 34], (g) => {
+    for (let i = 0; i < 28; i++) {
+      const t = i / 28, y = 30 + t * 690, len = 118 * (1 - t * 0.83);
+      for (const s of [-1, 1]) {
+        g.save(); g.translate(128, y); g.rotate(-s * (1.35 - t * 0.4));
+        leaf(g, 0, 0, 0, len, len * 0.26, 88 + r() * 12, 60, 31 + r() * 10);
+        for (let k = 0.15; k < 0.8; k += 0.14) for (const q of [-1, 1]) leaf(g, 0, len * k, q * -1.1, len * 0.22 * (1 - k * 0.5), len * 0.08, 90, 60, 30 + r() * 10);
+        g.restore();
+      }
+    }
+    g.strokeStyle = '#5c7a22'; g.lineWidth = 5; g.beginPath(); g.moveTo(128, 0); g.lineTo(128, 748); g.stroke();
+  });
+  T.grass = set(256, 256, [96, 130, 40], (g) => {
+    for (let i = 0; i < 150; i++) {
+      const x = 128 + (r() - 0.5) * 150, tx = x + (r() - 0.5) * 130, h = 90 + r() * 160, v = r();
+      g.fillStyle = v < 0.1 ? `hsl(45,45%,${40 + r() * 20}%)` : `hsl(${72 + r() * 34},${36 + r() * 20}%,${18 + r() * 22}%)`;
+      g.beginPath(); g.moveTo(x - 1.8, 256); g.quadraticCurveTo(x, 256 - h * 0.7, tx, 256 - h); g.quadraticCurveTo(x + 2.4, 256 - h * 0.6, x + 1.8, 256); g.fill();
+    }
+  });
+  T.herb = set(256, 256, [66, 116, 34], (g) => {
+    for (let i = 0; i < 15; i++) {
+      const x = 50 + r() * 156, y = 50 + r() * 130;
+      g.strokeStyle = '#4d6b24'; g.lineWidth = 2; g.beginPath(); g.moveTo(128, 256); g.quadraticCurveTo(x, 200, x, y); g.stroke();
+      for (let k = 0; k < 4; k++) leaf(g, x, y, r() * 7, 24 + r() * 22, 14 + r() * 8, 90 + r() * 22, 56, 27 + r() * 17);
+    }
+    for (let i = 0; i < 9; i++) { g.fillStyle = 'rgba(245,244,232,.95)'; const x = 40 + r() * 176, y = 36 + r() * 90; for (let p = 0; p < 6; p++) { g.beginPath(); g.arc(x + Math.cos(p) * 4, y + Math.sin(p) * 4, 2.4, 0, 7); g.fill(); } }
+  });
+  T.twig = set(512, 256, [92, 84, 72], (g) => {
+    g.lineCap = 'round';
+    const br = (x, y, a, len, w) => {
+      const ex = x + Math.cos(a) * len, ey = y + Math.sin(a) * len;
+      g.strokeStyle = `hsl(28,${8 + r() * 10}%,${14 + r() * 13}%)`; g.lineWidth = w;
+      g.beginPath(); g.moveTo(x, y); g.lineTo(ex, ey); g.stroke();
+      if (w > 1.6) for (let k = 0; k < 4; k++) { const t = 0.2 + r() * 0.75; br(x + (ex - x) * t, y + (ey - y) * t, a + (r() < 0.5 ? -1 : 1) * (0.5 + r() * 0.7), len * 0.34, w * 0.5); }
+    };
+    br(0, 128, 0, 490, 9);
+  });
+
+  // far-away tree silhouettes: broadleaf on the left half, conifer on the right
+  T.impostor = set(512, 256, [44, 72, 34], (g) => {
+    for (let i = 0; i < 900; i++) {
+      const a = r() * 7, d = Math.sqrt(r()), x = 128 + Math.cos(a) * d * 108, y = 105 + Math.sin(a) * d * 96;
+      g.fillStyle = `hsl(${82 + r() * 34},${36 + r() * 20}%,${11 + (1 - y / 220) * 22 + r() * 9}%)`;
+      g.beginPath(); g.arc(x, y, 6 + r() * 9, 0, 7); g.fill();
+    }
+    g.fillStyle = '#3a2f22'; g.fillRect(122, 170, 12, 86);
+    for (let y = 8; y < 236; y += 5) {
+      const w = 8 + (y / 236) * 82;
+      for (let i = 0; i < 9; i++) {
+        g.fillStyle = `hsl(${125 + r() * 36},${24 + r() * 18}%,${9 + r() * 17}%)`;
+        g.beginPath(); g.ellipse(384 + (r() - 0.5) * w * 1.7, y + r() * 9, 8 + r() * 9, 3 + r() * 3, (r() - 0.5) * 0.6, 0, 7); g.fill();
+      }
+    }
+  });
+
+  // bark
+  const bark = (base, dark, light, moss, birch) => {
+    const [c, g] = canvas(256, 512);
+    g.fillStyle = base; g.fillRect(0, 0, 256, 512);
+    for (let i = 0; i < 1500; i++) {
+      const x = r() * 256, y = r() * 512, l = 8 + r() * 70;
+      g.strokeStyle = r() < 0.55 ? dark : light; g.globalAlpha = 0.2 + r() * 0.55;
+      g.lineWidth = 1 + r() * 4; g.beginPath(); g.moveTo(x, y);
+      if (birch) g.lineTo(x + l * 0.6, y + (r() - 0.5) * 3); else g.quadraticCurveTo(x + (r() - 0.5) * 12, y + l / 2, x + (r() - 0.5) * 6, y + l);
+      g.stroke();
+    }
+    for (let i = 0; i < 1100 * moss; i++) {
+      g.globalAlpha = r() * 0.75;
+      g.fillStyle = r() < 0.72 ? `hsl(${70 + r() * 45},${45 + r() * 20}%,${18 + r() * 26}%)` : `hsl(90,12%,${55 + r() * 20}%)`;
+      g.beginPath(); g.arc(r() * 256 * (0.5 + r() * 0.5), r() * 512, 1 + r() * r() * 11, 0, 7); g.fill();
+    }
+    g.globalAlpha = 1;
+    return tex(c, 6);
+  };
+  T.bark = bark('#54463a', '#1c130c', '#8d7a66', 0.6);
+  T.barkPale = bark('#a09a8a', '#3d362c', '#d2ccbc', 0.35, true);
+  T.barkFir = bark('#4d3b30', '#21140d', '#86705f', 0.9);
+
+  // forest floor: litter, needles, moss
+  {
+    const S = 512, [c, g] = canvas(S, S);
+    g.fillStyle = '#2b2114'; g.fillRect(0, 0, S, S);
+    for (let i = 0; i < 2600; i++) {
+      const moss = r() < 0.2, a = r() * 7, len = 7 + r() * 18;
+      const col = moss ? `hsl(${74 + r() * 30},48%,${14 + r() * 18}%)` : `hsl(${18 + r() * 26},${30 + r() * 30}%,${13 + r() * 22}%)`;
+      wrap(g, S, r() * S, r() * S, () => {
+        g.rotate(a); g.fillStyle = col; g.beginPath(); g.ellipse(0, 0, len / 2, len / 4, 0, 0, 7); g.fill();
+        g.strokeStyle = 'rgba(0,0,0,.35)'; g.lineWidth = 1; g.beginPath(); g.moveTo(-len / 2, 0); g.lineTo(len / 2, 0); g.stroke();
+      });
+    }
+    T.litter = tex(c, 5);
+  }
+  {
+    const S = 512, [c, g] = canvas(S, S);
+    g.fillStyle = '#41591a'; g.fillRect(0, 0, S, S);
+    for (let i = 0; i < 5200; i++) {
+      const col = `hsl(${70 + r() * 32},${48 + r() * 30}%,${14 + r() * 32}%)`, s = 1.5 + r() * r() * 7;
+      wrap(g, S, r() * S, r() * S, () => { g.fillStyle = col; g.beginPath(); g.arc(0, 0, s, 0, 7); g.fill(); });
+    }
+    T.moss = tex(c, 4);
+  }
+  { // trail: packed dirt, grit and small stones
+    const S = 512, [c, g] = canvas(S, S);
+    g.fillStyle = '#6b4a30'; g.fillRect(0, 0, S, S);
+    for (let i = 0; i < 4200; i++) {
+      const v = r(), s = 1 + r() * r() * 5;
+      const col = v < 0.45 ? `rgba(35,20,10,${0.2 + r() * 0.5})` : v < 0.75 ? `rgba(170,128,88,${0.2 + r() * 0.4})` : `hsl(${20 + r() * 20},${20 + r() * 25}%,${22 + r() * 24}%)`;
+      wrap(g, S, r() * S, r() * S, () => { g.fillStyle = col; g.beginPath(); g.ellipse(0, 0, s, s * (0.5 + r() * 0.5), r() * 7, 0, 7); g.fill(); });
+    }
+    for (let i = 0; i < 70; i++) {
+      const s = 5 + r() * r() * 24, a = r() * 7, l = 34 + r() * 24;
+      wrap(g, S, r() * S, r() * S, () => {
+        g.fillStyle = 'rgba(20,10,4,.55)'; g.beginPath(); g.ellipse(3, 4, s, s * 0.7, a, 0, 7); g.fill();
+        g.fillStyle = `hsl(30,${8 + r() * 10}%,${l}%)`; g.beginPath(); g.ellipse(0, 0, s, s * 0.7, a, 0, 7); g.fill();
+        g.fillStyle = 'rgba(255,245,225,.16)'; g.beginPath(); g.ellipse(-s * 0.25, -s * 0.25, s * 0.5, s * 0.3, a, 0, 7); g.fill();
+      });
+    }
+    T.dirt = tex(c, 6);
+  }
+  {
+    const S = 512, [c, g] = canvas(S, S);
+    g.fillStyle = '#716d63'; g.fillRect(0, 0, S, S);
+    for (let i = 0; i < 4500; i++) {
+      const v = r(), s = 1 + r() * r() * 17;
+      const col = v < 0.42 ? `rgba(25,23,18,${r() * 0.4})` : v < 0.78 ? `rgba(195,190,172,${r() * 0.34})` : `hsla(${68 + r() * 40},40%,${20 + r() * 25}%,${r() * 0.6})`;
+      wrap(g, S, r() * S, r() * S, () => { g.fillStyle = col; g.beginPath(); g.ellipse(0, 0, s, s * 0.6, r() * 7, 0, 7); g.fill(); });
+    }
+    for (let i = 0; i < 40; i++) {
+      let x = r() * S, y = r() * S; g.strokeStyle = 'rgba(20,18,14,.55)'; g.lineWidth = 1 + r() * 2; g.beginPath(); g.moveTo(x, y);
+      for (let k = 0; k < 6; k++) { x += (r() - 0.3) * 30; y += (r() - 0.5) * 24; g.lineTo(x, y); } g.stroke();
+    }
+    T.rock = tex(c, 7);
+  }
+  { // sawn planks for shelters
+    const [c, g] = canvas(512, 512);
+    g.fillStyle = '#7a5a3d'; g.fillRect(0, 0, 512, 512);
+    for (let i = 0; i < 1600; i++) {
+      const y = r() * 512, x = r() * 512 - 100, l = 30 + r() * 220;
+      g.strokeStyle = r() < 0.6 ? `rgba(40,24,12,${0.1 + r() * 0.4})` : `rgba(185,155,115,${0.1 + r() * 0.3})`;
+      g.lineWidth = 0.6 + r() * 2.4; g.beginPath(); g.moveTo(x, y); g.bezierCurveTo(x + l * 0.3, y + (r() - 0.5) * 6, x + l * 0.6, y + (r() - 0.5) * 6, x + l, y); g.stroke();
+    }
+    for (let y = 0; y < 512; y += 64) { g.fillStyle = 'rgba(12,7,3,.85)'; g.fillRect(0, y, 512, 4); }
+    T.plank = tex(c, 4);
+  }
+  { // soft dot
+    const [c, g] = canvas(64, 64), gr = g.createRadialGradient(32, 32, 0, 32, 32, 32);
+    gr.addColorStop(0, 'rgba(255,255,255,1)'); gr.addColorStop(1, 'rgba(255,255,255,0)');
+    g.fillStyle = gr; g.fillRect(0, 0, 64, 64);
+    T.dot = new THREE.CanvasTexture(c);
+  }
+  return T;
+}
