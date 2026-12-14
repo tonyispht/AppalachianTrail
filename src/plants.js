@@ -107,9 +107,9 @@ export function makeSpecies() {
       const p = V(lean * t * 0.8, y, lean * 0.3 * t);
       const end = p.clone().add(V(Math.cos(a) * (1.4 + r() * 1.6), 0.8 + r() * 1.4, Math.sin(a) * (1.4 + r() * 1.6)));
       tube(w, [p, p.clone().lerp(end, 0.55).add(V(0, 0.2, 0)), end], rad * 0.34, 0.02, 4, 3);
-      clump(l, end, 1.6, 1.0, 1.6, cards, 1.35, r);
+      clump(l, end, 1.7, 1.15, 1.7, Math.round(cards * 1.35), 1.5, r);
     }
-    clump(l, top.clone().add(V(0, 1, 0)), 2.3, 1.5, 2.3, cards * 3, 1.5, r);
+    clump(l, top.clone().add(V(0, 1, 0)), 2.5, 1.7, 2.5, cards * 4, 1.65, r);
     sp(name, [[w, bark], [l, leaves]]);
   };
   hardwood('oak', 12, 0.24, 0.6, 'bark', 'oak', 9);
@@ -121,7 +121,7 @@ export function makeSpecies() {
     const w = new Builder(), l = new Builder();
     const pts = [V(0, -0.3, 0), V(0.35, h * 0.3, 0.1), V(0.05, h * 0.62, -0.25), V(0.5, h, -0.1)];
     tube(w, pts, 0.08, 0.025, 5, 7, 4);
-    for (let i = 0; i < 4; i++) clump(l, V(0.25 + (r() - 0.5) * 1.4, h * (0.6 + i * 0.13), (r() - 0.5) * 1.4), 0.65, 0.35, 0.65, 5, 0.75, r);
+    for (let i = 0; i < 6; i++) clump(l, V(0.25 + (r() - 0.5) * 1.6, h * (0.28 + i * 0.14), (r() - 0.5) * 1.6), 0.7, 0.4, 0.7, 6, 0.82, r);
     sp(name, [[w, 'bark'], [l, leaves]]);
   };
   sapling('sapling', 4.6, 'beech');
@@ -186,7 +186,7 @@ export function makeSpecies() {
   };
   shrub('laurel', 'laurel', 0.85, 1.7, 9, 0.66);
   shrub('azalea', 'azalea', 0.8, 1.9, 10, 0.64);
-  shrub('bush', 'beech', 0.6, 1.1, 8, 0.55);
+  shrub('bush', 'beech', 0.72, 1.25, 11, 0.62);
   shrub('greenrhodo', 'rhodo', 0.9, 1.9, 9, 0.7);
   {
     const b = new Builder();

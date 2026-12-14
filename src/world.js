@@ -115,7 +115,7 @@ export function makeMaterials(T) {
       .replace('#include <color_fragment>', `#include <color_fragment>
         { float l = dot(diffuseColor.rgb, vec3(0.3,0.59,0.11));
           float v = sin(vW.x*0.37)*sin(vW.z*0.41+vW.y*0.23);
-          diffuseColor.rgb = mix(vec3(l), diffuseColor.rgb, 0.74) * vec3(1.03+0.1*v, 0.96, 0.88-0.06*v); }`)
+          diffuseColor.rgb = mix(vec3(l), diffuseColor.rgb, 0.9) * vec3(1.02+0.1*v, 1.08, 0.84-0.06*v); }`)
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
         { vec3 sv = normalize((viewMatrix*vec4(uSunDir,0.0)).xyz);
           float back = pow(max(dot(-normalize(vViewPosition), sv),0.0),3.0);
@@ -255,7 +255,7 @@ export function makeMaterials(T) {
     sh.fragmentShader = sh.fragmentShader
       .replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\n normal *= faceDirection;')
       .replace('#include <alphatest_fragment>', 'diffuseColor.a *= 1.25;\n #include <alphatest_fragment>')
-      .replace('#include <color_fragment>', '#include <color_fragment>\n diffuseColor.rgb = mix(vec3(dot(diffuseColor.rgb, vec3(0.3,0.59,0.11))), diffuseColor.rgb, 0.72)*vec3(1.03,0.97,0.9);')
+      .replace('#include <color_fragment>', '#include <color_fragment>\n diffuseColor.rgb = mix(vec3(dot(diffuseColor.rgb, vec3(0.3,0.59,0.11))), diffuseColor.rgb, 0.88)*vec3(1.0,1.06,0.86);')
       .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n totalEmissiveRadiance += diffuseColor.rgb*uSunCol*(1.0-uNight)*0.07;');
   });
   return M;
@@ -332,8 +332,8 @@ export function regionRock(mi) {
 }
 
 /* ---------- the world ---------- */
-const CAP = { oak: 500, beech: 420, maple: 300, sapling: 700, spruce: 620, fir: 620, tallspruce: 360, krumm: 260, pole: 520, rhodo: 420,
-  laurel: 500, azalea: 260, bush: 700, greenrhodo: 300, fern: 2400, grass: 5200, herb: 2400, rock: 300, mossrock: 420, stone: 1500,
+const CAP = { oak: 640, beech: 540, maple: 390, sapling: 1500, spruce: 620, fir: 620, tallspruce: 360, krumm: 260, pole: 520, rhodo: 420,
+  laurel: 500, azalea: 260, bush: 1600, greenrhodo: 380, fern: 4600, grass: 7600, herb: 4200, rock: 300, mossrock: 420, stone: 1500,
   log: 90, step: 260, root: 200, blaze: 40, post: 30, trunk: 30, snag: 200, drygrass: 13000, birch: 420, slab: 900, bogboard: 500 };
 const SHADOWLESS = new Set(['grass', 'herb', 'drygrass', 'blaze']);
 const M4 = new THREE.Matrix4(), Q = new THREE.Quaternion(), E = new THREE.Euler(), P3 = new THREE.Vector3(), S3 = new THREE.Vector3();
@@ -525,11 +525,11 @@ export class World {
     });
 
     const SHRUBS = {
-      hardwood: [['bush', 0.24], ['sapling', 0.07]], laurel: [['laurel', 0.55], ['bush', 0.14]], rhodo: [['greenrhodo', 0.35], ['bush', 0.1]],
-      sprucefir: [['fir', 0.09], ['bush', 0.04]], pine: [['fir', 0.05]], bald: [['azalea', 0.26], ['bush', 0.12]], alpine: [['krumm', 0.07], ['bush', 0.04]],
+      hardwood: [['bush', 0.38], ['sapling', 0.22]], laurel: [['laurel', 0.58], ['bush', 0.2], ['sapling', 0.08]], rhodo: [['greenrhodo', 0.46], ['bush', 0.16], ['sapling', 0.1]],
+      sprucefir: [['fir', 0.18], ['bush', 0.12]], pine: [['fir', 0.1], ['bush', 0.14]], bald: [['azalea', 0.26], ['bush', 0.12]], alpine: [['krumm', 0.07], ['bush', 0.04]],
       ledge: [['krumm', 0.16], ['bush', 0.03]], snow: []
     };
-    scatter(2.9, (x, h, z, d, side, ps) => {
+    scatter(2.55, (x, h, z, d, side, ps) => {
       if (d < 1.5 || onPad(x, z, 1) || R() > dens) return;
       if (bio === 'bald' && noise2(x * 0.06, z * 0.06) < (d < 9 ? 0.4 : 0.6)) return;
       const w = windowed(ps, side);
@@ -543,12 +543,12 @@ export class World {
     });
 
     const COVER = {
-      hardwood: [['herb', 0.3], ['fern', 0.1], ['grass', 0.14]], laurel: [['herb', 0.18], ['fern', 0.08], ['grass', 0.16]],
-      rhodo: [['fern', 0.3], ['herb', 0.14]], sprucefir: [['fern', 0.22], ['herb', 0.08]], pine: [['herb', 0.14], ['fern', 0.16], ['grass', 0.08]],
+      hardwood: [['herb', 0.38], ['fern', 0.26], ['grass', 0.3]], laurel: [['herb', 0.28], ['fern', 0.2], ['grass', 0.3]],
+      rhodo: [['fern', 0.45], ['herb', 0.26], ['grass', 0.1]], sprucefir: [['fern', 0.42], ['herb', 0.18], ['grass', 0.1]], pine: [['herb', 0.24], ['fern', 0.28], ['grass', 0.18]],
       bald: [['grass', 0.72], ['herb', 0.2]], alpine: [['grass', 0.16]],
       ledge: [['drygrass', 0.1]], snow: [['drygrass', 0.14]]
     };
-    scatter(1.05, (x, h, z, d, side) => {
+    scatter(0.98, (x, h, z, d, side) => {
       if (d < 0.75 || onPad(x, z, 0)) return;
       const patch = noise2(x * 0.11 + 40, z * 0.11), r = R();
       if (straw) {                                              // waist-high dry grass, thick to the path edge
