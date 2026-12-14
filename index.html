@@ -4060,11 +4060,11 @@ vec3 atmosphere(vec3 col, vec3 wp, vec3 cam){
         // standing water: collects in the low, flat parts of the tread
         float pud = 0.0, damp = 0.0;
         if (uPool > 0.01) {
-          float flatness = smoothstep(0.955, 0.99, normalize((vec4(vNormal,0.0)*viewMatrix).xyz).y);
+          float flatness = smoothstep(0.975, 0.996, normalize((vec4(vNormal,0.0)*viewMatrix).xyz).y);
           float depth = gn(w*0.62+13.0)*0.62 + gn(w*1.7)*0.26 + gn(w*4.1)*0.12 + trail*0.2 - 0.1;
-          float th = 0.82 - 0.27*uPool;
-          pud = smoothstep(th-0.01, th+0.05, depth)*flatness*(1.0-vFx.x);
-          damp = smoothstep(th-0.13, th+0.02, depth)*uPool;
+          float th = 0.90 - 0.13*uPool;                 // only the deepest dips on the tread hold water
+          pud = smoothstep(th-0.01, th+0.05, depth)*flatness*(1.0-vFx.x)*smoothstep(0.35,0.8,trail);
+          damp = smoothstep(th-0.16, th+0.02, depth)*uPool;
           diffuseColor.rgb *= 1.0 - 0.3*damp - 0.3*pud;
         }`).replace("#include <roughnessmap_fragment>",`#include <roughnessmap_fragment>
         roughnessFactor = mix(roughnessFactor*(1.0-0.35*damp), 0.07, pud);`).replace("#include <normal_fragment_maps>",`
