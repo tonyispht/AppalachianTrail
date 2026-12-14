@@ -115,6 +115,7 @@ export function makeSpecies() {
   hardwood('oak', 12, 0.24, 0.6, 'bark', 'oak', 9);
   hardwood('beech', 10, 0.17, -0.8, 'barkPale', 'beech', 8);
   hardwood('maple', 14, 0.3, 0.3, 'bark', 'oak', 10);
+  hardwood('birch', 12, 0.14, 0.5, 'barkBirch', 'beech', 7);
   // slim understory saplings, often crooked like the trail-side growth
   const sapling = (name, h, leaves) => {
     const w = new Builder(), l = new Builder();
@@ -202,6 +203,7 @@ export function makeSpecies() {
   tuft('grass', 'grass', 0.62, 0.4);
   tuft('herb', 'herb', 0.7, 0.55);
   sp('rock', [[rockGeo(1, 2, 0.6), 'rock']]);
+  sp('slab', [[rockGeo(3, 0, 0.55), 'rock']]);          // sharp, faceted blocks: sandstone and frost-split granite
   sp('mossrock', [[rockGeo(9, 2, 0.55), 'mossrock']]);
   sp('stone', [[rockGeo(4, 1, 0.34), 'rock']]);
   const log = (name, mat, len, rad, n) => {
@@ -220,6 +222,7 @@ export function makeSpecies() {
   };
   log('log', 'mosslog', 4.4, 0.27, 9);
   log('step', 'bark', 1.9, 0.11, 8);
+  log('bogboard', 'plank', 2.1, 0.075, 5);
   log('root', 'bark', 2.2, 0.05, 5);
   { // the white paint blaze that marks the A.T.
     const b = new Builder();

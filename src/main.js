@@ -5,6 +5,7 @@ import { World, buildPathIndex, groundH, nearest, pads, QUALITY } from './world.
 import { biomeAt, rockiness, BIOME_NAME } from './biome.js';
 import { makeTextures } from './textures.js';
 import { buildShelter } from './shelter.js';
+import { SITES, buildSite } from './landmarks.js';
 import { Post } from './post.js';
 import { makeAudio } from './audio.js';
 import { statsHTML, estimates, fmtHours } from './stats.js';
@@ -85,9 +86,21 @@ function dirAt(s) {
 }
 function rebase() {
   if (active) { active.dispose(); active = null; }
+  for (const o of sites.values()) o.dispose();
+  sites.clear();
   pads.length = 0;
   D.setFrame(S.s); world.reset(); buildPathIndex(S.s); world.setVistas(S.s);
   heading = dirAt(S.s);
+}
+const sites = new Map();
+function ensureSites() {
+  for (const site of SITES) {
+    const d = site.m * D.MI - S.s, want = d < 300 && d > -130;
+    let o = sites.get(site);
+    if (o && !want) { o.dispose(); sites.delete(site); o = null; }
+    if (!o && want) { sites.set(site, buildSite(scene, world, site)); world.update(P.x, P.z, S.s, 25); world.compose(P.x, P.z); }
+    if (d <= 45 && d > 0 && !S.seen?.[site.m] && !D.META.landmarks.some(([m]) => Math.abs(m - site.m) < 1)) { (S.seen ||= {})[site.m] = 1; toast(site.name, `mile ${site.m.toFixed(1)}`, 7); }
+  }
 }
 function ensureShelter() {
   // build the next (or the current) shelter once it is within 350 m
@@ -309,7 +322,7 @@ function step(dt) {
   // where are we
   D.pathPos(S.s, P);
   if (Math.hypot(P.x, P.z) > 3500) { rebase(); D.pathPos(S.s, P); warm(); }
-  ensureShelter();
+  ensureShelter(); ensureSites();
   const ele = P.y, lat = D.latAt(S.s), m = mile();
   lastBio = biomeAt(m, ele, lat);
   world.update(P.x, P.z, S.s, 2);
@@ -349,6 +362,7 @@ function step(dt) {
   farCam.position.copy(camera.position); farCam.quaternion.copy(camera.quaternion); farCam.updateMatrixWorld();
 
   if (active) active.tick(t, night);
+  for (const o of sites.values()) o.tick(t, night);
   // shadows follow the hiker
   const sun = lights.sun;
   shadowT -= dt;
@@ -384,7 +398,7 @@ function step(dt) {
 // build the surroundings before showing them
 function warm() {
   D.pathPos(S.s, P);
-  ensureShelter();
+  ensureShelter(); ensureSites();
   for (let i = 0; i < 3; i++) world.update(P.x, P.z, S.s, 200);
   world.compose(P.x, P.z);
   shadowT = 0;

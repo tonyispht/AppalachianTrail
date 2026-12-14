@@ -77,6 +77,7 @@ export function groundH(x, z, info) {
     h += (noise2(x * 0.02, z * 0.02) - 0.5) * 6;
   }
   for (const p of pads) {
+    if (p.clear) continue;                      // cleared of plants only
     const q = Math.hypot(x - p.x, z - p.z);
     if (q < p.r + 7) h = lerp(p.y, h, smooth(p.r, p.r + 7, q));
   }
@@ -128,7 +129,8 @@ export function makeMaterials(T) {
     herb: leaf(T.herb, 0.05), twig: leaf(T.twig, 0.012, 0.1),
     bark: solid(T.bark, 0.92, 1.3), barkPale: solid(T.barkPale, 0.85, 1.0), barkFir: solid(T.barkFir, 0.95, 1.3),
     rock: solid(T.rock, 0.82, 1.4), mossrock: solid(T.rock, 0.88, 1.4, 'moss'), mosslog: solid(T.bark, 0.9, 1.2, 'moss'),
-    plank: solid(T.plank, 0.8, 1.0, ''),
+    plank: solid(T.plank, 0.8, 1.0, ''), stonewall: solid(T.stonewall, 0.9, 1), metal: solid(T.metal, 0.5, 1),
+    shingle: solid(T.shingle, 0.85, 1), barkBirch: solid(T.barkBirch, 0.8, 1),
     blaze: atmo(new THREE.MeshStandardMaterial({ color: 0xf4f2ea, roughness: 0.6, emissive: 0x34332f }), 'blaze')
   };
   // terrain: blends litter, moss, dirt and rock in the shader
@@ -235,10 +237,20 @@ function gridNormals(g, n) {
   }
 }
 
+/* ---------- the rock underfoot, region by region ---------- */
+export function regionRock(mi) {
+  if (mi > 2185) return { tint: [1.14, 0.99, 0.91], sharp: true };    // Katahdin: pinkish-grey granite blocks
+  if (mi > 1755) return { tint: [0.98, 1.04, 0.92], sharp: mi < 1935 };   // Whites and Mahoosucs: lichened schist
+  if (mi > 1190 && mi < 1297) return { tint: [1.16, 1.13, 1.06], sharp: true };  // Pennsylvania: pale angular sandstone
+  if (mi > 560 && mi < 800) return { tint: [1.04, 0.93, 0.8], sharp: mi > 690 && mi < 725 };  // Virginia sandstone
+  if (mi > 495 && mi < 506) return { tint: [0.9, 0.76, 0.82], sharp: false };   // Grayson Highlands rhyolite
+  return { tint: [0.94, 0.92, 0.89], sharp: false };                // southern gneiss and granite
+}
+
 /* ---------- the world ---------- */
 const CAP = { oak: 500, beech: 420, maple: 300, sapling: 700, spruce: 620, fir: 620, tallspruce: 360, krumm: 260, pole: 520, rhodo: 420,
   laurel: 500, azalea: 260, bush: 700, greenrhodo: 300, fern: 2400, grass: 5200, herb: 2400, rock: 300, mossrock: 420, stone: 1500,
-  log: 90, step: 260, root: 200, blaze: 40, post: 30, trunk: 30 };
+  log: 90, step: 260, root: 200, blaze: 40, post: 30, trunk: 30, birch: 420, slab: 900, bogboard: 500 };
 const SHADOWLESS = new Set(['grass', 'herb', 'blaze']);
 const M4 = new THREE.Matrix4(), Q = new THREE.Quaternion(), E = new THREE.Euler(), P3 = new THREE.Vector3(), S3 = new THREE.Vector3();
 
@@ -399,6 +411,11 @@ export class World {
       bald: [['sapling', 0.004], ['fir', 0.004]],
       alpine: [['krumm', 0.07]]
     };
+    const mile = this.playerMile, rock = regionRock(mile), north = mile > 1513;
+    if (north) {                                    // paper birch joins the woods from Massachusetts up
+      TREES.hardwood = [['birch', 0.34], ['maple', 0.24], ['beech', 0.2], ['sapling', 0.18]];
+      TREES.sprucefir = [['spruce', 0.3], ['fir', 0.34], ['tallspruce', 0.1], ['pole', 0.1], ['birch', 0.1]];
+    }
     scatter(bio === 'pine' || bio === 'sprucefir' ? 3.4 : bio === 'bald' || bio === 'alpine' ? 6 : 4.2, (x, h, z, d, side, ps) => {
       if (d < 1.9 || R() > dens + 0.1) return;
       if (this.openedByVista(x, z, d) || onPad(x, z, 6)) return;
@@ -447,7 +464,7 @@ export class World {
       const r = R();
       if (r < 0.05 + rk * 0.14) {
         const s = 0.25 + R() * R() * (d > 4 ? 1.9 : 0.6);
-        add(bio === 'alpine' || bio === 'bald' ? 'rock' : 'mossrock', x, h + s * 0.12, z, R() * 7, s, s * (0.6 + R() * 0.7), 0, (R() - 0.5) * 0.3, [0.9, 0.92, 0.9]);
+        add(rock.sharp ? 'slab' : bio === 'alpine' || bio === 'bald' ? 'rock' : 'mossrock', x, h + s * 0.12, z, R() * 7, s, s * (0.6 + R() * 0.7), 0, (R() - 0.5) * 0.3, rock.tint);
       } else if (r < 0.085 + rk * 0.14 && d > 3.6 && bio !== 'bald' && bio !== 'alpine') {
         add('log', x, h + 0.16, z, R() * 7, 0.6 + R() * 0.7, undefined, 0, (R() - 0.5) * 0.15);
       }
@@ -469,11 +486,16 @@ export class World {
         if (R() > 0.7) continue;
         const [x, h, z] = at(R() * 4, (R() - 0.5) * (R() < 0.6 ? 1.3 : 2.6));
         const s = 0.04 + R() * R() * (0.14 + rk * 0.2);
-        add('stone', x, h + s * 0.08, z, R() * 7, s, s * (0.7 + R()), 0, 0, [0.95, 0.9, 0.82]);
+        add(rock.sharp ? 'slab' : 'stone', x, h + s * 0.08, z, R() * 7, s, s * (rock.sharp ? 0.6 + R() * 0.6 : 0.7 + R()), rock.sharp ? (R() - 0.5) * 0.7 : 0, rock.sharp ? (R() - 0.5) * 0.7 : 0, rock.tint);
       }
       if ((bio === 'sprucefir' || bio === 'rhodo' || bio === 'hardwood') && R() < 0.14) {
         const [x, h, z] = at(R() * 4, (R() - 0.5) * 0.8);
         add('root', x, h - 0.015, z, heading + (R() - 0.5) * 1.2, 0.5 + R() * 0.5, 0.5);
+      }
+      // New Jersey boardwalk and Maine bog bridges over the wet flats
+      if (((mile > 1353 && mile < 1356) || (mile > 1990 && noise2(p.s / 260, 9) > 0.62)) && Math.abs(grade) < 0.05) for (let t = 0; t < 4; t += 0.36) {
+        const [x, h, z] = at(t, 0);
+        add('bogboard', x, h + 0.07, z, heading + (R() - 0.5) * 0.06, 0.8, 1, 0, 0, [0.95, 0.9, 0.82]);
       }
       // rhododendron tunnel: arching stems on both sides
       if (bio === 'rhodo') for (const side of [-1, 1]) {

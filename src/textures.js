@@ -190,6 +190,7 @@ export function makeTextures() {
   T.bark = bark('#54463a', '#1c130c', '#8d7a66', 0.6);
   T.barkPale = bark('#a09a8a', '#3d362c', '#d2ccbc', 0.35, true);
   T.barkFir = bark('#4d3b30', '#21140d', '#86705f', 0.9);
+  T.barkBirch = bark('#dcd8cc', '#2c2823', '#f4f1e8', 0.08, true);
 
   // forest floor: litter, needles, moss
   {
@@ -245,6 +246,40 @@ export function makeTextures() {
       for (let k = 0; k < 6; k++) { x += (r() - 0.3) * 30; y += (r() - 0.5) * 24; g.lineTo(x, y); } g.stroke();
     }
     T.rock = tex(c, 7);
+  }
+  { // hand-laid field stone with mortar joints (CCC work)
+    const [c, g] = canvas(512, 512);
+    g.fillStyle = '#6d675c'; g.fillRect(0, 0, 512, 512);
+    for (let y = 0; y < 512;) {
+      const h = 46 + r() * 40;
+      for (let x = -r() * 60; x < 512;) {
+        const w = 55 + r() * 90, l = 34 + r() * 26;
+        for (const ox of [0, 512]) {
+          g.fillStyle = `hsl(${24 + r() * 30},${5 + r() * 14}%,${l}%)`;
+          g.beginPath(); g.roundRect(x + ox + 3, y + 3, w - 6, h - 6, 10 + r() * 16); g.fill();
+          for (let i = 0; i < 40; i++) { g.fillStyle = r() < 0.5 ? 'rgba(0,0,0,0.18)' : r() < 0.85 ? 'rgba(255,250,230,0.16)' : 'rgba(120,140,60,0.25)'; g.beginPath(); g.arc(x + ox + 6 + r() * (w - 12), y + 6 + r() * (h - 12), 1 + r() * 4, 0, 7); g.fill(); }
+        }
+        x += w;
+      }
+      y += h;
+    }
+    T.stonewall = tex(c, 4);
+  }
+  { // corrugated steel roofing, a little rusty
+    const [c, g] = canvas(256, 256);
+    for (let x = 0; x < 256; x++) { const l = 52 + Math.sin(x / 256 * Math.PI * 24) * 18; g.fillStyle = `hsl(200,6%,${l}%)`; g.fillRect(x, 0, 1, 256); }
+    for (let i = 0; i < 500; i++) { g.fillStyle = `rgba(120,70,30,${r() * 0.14})`; g.fillRect(r() * 256, r() * 256, 2 + r() * 6, 4 + r() * 26); }
+    T.metal = tex(c, 2);
+  }
+  { // weathered wooden shingles
+    const [c, g] = canvas(256, 256);
+    g.fillStyle = '#3f372d'; g.fillRect(0, 0, 256, 256);
+    for (let y = 0; y < 256; y += 32) for (let x = (y / 32) % 2 ? -12 : 0; x < 256;) {
+      const w = 18 + r() * 20;
+      g.fillStyle = `hsl(${28 + r() * 16},${8 + r() * 14}%,${30 + r() * 22}%)`; g.fillRect(x + 1, y + 2, w - 2, 30);
+      x += w;
+    }
+    T.shingle = tex(c, 4);
   }
   { // sawn planks for shelters
     const [c, g] = canvas(512, 512);

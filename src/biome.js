@@ -22,7 +22,7 @@ export function biomeAt(mi, ele, lat) {
 }
 export function rockiness(mi, biome) {
   if (biome === 'alpine') return 1;
-  if (mi > 1190 && mi < 1297) return 0.95;          // "Rocksylvania"
+  if (mi > 1190 && mi < 1297) return 1.25;          // "Rocksylvania"
   if (mi > 1755) return 0.7;                        // New Hampshire and Maine
   return Math.max(0, noise2(mi * 1.3, 51) - 0.45) * 1.6;
 }
