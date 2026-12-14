@@ -1,3 +1,4 @@
+import { zoneAt, zoneFade } from './places.js';
 // Terrain (three levels of detail), streamed vegetation and distant tree impostors.
 import * as THREE from 'three';
 import * as D from './data.js';
@@ -77,6 +78,7 @@ export function groundH(x, z, info) {
     h += (noise2(x * 0.02, z * 0.02) - 0.5) * 6;
   }
   for (const p of pads) {
+    if (p.carve) { h -= p.carve(x, z); continue; }   // cliffs cut below a viewpoint
     if (p.clear) continue;                      // cleared of plants only
     const q = Math.hypot(x - p.x, z - p.z);
     if (q < p.r + 7) h = lerp(p.y, h, smooth(p.r, p.r + 7, q));
@@ -126,7 +128,7 @@ export function makeMaterials(T) {
   const M = {
     oak: leaf(T.oak, 0.05), beech: leaf(T.beech, 0.06, 1.4), rhodo: leaf(T.rhodo, 0.035, 0.7), laurel: leaf(T.laurel, 0.035, 0.7),
     azalea: leaf(T.azalea, 0.035, 0.9), needle: leaf(T.needle, 0.03, 0.5), fern: leaf(T.fern, 0.05), grass: leaf(T.grass, 0.07),
-    herb: leaf(T.herb, 0.05), twig: leaf(T.twig, 0.012, 0.1),
+    herb: leaf(T.herb, 0.05), drygrass: leaf(T.drygrass, 0.09, 1.2), pinklaurel: leaf(T.pinklaurel, 0.03, 0.9), twig: leaf(T.twig, 0.012, 0.1),
     bark: solid(T.bark, 0.92, 1.3), barkPale: solid(T.barkPale, 0.85, 1.0), barkFir: solid(T.barkFir, 0.95, 1.3),
     rock: solid(T.rock, 0.82, 1.4), mossrock: solid(T.rock, 0.88, 1.4, 'moss'), mosslog: solid(T.bark, 0.9, 1.2, 'moss'),
     plank: solid(T.plank, 0.8, 1.0, ''), stonewall: solid(T.stonewall, 0.9, 1), metal: solid(T.metal, 0.5, 1),
@@ -137,11 +139,14 @@ export function makeMaterials(T) {
   M.ground = atmo(new THREE.MeshStandardMaterial({ roughness: 0.93, vertexColors: true, map: T.litter.map }), 'ground', (sh) => {
     Object.assign(sh.uniforms, { tMoss: { value: T.moss.map }, tDirt: { value: T.dirt.map }, tRock: { value: T.rock.map },
       nLit: { value: T.litter.normal }, nDirt: { value: T.dirt.normal }, nRock: { value: T.rock.normal } });
-    sh.vertexShader = 'attribute float aTrail; attribute vec3 aMix; varying float vTrail; varying vec3 vMix;\n' +
-      sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vTrail=aTrail; vMix=aMix;');
-    sh.fragmentShader = `uniform sampler2D tMoss,tDirt,tRock,nLit,nDirt,nRock; varying float vTrail; varying vec3 vMix;
+    sh.vertexShader = 'attribute float aTrail; attribute vec3 aMix; attribute vec4 aFx; varying float vTrail; varying vec3 vMix; varying vec4 vFx;\n' +
+      sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vTrail=aTrail; vMix=aMix; vFx=aFx;');
+    sh.fragmentShader = `uniform sampler2D tMoss,tDirt,tRock,nLit,nDirt,nRock; varying float vTrail; varying vec3 vMix; varying vec4 vFx;
       float gh(vec2 p){ return fract(sin(dot(p,vec2(127.1,311.7)))*43758.55); }
       float gn(vec2 p){ vec2 i=floor(p),f=fract(p); f=f*f*(3.-2.*f); return mix(mix(gh(i),gh(i+vec2(1,0)),f.x),mix(gh(i+vec2(0,1)),gh(i+vec2(1,1)),f.x),f.y); }
+      float joint(vec2 p){ vec2 i=floor(p),f=fract(p); float a=8.,b=8.;      // distance to the nearest cell edge: rock joints
+        for(int y=-1;y<=1;y++) for(int x=-1;x<=1;x++){ vec2 c=vec2(x,y); float d=length(c+vec2(gh(i+c),gh(i+c+17.3))-f); if(d<a){b=a;a=d;} else if(d<b) b=d; }
+        return b-a; }
     ` + sh.fragmentShader
       .replace('#include <map_fragment>', `
         vec2 w = vW.xz;
@@ -157,7 +162,27 @@ export function makeMaterials(T) {
         float trail = 1.0 - smoothstep(tw-0.13, tw+0.13, abs(vTrail));
         vec3 dirt = texture2D(tDirt, w*0.55).rgb*(0.85+0.3*gn(w*0.23));
         dirt = mix(dirt, texture2D(tRock, w*0.45).rgb*0.9, wr*0.8);
-        diffuseColor.rgb *= mix(g, dirt, trail)*(0.86+0.28*gn(w*0.06));`)
+        // golden meadow with a mown grass path
+        vec3 gold = vec3(0.23,0.17,0.075)*(0.55+0.9*gn(w*2.7))*(0.8+0.4*gn(w*0.4));
+        g = mix(g, gold, vFx.z);
+        dirt = mix(dirt, vec3(0.2,0.17,0.045)*(0.75+0.5*gn(w*4.0)), vFx.z);
+        vec3 surf = mix(g, dirt, trail);
+        if (vFx.y > 0.001) {                                   // cracked bedrock, lichen and quartz veins
+          float lum = texture2D(tRock, w*0.19).g*0.7 + texture2D(tRock, w*0.71).g*0.3;
+          vec3 bed = vec3(0.34,0.33,0.3)*(0.25+2.6*lum)*(0.7+0.5*gn(w*0.4)+0.2*gn(w*7.0));
+          bed = mix(bed, vec3(0.2,0.23,0.12), smoothstep(0.62,0.78,gn(w*1.1+7.0))*0.75);
+          bed *= 0.5 + 0.5*smoothstep(0.0,0.08, joint(vec2(w.x*0.42, w.y*0.7) + vec2(gn(w*1.3), gn(w*1.1+9.0))*0.22) + (gn(w*0.7)-0.4)*0.07);
+          bed = mix(bed, vec3(0.7,0.69,0.66), (1.0-smoothstep(0.006,0.02,abs(fract(w.x*0.23+w.y*0.11+gn(w*0.45)*0.35+gn(w*2.1)*0.06)-0.5)))*smoothstep(0.62,0.8,gn(w*0.21+5.0))*vFx.w*0.4);
+          float cover = smoothstep(0.34,0.46, gn(w*0.13+3.0)*0.55 + vFx.y*0.45);
+          surf = mix(surf, bed, cover*vFx.y);
+        }
+        if (vFx.x > 0.001) {                                   // wind-packed snow and ice
+          surf = mix(surf, surf*vec3(0.75,0.6,0.5), vFx.x);
+          float sn = smoothstep(0.4,0.56, gn(w*0.33)*0.55 + gn(w*1.7)*0.3 + gn(w*6.0)*0.15 + 0.04);
+          surf = mix(surf, vec3(0.72,0.76,0.84)*(0.88+0.2*gn(w*3.0)), sn*vFx.x);
+          surf = mix(surf, vec3(0.55,0.63,0.75)*(0.85+0.25*gn(w*2.2)), trail*vFx.x);
+        }
+        diffuseColor.rgb *= surf*(0.86+0.28*gn(w*0.06));`)
       .replace('#include <normal_fragment_maps>', `
         { vec3 tn = mix(texture2D(nLit, w*0.42).xyz, texture2D(nDirt, w*0.55).xyz, trail);
           tn = mix(tn, texture2D(nRock, w*0.3).xyz, wr*(1.0-trail*0.6))*2.0-1.0;
@@ -200,10 +225,26 @@ const uImp = { value: 70 };
 
 /* ---------- vertex colouring shared by distant terrain ---------- */
 const COL = new THREE.Color();
+let farmland = false;                // set while the hiker is near the Pinnacle
 function farColor(out, x, z, h, mi, lat, dPath) {
   if (h < 1) return { c: out.setRGB(0.05, 0.11, 0.17), f: 0 };
-  const b = biomeAt(mi, h, lat);
+  let b = biomeAt(mi, h, lat);
   const v = noise2(x * 0.0021, z * 0.0021), v2 = noise2(x * 0.009, z * 0.009);
+  if (b === 'snow') {
+    if (dPath < 260 + v2 * 200) return { c: out.setRGB(0.55 + v * 0.2, 0.58 + v * 0.2, 0.64 + v * 0.2), f: 0.12 };
+    b = 'sprucefir';
+  }
+  if (b === 'ledge') {
+    if (dPath < 60 + v2 * 80) return { c: out.setRGB(0.24 + v2 * 0.1, 0.23 + v2 * 0.1, 0.19 + v2 * 0.08), f: 0.1 };
+    b = 'sprucefir';
+  }
+  if (farmland && h < 235 && dPath > 250) {                                  // the patchwork below the Pennsylvania ridge
+    const k = hash2(Math.floor((x + z * 0.35) / 190), Math.floor((z - x * 0.35) / 150));
+    if (noise2(x * 0.0016 + 31, z * 0.0016) < 0.66) {
+      const F = [[0.1, 0.2, 0.04], [0.25, 0.2, 0.08], [0.15, 0.09, 0.05], [0.17, 0.23, 0.06], [0.06, 0.12, 0.03]][Math.floor(k * 5) % 5];
+      return { c: out.setRGB(F[0], F[1], F[2]), f: 0.08 };
+    }
+  }
   if (b === 'alpine') return { c: out.setRGB(0.2 + v * 0.1, 0.19 + v * 0.09, 0.15 + v * 0.07), f: 0.15 };
   if (b === 'bald' && dPath < 420) return { c: out.setRGB(0.16 + v * 0.08, 0.21 + v2 * 0.07, 0.05), f: 0.1 };
   const conifer = b === 'sprucefir' || b === 'pine' || (lat > 43.4 && h > 700);
@@ -239,6 +280,8 @@ function gridNormals(g, n) {
 
 /* ---------- the rock underfoot, region by region ---------- */
 export function regionRock(mi) {
+  const zone = zoneAt(mi);
+  if (zone?.rock) return { tint: zone.rock, sharp: !!zone.sharp };
   if (mi > 2185) return { tint: [1.14, 0.99, 0.91], sharp: true };    // Katahdin: pinkish-grey granite blocks
   if (mi > 1755) return { tint: [0.98, 1.04, 0.92], sharp: mi < 1935 };   // Whites and Mahoosucs: lichened schist
   if (mi > 1190 && mi < 1297) return { tint: [1.16, 1.13, 1.06], sharp: true };  // Pennsylvania: pale angular sandstone
@@ -250,8 +293,8 @@ export function regionRock(mi) {
 /* ---------- the world ---------- */
 const CAP = { oak: 500, beech: 420, maple: 300, sapling: 700, spruce: 620, fir: 620, tallspruce: 360, krumm: 260, pole: 520, rhodo: 420,
   laurel: 500, azalea: 260, bush: 700, greenrhodo: 300, fern: 2400, grass: 5200, herb: 2400, rock: 300, mossrock: 420, stone: 1500,
-  log: 90, step: 260, root: 200, blaze: 40, post: 30, trunk: 30, birch: 420, slab: 900, bogboard: 500 };
-const SHADOWLESS = new Set(['grass', 'herb', 'blaze']);
+  log: 90, step: 260, root: 200, blaze: 40, post: 30, trunk: 30, snag: 200, drygrass: 13000, birch: 420, slab: 900, bogboard: 500 };
+const SHADOWLESS = new Set(['grass', 'herb', 'drygrass', 'blaze']);
 const M4 = new THREE.Matrix4(), Q = new THREE.Quaternion(), E = new THREE.Euler(), P3 = new THREE.Vector3(), S3 = new THREE.Vector3();
 
 export class World {
@@ -327,7 +370,7 @@ export class World {
   buildChunk(cx, cz) {
     const x0 = cx * CH, z0 = cz * CH, step = CH / (VN - 1);
     const g = gridGeo(VN), P = g.attributes.position.array, col = g.attributes.color.array;
-    const trail = new Float32Array(VN * VN), mix = new Float32Array(VN * VN * 3), info = {};
+    const trail = new Float32Array(VN * VN), mix = new Float32Array(VN * VN * 3), fx = new Float32Array(VN * VN * 4), info = {};
     const gi = nearest(x0 + CH / 2, z0 + CH / 2, 170);
     const mid = gi ? gi.s / D.MI : this.playerMile;
     const lat = D.latOf(z0), y0 = groundH(x0 + CH / 2, z0 + CH / 2);
@@ -343,12 +386,19 @@ export class World {
       if (bio === 'bald') { grass = 0.95; moss = 0.6; }
       if (bio === 'alpine') { rock = 0.55 + noise2(x * 0.11, z * 0.11) * 0.45; grass = 0.45; moss = 0.3; }
       if (info.d < 1.2) rock = rk * 0.6;
+      const mi = info.s >= 0 ? info.s / D.MI : mid, zone = zoneAt(mi);
+      if (zone) {
+        const f = zoneFade(zone, mi) * (1 - smooth(110, 165, info.d));
+        if (zone.slab) mix[k * 3 + 1] = Math.max(rock, 0.9 * f);
+        fx[k * 4] = (zone.snow || 0) * f; fx[k * 4 + 1] = (zone.slab || 0) * f; fx[k * 4 + 2] = (zone.straw || 0) * f; fx[k * 4 + 3] = zone.vein || 0;
+      }
       mix[k * 3] = moss; mix[k * 3 + 1] = rock; mix[k * 3 + 2] = grass;
       const t = 0.92 + noise2(x * 0.4, z * 0.4) * 0.16;
       col[k * 3] = t; col[k * 3 + 1] = t; col[k * 3 + 2] = t;
     }
     g.setAttribute('aTrail', new THREE.BufferAttribute(trail, 1));
     g.setAttribute('aMix', new THREE.BufferAttribute(mix, 3));
+    g.setAttribute('aFx', new THREE.BufferAttribute(fx, 4));
     g.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(VN * VN * 2), 2));
     // smooth normals from the height field, matching neighbours
     const N = g.attributes.normal.array, H = (i, j) => (i >= 0 && i < VN && j >= 0 && j < VN) ? P[(j * VN + i) * 3 + 1] : groundH(x0 + i * step, z0 + j * step);
@@ -409,33 +459,40 @@ export class World {
       sprucefir: [['spruce', 0.32], ['fir', 0.36], ['tallspruce', 0.12], ['pole', 0.14]],
       pine: [['pole', 0.3], ['tallspruce', 0.28], ['spruce', 0.2], ['fir', 0.14], ['sapling', 0.06]],
       bald: [['sapling', 0.004], ['fir', 0.004]],
-      alpine: [['krumm', 0.07]]
+      alpine: [['krumm', 0.07]], ledge: [['krumm', 0.42]], snow: [['krumm', 0.12]]
     };
+    const zone = zoneAt(mid), straw = zone?.straw, open = bio === 'bald' || bio === 'alpine' || bio === 'ledge' || bio === 'snow';
     const mile = this.playerMile, rock = regionRock(mile), north = mile > 1513;
     if (north) {                                    // paper birch joins the woods from Massachusetts up
       TREES.hardwood = [['birch', 0.34], ['maple', 0.24], ['beech', 0.2], ['sapling', 0.18]];
       TREES.sprucefir = [['spruce', 0.3], ['fir', 0.34], ['tallspruce', 0.1], ['pole', 0.1], ['birch', 0.1]];
     }
-    scatter(bio === 'pine' || bio === 'sprucefir' ? 3.4 : bio === 'bald' || bio === 'alpine' ? 6 : 4.2, (x, h, z, d, side, ps) => {
+    if (zone?.id === 'kuwohi') TREES.sprucefir = [['spruce', 0.3], ['fir', 0.36], ['snag', 0.24]];
+    scatter(bio === 'pine' || bio === 'sprucefir' ? 3.4 : bio === 'ledge' ? 2.8 : open ? 6 : 4.2, (x, h, z, d, side, ps) => {
       if (d < 1.9 || R() > dens + 0.1) return;
-      if (this.openedByVista(x, z, d) || onPad(x, z, 6)) return;
-      const w = bio === 'bald' || bio === 'alpine' ? 0 : windowed(ps, side);
+      if ((zone?.id !== 'kuwohi' && this.openedByVista(x, z, d)) || onPad(x, z, 6)) return;
+      const w = open ? 0 : windowed(ps, side);
+      if (straw) return;
+      if (bio === 'ledge' && (d < 4.5 || noise2(x * 0.07, z * 0.07) < 0.52)) return;
+      if (bio === 'snow' && d < 9) return;
       if (d < 70 && R() < w) return;
       const n = pick(TREES[bio]); if (!n) return;
       if (n === 'krumm' && d < 3.5) return;
-      const s = (0.72 + R() * 0.6) * (n === 'krumm' ? 0.65 : 1);
+      const s = (0.72 + R() * 0.6) * (n !== 'krumm' ? 1 : bio === 'ledge' ? (zone?.vein ? 0.55 : 1.05) : 0.65);
       const lean = d < 5 ? -side * 0.05 : (R() - 0.5) * 0.08;
       add(n, x, h - 0.05, z, R() * 7, s * (d < 3 ? 0.75 : 1), s, (R() - 0.5) * 0.08, lean);
     });
 
     const SHRUBS = {
       hardwood: [['bush', 0.24], ['sapling', 0.07]], laurel: [['laurel', 0.55], ['bush', 0.14]], rhodo: [['greenrhodo', 0.35], ['bush', 0.1]],
-      sprucefir: [['fir', 0.09], ['bush', 0.04]], pine: [['fir', 0.05]], bald: [['azalea', 0.26], ['bush', 0.12]], alpine: [['krumm', 0.07], ['bush', 0.04]]
+      sprucefir: [['fir', 0.09], ['bush', 0.04]], pine: [['fir', 0.05]], bald: [['azalea', 0.26], ['bush', 0.12]], alpine: [['krumm', 0.07], ['bush', 0.04]],
+      ledge: [['krumm', 0.16], ['bush', 0.03]], snow: []
     };
     scatter(2.9, (x, h, z, d, side, ps) => {
       if (d < 1.5 || onPad(x, z, 1) || R() > dens) return;
       if (bio === 'bald' && noise2(x * 0.06, z * 0.06) < (d < 9 ? 0.4 : 0.6)) return;
       const w = windowed(ps, side);
+      if ((straw && (d < 35 || R() > 0.12)) || (bio === 'ledge' && d < 3.5)) return;
       const n = pick(SHRUBS[bio]); if (!n) return;
       if (d < 30 && R() < w * 0.75) return;
       let s = 0.6 + R() * 0.7;
@@ -447,25 +504,31 @@ export class World {
     const COVER = {
       hardwood: [['herb', 0.3], ['fern', 0.1], ['grass', 0.14]], laurel: [['herb', 0.18], ['fern', 0.08], ['grass', 0.16]],
       rhodo: [['fern', 0.3], ['herb', 0.14]], sprucefir: [['fern', 0.22], ['herb', 0.08]], pine: [['herb', 0.14], ['fern', 0.16], ['grass', 0.08]],
-      bald: [['grass', 0.72], ['herb', 0.2]], alpine: [['grass', 0.16]]
+      bald: [['grass', 0.72], ['herb', 0.2]], alpine: [['grass', 0.16]],
+      ledge: [['drygrass', 0.1]], snow: [['drygrass', 0.14]]
     };
     scatter(1.05, (x, h, z, d, side) => {
       if (d < 0.75 || onPad(x, z, 0)) return;
       const patch = noise2(x * 0.11 + 40, z * 0.11), r = R();
+      if (straw) {                                              // waist-high dry grass, thick to the path edge
+        if (d < 1.0 || R() > dens + 0.2) return;
+        for (let i = 0; i < 3; i++) { const s = 0.55 + R() * 0.6, t = R(); add('drygrass', x + (R() - 0.5) * 1.1, h - 0.03, z + (R() - 0.5) * 1.1, R() * 7, s, s * (d < 2 ? 0.8 : 1.1 + R() * 0.5), (R() - 0.5) * 0.25, (R() - 0.5) * 0.25, [0.8 + t * 0.35, 0.8 + t * 0.32, 0.78 + R() * 0.3]); }
+        return;
+      }
       if (r > dens * (0.45 + patch * 1.1)) return;
       let n = pick(COVER[bio]); if (!n) return;
       if (d < 2.6 && (bio === 'hardwood' || bio === 'laurel') && R() < 0.5) n = 'grass';
-      const s = (0.5 + R() * 0.75) * (d < 1.4 ? 0.55 : 1) * (bio === 'bald' || bio === 'alpine' ? 0.62 : 1);
-      add(n, x, h - 0.02, z, R() * 7, s);
+      const s = (0.5 + R() * 0.75) * (d < 1.4 ? 0.55 : 1) * (open ? 0.62 : 1);
+      add(n, x, h - 0.02, z, R() * 7, s, s, 0, 0, n === 'drygrass' ? (bio === 'snow' ? [0.34, 0.27, 0.22] : [0.55, 0.52, 0.45]) : undefined);
     });
     // rocks, logs, mossy boulders
     scatter(5, (x, h, z, d, side) => {
-      if (d < 1.6 || onPad(x, z, 1)) return;
+      if (d < 1.6 || onPad(x, z, 1) || straw) return;
       const r = R();
       if (r < 0.05 + rk * 0.14) {
         const s = 0.25 + R() * R() * (d > 4 ? 1.9 : 0.6);
-        add(rock.sharp ? 'slab' : bio === 'alpine' || bio === 'bald' ? 'rock' : 'mossrock', x, h + s * 0.12, z, R() * 7, s, s * (0.6 + R() * 0.7), 0, (R() - 0.5) * 0.3, rock.tint);
-      } else if (r < 0.085 + rk * 0.14 && d > 3.6 && bio !== 'bald' && bio !== 'alpine') {
+        add(rock.sharp ? 'slab' : open ? 'rock' : 'mossrock', x, h + s * 0.12, z, R() * 7, s, s * (0.6 + R() * 0.7), 0, (R() - 0.5) * 0.3, rock.tint);
+      } else if (r < 0.085 + rk * 0.14 && d > 3.6 && !open) {
         add('log', x, h + 0.16, z, R() * 7, 0.6 + R() * 0.7, undefined, 0, (R() - 0.5) * 0.15);
       }
     });
@@ -477,13 +540,13 @@ export class World {
       const heading = Math.atan2(-fx, -fz), grade = (q.y - p.y) / 4, u = Math.round(p.s / 4);
       const at = (along, lat) => { const x = p.x + fx * along + rx * lat, z = p.z + fz * along + rz * lat; return [x, groundH(x, z), z]; };
       // log steps on the steep pitches
-      if (bio !== 'alpine' && bio !== 'bald' && Math.abs(grade) > 0.13 && hash2(u >> 5, 3) > 0.35) for (const t of [0.4, 2.4]) {
+      if (!open && Math.abs(grade) > 0.13 && hash2(u >> 5, 3) > 0.35) for (const t of [0.4, 2.4]) {
         const [x, h, z] = at(t, (R() - 0.5) * 0.2);
         add('step', x, h + 0.04, z, heading + (R() - 0.5) * 0.25, 0.75 + R() * 0.2, 0.9);
       }
       const stones = 1 + rk * 7;
       for (let i = 0; i < stones; i++) {
-        if (R() > 0.7) continue;
+        if (straw || R() > 0.7) continue;
         const [x, h, z] = at(R() * 4, (R() - 0.5) * (R() < 0.6 ? 1.3 : 2.6));
         const s = 0.04 + R() * R() * (0.14 + rk * 0.2);
         add(rock.sharp ? 'slab' : 'stone', x, h + s * 0.08, z, R() * 7, s, s * (rock.sharp ? 0.6 + R() * 0.6 : 0.7 + R()), rock.sharp ? (R() - 0.5) * 0.7 : 0, rock.sharp ? (R() - 0.5) * 0.7 : 0, rock.tint);
@@ -493,7 +556,8 @@ export class World {
         add('root', x, h - 0.015, z, heading + (R() - 0.5) * 1.2, 0.5 + R() * 0.5, 0.5);
       }
       // New Jersey boardwalk and Maine bog bridges over the wet flats
-      if (((mile > 1353 && mile < 1356) || (mile > 1990 && noise2(p.s / 260, 9) > 0.62)) && Math.abs(grade) < 0.05) for (let t = 0; t < 4; t += 0.36) {
+      const bm = p.s / D.MI;
+      if (((bm > 1933.75 && bm < 1933.98) || (bm > 1934.33 && bm < 1934.55) || (mile > 1353 && mile < 1356) || (mile > 1990 && noise2(p.s / 260, 9) > 0.62)) && Math.abs(grade) < 0.05) for (let t = 0; t < 4; t += 0.36) {
         const [x, h, z] = at(t, 0);
         add('bogboard', x, h + 0.07, z, heading + (R() - 0.5) * 0.06, 0.8, 1, 0, 0, [0.95, 0.9, 0.82]);
       }
@@ -506,12 +570,11 @@ export class World {
       // white blazes: on a trunk in the woods, on a post or rock in the open
       if (u % 16 === 0) {
         const side = hash2(u, 9) < 0.5 ? -1 : 1, [x, h, z] = at(2, side * 1.55);
-        const open = bio === 'bald' || bio === 'alpine';
         add(open ? 'post' : 'trunk', x, h - 0.05, z, 0, 1);
         add('blaze', x + Math.sin(heading) * (open ? 0.085 : 0.17), h + 1.4, z + Math.cos(heading) * (open ? 0.085 : 0.17), heading, 1, 1, 0, 0, [1, 1, 1]);
       }
       // cairns above treeline
-      if (bio === 'alpine' && u % 7 === 0) {
+      if ((bio === 'alpine' && u % 7 === 0) || ((bio === 'ledge' || bio === 'snow') && u % 15 === 0)) {
         const [x, h, z] = at(1, (hash2(u, 4) < 0.5 ? -1 : 1) * 1.5);
         for (let i = 0; i < 4; i++) add('stone', x, h + 0.1 + i * 0.17, z, R() * 7, 0.3 - i * 0.05, 0.3, 0, 0, [1.05, 1.03, 0.98]);
       }
@@ -524,7 +587,7 @@ export class World {
     const count = {};
     for (const [dist, c] of list) {
       for (const [name, a] of Object.entries(c.items)) {
-        if ((name === 'grass' || name === 'herb' || name === 'fern' || name === 'stone') && dist > this.q.ground) continue;
+        if ((name === 'grass' || name === 'herb' || name === 'fern' || name === 'stone' || name === 'drygrass') && dist > this.q.ground) continue;
         const have = count[name] || 0, n = Math.min(a.c.length / 3, CAP[name] - have);
         if (n <= 0) continue;
         if (!a.fm) { a.fm = new Float32Array(a.m); a.fc = new Float32Array(a.c); }
@@ -566,7 +629,7 @@ export class World {
       const h = groundH(x, z, info);
       if (info.d < 6 || h < 2 || onPad(x, z, 4)) continue;
       const mi = info.s >= 0 ? info.s / D.MI : this.playerMile, b = biomeAt(mi, h, D.latOf(z));
-      if (b === 'alpine' || (b === 'bald' && info.d < 420) || this.openedByVista(x, z, info.d)) continue;
+      if (b === 'alpine' || (b === 'bald' && info.d < 420) || ((b === 'snow' || b === 'ledge') && info.d < 110) || (farmland && h < 235 && noise2(x * 0.0016 + 31, z * 0.0016) < 0.66) || this.openedByVista(x, z, info.d)) continue;
       const con = b === 'sprucefir' || b === 'pine' ? hash2(i, j + 3) < 0.85 : hash2(i, j + 3) < 0.12;
       const s = 0.7 + hash2(i + 5, j) * 0.7, w = (con ? 6 : 10) * s, ht = (con ? 13 : 10.5) * s;
       M4.compose(P3.set(x, h - 1.2, z), Q.setFromEuler(E.set(0, hash2(i, j + 11) * 7, 0)), S3.set(w, ht, w));
@@ -598,6 +661,7 @@ export class World {
   // stream around the player; budget = how many chunks to build this frame
   update(px, pz, s, budget = 1) {
     this.playerMile = s / D.MI;
+    farmland = this.playerMile > 1224 && this.playerMile < 1236;
     if (needsPathIndex(s)) { buildPathIndex(s); this.setVistas(s); }
     const R = this.q.r, k = Math.ceil(R / CH), pcx = Math.floor(px / CH), pcz = Math.floor(pz / CH);
     const want = [];

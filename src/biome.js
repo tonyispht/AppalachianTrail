@@ -1,3 +1,4 @@
+import { zoneAt } from './places.js';
 // Which kind of country the trail is in: from real elevation, latitude and published mileage.
 import { noise2 } from './util.js';
 
@@ -11,6 +12,8 @@ export function biomeAt(mi, ele, lat) {
   const treeline = north ? (lat > 45.5 ? 1100 : 1360) : 9999;
   const fir = north ? 850 : mid ? 800 : lat > 37.5 ? 1500 : 1660;
   const n = noise2(mi * 0.9, 3.3), m = noise2(mi * 1.7, 11.1), k = noise2(mi * 0.45, 27.5);
+  const zone = zoneAt(mi);
+  if (zone?.bio) return zone.bio;
   if (ele > treeline) return 'alpine';
   if (isBald(mi)) return 'bald';
   if (ele > fir + (n - 0.5) * 120) return 'sprucefir';
@@ -22,8 +25,10 @@ export function biomeAt(mi, ele, lat) {
 }
 export function rockiness(mi, biome) {
   if (biome === 'alpine') return 1;
+  if (biome === 'ledge') return 0.9;
+  if (biome === 'snow') return 0.8;
   if (mi > 1190 && mi < 1297) return 1.25;          // "Rocksylvania"
   if (mi > 1755) return 0.7;                        // New Hampshire and Maine
   return Math.max(0, noise2(mi * 1.3, 51) - 0.45) * 1.6;
 }
-export const BIOME_NAME = { alpine: 'Alpine zone', bald: 'Open bald', sprucefir: 'Spruce-fir forest', rhodo: 'Rhododendron tunnel', laurel: 'Mountain laurel woods', pine: 'Conifer stand', hardwood: 'Hardwood forest' };
+export const BIOME_NAME = { ledge: 'Bare summit ledges', snow: 'Snowbound summit', alpine: 'Alpine zone', bald: 'Open bald', sprucefir: 'Spruce-fir forest', rhodo: 'Rhododendron tunnel', laurel: 'Mountain laurel woods', pine: 'Conifer stand', hardwood: 'Hardwood forest' };

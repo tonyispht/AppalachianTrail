@@ -25,6 +25,10 @@ so treat them as recognisable likenesses.
   Grayson Highlands ponies, Dragon's Tooth, McAfee Knob, the Washington Monument in
   Maryland, the Lemon Squeezer, Mount Greylock's tower, Mount Washington's summit,
   Mahoosuc Notch and the Katahdin sign.
+- **Matched to reference photos:** McAfee Knob's overhanging ledge, Moosilauke's
+  snowy summit, Killington's bedrock and stunted fir, Baldpate's granite dome, the
+  Pinnacle's stacked ledges over farmland, the Kuwohi tower and Max Patch's golden
+  meadow. Moosilauke is snow-covered in every season.
 - **Woods and rock:** rock colour and shape change by region (Pennsylvania's sharp
   sandstone, Katahdin's granite), with birches in the north and bog boards on wet
   flats.

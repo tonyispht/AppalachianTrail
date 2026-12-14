@@ -159,6 +159,7 @@ export function makeSpecies() {
       quad(t, [o.clone().add(V(0, -L * 0.22, 0)), e.clone().add(V(0, -L * 0.22, 0)), e.clone().add(V(0, L * 0.22, 0)), o.clone().add(V(0, L * 0.22, 0))], V(-d.z, 0.6, d.x).normalize(), 1);
     }
     sp('pole', [[w, 'bark'], [t, 'twig']]);
+    sp('snag', [[w, 'barkPale'], [t, 'twig']]);   // dead grey fir
     sp('trunk', [[w, 'bark']]); // the blazed tree beside the tread: no twigs in your face
   }
   // rhododendron: many crooked stems that arch up and over toward +x (the trail)
@@ -202,6 +203,7 @@ export function makeSpecies() {
   };
   tuft('grass', 'grass', 0.62, 0.4);
   tuft('herb', 'herb', 0.7, 0.55);
+  tuft('drygrass', 'drygrass', 0.62, 0.46);
   sp('rock', [[rockGeo(1, 2, 0.6), 'rock']]);
   sp('slab', [[rockGeo(3, 0, 0.55), 'rock']]);          // sharp, faceted blocks: sandstone and frost-split granite
   sp('mossrock', [[rockGeo(9, 2, 0.55), 'mossrock']]);

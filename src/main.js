@@ -387,7 +387,7 @@ function step(dt) {
   moteMat.size = night > 0.5 ? 0.12 : 0.035;
   moteMat.opacity = night > 0.5 ? 0.55 + 0.4 * Math.sin(t * 2.2) : 0.45 * (1 - fogNow);
 
-  audio.tick(dt, { night, open: lastBio === 'bald' || lastBio === 'alpine' ? 1 : 0, fire: !!active?.lit, t });
+  audio.tick(dt, { night, open: ['bald', 'alpine', 'ledge', 'snow'].includes(lastBio) ? 1 : 0, fire: !!active?.lit, t });
   if (!noRender) post.render(scene, camera, farScene, farCam, night);
 
   if ((toastT -= dt) <= 0) $('toast').style.opacity = 0;

@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import * as D from './data.js';
 import { atmo } from './sky.js';
 import { groundH, pads } from './world.js';
-import { rng, noise2 } from './util.js';
+import { rng, noise2, smooth } from './util.js';
 
 // mile = position on the published trail scale (checked against each place's map coordinates)
 export const SITES = [
@@ -13,7 +13,11 @@ export const SITES = [
   { m: 255.4, kind: 'maxpatch', name: 'Max Patch' },
   { m: 501.6, kind: 'ponies', name: 'Grayson Highlands ponies' },
   { m: 703.6, kind: 'tooth', name: "Dragon's Tooth" },
-  { m: 714.4, kind: 'mcafee', name: 'McAfee Knob ledge' },
+  { m: 714.42, kind: 'mcafee', name: 'McAfee Knob ledge' },
+  { m: 1230.1, kind: 'pinnacle', name: 'The Pinnacle' },
+  { m: 1701.81, kind: 'killington', name: 'Killington ledges' },
+  { m: 1804.06, kind: 'moosilauke', name: 'Mount Moosilauke summit' },
+  { m: 1934.14, kind: 'baldpate', name: 'Baldpate granite dome' },
   { m: 1046.0, kind: 'jug', name: 'Washington Monument, Maryland' },
   { m: 1389.1, kind: 'squeezer', name: 'The Lemon Squeezer' },
   { m: 1593.1, kind: 'greylock', name: 'Mount Greylock memorial tower' },
@@ -58,6 +62,31 @@ function label(lines, w, h, bg, fg) {
   const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), atmo(new THREE.MeshStandardMaterial({ map: t, roughness: 0.6 }), 'sign'));
   m.userData.text = true; return m;
 }
+// a squared-off block of bedded stone with ragged edges
+function block(G, mat, w, h, d, x, y, z, seed, yaw = 0, tilt = 0) {
+  const g = new THREE.BoxGeometry(w, h, d, Math.max(2, Math.round(w * 1.6)), 2, Math.max(2, Math.round(d * 1.6))), p = g.attributes.position, uv = g.attributes.uv;
+  for (let i = 0; i < p.count; i++) {
+    const X = p.getX(i), Y = p.getY(i), Z = p.getZ(i), j = (a, b) => (noise2(a * 1.9 + seed, b * 1.9 - seed) - 0.5);
+    p.setXYZ(i, X + j(Y, Z) * 0.55, Y + j(X, Z) * Math.min(0.3, h * 0.5), Z + j(X, Y) * 0.55);
+    uv.setXY(i, (X + Z) * 0.24 + seed * 0.13, (Y + Z * 0.5) * 0.3);
+  }
+  g.computeVertexNormals();
+  const m = finish(new THREE.Mesh(paint(g), mat)); m.position.set(x, y, z); m.rotation.set(tilt, yaw, tilt * 0.7); G.add(m); return m;
+}
+// a tuft of leaf cards, used for the pines and blossom the instanced forest cannot place exactly
+function foliage(G, mat, x, y, z, rx, ry, n, size, R) {
+  for (let i = 0; i < n; i++) {
+    const m = new THREE.Mesh(paint(new THREE.PlaneGeometry(size, size)), mat);
+    m.position.set(x + (R() - 0.5) * rx * 2, y + (R() - 0.5) * ry * 2, z + (R() - 0.5) * rx * 2);
+    m.rotation.set((R() - 0.5) * 1.6, R() * 6.3, (R() - 0.5) * 1.2); m.castShadow = true; G.add(m);
+  }
+}
+function pine(G, M, x, y, z, h, R) {
+  const bend = (R() - 0.5) * 0.3;
+  const t = finish(new THREE.Mesh(paint(new THREE.CylinderGeometry(0.06, 0.16, h, 6)), M.bark));
+  t.position.set(x + bend * h * 0.5, y + h / 2 - 0.2, z); t.rotation.z = -bend; G.add(t);
+  for (let k = 0; k < 4; k++) foliage(G, M.needle, x + bend * h * (0.5 + k * 0.16) + (R() - 0.5) * 1.1, y + h * (0.55 + k * 0.15), z + (R() - 0.5), 0.6, 0.14, 22, 0.55 - k * 0.05, R);
+}
 function cairn(G, mat, x, y, z, s, seed) { for (let i = 0; i < 5; i++) crag(G, mat, s * (1 - i * 0.14), s * 0.34, s * (0.9 - i * 0.12), x, y + i * s * 0.48, z, seed + i, 0.25, i * 1.3); }
 
 function pony(G, coat, mane, x, y, z, yaw, s, graze) {
@@ -84,21 +113,30 @@ const BUILD = {
     p.position.set(1.35, c.h(1.4, 1) + 0.72, 0.9); p.rotation.set(-0.35, -Math.PI * 0.72, 0, 'YXZ'); c.G.add(p);
   },
   kuwohi(c) {
-    const conc = plain(0xa9a69c), dark = plain(0x55524b), x = 16, z = 6, base = c.h(x, z), top = base + 13.7;
-    cyl(c.G, conc, 1.3, 1.7, 14, x, base + 6.6, z);
-    cyl(c.G, conc, 5.2, 3.4, 0.7, x, top, z, 32);
-    cyl(c.G, dark, 0.5, 0.5, 2.3, x, top + 1.45, z, 10);
-    cyl(c.G, conc, 3.6, 5.4, 0.45, x, top + 2.75, z, 32);
-    const N = 60;                                    // the long sweeping ramp
+    const conc = plain(0xc3bcab), rail = plain(0x9aa0a3, 0.4), roof = plain(0xa89f8c), x = 17, z = 6, base = c.h(x, z), top = base + 13;
+    conc.emissive.set(0x1c1a16); roof.emissive.set(0x2a2721);
+    cyl(c.G, conc, 1.15, 1.35, 14, x, base + 6, z);
+    cyl(c.G, conc, 5.4, 4.6, 0.8, x, top, z, 36);
+    const wallG = new THREE.CylinderGeometry(5.4, 5.4, 1.0, 36, 1, true);
+    const wm = atmo(new THREE.MeshStandardMaterial({ color: 0xc3bcab, roughness: 0.9, side: THREE.DoubleSide, emissive: 0x1c1a16 }), 'lmw');
+    const ring = new THREE.Mesh(wallG, wm); ring.position.set(x, top + 0.8, z); c.G.add(ring);
+    cyl(c.G, conc, 0.5, 0.55, 3.4, x, top + 2, z, 12);
+    cyl(c.G, roof, 4.6, 4.9, 0.3, x, top + 3.8, z, 36);
+    cyl(c.G, roof, 1.0, 4.6, 0.4, x, top + 4.1, z, 36);
+    const N = 70, turn = Math.PI * 2 * 1.05;            // the long sweeping ramp
+    const at = (k) => { const a = -2.4 + k * turn, r = 13 - k * 7; return [x + Math.cos(a) * r, base + 0.2 + k * (top - base - 0.2), z + Math.sin(a) * r, a]; };
     for (let i = 0; i < N; i++) {
-      const k = (i + 0.5) / N, a = -2.4 + k * Math.PI * 2 * 1.05, r = 12.5 - k * 6.3, y = base + 0.2 + k * (top - base - 0.2);
-      const a2 = a + Math.PI * 2 * 1.05 / N, r2 = r - 6.3 / N, len = Math.hypot(Math.cos(a2) * r2 - Math.cos(a) * r, Math.sin(a2) * r2 - Math.sin(a) * r) + 0.25;
-      const px = x + Math.cos(a) * r, pz = z + Math.sin(a) * r;
-      box(c.G, conc, len, 0.35, 2.0, px, y, pz, Math.atan2(-(Math.sin(a2) * r2 - Math.sin(a) * r), Math.cos(a2) * r2 - Math.cos(a) * r), Math.atan((top - base) / N / len));
-      for (const s of [-1, 1]) box(c.G, dark, 0.08, 1.0, 0.08, x + Math.cos(a) * (r + s * 0.95), y + 0.65, z + Math.sin(a) * (r + s * 0.95));
-      if (i % 9 === 4) cyl(c.G, conc, 0.22, 0.28, y - base + 0.6, px, (y + base - 0.6) / 2, pz, 8);
+      const A = at(i / N), B = at((i + 1) / N), dx = B[0] - A[0], dy = B[1] - A[1], dz = B[2] - A[2], l = Math.hypot(dx, dz);
+      const mx = (A[0] + B[0]) / 2, my = (A[1] + B[1]) / 2, mz = (A[2] + B[2]) / 2, yaw = Math.atan2(-dz, dx), pitch = Math.atan(dy / l), a = (A[3] + B[3]) / 2;
+      box(c.G, conc, l + 0.3, 0.75, 2.1, mx, my, mz, yaw, pitch);
+      for (const s of [-1, 1]) {
+        const ox = mx + Math.cos(a) * s, oz = mz + Math.sin(a) * s;
+        box(c.G, rail, l + 0.3, 0.09, 0.09, ox, my + 1.3, oz, yaw, pitch);
+        if (i % 2 === 0) box(c.G, rail, 0.07, 0.95, 0.07, ox, my + 0.85, oz);
+      }
+      if (i % 17 === 9) cyl(c.G, conc, 0.45, 0.55, my - base + 0.8, mx, (my + base - 0.8) / 2 - 0.2, mz, 10);
     }
-    c.clear(x, z, 15);
+    c.clear(x, z, 14.5);
   },
   bunion(c) {
     const slate = tinted(c.M.rock, 0xc4bcb0);
@@ -135,25 +173,98 @@ const BUILD = {
     c.clear(9, 2, 10);
   },
   mcafee(c) {
-    const stone = tinted(c.M.rock, 0xf0e2c8), y = c.h(3, 4);
-    stone.emissive.set(0x2c2820);
-    // the famous overhanging anvil: a thick slab jutting from the ridge, tip raised over empty air.
-    // drawn as a side profile so it reads from the trail approaching it
-    const shape = new THREE.Shape([[2.5, 0.4], [7, 1.2], [11, 2.6], [17, 4.6], [17.4, 5.3], [13, 5.4], [7, 4.4], [2.5, 3.6]].map(([x, h]) => new THREE.Vector2(x, h)));
-    const g = new THREE.ExtrudeGeometry(shape, { depth: 4.2, bevelEnabled: true, bevelSize: 0.35, bevelThickness: 0.35, bevelSegments: 2 });
-    const p = g.attributes.position;
-    for (let i = 0; i < p.count; i++) {
-      const x = p.getX(i), h = p.getY(i), taper = 1 - Math.min(1, Math.max(0, (x - 7) / 11)) * 0.6;
-      p.setZ(i, 2.1 + (p.getZ(i) - 2.1) * taper + (noise2(x * 0.9, h * 2.3) - 0.5) * 0.8);
-      p.setY(i, h + (noise2(x * 1.7, p.getZ(i) * 0.8) - 0.5) * 0.35);
+    const stone = tinted(c.M.rock, 0xffffff, 0.85);
+    stone.color.setRGB(1.6, 1.55, 1.45); stone.emissive.set(0x35322c);
+    const zc = 5, y0 = c.h(2.5, zc);
+    c.carve(4.2, zc, 17, 17);                                 // the valley falls away beneath it
+    // cliff body, bed upon bed, then the thin lip that reaches far out over the drop
+    let y = y0 - 17, i = 0;
+    while (y < y0 - 2.4) {
+      const h = 1.3 + c.R() * 1.6, reach = 8.6 + (y - y0 + 17) * 0.12 + c.R() * 0.8, w = 7.5 + c.R() * 1.5;
+      block(c.G, stone, reach - 2.5, h * 1.08, w, (reach + 2.5) / 2, y + h / 2, zc + (c.R() - 0.5), ++i * 3.1);
+      y += h;
     }
-    g.computeVertexNormals();
-    const m = finish(new THREE.Mesh(paint(scaleUV(g, 0.22, 0.22)), stone)); m.position.set(0, y, 7); c.G.add(m);
-    for (let i = 0; i < 14; i++) {                      // the cliff it grows out of
-      const x = 3.2 + c.R() * 3.6, z = 6.5 + c.R() * 5.5, k = i / 14;
-      crag(c.G, stone, 2.0, 1.9, 1.9, x, y - 1.6 + k * 3.6, z, i * 5, 0.35, c.R() * 6);
+    block(c.G, stone, 8.8, 1.1, 6.6, 7.0, y0 - 1.75, zc, 41);
+    block(c.G, stone, 11.6, 0.75, 5.8, 8.6, y0 - 0.85, zc + 0.1, 57);
+    block(c.G, stone, 14.6, 0.55, 5.0, 10.0, y0 - 0.2, zc - 0.1, 73);
+    block(c.G, stone, 4.0, 0.8, 7.4, 4.4, y0 + 0.15, zc + 0.4, 91);
+    for (const [x, z, h] of [[3.6, zc + 3.4, 3.4], [4.8, zc + 4.6, 2.6], [3.2, zc + 6.5, 4.1], [6, zc + 4.2, 1.7]]) pine(c.G, c.M, x, c.h(x, z) > y0 - 2 ? c.h(x, z) : y0, z, h, c.R);
+    for (let k = 0; k < 9; k++) {                               // laurel rooted in the cracks of the face
+      const x = 3.4 + c.R() * 5, yy = y0 + 0.35 - c.R() * 2.4, z = zc - 4.3 - c.R() * 0.8;
+      foliage(c.G, k % 3 ? c.M.pinklaurel : c.M.rhodo, x, yy, z, 0.55, 0.4, 10, 0.8, c.R);
     }
-    c.clear(11, 7, 13); c.clear(6, -4, 8);
+    c.clear(8, zc - 9, 8); c.clear(12, zc, 9);
+  },
+  pinnacle(c) {
+    const stone = tinted(c.M.rock, 0xffffff, 0.9);
+    stone.color.setRGB(1.3, 1.3, 1.32); stone.emissive.set(0x222224);
+    const y0 = c.h(2.2, 4);
+    c.carve(5.5, 6, 45, 34);
+    // shelves of broken quartzite stacked at the lip
+    for (let z = -8; z <= 20; z += 2.3) {
+      const rows = 3 + Math.round(noise2(z * 0.23, 3) * 3);
+      for (let r = 0; r < rows; r++) {
+        const w = 1.9 + c.R() * 1.6, x = 3.6 + (rows - r) * 0.38 + c.R() * 0.9;
+        block(c.G, stone, w, 0.42 + c.R() * 0.22, 1.7 + c.R() * 1.2, x, y0 - 2.05 + r * 0.42 + c.R() * 0.14, z + (c.R() - 0.5), z * 3 + r, (c.R() - 0.5) * 0.5, (c.R() - 0.5) * 0.14);
+      }
+      for (let k = 0; k < 3; k++) block(c.G, stone, 2.4, 1.8 + c.R(), 2.6, 5.6 + c.R() * 1.2, y0 - 4 - k * 2.3, z + c.R(), z * 7 + k);
+    }
+    for (let k = 0; k < 10; k++) { const x = 2.2 + c.R() * 2.4, z = -6 + c.R() * 22; foliage(c.G, c.M.drygrass, x, c.h(x, z) + 0.18, z, 0.18, 0.05, 4, 0.38, c.R); }
+    const bird = new THREE.Group(), dark = plain(0x17130f);
+    for (const s of [-1, 1]) box(bird, dark, 1.1, 0.05, 0.34, s * 0.55, 0.06 * 1, 0, 0, s * 0.18);
+    box(bird, dark, 0.18, 0.14, 0.7, 0, 0, 0);
+    c.G.add(bird);
+    c.ticks.push((t) => { const a = t * 0.22; bird.position.set(26 + Math.cos(a) * 11, y0 + 7 + Math.sin(a * 2) * 1.2, 16 + Math.sin(a) * 11); bird.rotation.set(0, -a, 0.22); });
+    c.clear(15, -8, 11); c.clear(15, 8, 12); c.clear(15, 24, 11); c.clear(44, 8, 30); c.clear(42, -28, 22); c.clear(42, 44, 22);
+  },
+  killington(c) {
+    const stone = tinted(c.M.rock, 0xffffff, 0.92);
+    stone.color.setRGB(1.3, 1.27, 1.16);
+    for (let i = 0; i < 34; i++) {                              // broad jointed slabs breaking the surface
+      const s = c.R() < 0.5 ? -1 : 1, x = s * (2.4 + c.R() * c.R() * 10), z = -18 + c.R() * 36, w = 1.4 + c.R() * 2.6;
+      block(c.G, stone, w, 0.34, w * (0.6 + c.R() * 0.6), x, c.h(x, z) + 0.02 + c.R() * 0.08, z, i * 2.3, c.R() * 3, (c.R() - 0.5) * 0.16);
+    }
+    c.clear(10, 2, 9); c.clear(14, 16, 12);
+  },
+  moosilauke(c) {
+    const dark = tinted(c.M.rock, 0x8a817a), snow = plain(0xe8eef8, 0.6);
+    snow.emissive.set(0x1a2230);
+    // the great cairn, rimed on the windward side
+    for (let i = 0; i < 90; i++) {
+      const k = c.R(), a = c.R() * 6.283, rad = (1 - k) * 1.9 * Math.sqrt(c.R()) , x = 3.4 + Math.cos(a) * rad, z = 7 + Math.sin(a) * rad, s = 0.22 + c.R() * 0.25;
+      crag(c.G, dark, s * 1.5, s * 0.6, s, x, c.h(3.4, 7) + k * 1.7 + 0.1, z, i, 0.4, c.R() * 6, (c.R() - 0.5) * 0.4);
+      if (i % 5 === 0) crag(c.G, snow, s, s * 0.22, s * 0.7, x, c.h(3.4, 7) + k * 1.7 + 0.1 + s * 0.5, z, i + 200, 0.3, c.R() * 6);
+    }
+    for (let off = -14; off < 26; off += 1.1) for (const lat of [-1.25, 1.25]) {    // stones edging the tread
+      if (c.R() < 0.3) continue;
+      const [x, z] = c.trail(off + c.R() * 0.5, lat + (c.R() - 0.5) * 0.7), s = 0.07 + c.R() * c.R() * 0.22;
+      crag(c.G, dark, s * 1.2, s * 0.8, s, x, c.h(x, z) + s * 0.25, z, off * 5 + lat, 0.45, c.R() * 6);
+    }
+    // the leaning orange sign, crusted with rime
+    const sign = new THREE.Group(); const sy = c.h(-2.3, 4); sign.position.set(-2.3, sy, 4); sign.rotation.z = -0.22; c.G.add(sign);
+    box(sign, c.M.bark, 0.14, 2.3, 0.12, 0, 0.9, 0.06);
+    const p = label(['YOU ARE ON', 'CARRIAGE ROAD', '← SOUTH &', 'TO RAVINE LODGE'], 1.15, 0.82, '#c8621c', '#1c120a');
+    p.position.set(0, 1.95, -0.01); p.rotation.y = Math.PI; sign.add(p);
+    box(sign, c.M.plank, 1.2, 0.86, 0.06, 0, 1.95, 0.04);
+    for (let i = 0; i < 12; i++) crag(sign, snow, 0.09 + c.R() * 0.1, 0.05, 0.07, 0.56 + c.R() * 0.12, 1.6 + i * 0.065, 0.02, i, 0.4);
+    crag(c.G, dark, 0.45, 0.4, 0.4, -2.4, sy + 0.1, 4.1, 5, 0.4);
+  },
+  baldpate(c) {
+    const pale = tinted(c.M.rock, 0xffffff, 0.85);
+    pale.color.setRGB(1.4, 1.4, 1.38);
+    const cx = 2.5, cz = 4, grey = tinted(c.M.rock, 0xa6a8a6);      // the low, flat summit cairn
+    for (let i = 0; i < 90; i++) {
+      const k = c.R() * c.R(), a = c.R() * 6.283, rad = (1 - k) * 1.6 * Math.sqrt(c.R()), x = cx + Math.cos(a) * rad, z = cz + Math.sin(a) * rad, s = 0.2 + c.R() * 0.2;
+      crag(c.G, i % 3 ? grey : pale, s * 1.4, s * 0.45, s, x, c.h(cx, cz) + k * 0.95 + 0.09, z, i * 1.7, 0.3, c.R() * 6, (c.R() - 0.5) * 0.2);
+    }
+    for (let i = 0; i < 16; i++) { const x = (c.R() < 0.5 ? -1 : 1) * (2.6 + c.R() * 9), z = -14 + c.R() * 28, w = 2 + c.R() * 3; block(c.G, pale, w, 0.26, w * 0.7, x, c.h(x, z), z, i * 4.1, c.R() * 3, (c.R() - 0.5) * 0.12); }
+    // the wooden ladder up a rock step beside the dome
+    const lx = -3.4, lz = 12, y = c.h(lx, lz);
+    block(c.G, pale, 3.4, 2.4, 2.6, lx - 0.2, y + 0.6, lz + 2.1, 88, 0.1);
+    const lad = new THREE.Group(); lad.position.set(lx, y, lz); lad.rotation.x = 0.55; c.G.add(lad);
+    for (const s of [-0.34, 0.34]) box(lad, c.M.plank, 0.1, 2.7, 0.12, s, 1.3, 0);
+    for (let i = 0; i < 8; i++) box(lad, c.M.plank, 0.76, 0.08, 0.1, 0, 0.25 + i * 0.32, -0.02);
+    c.clear(8, 4, 10); c.clear(0, 6, 7);
   },
   jug(c) {
     const x = 9, z = 4, y = c.h(x, z);             // 40 ft tall, 24 ft across: a stone milk jug
@@ -228,8 +339,23 @@ export function buildSite(scene, W, site) {
   const toWorld = (x, z) => [p.x + fz * side * x + fx * z, p.z - fx * side * x + fz * z];
   const mine = [];
   const ctx = {
-    G, M: W.M, rock: W.M.rock, R: rng(Math.round(site.m * 7) + 99), animals: [], glows: [],
+    G, M: W.M, rock: W.M.rock, ticks: [], R: rng(Math.round(site.m * 7) + 99), animals: [], glows: [],
     h: (x, z) => groundH(...toWorld(x, z)),
+    // a point beside the real tread, `off` metres further up the trail
+    trail: (off, lat) => {
+      const q = D.pathPos(s + off, {}), r = D.pathPos(s + off + 3, {}), l = Math.hypot(r.x - q.x, r.z - q.z) || 1;
+      const wx = q.x - (r.z - q.z) / l * lat - p.x, wz = q.z + (r.x - q.x) / l * lat - p.z;
+      return [(wx * fz - wz * fx) * side, wx * fx + wz * fz];
+    },
+    // cut the ground away beyond local x0, to `depth` metres, for `half` metres either side of zc
+    carve: (x0, zc, half, depth) => {
+      const carve = (wx, wz) => {
+        const dx = wx - p.x, dz = wz - p.z, x = (dx * fz - dz * fx) * side, z = dx * fx + dz * fz;
+        if (x < x0 || x > 140 || Math.abs(z - zc) > half + 8) return 0;
+        return depth * smooth(x0, x0 + 3.5, x) * (1 - smooth(80, 140, x)) * (1 - smooth(half - 6, half + 8, Math.abs(z - zc)));
+      };
+      const pad = { x: p.x, z: p.z, y: 0, r: -999, carve }; pads.push(pad); mine.push(pad);
+    },
     clear: (x, z, r) => { const [wx, wz] = toWorld(x, z); const pad = { x: wx, z: wz, y: 0, r, clear: true }; pads.push(pad); mine.push(pad); }
   };
   BUILD[site.kind](ctx);
@@ -241,6 +367,7 @@ export function buildSite(scene, W, site) {
     tick(t, night) {
       for (const n of ctx.animals) if (n.userData.graze) n.rotation.x = 1.35 + Math.sin(t * 0.55 + n.userData.p) * 0.28; else n.rotation.x = Math.sin(t * 0.4 + n.userData.p) * 0.12;
       for (const m of ctx.glows) m.emissiveIntensity = night * 2;
+      for (const f of ctx.ticks) f(t);
     },
     dispose() {
       scene.remove(G); G.traverse((o) => { if (o.geometry) o.geometry.dispose(); });
