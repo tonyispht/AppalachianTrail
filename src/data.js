@@ -66,20 +66,25 @@ export const lonAt = (s) => cr(LON, s);
 export const eleAt = (s) => cr(ELE, s);
 export const gradeAt = (s) => (eleAt(s + 15) - eleAt(s - 15)) / 30;
 
+// The public elevation data smooths off the sharp pitches and a screen flattens what is left, so the
+// scene is drawn VEX times taller around the hiker. eleAt and gradeAt stay true for everything shown.
+export const VEX = 1.6;
+let datum = 0;
+export const rY = (e) => datum + (e - datum) * VEX;        // true elevation -> scene height
+export const trueY = (y) => datum + (y - datum) / VEX;     // scene height -> true elevation
+const farRaw = (lat, lon) => { const h = FAR.at(lat, lon); return Number.isNaN(h) ? 200 : h; };
 export function demNear(lat, lon) {
   const h = NEAR.at(lat, lon);
-  return Number.isNaN(h) ? demFar(lat, lon) : h;
+  return rY(Number.isNaN(h) ? farRaw(lat, lon) : h);
 }
-export function demFar(lat, lon) {
-  const h = FAR.at(lat, lon);
-  return Number.isNaN(h) ? 200 : h;
-}
+export function demFar(lat, lon) { return rY(farRaw(lat, lon)); }
 
 // Local flat frame in metres: x east, z south, y elevation
 export const frame = { lat0: 34.6, lon0: -84.2, kx: 91600, kz: 110950, id: 0 };
 export function setFrame(s) {
   frame.lat0 = latAt(s); frame.lon0 = lonAt(s);
   frame.kx = 111320 * Math.cos(frame.lat0 * Math.PI / 180);
+  datum = eleAt(s);
   frame.id++;
 }
 export const latOf = (z) => frame.lat0 - z / frame.kz;
@@ -87,7 +92,7 @@ export const lonOf = (x) => frame.lon0 + x / frame.kx;
 export function pathPos(s, out) {
   out.x = (lonAt(s) - frame.lon0) * frame.kx;
   out.z = -(latAt(s) - frame.lat0) * frame.kz;
-  out.y = eleAt(s);
+  out.y = rY(eleAt(s));
   return out;
 }
 

@@ -415,7 +415,7 @@ export class World {
     const gi = nearest(x0 + CH / 2, z0 + CH / 2, 170);
     const mid = gi ? gi.s / D.MI : this.playerMile;
     const lat = D.latOf(z0), y0 = groundH(x0 + CH / 2, z0 + CH / 2);
-    const bio = biomeAt(mid, gi ? gi.y : y0, lat), rk = rockiness(mid, bio);
+    const bio = biomeAt(mid, D.trueY(gi ? gi.y : y0), lat), rk = rockiness(mid, bio);
     for (let j = 0; j < VN; j++) for (let i = 0; i < VN; i++) {
       const k = j * VN + i, x = x0 + i * step, z = z0 + j * step, h = groundH(x, z, info);
       P[k * 3] = x; P[k * 3 + 1] = h; P[k * 3 + 2] = z;
@@ -486,7 +486,7 @@ export class World {
       if (v === undefined) {
         const s = Math.round(ps / 60) * 60, a = D.pathPos(s - 12, {}), b = D.pathPos(s + 12, {}), l = Math.hypot(b.x - a.x, b.z - a.z) || 1;
         const rx = -(b.z - a.z) / l * side, rz = (b.x - a.x) / l * side;
-        const drop = D.eleAt(s) - demXZ((a.x + b.x) / 2 + rx * 260, (a.z + b.z) / 2 + rz * 260);
+        const drop = D.eleAt(s) - D.trueY(demXZ((a.x + b.x) / 2 + rx * 260, (a.z + b.z) / 2 + rz * 260));
         v = drop > 40 && noise2(s / 320, side * 7.3) > 0.42 ? smooth(40, 90, drop) * 0.92 : 0;
         openCache.set(k, v);
       }
@@ -581,7 +581,7 @@ export class World {
       const heading = Math.atan2(-fx, -fz), grade = (q.y - p.y) / 4, u = Math.round(p.s / 4);
       const at = (along, lat) => { const x = p.x + fx * along + rx * lat, z = p.z + fz * along + rz * lat; return [x, groundH(x, z), z]; };
       // log steps on the steep pitches
-      if (!open && Math.abs(grade) > 0.13 && hash2(u >> 5, 3) > 0.35) for (const t of [0.4, 2.4]) {
+      if (!open && Math.abs(grade) > 0.2 && hash2(u >> 5, 3) > 0.35) for (const t of [0.4, 2.4]) {
         const [x, h, z] = at(t, (R() - 0.5) * 0.2);
         add('step', x, h + 0.04, z, heading + (R() - 0.5) * 0.25, 0.75 + R() * 0.2, 0.9);
       }
@@ -668,9 +668,10 @@ export class World {
       const x = (i + hash2(i, j)) * S, z = (j + hash2(j, i + 7)) * S;
       if ((x - cx) ** 2 + (z - cz) ** 2 > half * half) continue;
       const h = groundH(x, z, info);
-      if (info.d < 6 || h < 2 || onPad(x, z, 4)) continue;
-      const mi = info.s >= 0 ? info.s / D.MI : this.playerMile, b = biomeAt(mi, h, D.latOf(z));
-      if (b === 'alpine' || (b === 'bald' && info.d < 420) || ((b === 'snow' || b === 'ledge') && info.d < 110) || (farmland && h < 235 && noise2(x * 0.0016 + 31, z * 0.0016) < 0.66) || this.openedByVista(x, z, info.d)) continue;
+      const e = D.trueY(h);
+      if (info.d < 6 || e < 2 || onPad(x, z, 4)) continue;
+      const mi = info.s >= 0 ? info.s / D.MI : this.playerMile, b = biomeAt(mi, e, D.latOf(z));
+      if (b === 'alpine' || (b === 'bald' && info.d < 420) || ((b === 'snow' || b === 'ledge') && info.d < 110) || (farmland && e < 235 && noise2(x * 0.0016 + 31, z * 0.0016) < 0.66) || this.openedByVista(x, z, info.d)) continue;
       const con = b === 'sprucefir' || b === 'pine' ? hash2(i, j + 3) < 0.85 : hash2(i, j + 3) < 0.12;
       const s = 0.7 + hash2(i + 5, j) * 0.7, w = (con ? 6 : 10) * s, ht = (con ? 13 : 10.5) * s;
       M4.compose(P3.set(x, h - 1.2, z), Q.setFromEuler(E.set(0, hash2(i, j + 11) * 7, 0)), S3.set(w, ht, w));
@@ -689,8 +690,8 @@ export class World {
     for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
       const k = j * n + i, ox = map(i / (n - 1) * 2 - 1), oz = map(j / (n - 1) * 2 - 1), x = cx + ox, z = cz + oz;
       const lat = D.latOf(z), lon = D.lonOf(x), d = Math.hypot(ox, oz);
-      const h = d < 2000 ? D.demNear(lat, lon) : D.demFar(lat, lon);
-      P[k * 3] = x; P[k * 3 + 1] = Math.max(h, 0) - d * d / 12.8e6 - 2; P[k * 3 + 2] = z;     // earth curvature
+      const h = D.trueY(d < 2000 ? D.demNear(lat, lon) : D.demFar(lat, lon));
+      P[k * 3] = x; P[k * 3 + 1] = D.rY(Math.max(h, 0)) - d * d / 12.8e6 - 2; P[k * 3 + 2] = z;     // earth curvature
       const { c, f } = farColor(COL, x, z, h, this.playerMile, lat, d);
       C[k * 3] = c.r; C[k * 3 + 1] = c.g; C[k * 3 + 2] = c.b; F[k] = f;
     }

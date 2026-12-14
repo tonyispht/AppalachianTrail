@@ -346,7 +346,7 @@ function step(dt) {
   if (Math.hypot(P.x, P.z) > 3500) { rebase(); D.pathPos(S.s, P); warm(); }
   ensureShelter(); ensureSites();
   const ele = P.y, lat = D.latAt(S.s), m = mile();
-  lastBio = biomeAt(m, ele, lat);
+  lastBio = biomeAt(m, D.eleAt(S.s), lat);
   world.update(P.x, P.z, S.s, 2);
 
   // weather and light
@@ -373,11 +373,11 @@ function step(dt) {
   const want = dirAt(S.s);
   let diff = Math.atan2(Math.sin(want - heading), Math.cos(want - heading));
   heading += diff * Math.min(1, dt * (1.4 + curSpeed * 0.25));
-  gradeS = lerp(gradeS, clamp(D.gradeAt(S.s), -0.35, 0.35), Math.min(1, dt * 2));
+  gradeS = lerp(gradeS, clamp(D.gradeAt(S.s) * D.VEX, -0.55, 0.55), Math.min(1, dt * 2));
   const bob = walking ? Math.min(1, curSpeed) : 0;
   camera.position.set(P.x + Math.cos(heading) * Math.sin(phase) * 0.035 * bob, 0, P.z - Math.sin(heading) * Math.sin(phase) * 0.035 * bob);
   camera.position.y = groundH(P.x, P.z) + 1.68 + Math.abs(Math.sin(phase)) * 0.055 * bob;
-  camera.rotation.set(Math.atan(gradeS) * 0.55 - 0.03 + pitchOff, heading + yawOff, Math.sin(phase) * 0.004 * bob, 'YXZ');
+  camera.rotation.set(Math.atan(gradeS) * (gradeS < 0 ? 0.5 : 0.22) - 0.03 + pitchOff, heading + yawOff, Math.sin(phase) * 0.004 * bob, 'YXZ');
   if (mode === 'camp' && active) {
     const v = active.views[camp.type === 'eat' ? 'eat' : 'sleep'];
     camera.position.copy(v.eye); camera.lookAt(v.at);
