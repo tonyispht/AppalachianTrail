@@ -1,6 +1,6 @@
 // All sound is synthesised: wind, birds, crickets, footsteps, campfire.
 export function makeAudio() {
-  let ctx, master, wind, windF, noise, birdT = 1, cricketT = 0, fireT = 0, on = true;
+  let ctx, master, wind, windF, noise, rainG, birdT = 1, cricketT = 0, fireT = 0, on = true;
   function start() {
     if (ctx) { ctx.resume(); return; }
     const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return;
@@ -12,6 +12,11 @@ export function makeAudio() {
     windF = ctx.createBiquadFilter(); windF.type = 'lowpass'; windF.frequency.value = 500;
     wind = ctx.createGain(); wind.gain.value = 0.15;
     src.connect(windF).connect(wind).connect(master); src.start();
+    const hiss = ctx.createBuffer(1, ctx.sampleRate * 2, ctx.sampleRate), hd = hiss.getChannelData(0);
+    for (let i = 0; i < hd.length; i++) hd[i] = (Math.random() * 2 - 1) * (Math.random() < 0.002 ? 1 : 0.28);   // hiss plus drips
+    const rs = ctx.createBufferSource(), hp = ctx.createBiquadFilter(); rs.buffer = hiss; rs.loop = true;
+    hp.type = 'highpass'; hp.frequency.value = 900; rainG = ctx.createGain(); rainG.gain.value = 0;
+    rs.connect(hp).connect(rainG).connect(master); rs.start();
   }
   function tone(f0, f1, dur, vol, type = 'sine', delay = 0, pan = 0) {
     const t = ctx.currentTime + delay, o = ctx.createOscillator(), g = ctx.createGain();
@@ -31,13 +36,14 @@ export function makeAudio() {
     start,
     toggle() { on = !on; if (master) master.gain.value = on ? 0.7 : 0; return on; },
     get on() { return on; },
-    step(rocky) { if (!ctx) return; burst(rocky ? 1700 + Math.random() * 900 : 650 + Math.random() * 500, 0.8, rocky ? 0.09 : 0.14, rocky ? 0.3 : 0.45); },
-    tick(dt, { night, open, fire, t }) {
+    step(rocky, wet = 0) { if (!ctx) return; if (wet > 0.35 && Math.random() < wet * 0.8) burst(2600 + Math.random() * 2400, 0.6, 0.18, 0.22 * wet); burst(rocky ? 1700 + Math.random() * 900 : 650 + Math.random() * 500, 0.8, rocky ? 0.09 : 0.14, rocky ? 0.3 : 0.45); },
+    tick(dt, { night, open, fire, t, rain = 0 }) {
       if (!ctx) return;
+      rainG.gain.value = rain * 0.42;
       const gust = 0.5 + 0.5 * Math.sin(t * 0.17) * Math.sin(t * 0.071 + 2);
       wind.gain.value = 0.07 + open * 0.3 + gust * 0.1; windF.frequency.value = 320 + open * 500 + gust * 300;
       birdT -= dt;
-      if (night < 0.3 && birdT <= 0) {
+      if (night < 0.3 && birdT <= 0 && rain < 0.2) {
         birdT = 0.8 + Math.random() * 4;
         const base = 2200 + Math.random() * 2400, pan = Math.random() * 1.6 - 0.8, n = 1 + (Math.random() * 5 | 0);
         for (let i = 0; i < n; i++) tone(base * (1 + Math.random() * 0.2), base * (0.75 + Math.random() * 0.5), 0.07 + Math.random() * 0.12, 0.035, 'sine', i * 0.15, pan);

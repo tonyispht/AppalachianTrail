@@ -1,6 +1,7 @@
 // Every texture is painted on a canvas at start-up: no image files.
 import * as THREE from 'three';
 import { rng } from './util.js';
+import PHOTO from '../data/photo.js';
 
 function canvas(w, h) {
   const c = document.createElement('canvas'); c.width = w; c.height = h;
@@ -64,7 +65,21 @@ function tex(c, strength, srgb = true) {
   return { map, normal: normalFrom(c, strength, true) };
 }
 
-export function makeTextures() {
+// decode the embedded photo textures (bark, rock, leaf litter, moss, soil, gravel)
+export async function loadPhoto() {
+  const load = async (src, srgb) => {
+    const img = new Image(); img.src = src; await img.decode();
+    const x = new THREE.Texture(img);
+    if (srgb) x.colorSpace = THREE.SRGBColorSpace;
+    x.wrapS = x.wrapT = THREE.RepeatWrapping; x.anisotropy = 8; x.needsUpdate = true;
+    return x;
+  };
+  const out = {};
+  await Promise.all(Object.entries(PHOTO).map(async ([k, v]) => { out[k] = { map: await load(v.color, true), normal: await load(v.normal, false) }; }));
+  return out;
+}
+
+export function makeTextures(photo) {
   const r = rng(7);
   const T = {};
   const cluster = (hue, sat, lit, n, len, wid) => set(512, 512, [50, 86, 30], (g) => {
@@ -74,14 +89,15 @@ export function makeTextures() {
         len * (0.7 + r() * 0.6), wid * (0.7 + r() * 0.6), hue + (r() - 0.5) * 22, sat, lit * (0.6 + k * 0.5) + r() * 7);
     }
   });
-  T.oak = cluster(92, 52, 30, 170, 58, 32);
-  T.beech = cluster(78, 62, 37, 190, 46, 26);
+  T.oak = cluster(86, 40, 30, 380, 39, 21);
+  T.beech = cluster(76, 46, 35, 420, 32, 18);
   // rhododendron / laurel: whorls of long glossy leaves
   const whorl = (hue, lit, flower) => set(512, 512, flower ? [190, 190, 175] : [40, 74, 26], (g) => {
-    for (let k = 0; k < 17; k++) {
-      const x = 90 + r() * 332, y = 90 + r() * 332, n = 6 + (r() * 3 | 0), rot = r() * 7;
-      for (let i = 0; i < n; i++) leaf(g, x, y, rot + i / n * 6.283 + (r() - 0.5) * 0.3, 62 + r() * 30, 22 + r() * 8, hue + r() * 16, 48, lit + k * 0.7 + r() * 6);
-      if (flower && r() < 0.72) for (let i = 0; i < 26; i++) {
+    for (let k = 0; k < 34; k++) {
+      const x = 80 + r() * 352, y = 80 + r() * 352, n = 4 + (r() * 4 | 0), rot = r() * 7, fan = 2.4 + r() * 3.4;
+      g.strokeStyle = '#4a3a24'; g.lineWidth = 2.5; g.beginPath(); g.moveTo(x, y); g.lineTo(x + Math.sin(rot) * 34, y - Math.cos(rot) * 34); g.stroke();
+      for (let i = 0; i < n; i++) leaf(g, x + (r() - 0.5) * 14, y + (r() - 0.5) * 14, rot + (i / n - 0.5) * fan + (r() - 0.5) * 0.7, 36 + r() * 30, 17 + r() * 9, hue - 12 + r() * 30, 34 + r() * 16, lit - 3 + k * 0.4 + r() * 9);
+      if (flower && r() < 0.36) for (let i = 0; i < 26; i++) {
         const fx = x + (r() - 0.5) * 62, fy = y + (r() - 0.5) * 50, s = 6 + r() * 6;
         for (let p = 0; p < 5; p++) {
           g.fillStyle = `hsl(${flower[0] + r() * flower[3]},${flower[1]}%,${flower[2] + r() * 10}%)`;
@@ -307,5 +323,6 @@ export function makeTextures() {
     g.fillStyle = gr; g.fillRect(0, 0, 64, 64);
     T.dot = new THREE.CanvasTexture(c);
   }
+  Object.assign(T, photo);
   return T;
 }

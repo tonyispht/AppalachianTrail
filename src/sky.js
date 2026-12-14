@@ -6,11 +6,12 @@ const C = (h) => new THREE.Color(h);
 export const ATM = {
   uTime: { value: 0 }, uSunDir: { value: new THREE.Vector3(1, 0.5, 0) }, uSunCol: { value: C(0xffe2b0) },
   uHorizon: { value: C(0xbfd4e4) }, uZenith: { value: C(0x4f84c4) }, uAir: { value: C(0x6f93bd) },
-  uHaze: { value: 1 / 17000 }, uMist: { value: 0.001 }, uMistY: { value: 0 }, uNight: { value: 0 }
+  uHaze: { value: 1 / 17000 }, uMist: { value: 0.001 }, uMistY: { value: 0 }, uNight: { value: 0 },
+  uWet: { value: 0 }, uPool: { value: 0 }, uRain: { value: 0 }
 };
 
 export const SKY_GLSL = `
-uniform vec3 uSunDir, uSunCol, uHorizon, uZenith, uAir; uniform float uHaze, uMist, uMistY, uNight, uTime;
+uniform vec3 uSunDir, uSunCol, uHorizon, uZenith, uAir; uniform float uHaze, uMist, uMistY, uNight, uTime, uWet, uPool, uRain;
 vec3 skyBase(vec3 d){
   float up = clamp(d.y,0.0,1.0);
   vec3 c = mix(uHorizon, uZenith, pow(up,0.55));
@@ -46,6 +47,9 @@ export function atmo(mat, key, extra) {
         #endif
         vW = (modelMatrix*wp).xyz; }`);
     sh.fragmentShader = 'varying vec3 vW;\n' + SKY_GLSL + '\n' + sh.fragmentShader.replace('#include <fog_fragment>', 'gl_FragColor.rgb = atmosphere(gl_FragColor.rgb, vW, cameraPosition);');
+    sh.fragmentShader = sh.fragmentShader
+      .replace('#include <color_fragment>', '#include <color_fragment>\n diffuseColor.rgb *= 1.0 - 0.3*uWet;')     // wet things are darker
+      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n roughnessFactor *= 1.0 - 0.42*uWet;');   // and glossier
     if (extra) extra(sh);
   };
   mat.customProgramCacheKey = () => key;
@@ -75,15 +79,16 @@ export function makeSky() {
         c += uNight*(smoothstep(0.99984,0.99991,m)*vec3(1.5,1.55,1.6)*(0.7+0.5*n2(v.xz*240.0)) + pow(max(m,0.0),900.0)*0.18);
       }
       float s = dot(v,uSunDir);
-      c += uSunCol*smoothstep(0.99975,0.99988,s)*14.0*(1.0-uNight);
+      c += uSunCol*smoothstep(0.99975,0.99988,s)*14.0*(1.0-uNight)*(1.0-uRain);
       if(v.y>0.0){
         vec2 p = v.xz/(v.y+0.12)*1.3 + uTime*0.004;
         float f = fbm(p + fbm(p*1.7)*0.9);
-        float cl = smoothstep(0.46,0.78,f)*smoothstep(0.0,0.1,v.y);
+        float cl = mix(smoothstep(0.46,0.78,f)*smoothstep(0.0,0.1,v.y), 1.0, uRain*0.9);
         vec3 lit = mix(uHorizon*1.05, uSunCol*1.3, 0.35+0.5*pow(max(s,0.0),3.0));
         vec3 cc = mix(lit, uZenith*0.75+uHorizon*0.25, smoothstep(0.55,0.9,f));
         cc = mix(cc, vec3(0.025,0.032,0.055), uNight*0.92);
-        c = mix(c, cc, cl*0.82);
+        cc = mix(cc, (uHorizon*0.55+uZenith*0.25)*(0.55+0.7*f), uRain);
+        c = mix(c, cc, cl*mix(0.82,1.0,uRain));
       }
       c = mix(c, atmosphere(c, cameraPosition+v*400.0, cameraPosition), 0.75*exp(-max(v.y,0.0)*9.0));
       gl_FragColor = vec4(c,1.0);
@@ -98,9 +103,9 @@ const KEYS = [ // sun height -> horizon, zenith, air, sun colour, sun power, sky
   [-0.3, 0x0a1226, 0x02050f, 0x0a1020, 0x8899cc, 0.0, 0.10],
   [-0.08, 0x41395c, 0x121c3f, 0x2a2e50, 0xff7a5a, 0.0, 0.2],
   [0.02, 0xf2a071, 0x45609a, 0x6c6a94, 0xff8840, 1.6, 0.5],
-  [0.16, 0xf6d3a4, 0x5b8cc8, 0x7b94b8, 0xffc47c, 3.2, 0.85],
-  [0.45, 0xc4daea, 0x4a82c8, 0x6d95c2, 0xfff0d6, 4.1, 1.15],
-  [1.0, 0xb8d3ea, 0x3d76c2, 0x6791c4, 0xfff6e8, 4.3, 1.25]
+  [0.16, 0xf6d3a4, 0x5b8cc8, 0x7b94b8, 0xffbd72, 3.9, 0.85],
+  [0.45, 0xc4daea, 0x4a82c8, 0x6d95c2, 0xffe9c8, 5.0, 1.15],
+  [1.0, 0xb8d3ea, 0x3d76c2, 0x6791c4, 0xfff1dc, 5.2, 1.25]
 ];
 const A = C(0), B = C(0);
 const mixc = (out, a, b, t) => out.set(a).lerp(B.set(b), t);
@@ -110,13 +115,13 @@ export function makeLights(scene) {
   const sun = new THREE.DirectionalLight(0xffffff, 3);
   sun.castShadow = true;
   Object.assign(sun.shadow.camera, { left: -32, right: 32, top: 32, bottom: -32, near: 1, far: 140 });
-  sun.shadow.bias = -0.0005; sun.shadow.normalBias = 0.06;
+  sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.05; sun.shadow.radius = 2.2;
   scene.add(hemi, sun, sun.target);
   return { hemi, sun };
 }
 
 // hour 0..24, weather 0 (clear) .. 1 (fog)
-export function applyTime(hour, fog, L, farL) {
+export function applyTime(hour, fog, L, farL, rain = 0) {
   const day = (hour - 6.1) / 14.3;                  // sunrise 06:06, sunset 20:24
   const ang = day >= 0 && day <= 1 ? day * Math.PI : Math.PI + ((hour - 20.4 + 24) % 24) / 9.7 * Math.PI;
   const sy = Math.sin(ang) * (day >= 0 && day <= 1 ? 0.92 : 0.5);
@@ -129,10 +134,12 @@ export function applyTime(hour, fog, L, farL) {
   mixc(ATM.uAir.value, a[3], b[3], t); mixc(ATM.uSunCol.value, a[4], b[4], t);
   const night = 1 - smooth(-0.14, 0.04, y);
   ATM.uNight.value = night;
-  const power = lerp(a[5], b[5], t) * (1 - fog * 0.7), sky = lerp(a[6], b[6], t);
+  const power = lerp(a[5], b[5], t) * (1 - fog * 0.7) * (1 - rain * 0.88), sky = lerp(a[6], b[6], t);
   const grey = A.copy(ATM.uHorizon.value); const lum = grey.r * 0.3 + grey.g * 0.55 + grey.b * 0.15;
-  ATM.uZenith.value.lerp(B.setRGB(lum * 0.85, lum * 0.9, lum * 0.95), fog * 0.75);
-  ATM.uHorizon.value.lerp(B.setRGB(lum, lum * 1.02, lum * 1.03), fog * 0.6);
+  const dull = Math.max(fog * 0.75, rain * 0.85);
+  ATM.uZenith.value.lerp(B.setRGB(lum * 0.85, lum * 0.9, lum * 0.95), dull);
+  ATM.uHorizon.value.lerp(B.setRGB(lum, lum * 1.02, lum * 1.03), Math.max(fog * 0.6, rain * 0.8));
+  ATM.uHorizon.value.multiplyScalar(1 - rain * 0.3); ATM.uAir.value.lerp(ATM.uHorizon.value, rain * 0.6);
   for (const l of [L, farL]) {
     if (night > 0.5) { // moonlight
       l.sun.color.set(0x8ea8e0); l.sun.intensity = 0.55 * (night - 0.5) * 2 * (1 - fog * 0.6);
@@ -144,8 +151,8 @@ export function applyTime(hour, fog, L, farL) {
       l.dir.copy(ATM.uSunDir.value); l.dir.y = Math.max(0.06, l.dir.y); l.dir.normalize();
     }
     l.hemi.color.copy(ATM.uHorizon.value).lerp(ATM.uZenith.value, 0.4).lerp(B.set(0xffffff), 0.35 * (1 - night));
-    l.hemi.groundColor.set(0x4a3a1c).multiplyScalar(0.4 + sky * 0.8);
-    l.hemi.intensity = sky * (1.35 + fog * 0.5) + 0.12 + 0.55 * smooth(-0.1, 0.05, y) * (1 - smooth(0.1, 0.45, y));
+    l.hemi.groundColor.set(0x807866).multiplyScalar(0.4 + sky * 0.8);
+    l.hemi.intensity = sky * (1.75 + fog * 0.5 + rain * 0.35) + 0.12 + 0.55 * smooth(-0.1, 0.05, y) * (1 - smooth(0.1, 0.45, y));
   }
   return { night, sunUp: y };
 }

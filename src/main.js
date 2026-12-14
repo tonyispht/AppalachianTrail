@@ -1,9 +1,9 @@
 import * as THREE from 'three';
 import * as D from './data.js';
 import { ATM, makeSky, makeLights, applyTime } from './sky.js';
-import { World, buildPathIndex, groundH, nearest, pads, QUALITY } from './world.js';
+import { World, buildPathIndex, groundH, nearest, pads, QUALITY, uOpen } from './world.js';
 import { biomeAt, rockiness, BIOME_NAME } from './biome.js';
-import { makeTextures } from './textures.js';
+import { makeTextures, loadPhoto } from './textures.js';
 import { buildShelter } from './shelter.js';
 import { SITES, buildSite } from './landmarks.js';
 import { Post } from './post.js';
@@ -19,7 +19,7 @@ const PACES = [[1, '1× real walk'], [2, '2× brisk'], [4, '4× fast'], [10, '10
 const SHELTERS = D.META.shelters;
 
 /* ---------- saved hike ---------- */
-const fresh = () => ({ s: 0, hiked: 0, walkSec: 0, hikerSec: 0, restSec: 0, up: 0, down: 0, nights: 0, meals: 0, visited: [], done: {}, energy: 100, hour: 7.6, day: 1 });
+const fresh = () => ({ s: 0, hiked: 0, walkSec: 0, hikerSec: 0, restSec: 0, up: 0, down: 0, nights: 0, meals: 0, visited: [], done: {}, energy: 100, hour: 7.6, day: 1, wet: 0 });
 let S = fresh(), started = false;
 const cfg = { pace: 2, quality: matchMedia('(pointer: coarse)').matches ? 'med' : 'high', weather: 'auto', dayLen: 24, hpd: 8 };
 try {
@@ -53,10 +53,32 @@ moteGeo.setAttribute('position', new THREE.BufferAttribute(motePos, 3));
 const moteMat = new THREE.PointsMaterial({ size: 0.035, color: 0xfff4c8, transparent: true, opacity: 0.6, depthWrite: false, blending: THREE.AdditiveBlending });
 const motes = new THREE.Points(moteGeo, moteMat); motes.frustumCulled = false; scene.add(motes);
 
+// rain streaks in a box that travels with the hiker
+const DROPS = 1500, rainPos = new Float32Array(DROPS * 6), drops = Array.from({ length: DROPS }, () => [Math.random() * 18 - 9, Math.random() * 11, Math.random() * 18 - 9, 8 + Math.random() * 3]);
+const rainGeo = new THREE.BufferGeometry(); rainGeo.setAttribute('position', new THREE.BufferAttribute(rainPos, 3));
+const rainMat = new THREE.LineBasicMaterial({ color: 0x9fb0c0, transparent: true, opacity: 0, depthWrite: false });
+const rainLines = new THREE.LineSegments(rainGeo, rainMat); rainLines.frustumCulled = false; rainLines.visible = false; scene.add(rainLines);
+function fallRain(dt, amt) {
+  rainLines.visible = amt > 0.02; if (!rainLines.visible) return;
+  rainMat.opacity = 0.22 * amt;
+  const c = camera.position, wrap = (v) => ((v + 9) % 18 + 18) % 18 - 9;
+  for (let i = 0; i < DROPS; i++) {
+    const d = drops[i]; d[1] -= d[3] * dt; if (d[1] < 0) d[1] += 11;
+    const x = c.x + wrap(d[0] - c.x), z = c.z + wrap(d[2] - c.z), y = c.y - 4 + d[1], k = i * 6;
+    rainPos[k] = x; rainPos[k + 1] = y; rainPos[k + 2] = z; rainPos[k + 3] = x + 0.03; rainPos[k + 4] = y + d[3] * 0.032; rainPos[k + 5] = z + 0.015;
+  }
+  rainGeo.attributes.position.needsUpdate = true;
+}
+// showers come and go with the trail clock
+const rainNow = () => cfg.weather === 'rain' ? 1 : cfg.weather === 'auto' ? clamp((noise2((S.day * 24 + S.hour + 2) / 4.5, 17.3) - 0.62) * 8, 0, 1) : 0;
+// boggy ground that holds water whatever the weather: Vermont mud, Maine flats, NJ and Mahoosuc boardwalks
+const boggy = (m) => (m > 1353 && m < 1356) || (m > 1600 && m < 1750 && noise2(m * 2.3, 41) > 0.62) || (m > 1933.75 && m < 1933.98) || (m > 2000 && noise2(m * 1.7, 9) > 0.6) ? 0.75 : 0;
+let rainA = 0;
+
 function resize() {
   const q = QUALITY[cfg.quality], pr = Math.min(window.devicePixelRatio || 1, q.pr), w = innerWidth, h = innerHeight;
   renderer.setPixelRatio(pr); renderer.setSize(w, h, false);
-  post.setSize(Math.round(w * pr), Math.round(h * pr), q.msaa);
+  post.setSize(Math.round(w * pr), Math.round(h * pr), q.msaa, cfg.quality !== 'low');
   camera.aspect = farCam.aspect = w / h;
   camera.fov = farCam.fov = w < h ? 76 : 62;
   camera.updateProjectionMatrix(); farCam.updateProjectionMatrix();
@@ -131,7 +153,7 @@ function advance(dt) {
   S.energy = Math.max(0, S.energy - (base > 0 ? moved / base / 3600 : 0) * 7 - Math.max(0, dy) * 0.022);
   phase += dt * Math.min(2.5, 1.25 + curSpeed * 0.28) * Math.PI;
   if (Math.floor((phase - 0.01) / Math.PI) !== Math.floor((phase - dt * 8) / Math.PI) && Math.floor(phase / Math.PI) !== advance.k) {
-    advance.k = Math.floor(phase / Math.PI); audio.step(rockiness(mile(), lastBio) > 0.5);
+    advance.k = Math.floor(phase / Math.PI); audio.step(rockiness(mile(), lastBio) > 0.5, ATM.uPool.value);
   }
   for (const [m, name] of D.META.landmarks) if (before < m * D.MI && S.s >= m * D.MI) toast(name, `mile ${m.toFixed(1)} · ${Math.round(D.eleAt(m * D.MI) * 3.28084).toLocaleString()} ft`, 7);
   for (const [m, name] of D.META.vistas) if (before < m * D.MI && S.s >= m * D.MI && name) toast(name.replace(/ Vista$/, ''), 'official A.T. viewpoint — look around', 5);
@@ -329,12 +351,21 @@ function step(dt) {
 
   // weather and light
   const morning = Math.exp(-((S.hour - 6.8) ** 2) / 3);
-  let fog = cfg.weather === 'clear' ? 0 : cfg.weather === 'fog' ? 0.85 : clamp((noise2(m * 0.22, S.day * 3.7) - 0.55) * 3.2, 0, 1) * (lastBio === 'sprucefir' ? 1 : 0.7);
+  let fog = cfg.weather === 'clear' || cfg.weather === 'wet' ? 0 : cfg.weather === 'rain' ? 0.3 : cfg.weather === 'fog' ? 0.85 : clamp((noise2(m * 0.22, S.day * 3.7) - 0.55) * 3.2, 0, 1) * (lastBio === 'sprucefir' ? 1 : 0.7);
   if (cfg.weather === 'auto') fog = Math.max(fog, morning * 0.45);
   fogNow = lerp(fogNow, fog, Math.min(1, dt * 0.6));
-  const { night } = applyTime(S.hour, fogNow, lights, farLights);
+  if (mode !== 'title') {
+    rainA = lerp(rainA, rainNow(), Math.min(1, dt * 0.5));
+    if (cfg.weather === 'wet') S.wet = 1;
+    else if (rainA > 0.2) S.wet = Math.min(1, S.wet + dt * rainA / 25);      // puddles fill in half a minute
+    else if (!paused) S.wet = Math.max(0, S.wet - dt / (camp?.sleeping ? 12 : 300));      // and take five minutes to dry
+  }
+  ATM.uRain.value = rainA; ATM.uWet.value = S.wet || 0;
+  ATM.uPool.value = lastBio === 'snow' ? 0 : Math.max(S.wet || 0, boggy(m));
+  uOpen.value = ['bald', 'alpine', 'ledge'].includes(lastBio) ? 0.95 : 0.5;
+  const { night } = applyTime(S.hour, fogNow, lights, farLights, rainA);
   ATM.uTime.value = t;
-  ATM.uMist.value = 0.00006 + fogNow * fogNow * 0.02;
+  ATM.uMist.value = 0.00006 + fogNow * fogNow * 0.02 + rainA * 0.0022;
   ATM.uMistY.value = ele;
   headlamp.intensity = night * (mode === 'camp' ? 0 : 34);
 
@@ -383,11 +414,13 @@ function step(dt) {
     for (let a = 0; a < 3; a++) { const c = a === 0 ? camera.position.x : a === 1 ? camera.position.y : camera.position.z, r = a === 1 ? 3 : 12; let d = motePos[k + a] - c; if (d > r) motePos[k + a] -= r * 2; else if (d < -r) motePos[k + a] += r * 2; }
   }
   moteGeo.attributes.position.needsUpdate = true;
+  motes.visible = rainA < 0.15;
+  fallRain(dt, rainA);
   moteMat.color.set(night > 0.5 ? 0xc8ff60 : 0xfff0c0);
   moteMat.size = night > 0.5 ? 0.12 : 0.035;
   moteMat.opacity = night > 0.5 ? 0.55 + 0.4 * Math.sin(t * 2.2) : 0.45 * (1 - fogNow);
 
-  audio.tick(dt, { night, open: ['bald', 'alpine', 'ledge', 'snow'].includes(lastBio) ? 1 : 0, fire: !!active?.lit, t });
+  audio.tick(dt, { night, open: ['bald', 'alpine', 'ledge', 'snow'].includes(lastBio) ? 1 : 0, fire: !!active?.lit, t, rain: rainA });
   if (!noRender) post.render(scene, camera, farScene, farCam, night);
 
   if ((toastT -= dt) <= 0) $('toast').style.opacity = 0;
@@ -406,7 +439,7 @@ function warm() {
 
 async function boot() {
   await D.loadData(B);
-  const T = makeTextures();
+  const T = makeTextures(await loadPhoto());
   world = new World(scene, farScene, T);
   world.dot = T.dot;
   moteMat.map = T.dot; moteMat.needsUpdate = true;
@@ -422,7 +455,7 @@ async function boot() {
     window.__game = {
       get S() { return S; }, cfg, renderer, camera, world, start() { $('go').onclick(); },
       at(mi, o = {}) {
-        jump(mi * D.MI); S.hour = o.hour ?? 10; cfg.weather = o.weather ?? 'clear'; yawOff = o.yaw ?? 0; pitchOff = o.pitch ?? 0; fogNow = o.weather === 'fog' ? 0.85 : 0;
+        jump(mi * D.MI); S.hour = o.hour ?? 10; cfg.weather = o.weather ?? 'clear'; yawOff = o.yaw ?? 0; pitchOff = o.pitch ?? 0; fogNow = o.weather === 'fog' ? 0.85 : 0; rainA = o.weather === 'rain' ? 1 : 0; S.wet = o.weather === 'rain' || o.weather === 'wet' ? 1 : 0; mode = 'hike';
         for (let i = 0; i < 4; i++) { t += 0.2; step(0.05); }
         toastT = 0; $('toast').style.opacity = 0; shadowT = 0; step(0.0001); hud();
         return { bio: lastBio, ele: D.eleAt(S.s), calls: renderer.info.render.calls, tris: renderer.info.render.triangles };

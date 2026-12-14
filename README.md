@@ -76,3 +76,9 @@ python3 -I tools/build_data.py cache .
 - Rendering: [three.js](https://threejs.org/) (MIT).
 
 This is a game, not a navigation aid. Do not plan a real hike with it.
+
+## Look and weather
+
+- Bark, rock, leaf litter, moss, soil and trail gravel are photo textures from [ambientCG](https://ambientcg.com) (CC0): Bark012, Rock030, ScatteredLeaves009, Moss002, Ground037, Gravel023. `tools/textures.py` packs them into `data/photo.js`.
+- Soft sun shadows, ambient occlusion (Medium and High graphics), filmic tone mapping.
+- Weather changes by itself, with showers about once a game day. Wet ground darkens, puddles fill on the flat parts of the trail, reflect the trees and sky, and dry out over about five minutes. Some boggy stretches in Vermont, Maine and New Jersey stay wet. The Menu can force Rain or After rain.
