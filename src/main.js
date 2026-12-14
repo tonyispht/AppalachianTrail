@@ -262,7 +262,7 @@ let drag = null;
 $('view').addEventListener('pointerdown', (e) => { drag = [e.clientX, e.clientY]; $('view').setPointerCapture(e.pointerId); audio.start(); });
 $('view').addEventListener('pointermove', (e) => {
   if (!drag) return;
-  yawOff += (e.clientX - drag[0]) * 0.0048; pitchOff = clamp(pitchOff + (e.clientY - drag[1]) * 0.0035, -0.9, 0.9);
+  yawOff -= (e.clientX - drag[0]) * 0.0048; pitchOff = clamp(pitchOff - (e.clientY - drag[1]) * 0.0035, -0.9, 0.9);
   drag = [e.clientX, e.clientY];
 });
 $('view').addEventListener('pointerup', () => drag = null);
