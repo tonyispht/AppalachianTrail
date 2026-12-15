@@ -273,6 +273,7 @@ export class Person {
       const brim = hatBrim(look, M, P, this.piv.head, hm.clone());
       if (brim) this.bones.head.add(brim);
     }
+    if (look.bottom?.kind === 'kilt') this.bones.hips.add(kiltMesh(look, M, this.piv, mat));
     tick('clothes');
     // skin
     const tattoos = W.tattooPainters(look, M);
@@ -339,6 +340,29 @@ function eyes(D, P, look, head) {
   const m = new THREE.Mesh(g, mat('physical', { map: eyeTexture(look.eyes || '#5b3b22'), alphaTest: 0.5, roughness: 0.25, clearcoat: 1, clearcoatRoughness: 0.05 }, null, 'eye'));
   m.name = 'eyes'; m.castShadow = false;
   return m;
+}
+
+/* ---------- kilt: a pleated skirt that hangs from the waist to the knee, over bare legs ---------- */
+function tartan(main, acc) {
+  const c = document.createElement('canvas'); c.width = c.height = 128; const g = c.getContext('2d');
+  g.fillStyle = main; g.fillRect(0, 0, 128, 128); g.globalAlpha = 0.55; g.fillStyle = acc;
+  for (const [p, w] of [[14, 24], [82, 10]]) { g.fillRect(p, 0, w, 128); g.fillRect(0, p, 128, w); }
+  g.globalAlpha = 0.75; g.fillStyle = '#e8e4d0'; g.fillRect(58, 0, 2, 128); g.fillRect(0, 58, 128, 2);
+  g.globalAlpha = 0.16; g.fillStyle = '#000'; for (let i = 0; i < 128; i += 4) g.fillRect(i, 0, 2, 128);
+  const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t;
+}
+function kiltMesh(look, M, piv, mat) {
+  const b = look.bottom, plaid = b.pattern && b.pattern !== 'none', hip = piv.hips, kx = Math.abs(piv['thigh.L'].x), top = M.waistY - 0.03, hem = piv['shin.L'].y + 0.045;
+  const Wn = 72, H = 6, pos = [], uv = [], idx = [];
+  for (let j = 0; j <= H; j++) for (let i = 0; i <= Wn; i++) {
+    const a = (i / Wn) * Math.PI * 2, t = j / H, e = t * t * 0.6 + t * 0.4, pl = 1 + 0.03 * t * Math.sin(a * 24);
+    const rx = (kx + 0.07 + e * 0.075) * pl, rz = (0.115 + e * 0.07) * pl;
+    pos.push(Math.sin(a) * rx - hip.x, top + (hem - top) * t - hip.y, hip.z + Math.cos(a) * rz - hip.z - 0.005 * 0); uv.push((i / Wn) * 4, t * 0.9);
+  }
+  for (let j = 0; j < H; j++) for (let i = 0; i < Wn; i++) { const a = j * (Wn + 1) + i; idx.push(a, a + Wn + 1, a + 1, a + 1, a + Wn + 1, a + Wn + 2); }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(idx); g.computeVertexNormals();
+  const m = new THREE.Mesh(g, mat('standard', { map: plaid ? tartan(b.color || '#1f2a52', b.accent || '#4a6a3a') : null, color: plaid ? 0xffffff : new THREE.Color(b.color || '#1f2a52'), roughness: 0.95, side: THREE.DoubleSide }, null, 'kilt'));
+  m.name = 'kilt'; m.castShadow = true; return m;
 }
 
 /* ---------- hat brims ---------- */

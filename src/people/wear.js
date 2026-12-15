@@ -46,6 +46,7 @@ export function region(kind, look, M) {
     }
     case 'bottom': {
       const cuff = { pants: M.ankle + 0.005, cargo: M.ankle + 0.005, convertible: M.ankle + 0.005, leggings: M.ankle - 0.01, shorts: M.knee * 0.62, runshorts: M.knee * 0.4, baggy: M.knee * 0.97, kilt: M.knee * 0.99, capri: M.knee + (M.ankle - M.knee) * 0.58 }[bot];
+      if (bot === 'kilt') return (x, y, z, c) => c === 0 ? Math.min(M.waistY - y, y - (M.waistY - 0.07)) : -1;       // just a waistband under the skirt; the legs stay bare
       return (x, y, z, c, s) => c >= 4 ? Math.min(cuff - s, M.waistY - y) : c === 0 ? M.waistY - y : -1;
     }
     case 'shoes': {
