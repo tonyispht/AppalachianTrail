@@ -62,6 +62,7 @@ export function region(kind, look, M) {
         if (c !== 1) return -1;
         const { qx, qy, qz } = headQ(x, y, z, M);
         if (Math.abs(qx) > 0.083) return -1;                               // ears stay out
+        if (k === 'headband') return Math.min(qy - (-0.03 + 0.2 * qz), 0.032 + 0.2 * qz - qy);
         const line = k === 'outdoor76' ? -0.04 + 0.2 * qz : k === 'beanie' ? -0.022 + 0.2 * qz : k === 'bucket' ? -0.012 + 0.22 * qz : -0.006 + 0.28 * qz;
         return qy - line;
       };
@@ -370,6 +371,7 @@ export function hatPainter(look, M) {
     const { qy, qz } = headQ(x, y, z, M);
     if (kind === 'cap') { const a = Math.atan2(x, qz); if (Math.abs(Math.sin(a * 3)) < 0.03 && qy > 0.02) shade(o, o, 0.8); if (qy > 0.088) shade(o, o, 0.75); if (qz < -0.07 && Math.abs(x) < 0.025 && qy < 0.03) shade(o, o, 0.35); }
     if (kind === 'beanie') { shade(o, o, 0.9 + Math.abs(Math.sin(Math.atan2(x, qz) * 60)) * 0.12); if (qy < 0.012 + 0.22 * qz) shade(o, o, 0.88); }
+    if (kind === 'headband') { if (hash3(Math.floor(x * 260), Math.floor(y * 260), Math.floor(z * 260)) > 0.975) shade(o, o, 0.4); }
     if (kind === 'bucket') { if (qy < 0.015 + 0.25 * qz) shade(o, o, 0.85); }
     if (kind === 'outdoor76') {                                                    // the Outdoor 76 AT fleece gaiter worn as a hat: sunset sky, fir line, green band with blue lettering, trail diamond
       const a = Math.atan2(x, qz), hh = qy - (-0.04 + 0.2 * qz), sky = smooth(0.04, 0.115, qy);

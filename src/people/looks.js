@@ -13,7 +13,7 @@ export const TOPS = { shell: 'Rain shell', fleece: 'Fleece', hoody: 'Sun hoody',
 export const BOTTOMS = { pants: 'Hiking pants', cargo: 'Cargo pants', convertible: 'Zip-off pants', capri: 'Capris', baggy: 'Baggy shorts', shorts: 'Shorts', runshorts: 'Running shorts', leggings: 'Leggings' };
 export { PATTERNS } from './patterns.js';
 export const SHOES = { boots: 'Hiking boots', runners: 'Trail runners' };
-export const HATS = { none: 'No hat', cap: 'Ball cap', beanie: 'Beanie', bucket: 'Bucket hat', outdoor76: 'Outdoor 76 gaiter' };
+export const HATS = { none: 'No hat', cap: 'Ball cap', beanie: 'Beanie', bucket: 'Bucket hat', outdoor76: 'Outdoor 76 gaiter', headband: 'Headband' };
 
 const base = { v: 1, sex: 'm', age: 32, cm: 178, size: 0.45, muscle: 0.5, face: 0, skin: SKIN[2], freckles: 0, eyes: EYES.Brown,
   hair: { style: 'short', len: 0.5, color: HAIR['Dark brown'], grey: 0 }, beard: { style: 'none', len: 0.4 },

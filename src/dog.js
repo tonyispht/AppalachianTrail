@@ -8,6 +8,7 @@ export const DOGS = {
   lab:    { name: 'Copper', desc: 'Yellow Lab', body: 0xd9b46a, chest: 0xe2c284, legs: 0xd9b46a, head: 0xd9b46a, muzzle: 0xd9b46a, ears: 0xc89c50, tail: 0xd2ab5e, nose: 0x1a1512, collar: 0xc23b3b, ear: 'floppy', size: 1.0, snout: 0.9, fluff: 0.5 },
   collie: { name: 'Scout', desc: 'Border Collie', body: 0x1c1b1d, chest: 0xf3f0e8, legs: 0xf0ede4, head: 0x1c1b1d, muzzle: 0xf0ede4, ears: 0x1c1b1d, tail: 0x1c1b1d, nose: 0x111111, collar: 0xe0a21a, ear: 'semi', size: 0.9, snout: 0.9, fluff: 0.9 },
   husky:  { name: 'Juneau', desc: 'Siberian Husky', body: 0x7d8288, chest: 0xf2f2ee, legs: 0xf0f0ec, head: 0x7d8288, muzzle: 0xf2f2ee, ears: 0x6d7278, tail: 0x7d8288, nose: 0x1a1a1a, collar: 0x7a2fb0, ear: 'erect', size: 0.95, snout: 0.85, fluff: 1.1 },
+  cloud:  { name: 'St Cloud', desc: 'Golden Retriever', body: 0xe0a94a, chest: 0xebbb62, legs: 0xdca24a, head: 0xe0a94a, muzzle: 0xe6b866, ears: 0xc98a30, tail: 0xd9a040, nose: 0x1a1512, collar: 0x1f9aa6, ear: 'floppy', size: 1.05, snout: 0.85, fluff: 0.9 },
   beagle: { name: 'Pickle', desc: 'Beagle', body: 0xb8864f, chest: 0xf1ece0, legs: 0xf1ece0, head: 0xb8864f, muzzle: 0xe9dcc4, ears: 0x6a4527, tail: 0xb8864f, nose: 0x1a1512, collar: 0x3b8a4a, ear: 'floppy', size: 0.68, snout: 0.8, fluff: 0.4 }
 };
 export const dogName = (S) => (S?.dog && DOGS[S.dog.kind]?.name) || '';

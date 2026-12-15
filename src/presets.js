@@ -27,9 +27,21 @@ const walmart = mk(fromLook('Trail veteran'), {
   hat: { kind: 'outdoor76', color: '#e8742a' }, bandana: null, pack: { color: null, accent: null }, tattoos: []
 });
 
+// Wingit: tan skin, grey-and-black beard, teal headband, black tee, cream shorts, full tattoo sleeves, dark pack, hiking boots, with St Cloud the golden retriever
+const wingit = mk(fromLook('Trail veteran'), {
+  cm: 178, sex: 'm', age: 45, size: 0.55, muscle: 0.6, skin: SKIN[3], eyes: EYES['Dark brown'],
+  hair: { style: 'short', len: 0.3, color: HAIR['Dark brown'], grey: 0.5 }, beard: { style: 'full', len: 0.6 },
+  top: { kind: 'tee', color: '#26282a', accent: '#26282a' },
+  bottom: { kind: 'shorts', color: '#d9ccaa', accent: '#bba777', pattern: 'vstripes' },
+  shoes: { kind: 'boots', color: '#6b4a30', accent: '#3a2c22' }, socks: '#2f3133', gaiters: false, gloves: false,
+  hat: { kind: 'headband', color: '#2fc4c0' }, bandana: null, pack: { color: '#3d4033', accent: '#26282a' },
+  tattoos: [['upperL', 'compass'], ['forearmL', 'pine'], ['upperR', 'moon'], ['forearmR', 'mountains'], ['calfL', 'wave'], ['calfR', 'feather']].map(([at, design]) => ({ at, design, ink: '#1c4a46' }))
+});
+
 export const HIKER_PRESETS = [
   { id: 'longbeard-ada', name: 'Corey & Ada', blurb: 'Bald, short grey beard, navy fleece, teal tropical shorts, white pack, poles. Ada the white shepherd walks with you.', look: longBeard, dog: 'ada' },
   { id: 'walmart', name: 'Walmart', blurb: 'Long beard with a grey streak, long hair, an Outdoor 76 Appalachian Trail gaiter, a wood-grain sun hoody, khaki pants and green trail runners.', look: walmart, dog: 'none' },
+  { id: 'wingit', name: 'Wingit & St Cloud', blurb: 'Teal headband, grey beard, black tee, cream shorts and full tattoo sleeves, with St Cloud the golden retriever.', look: wingit, dog: 'cloud' },
   // starters built from the creator's ready-made hikers; replace or extend these with your own details
   { id: 'veteran-copper', name: 'Trail veteran & Copper', blurb: 'A steady all-rounder in a rust rain shell, with Copper the yellow Lab.', look: fromLook('Trail veteran'), dog: 'lab', gear: 'standard' },
   { id: 'ultralight-juneau', name: 'Ultralight & Juneau', blurb: 'Sun hoody, shorts, a light pack and Juneau the husky.', look: fromLook('Ultralight'), dog: 'husky', gear: 'light' },
