@@ -12,13 +12,15 @@ import { groundH } from './world.js';
 import { clamp } from './util.js';
 import { TOWNS, PRICE } from './towns.js';
 import { fktLook } from './people/looks.js';
+import { makeRoads } from './roads.js';
+import { DOGS } from './dog.js';
 
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 const row = (a, b) => `<div class="row"><span>${a}</span><b>${b}</b></div>`;
 const LEVEL = ['limited resupply', 'partial resupply', 'full resupply'], FOOD_CAP = [4, 8, 14];
 const SKIP_CALM = new Set(['bear', 'moose', 'fork']);
-const STANDOFF = { hiker: 3.2, magic: 3.4, fork: 4.5, bear: 12, moose: 17 };
+const STANDOFF = { town: 9, hiker: 3.2, magic: 3.4, fork: 4.5, bear: 12, moose: 17 };
 
 export function createTrail(G) {
   const { D, scene } = G, MI = D.MI, TOTAL = D.META.total;
@@ -103,6 +105,7 @@ export function createTrail(G) {
       <label class="opt"><span>Direction</span><select id="su_route">${Object.entries(J.ROUTES).map(([k, v]) => `<option value="${k}">${v}</option>`).join('')}</select></label>
       <label class="opt"><span>Start date</span><input id="su_date" type="date" value="${J.DEFAULT_START.nobo}"></label>
       <label class="opt"><span>Hiker type</span><select id="su_kind"><option value="hiker">Thru-hiker: the whole trail at your own pace</option><option value="fkt">FKT runner: Fastest Known Time, the whole trail as fast as you can</option></select></label>
+      <label class="opt"><span>Trail companion</span><select id="su_dog"><option value="none">None</option>${Object.entries(DOGS).map(([k, d]) => `<option value="${k}"${k === 'ada' ? ' selected' : ''}>${d.name}, a ${d.desc.toLowerCase()}</option>`).join('')}</select></label>
       <label class="opt"><span>Style of hike</span><select id="su_mode"><option value="peaceful">Peaceful: no eating, drinking, blisters or bears. Just walk.</option><option value="challenge">Challenge: food, water, feet, weather and wildlife all matter</option></select></label>
       <label class="opt" id="su_cashrow"><span>Spending money</span><select id="su_cash">${[500, 1000, 1500, 2500, 4000].map((n) => `<option value="${n}">$${n.toLocaleString()}</option>`).join('')}</select></label>
       <label class="opt" id="su_mpdrow"><span>Calendar pace</span><select id="su_mpd">${[6, 8, 10, 12, 14, 16, 18, 20].map((n) => `<option value="${n}"${n === 16 ? ' selected' : ''}>${n} miles a day</option>`).join('')}</select></label>
@@ -112,7 +115,7 @@ export function createTrail(G) {
       <p id="su_warn" class="warn"></p>
       <p>The season, daylight and weather follow your start date and calendar pace. Carry as much or as little as you like.</p>
       <div class="choices"><button data-s="go" class="primary">Start at the trailhead</button></div>`);
-    const val = () => ({ route: $('su_route').value, start: $('su_date').value || J.DEFAULT_START[$('su_route').value], mpd: $('su_kind').value === 'fkt' ? 54 : +$('su_mpd').value, mode: $('su_mode').value, kind: $('su_kind').value, cash: +$('su_cash').value });
+    const val = () => ({ route: $('su_route').value, start: $('su_date').value || J.DEFAULT_START[$('su_route').value], mpd: $('su_kind').value === 'fkt' ? 54 : +$('su_mpd').value, mode: $('su_mode').value, dog: $('su_dog').value, kind: $('su_kind').value, cash: +$('su_cash').value });
     const kindUi = () => { const k = $('su_kind').value === 'fkt'; $('su_fkt').classList.toggle('hidden', !k); $('su_mpdrow').classList.toggle('hidden', k); $('su_cashrow').classList.toggle('hidden', $('su_mode').value === 'peaceful' || k); };
     const check = () => { const v = val(); $('su_warn').textContent = J.warnings(v.route, v.start, v.mpd, TOTAL).join(' '); };
     $('su_route').onchange = () => { $('su_date').value = J.DEFAULT_START[$('su_route').value]; check(); };
@@ -129,10 +132,11 @@ export function createTrail(G) {
     sacts.dice = () => { $('su_name').value = C.NAMES[Math.floor(Math.random() * C.NAMES.length)]; };
     sacts.go = () => {
       const v = val(), t = S();
-      const { kind, cash, ...rest } = v;
+      const { kind, cash, dog, ...rest } = v;
       Object.assign(t, rest, { name: $('su_name').value.trim() || 'Wanderer', type: kind, cash: v.mode === 'peaceful' ? 0 : kind === 'fkt' ? 0 : cash, cash0: cash, fktStop: 0, leg: 1, back: false, retraced: 0, s: J.startMile(v.route, TOTAL) * MI });
       if (kind === 'fkt') { Gear.preset(t, 'fkt'); t.look = fktLook(t.look); t.fkt = { t0: 0 }; t.hikerSec = 0; t.fktStop = 0; t.food = 4; }
       t.water = t.waterCap; if (kind !== 'fkt') t.food = f.days * 2;
+      t.dog = dog && dog !== 'none' ? { kind: dog } : null; t.dogOut = false;
       closeSheet();
       note(`${t.name}${kind === 'fkt' ? ', a fastest-known-time runner,' : ''} set out ${v.route === 'sobo' ? 'from Katahdin, heading south' : v.route === 'flip' ? 'north from Harpers Ferry' : 'north from Springer Mountain'}.`);
       begin();
@@ -367,6 +371,8 @@ export function createTrail(G) {
     }
     return best;
   }
+  const roads = makeRoads({ scene, D, groundH, world: G.world, getS: () => S().s, getDir: () => dir(), crossText: (e) => (TOWNS[e.m]?.cross || e.name).replace(/\s*·.*/, '') });
+  const roadPts = points.filter((e) => e.kind === 'town');
   function fire(e) { if (STANDOFF[e.kind]) S().past[key(e)] = 1; HANDLE[e.kind](e); }
 
   /* ---------- things standing beside the trail ---------- */
@@ -388,8 +394,9 @@ export function createTrail(G) {
   const drop = (o) => o.g.forEach((x) => scene.remove(x.o));
   function tick(t, dt) {
     const s = S().s, d = dir();
+    roads.tick(dt, roadPts);
     for (const e of points) {
-      if (!STANDOFF[e.kind] || (calm() && SKIP_CALM.has(e.kind))) continue;
+      if (!STANDOFF[e.kind] || e.kind === 'town' || (calm() && SKIP_CALM.has(e.kind))) continue;
       const ahead = (e.s - s) * d;
       let o = objs.get(e);
       const want = ahead < 90 && ahead > -25 && (!o || o.leaving < (o.g[0]?.o.userData.person ? 25 : 6));

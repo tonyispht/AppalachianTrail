@@ -6,6 +6,7 @@ import { biomeAt, rockiness, BIOME_NAME } from './biome.js';
 import { makeTextures, loadPhoto } from './textures.js';
 import { buildShelter } from './shelter.js';
 import { makeSocial, isEvening, CHAT } from './social.js';
+import { Dog, DOGS, bannedAt } from './dog.js';
 import { SITES, buildSite } from './landmarks.js';
 import { Post } from './post.js';
 import { makeAudio } from './audio.js';
@@ -29,13 +30,13 @@ import B from '../data/blobs.js';
 const $ = (id) => document.getElementById(id);
 const TEST = /[?&#]test/.test(location.href);
 const show = (id, on = true) => $(id).classList.toggle('hidden', !on);
-const PACES = [[1, '1× watching in real time'], [2, '2× faster viewing'], [4, '4× faster viewing'], [10, '10× fastest viewing']];   // time-lapse only: same hike, quicker to watch
+const PACES = [[1, '1× watching in real time'], [2, '2× faster viewing'], [4, '4× faster viewing'], [10, '10× faster viewing'], [20, '20× faster viewing'], [40, '40× fastest viewing']];   // time-lapse only: same hike, quicker to watch
 const HSPEEDS = [[0.7, 'Leisurely (2.2 mph)'], [0.85, 'Easy (2.6 mph)'], [1, 'Normal (3.1 mph)'], [1.2, 'Brisk (3.7 mph)'], [1.4, 'Fast (4.3 mph)']];
 const SHELTERS = D.META.shelters;
 
 /* ---------- saved hike ---------- */
 const fresh = () => ({ s: 0, hiked: 0, walkSec: 0, hikerSec: 0, restSec: 0, up: 0, down: 0, nights: 0, meals: 0, visited: [], done: {}, energy: 100, hour: 7.6, day: 1, wet: 0,
-  name: '', route: 'nobo', leg: 1, back: false, retraced: 0, start: J.DEFAULT_START.nobo, mpd: 16, gear: null, custom: [], waterCap: 3, gearFx: true, sick: 0, water: 3, food: 8, blisters: 0, moleskin: 0, kits: 2, zeros: 0, met: {}, past: {}, journal: [], logs: {}, look: null, mode: 'challenge', type: 'hiker', cash: 1500, cash0: 1500, fktStop: 0, fkt: null, bw: 0, bw0: 0, bwT: null, bwFood: 0, bonusKcal: 0, bwShown: 0, bwMark: 0 });
+  name: '', route: 'nobo', leg: 1, back: false, retraced: 0, start: J.DEFAULT_START.nobo, mpd: 16, gear: null, custom: [], waterCap: 3, gearFx: true, sick: 0, water: 3, food: 8, blisters: 0, moleskin: 0, kits: 2, zeros: 0, met: {}, past: {}, journal: [], logs: {}, look: null, mode: 'challenge', type: 'hiker', cash: 1500, cash0: 1500, fktStop: 0, fkt: null, bw: 0, bw0: 0, bwT: null, bwFood: 0, bonusKcal: 0, bwShown: 0, bwMark: 0, dog: null, dogOut: false });
 let S = fresh(), started = false;
 const cfg = { pace: 1, hs: 1, quality: matchMedia('(pointer: coarse)').matches ? 'med' : 'high', weather: 'auto', dayLen: 24, hpd: 8, view: 'third', camDist: 2.7 };
 try {
@@ -214,6 +215,19 @@ function settleBody(moved = 0, dy = 0) {
   S.bw = Math.max(80, Math.min(400, S.bw + (kin - kout) / STORE));
   if (Math.abs(S.bw - S.bwMark) >= 5) { const dn = S.bw < S.bwMark; S.bwMark = Math.round(S.bw / 5) * 5; toast(dn ? 'Losing weight' : 'Gaining weight', `${Math.round(S.bw)} lb (started ${S.bw0}). ${dn ? 'Eat more, or take a zero.' : ''}`, 6); trail.note(`Weighed about ${Math.round(S.bw)} lb.`); }
 }
+// the dog: follows you, eats from your food bag, and is not allowed in the Smokies or Baxter State Park
+let dog = null;
+function ensureDog() {
+  const k = S.dog?.kind;
+  if (!k || !DOGS[k]) { if (dog) { dog.dispose(); dog = null; } return; }
+  if (!dog || dog.kind !== k) { dog?.dispose(); dog = new Dog(scene, k, groundH); }
+}
+function dogRules() {
+  if (!S.dog) return;
+  const z = bannedAt(mile()), nm = DOGS[S.dog.kind].name;
+  if (z && !S.dogOut) { S.dogOut = true; toast(`No dogs in ${z[2]}`, `${nm} waits with a friend at ${S.route === 'sobo' ? z[4] : z[3]}. You will meet again on the other side.`, 9); trail.note(`${nm} is not allowed in ${z[2]}; she stayed behind until the far end.`); }
+  else if (!z && S.dogOut) { S.dogOut = false; toast(`${nm} is back`, 'She runs to meet you, tail going.', 6); dog?.wagTail(6); dog && (dog.placed = false); }
+}
 function advance(dt) {
   const d = dir(), g = clamp(D.gradeAt(S.s) * d, -0.45, 0.45);
   const tired = 1 - Math.max(0, 30 - S.energy) / 100;
@@ -234,6 +248,8 @@ function advance(dt) {
   const e0 = S.energy;
   U.walk(S, miles, g, tempNow, S.wet || 0);
   settleBody(moved, dy);
+  if (S.dog && !S.dogOut && S.mode !== 'peaceful') { const df = Math.min(S.food, miles * 0.05); S.food -= df; if (S.bwFood) S.bwFood = Math.max(0, S.bwFood - df); S.water = Math.max(0, S.water - miles * 0.03); }   // the dog eats and drinks too
+  dogRules();
   if (running) {                                                   // running costs more: water, feet and energy
     S.water = Math.max(0, S.water - (water - S.water) * 0.4); S.blisters = Math.min(100, S.blisters + (S.blisters - feet) * 0.6);
     S.energy = Math.max(0, S.energy - (moved / (base * runK)) / 3600 * 26 * U.drainFactor(S));
@@ -299,7 +315,7 @@ function arrivePanel() {
   $('arrive').innerHTML = `<h2>${sh.n}</h2><p>Mile ${sh.m.toFixed(1)} · ${sh.e.toLocaleString()} ft · ${D.stateAt(sh.m)}${sh.off ? ' · off the A.T. on a side trail' : ''}</p>
     <p>${nx ? `Next: <b>${nx.n}</b>, ${gap.toFixed(1)} miles on${e ? ` (about ${fmtHours(gap / e.mph)} of hiking)` : ''}.` : 'The last shelter on your hike.'}</p>
     <p>⚡${Math.round(S.energy)}% · 💧${S.water.toFixed(1)} L · 🥪${S.food.toFixed(1)} lb · ${clockText(S.hour)} · ${Math.round(tempNow)}°F</p>
-    <div class="choices">${S.type === 'fkt' ? '<button data-act="fnap">😴 Power nap (90 min)</button><button data-act="fsleep">🛌 Sleep 3 hours</button><button data-act="eat">🥪 Eat and continue</button>' : '<button data-act="sleep">🏕️ Stay the night</button><button data-act="eat">🥪 Eat and continue</button>'}${S.type !== 'fkt' ? '<button data-act="fire">🔥 Hang out by the fire</button>' : ''}
+    <div class="choices">${S.type === 'fkt' ? '<button data-act="fnap">😴 Power nap (90 min)</button><button data-act="fsleep">🛌 Sleep 3 hours</button><button data-act="eat">🥪 Eat and continue</button>' : '<button data-act="sleep">🏕️ Stay the night</button><button data-act="cook">🍳 Eat, cook or make coffee</button>'}${S.type !== 'fkt' ? '<button data-act="fire">🔥 Hang out by the fire</button>' : ''}
     <div class="pair"><button data-act="book">📖 Logbook</button><button data-act="fill">💧 Fill water</button>${bearCountry(sh.m) && (S.gearFx === false || (Gear.has(S, 'bear') && S.gear.bear.v === 'hang')) ? `<button data-act="hang">${active.hung ? '✅ Food hung' : '🐻 Hang food'}</button>` : ''}</div>
     <button data-act="pass">🥾 ${S.water >= U.cap(S) - 0.05 ? 'Pass it by' : 'Walk on'}</button></div>`;
 }
@@ -310,8 +326,11 @@ $('arrive').addEventListener('click', (ev) => {
   if (act === 'hang') { active.hung = true; arrivePanel(); return; }
   if (act === 'fnap' || act === 'fsleep') { const h = act === 'fnap' ? 1.5 : 3; S.fktStop = (S.fktStop || 0) + h; S.hour = (S.hour + h) % 24; S.energy = Math.min(100, S.energy + (act === 'fnap' ? 22 : 55)); U.eat(S, 0.3, 0); toast(act === 'fnap' ? 'Power nap' : 'Three hours of sleep', fktLine(), 5); arrivePanel(); return; }
   if (act === 'fire') { fireChat(); return; }
+  if (act === 'cook') { kitchen(); return; }
+  if (act.startsWith('k:')) { cookItem(act.slice(2)); return; }
+  if (act === 'back') { active.lit = false; arrivePanel(); return; }
   S.done[active.data.m] = 1; show('arrive', false); $('bottom').style.visibility = '';
-  if (act === 'pass') { mode = 'hike'; setWalking(true); return; }
+  if (act === 'pass') { active.lit = false; mode = 'hike'; setWalking(true); return; }
   $('fade').style.opacity = 1;
   setTimeout(() => {
     mode = 'camp'; camp = { type: act, t: 0, from: S.hour };
@@ -332,6 +351,35 @@ $('camp').addEventListener('click', (ev) => {
   if (camp.type === 'fire') { camp.leaving = true; $('fade').style.opacity = 1; setTimeout(() => { if (active) active.lit = false; camp = null; mode = 'hike'; show('camp', false); show('hud'); $('fade').style.opacity = 0; save(); }, 600); return; }
   leaveCamp();
 });
+// Cooking at the shelter: you stay, eat what you like, then decide whether to sleep or walk on.
+const MEALS = {
+  coffee: { name: '☕ Make coffee', lb: 0.03, hrs: 0.25, e: 6, kcal: 0, say: (hot) => hot ? 'You light the stove, boil a cup and wrap your hands round it. Instant coffee never tasted this good.' : 'Cold-brew coffee out of a water bottle. Not great, but it wakes you up.' },
+  breakfast: { name: '🥣 Breakfast: oatmeal and peanut butter', lb: 0.5, hrs: 0.5, e: 14, say: (hot) => hot ? 'Hot oatmeal with brown sugar, raisins and a spoonful of peanut butter.' : 'Cold-soaked oats with peanut butter. Filling, if you do not look at it.' },
+  lunch: { name: '🥪 Lunch: tortillas and cheese', lb: 0.5, hrs: 0.4, e: 14, say: () => 'Tortillas, cheese, salami and a long sit on the bench.' },
+  snack: { name: '🍫 Snack: bars and trail mix', lb: 0.15, hrs: 0.1, e: 5, say: () => 'A handful of trail mix and a candy bar.' },
+  dinner: { name: '🍝 Dinner: pasta or rice and beans', lb: 0.8, hrs: 0.75, e: 22, say: (hot) => hot ? 'Hot pasta in sauce with olive oil. The best meal of the day.' : 'Cold-soaked ramen and cheese. Edible, and it is food.' }
+};
+const addHours = (h) => { const n = S.hour + h; if (n >= 24) S.day += Math.floor(n / 24); S.hour = n % 24; };
+function kitchen(msg) {
+  const sh = active.data, hot = Gear.has(S, 'stove'), h = S.hour;
+  const order = h < 10 ? ['coffee', 'breakfast', 'snack'] : h < 15 ? ['lunch', 'coffee', 'snack'] : h < 21 ? ['dinner', 'coffee', 'snack', 'lunch'] : ['coffee', 'snack', 'dinner'];
+  active.lit = true;
+  $('arrive').innerHTML = `<h2>Cooking at ${sh.n}</h2><p>${clockText(S.hour)} · ⚡${Math.round(S.energy)}% · 🥪 ${S.food.toFixed(1)} lb of food${hot ? ' · 🔥 stove' : ' · no stove'}</p>${msg ? `<p>${msg}</p>` : ''}
+    <div class="choices">${order.map((k) => `<button data-act="k:${k}">${MEALS[k].name}</button>`).join('')}${S.dog && !S.dogOut ? `<button data-act="k:feeddog">🐕 Feed ${DOGS[S.dog.kind].name}</button><button data-act="k:petdog">🐾 Pet ${DOGS[S.dog.kind].name}</button>` : ''}<button data-act="back">⬅️ Back to the shelter</button></div>`;
+}
+function cookItem(k) {
+  if (k === 'feeddog' || k === 'petdog') {
+    const nm = DOGS[S.dog.kind].name;
+    if (k === 'feeddog') { if (S.food < 0.4 && S.mode !== 'peaceful') return kitchen(`Not enough food left to feed ${nm}.`); if (S.mode !== 'peaceful') S.food -= 0.4; if (S.bwFood) S.bwFood = Math.max(0, S.bwFood - 0.4); dog?.wagTail(4); addHours(0.1); return kitchen(`${nm} wolfs down her dinner and licks the bowl clean.`); }
+    dog?.wagTail(5); return kitchen(`${nm} leans against your leg. Best part of the day.`);
+  }
+  const m = MEALS[k], hot = Gear.has(S, 'stove');
+  if (S.food < m.lb && S.mode !== 'peaceful') return kitchen('Not enough food left in your bag for that.');
+  U.eat(S, m.lb, m.e); if (k !== 'coffee' && k !== 'snack') S.meals++;
+  S.coffees = (S.coffees || 0) + (k === 'coffee' ? 1 : 0);
+  addHours(m.hrs); toast(m.name.replace(/^\S+\s/, ''), clockText(S.hour), 2.5); save();
+  kitchen(m.say(hot));
+}
 function fireChat() {
   S.done[active.data.m] = 1; show('arrive', false); $('bottom').style.visibility = '';
   mode = 'camp'; camp = { type: 'fire', t: 0, from: S.hour, hours: 1 }; yawOff = pitchOff = 0; active.lit = true; show('hud', false); show('camp');
@@ -341,6 +389,14 @@ function fireChat() {
   $('camp').dataset.chat = '1';
   S.meals += 0; save();
 }
+$('camp').addEventListener('click', (ev) => {
+  const mk = ev.target.dataset?.mk; if (!mk || !camp || camp.type !== 'done') return;
+  const m = MEALS[mk], hot = Gear.has(S, 'stove');
+  if (S.food < m.lb && S.mode !== 'peaceful') { toast('Not enough food', 'for that', 2.5); return; }
+  U.eat(S, m.lb, m.e); if (mk === 'breakfast') S.meals++; else S.coffees = (S.coffees || 0) + 1;
+  addHours(m.hrs); ev.target.disabled = true; ev.target.textContent = mk === 'coffee' ? '✅ Coffee done' : '✅ Breakfast done';
+  $('campText').textContent = m.say(hot) + ` (${clockText(S.hour)})`; save();
+});
 $('camp').addEventListener('click', (ev) => {
   if (ev.target.id !== 'campMore' || !camp || camp.type !== 'fire') return;
   S.hour = (S.hour + 1) % 24; if (S.hour < 1) S.day++;
@@ -362,6 +418,9 @@ function morning() {
   } else trail.note(`Slept at ${active.data.n}.`);
   if (rough) text += ' ' + rough;
   $('campText').textContent = text; const b = $('campGo'); b.disabled = false; b.textContent = 'Hit the trail'; save();
+  const hot = Gear.has(S, 'stove'), row = document.createElement('div'); row.className = 'choices'; row.id = 'campMorning';
+  row.innerHTML = `<button data-mk="coffee">☕ Make coffee (15 min)</button><button data-mk="breakfast">🥣 Make breakfast (30 min)</button>`;
+  b.parentNode.insertBefore(row, b);
 }
 function leaveCamp() {
   camp.leaving = true; $('campGo').disabled = true;
@@ -638,7 +697,7 @@ function step(dt) {
     playerYaw = playerYaw === null ? wantYaw : playerYaw + Math.atan2(Math.sin(wantYaw - playerYaw), Math.cos(wantYaw - playerYaw)) * Math.min(1, dt * 4);
     player.group.rotation.y = playerYaw;
     player.group.visible = third;
-    if (third) player.update(dt, { speed: moving ? curSpeed : 0, run: running && moving, grade: D.gradeAt(S.s) * dir(), load: clamp((U.weight(S) - 15) / 30, 0, 1), talk: mode === 'event' });
+    if (third) player.update(dt, { speed: moving ? Math.min(curSpeed, 6) : 0, run: running && moving, grade: D.gradeAt(S.s) * dir(), load: clamp((U.weight(S) - 15) / 30, 0, 1), talk: mode === 'event' });
     if (third) {
       const yaw = heading + yawOff, pitch = clamp(-0.16 + pitchOff * 0.9, -1.15, 0.55), cp = Math.cos(pitch);
       const ty = gy + player.height * 0.86;
@@ -656,6 +715,13 @@ function step(dt) {
       if (camera.position.y < floor) { camera.position.y = floor; camera.lookAt(tx, camY, tz); }
       else camera.rotation.set(pitch, yaw, 0, 'YXZ');
     }
+  }
+  ensureDog();
+  if (dog) {
+    const hx = -Math.sin(heading), hz = -Math.cos(heading);
+    let anchor = null;
+    if (active && (mode === 'arrive' || mode === 'camp')) { const w = active.fire.getWorldPosition(new THREE.Vector3()); anchor = { x: w.x + 1.3, z: w.z + 0.6 }; }
+    dog.tick(dt, { x: P.x, z: P.z, hx, hz, moving: walking && mode === 'hike', speed: curSpeed }, anchor, mode !== 'title' && !S.dogOut);
   }
   if (passers && mode !== 'title' && mode !== 'camp') passers.tick(dt, { s: S.s, d: dir(), pace: cfg.pace, busy: mode !== 'hike' }, () => { if (toastT <= 0) toast(GREETINGS[Math.floor(Math.random() * GREETINGS.length)], 'a hiker passes', 3); });
   camera.updateMatrixWorld();
@@ -765,7 +831,7 @@ async function boot() {
       },
       run(sec, dt = 0.05) { noRender = true; for (let i = 0; i < sec / dt; i++) { t += dt; step(dt); } noRender = false; shadowT = 0; step(0.0001); hud(); return { mode, mile: mile(), walking }; },
       stepOnly(dt) { noRender = true; t += dt; step(dt); noRender = false; },
-      walk(v) { setWalking(v); }, turn: turnAround, setRun: setRunning, view: setView, get player() { return player; }, get passers() { return passers; }, creator, ensurePlayer
+      get dog() { return dog; }, walk(v) { setWalking(v); }, turn: turnAround, setRun: setRunning, view: setView, get player() { return player; }, get passers() { return passers; }, creator, ensurePlayer
     };
     window.__booted = true;
     window.__ready = true;
