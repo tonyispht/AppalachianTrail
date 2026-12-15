@@ -352,12 +352,12 @@ function tartan(main, acc) {
   const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t;
 }
 function kiltMesh(look, M, piv, mat) {
-  const b = look.bottom, plaid = b.pattern && b.pattern !== 'none', hip = piv.hips, kx = Math.abs(piv['thigh.L'].x), top = M.waistY - 0.03, hem = piv['shin.L'].y + 0.045;
+  const b = look.bottom, plaid = b.pattern && b.pattern !== 'none', hip = piv.hips, kx = Math.abs(piv['thigh.L'].x), top = M.waistY + 0.04, cz = piv['thigh.L'].z + 0.01, hem = piv['shin.L'].y + 0.045;
   const Wn = 72, H = 6, pos = [], uv = [], idx = [];
   for (let j = 0; j <= H; j++) for (let i = 0; i <= Wn; i++) {
     const a = (i / Wn) * Math.PI * 2, t = j / H, e = t * t * 0.6 + t * 0.4, pl = 1 + 0.03 * t * Math.sin(a * 24);
-    const rx = (kx + 0.07 + e * 0.075) * pl, rz = (0.115 + e * 0.07) * pl;
-    pos.push(Math.sin(a) * rx - hip.x, top + (hem - top) * t - hip.y, hip.z + Math.cos(a) * rz - hip.z - 0.005 * 0); uv.push((i / Wn) * 4, t * 0.9);
+    const rx = (kx + 0.125 + e * 0.07) * pl, rz = (0.16 + e * 0.085) * pl;
+    pos.push(Math.sin(a) * rx - hip.x, top + (hem - top) * t - hip.y, cz + Math.cos(a) * rz - hip.z); uv.push((i / Wn) * 4, t * 0.9);
   }
   for (let j = 0; j < H; j++) for (let i = 0; i < Wn; i++) { const a = j * (Wn + 1) + i; idx.push(a, a + Wn + 1, a + 1, a + 1, a + Wn + 1, a + Wn + 2); }
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(idx); g.computeVertexNormals();
