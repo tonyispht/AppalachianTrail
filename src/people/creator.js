@@ -124,10 +124,26 @@ export function openCreator({ look, pack, gear, Gear, onDone }) {
   }
   function tag() { const o = body.querySelector('[data-out="height"]'); if (o && person) o.textContent = feet(person.height); $('.tag').innerHTML = `<b>${esc(L.sex === 'f' ? 'Woman' : 'Man')}, ${Math.round(L.age)}</b>${person ? feet(person.height) : ''}`; }
   // drag to turn, wheel or pinch to come closer
-  let drag = null; const pts = new Map();
-  canvas.addEventListener('pointerdown', (e) => { pts.set(e.pointerId, e.clientX); drag = e.clientX; canvas.setPointerCapture(e.pointerId); if (view === 'back') { view = 'body'; spin = person?.group.rotation.y || spin; setCamBtn(); } });
-  canvas.addEventListener('pointermove', (e) => { if (drag === null) return; if (pts.size > 1) return; spin += (e.clientX - drag) * 0.012; drag = e.clientX; });
-  canvas.addEventListener('pointerup', (e) => { pts.delete(e.pointerId); drag = null; });
+  // a finger that leaves without a pointerup (cancelled, captured elsewhere) must not leave a stale touch behind
+  let drag = null, pinch = 0; const pts = new Map();
+  const release = (e) => { pts.delete(e.pointerId); drag = pts.size === 1 ? [...pts.values()][0][0] : null; pinch = 0; };
+  canvas.addEventListener('pointerdown', (e) => {
+    pts.set(e.pointerId, [e.clientX, e.clientY]); drag = e.clientX; pinch = 0;
+    try { canvas.setPointerCapture(e.pointerId); } catch {}
+    if (view === 'back') { view = 'body'; spin = person?.group.rotation.y ?? spin; setCamBtn(); }
+  });
+  canvas.addEventListener('pointermove', (e) => {
+    if (!pts.has(e.pointerId)) return;
+    pts.set(e.pointerId, [e.clientX, e.clientY]);
+    if (pts.size >= 2) {
+      const [a, b] = [...pts.values()], d = Math.hypot(a[0] - b[0], a[1] - b[1]);
+      if (pinch) { zoom = Math.max(0.45, Math.min(1.5, zoom * pinch / d)); frameCam(); }
+      pinch = d; return;
+    }
+    if (drag === null) { drag = e.clientX; return; }
+    spin += (e.clientX - drag) * 0.012; drag = e.clientX;
+  });
+  for (const ev of ['pointerup', 'pointercancel', 'lostpointercapture']) canvas.addEventListener(ev, release);
   canvas.addEventListener('wheel', (e) => { zoom = Math.max(0.45, Math.min(1.5, zoom * Math.exp(e.deltaY * 0.001))); frameCam(); e.preventDefault(); }, { passive: false });
   const setCamBtn = () => root.querySelectorAll('[data-cam]').forEach((b) => b.classList.toggle('on', b.dataset.cam === view));
   root.querySelector('.cams').addEventListener('click', (e) => {
