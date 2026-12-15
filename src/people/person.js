@@ -267,9 +267,9 @@ export class Person {
     // hat
     const hat = look.hat?.kind;
     if (hat && hat !== 'none') {
-      const hm = fabric(hat === 'beanie' ? 'knit' : 'twill', 0.9, 'hat-' + hat);
+      const hm = fabric(hat === 'beanie' || hat === 'outdoor76' ? 'knit' : 'twill', 0.9, 'hat-' + hat);
       const hairBulk = style === 'bald' || style === 'buzz' ? 0 : 0.004 + hl * 0.004;
-      layer('hat', W.region('hat', look, M), () => (hat === 'beanie' ? 0.009 : 0.005) + hairBulk * 0.7, W.hatPainter(look, M), hm, { smooth: 3 });
+      layer('hat', W.region('hat', look, M), () => (hat === 'beanie' || hat === 'outdoor76' ? 0.009 : 0.005) + hairBulk * 0.7, W.hatPainter(look, M), hm, { smooth: 3 });
       const brim = hatBrim(look, M, P, this.piv.head, hm.clone());
       if (brim) this.bones.head.add(brim);
     }

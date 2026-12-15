@@ -2,7 +2,7 @@
 // torso and limbs without seams. Returns the colour to paint, given the main and second colours.
 import { fbm3, vnoise3, hash3, smooth, mix3 } from './noise.js';
 
-export const PATTERNS = { none: 'Plain', stripes: 'Stripes', vstripes: 'Pinstripes', plaid: 'Plaid', camo: 'Camo', tiedye: 'Tie-dye', floral: 'Tropical', dots: 'Dots', block: 'Colour block', fade: 'Sun fade', geo: 'Mountains' };
+export const PATTERNS = { none: 'Plain', stripes: 'Stripes', vstripes: 'Pinstripes', plaid: 'Plaid', camo: 'Camo', tiedye: 'Tie-dye', floral: 'Tropical', dots: 'Dots', block: 'Colour block', grain: 'Wood grain', fade: 'Sun fade', geo: 'Mountains' };
 const TAU = Math.PI * 2;
 const dark = (c, k = 0.55) => mix3(c, [10, 12, 14], 1 - k);
 
@@ -46,6 +46,10 @@ export function pattern(kind, T, i, main, acc, M) {
       if (petal && h > 0.18) return h > 0.6 ? acc : mix3(acc, [255, 255, 255], 0.55);
       if (leaf) return mix3(main, [40, 120, 70], 0.75);
       return main;
+    }
+    case 'grain': {                                     // flowing wood-grain lines
+      const w = 0.5 + 0.5 * Math.sin(u * 13 + v * 1.2 + fbm3(x * 5, y * 4, z * 5, 3) * 10);
+      return mix3(main, acc, smooth(0.42, 0.58, w));
     }
     case 'dots': {
       const gx = Math.floor(u * 3.1), gy = Math.floor(v * 3.1 + (gx % 2) * 0.5), fx = u * 3.1 - gx - 0.5, fy = v * 3.1 + (gx % 2) * 0.5 - gy - 0.5;

@@ -1,5 +1,6 @@
 // Ready-made hikers, the palette the creator offers, and random hikers for the trail.
 import { seeded } from './noise.js';
+import { PATTERNS as PAT } from './patterns.js';
 
 export const SKIN = ['#f3cfb8', '#e9b796', '#d9a07c', '#c68a64', '#a96f4c', '#8a5638', '#6b3f28', '#4c2b1c'];
 export const EYES = { Brown: '#5b3b22', 'Dark brown': '#3a2516', Hazel: '#7a6a3a', Green: '#4f7a4a', Blue: '#4a7aa8', Grey: '#7d8a90', Amber: '#9a6a2a' };
@@ -12,7 +13,7 @@ export const TOPS = { shell: 'Rain shell', fleece: 'Fleece', hoody: 'Sun hoody',
 export const BOTTOMS = { pants: 'Hiking pants', cargo: 'Cargo pants', convertible: 'Zip-off pants', capri: 'Capris', baggy: 'Baggy shorts', shorts: 'Shorts', runshorts: 'Running shorts', leggings: 'Leggings' };
 export { PATTERNS } from './patterns.js';
 export const SHOES = { boots: 'Hiking boots', runners: 'Trail runners' };
-export const HATS = { none: 'No hat', cap: 'Ball cap', beanie: 'Beanie', bucket: 'Bucket hat' };
+export const HATS = { none: 'No hat', cap: 'Ball cap', beanie: 'Beanie', bucket: 'Bucket hat', outdoor76: 'Outdoor 76 gaiter' };
 
 const base = { v: 1, sex: 'm', age: 32, cm: 178, size: 0.45, muscle: 0.5, face: 0, skin: SKIN[2], freckles: 0, eyes: EYES.Brown,
   hair: { style: 'short', len: 0.5, color: HAIR['Dark brown'], grey: 0 }, beard: { style: 'none', len: 0.4 },
@@ -79,4 +80,33 @@ export function randomHiker(seed) {
   const pack = { kind, liters: kind === 'frameless' ? 30 + r() * 12 : kind === 'hauler' ? 70 + r() * 20 : 42 + r() * 20, pad: r() < 0.6 ? 'foam' : null, poles: r() < 0.82 ? pick(['alu', 'carbon', 'alu', 'stick']) : null, bottles: 1 + Math.floor(r() * 2), color: r() < 0.5 ? pick(CLOTH) : null, rope: kind === 'hauler', can: r() < 0.1 };
   if (kid) pack.liters = 28;
   return { look, pack };
+}
+
+
+/* ---------- sharing a build: export to a small JSON file, import it back safely ---------- */
+const hex = (v, d) => (typeof v === 'string' && /^#[0-9a-f]{6}$/i.test(v) ? v : d);
+const num = (v, lo, hi, d) => (typeof v === 'number' && Number.isFinite(v) ? Math.min(hi, Math.max(lo, v)) : d);
+const key = (v, T, d) => (typeof v === 'string' && Object.prototype.hasOwnProperty.call(T, v) ? v : d);
+const obj = (v) => (v && typeof v === 'object' && !Array.isArray(v) ? v : {});
+export const exportBuild = (look, name = 'My hiker') => ({ app: 'AppalachianTrail', kind: 'hiker-build', v: 1, name: String(name).slice(0, 40), look: JSON.parse(JSON.stringify(look)) });
+// Takes the text of an exported build (or a bare look), checks every field against the creator's own lists and returns { name, look }.
+export function importBuild(text) {
+  let j; try { j = JSON.parse(text); } catch { throw new Error('That is not a hiker build file.'); }
+  const src = obj(j.look && j.kind === 'hiker-build' ? j.look : j);
+  if (!src.top || !src.bottom || !src.hair) throw new Error('That file has no hiker in it.');
+  const b = JSON.parse(JSON.stringify(base)), h = obj(src.hair), be = obj(src.beard), t = obj(src.top), bo = obj(src.bottom), sh = obj(src.shoes), ha = obj(src.hat), pk = obj(src.pack);
+  const out = {
+    ...b, v: 1, sex: src.sex === 'f' ? 'f' : 'm', age: num(src.age, 4, 95, b.age), cm: num(src.cm, 90, 215, b.cm), size: num(src.size, 0, 1, b.size), muscle: num(src.muscle, 0, 1, b.muscle),
+    face: Math.round(num(src.face, 0, 7, 0)), skin: hex(src.skin, b.skin), freckles: num(src.freckles, 0, 1, 0), eyes: hex(src.eyes, b.eyes),
+    hair: { style: key(h.style, HAIR_STYLES, 'short'), len: num(h.len, 0, 1, 0.5), color: hex(h.color, '#3a2a1e'), grey: num(h.grey, 0, 1, 0) },
+    beard: { style: key(be.style, BEARDS, 'none'), len: num(be.len, 0, 1, 0.4), streak: num(be.streak, 0, 1, 0) },
+    top: { kind: key(t.kind, TOPS, 'shell'), color: hex(t.color, '#b8572e'), accent: hex(t.accent, '#4f6577'), pattern: key(t.pattern, PAT, 'none') },
+    bottom: { kind: key(bo.kind, BOTTOMS, 'pants'), color: hex(bo.color, '#55583f'), accent: hex(bo.accent, '#f2c94c'), pattern: key(bo.pattern, PAT, 'none') },
+    shoes: { kind: key(sh.kind, SHOES, 'boots'), color: hex(sh.color, '#6b4a30'), accent: hex(sh.accent, '#3a2c22') },
+    socks: hex(src.socks, '#8a8478'), gaiters: !!src.gaiters, gloves: !!src.gloves, braless: !!src.braless, hat: { kind: key(ha.kind, HATS, 'none'), color: hex(ha.color, '#2f3133') },
+    bandana: hex(src.bandana, null), pack: { color: hex(pk.color, null), accent: hex(pk.accent, null) },
+    tattoos: (Array.isArray(src.tattoos) ? src.tattoos : []).slice(0, 12).map((x) => { const o = {}; for (const [k, v] of Object.entries(obj(x))) if (['string', 'number', 'boolean'].includes(typeof v)) o[k] = v; return o; })
+  };
+  if (!Array.isArray(src.tattoos)) out.tattoos = [];
+  return { name: typeof j.name === 'string' ? j.name.slice(0, 40) : 'Imported hiker', look: out };
 }

@@ -18,7 +18,8 @@ const CSS = `
 #creator .side{display:flex;flex-direction:column;min-height:0;min-width:0;overflow:hidden;background:rgba(12,20,14,.88);border-left:1px solid rgba(240,232,200,.16)}
 #creator .head{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:12px 14px 6px}
 #creator h2{margin:0;font:600 22px Georgia,serif}
-#creator .presets{display:flex;gap:6px;overflow-x:auto;padding:4px 14px 8px;scrollbar-width:thin}
+#creator .io{display:flex;gap:6px;padding:0 14px 4px}#creator .io button{font-size:12px;padding:5px 10px}
+#creator .presets{display:flex;gap:6px;gap:6px;overflow-x:auto;padding:4px 14px 8px;scrollbar-width:thin}
 #creator .presets button{flex:none;font-size:12.5px;padding:6px 11px}
 #creator .tabs{display:flex;gap:2px;padding:0 10px;border-bottom:1px solid rgba(240,232,200,.15)}
 #creator .tabs button{flex:1;border:none;border-radius:10px 10px 0 0;background:none;padding:9px 2px;font-size:13px;opacity:.7}
@@ -63,6 +64,7 @@ export function openCreator({ look, pack, gear, Gear, onDone }) {
   root.innerHTML = `<div class="stage"><canvas></canvas><div class="busy">Tailoring…</div><div class="tag"></div>
       <div class="cams"><button data-cam="body" class="on">Full body</button><button data-cam="face">Face</button><button data-cam="back">Pack</button><button data-anim="walk">▶ Walk</button><button data-anim="run">🏃 Run</button></div></div>
     <div class="side"><div class="head"><h2>Your hiker</h2><button data-act="random" title="Surprise me">🎲 Random</button></div>
+      <div class="io"><button data-act="export" title="Save this hiker as a file you can share">⬇ Export</button><button data-act="import" title="Load a hiker file">⬆ Import</button><button data-act="paste" title="Load a hiker you copied">📋 Paste</button><input type="file" accept=".json,application/json,text/plain" hidden></div>
       <div class="presets">${K.PRESETS.map((p, i) => `<button data-preset="${i}">${p.name}</button>`).join('')}</div>
       <div class="tabs">${['Body', 'Face', 'Hair', 'Clothes', 'Pack', 'Tattoos'].map((t, i) => `<button data-tab="${t}" class="${i ? '' : 'on'}">${t}</button>`).join('')}</div>
       <div class="body"></div>
@@ -180,7 +182,7 @@ export function openCreator({ look, pack, gear, Gear, onDone }) {
       + seg('Bottoms', 'bottom.kind', K.BOTTOMS) + swatch('Bottoms colour', 'bottom.color', ['#55583f', '#4f5540', '#3a3c3e', '#2f3133', '#8a7d5a', '#b9a27c', '#2b3a52', '#6b4a30', ...CLOTH.slice(0, 6), ...K.VIVID]) + seg('Bottoms pattern', 'bottom.pattern', K.PATTERNS) + (L.bottom.pattern && L.bottom.pattern !== 'none' ? swatch('Second colour', 'bottom.accent', CLOTH) : '')
       + seg('Footwear', 'shoes.kind', K.SHOES) + swatch('Footwear colour', 'shoes.color', ['#6b4a30', '#4a3a2c', '#7a5a3a', '#3a3a38', ...CLOTH]) + (L.shoes.kind === 'runners' ? swatch('Sole and trim', 'shoes.accent', ['#e0683a', '#c9a227', '#2f7f86', '#d9d9d2', '#2f3133']) : '')
       + swatch('Socks', 'socks', ['#8a8478', '#5a5f66', '#9a9488', '#4f6577', '#2f3133', '#e8e6df'])
-      + seg('Hat', 'hat.kind', K.HATS) + (L.hat?.kind !== 'none' ? swatch('Hat colour', 'hat.color', CLOTH) : '')
+      + seg('Hat', 'hat.kind', K.HATS) + (L.hat?.kind !== 'none' && L.hat?.kind !== 'outdoor76' ? swatch('Hat colour', 'hat.color', CLOTH) : '')
       + (!m && L.age >= 18 ? seg('Bra', 'braless', { false: 'Wearing one', true: 'None' }, 'bool') : '') + seg('Gloves', 'gloves', { false: 'None', true: 'Fingerless' }, 'bool') + seg('Gaiters', 'gaiters', { false: 'None', true: 'Over the boots' }, 'bool');
     if (tab === 'Pack') {
       const t = Gear && gear ? Gear.totals(gear) : null;
@@ -257,10 +259,22 @@ export function openCreator({ look, pack, gear, Gear, onDone }) {
   });
   root.querySelector('.tabs').addEventListener('click', (e) => { const b = e.target.closest('button'); if (!b) return; tab = b.dataset.tab; root.querySelectorAll('.tabs button').forEach((x) => x.classList.toggle('on', x === b)); draw(); if (tab === 'Face') { view = 'face'; setCamBtn(); frameCam(); } else if (tab === 'Pack') { view = 'back'; setCamBtn(); } else if (view !== 'body') { view = 'body'; setCamBtn(); frameCam(); } });
   root.querySelector('.presets').addEventListener('click', (e) => { const b = e.target.closest('button'); if (!b) return; L = clone(K.PRESETS[+b.dataset.preset].look); L.pack ||= {}; L.tattoos ||= []; draw(); rebuild(); });
+  const busyEl = root.querySelector('.busy');
+  let sayT; function say(m) { busyEl.textContent = m; busyEl.classList.add('on'); clearTimeout(sayT); sayT = setTimeout(() => { busyEl.classList.remove('on'); busyEl.textContent = 'Tailoring…'; }, 3500); }
+  function loadText(text) { try { const r = K.importBuild(text); L = r.look; draw(); rebuild(); say('Loaded ' + r.name); } catch (err) { say(err.message); } }
+  function exportLook() {
+    const txt = JSON.stringify(K.exportBuild(L), null, 1), a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([txt], { type: 'application/json' })); a.download = 'hiker-build.json'; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+    navigator.clipboard?.writeText(txt).then(() => say('Saved hiker-build.json and copied it'), () => say('Saved hiker-build.json'));
+  }
+  root.querySelector('.io input').addEventListener('change', (e) => { const f = e.target.files[0]; e.target.value = ''; if (f) f.text().then(loadText); });
   function close(result) { cancelAnimationFrame(raf); removeEventListener('resize', resize); clearTimeout(timer); building++; person?.dispose(); renderer.dispose(); root.remove(); onDone(result); }
   root.addEventListener('click', (e) => {
     const a = e.target.closest('[data-act]')?.dataset.act;
     if (a === 'random') { L = K.randomHiker(Math.floor(Math.random() * 1e6)).look; draw(); rebuild(); }
+    if (a === 'export') exportLook();
+    if (a === 'import') root.querySelector('.io input').click();
+    if (a === 'paste') navigator.clipboard?.readText().then(loadText, () => say('Paste is blocked here. Use Import with the file instead.'));
     if (a === 'cancel') close(null);
     if (a === 'done') close(L);
   });

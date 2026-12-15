@@ -62,7 +62,7 @@ export function region(kind, look, M) {
         if (c !== 1) return -1;
         const { qx, qy, qz } = headQ(x, y, z, M);
         if (Math.abs(qx) > 0.083) return -1;                               // ears stay out
-        const line = k === 'beanie' ? -0.022 + 0.2 * qz : k === 'bucket' ? -0.012 + 0.22 * qz : -0.006 + 0.28 * qz;
+        const line = k === 'outdoor76' ? -0.04 + 0.2 * qz : k === 'beanie' ? -0.022 + 0.2 * qz : k === 'bucket' ? -0.012 + 0.22 * qz : -0.006 + 0.28 * qz;
         return qy - line;
       };
     }
@@ -371,6 +371,16 @@ export function hatPainter(look, M) {
     if (kind === 'cap') { const a = Math.atan2(x, qz); if (Math.abs(Math.sin(a * 3)) < 0.03 && qy > 0.02) shade(o, o, 0.8); if (qy > 0.088) shade(o, o, 0.75); if (qz < -0.07 && Math.abs(x) < 0.025 && qy < 0.03) shade(o, o, 0.35); }
     if (kind === 'beanie') { shade(o, o, 0.9 + Math.abs(Math.sin(Math.atan2(x, qz) * 60)) * 0.12); if (qy < 0.012 + 0.22 * qz) shade(o, o, 0.88); }
     if (kind === 'bucket') { if (qy < 0.015 + 0.25 * qz) shade(o, o, 0.85); }
+    if (kind === 'outdoor76') {                                                    // the Outdoor 76 AT fleece gaiter worn as a hat: sunset sky, fir line, green band with blue lettering, trail diamond
+      const a = Math.atan2(x, qz), hh = qy - (-0.04 + 0.2 * qz), sky = smooth(0.04, 0.115, qy);
+      let col = mix3(mix3([226, 78, 38], [240, 130, 40], smooth(0.0, 0.6, sky)), [247, 196, 64], smooth(0.55, 1, sky));
+      const ridge = 0.036 + 0.012 * Math.sin(a * 7 + 1) + 0.007 * Math.sin(a * 17) + 0.006 * Math.abs(Math.sin(a * 41));
+      if (hh < ridge) col = [24, 30, 28];
+      if (hh < 0.03) { col = [22, 84, 66]; const L = Math.sin(a * 9) > 0.15 && hh > 0.006 && hh < 0.024; if (L) col = [30, 52, 132]; }
+      const dx = Math.abs(a - 0.5) * 0.085, dy = Math.abs(qy - 0.058), dm = dx + dy;     // trail diamond on the front
+      if (dm < 0.034) { col = dm < 0.028 ? [238, 238, 232] : [30, 34, 40]; if (dm < 0.028 && dy < 0.026 - dx * 1.6 && dy > dx * 0.7 - 0.012 && dx < 0.014) col = [30, 34, 40]; }
+      o[0] = col[0] * (0.92 + fbm3(x * 40, y * 40, z * 40, 2) * 0.12); o[1] = col[1] * (0.92 + fbm3(x * 40, y * 40, z * 40, 2) * 0.12); o[2] = col[2] * (0.92 + fbm3(x * 40, y * 40, z * 40, 2) * 0.12);
+    }
   };
 }
 
@@ -397,7 +407,9 @@ export function beardPainter(look, M, f) {
   return (i, T, o) => {
     const x = T.x[i], y = T.y[i], z = T.z[i], v = f(x, y, z, T.ch[i]);
     const k = vnoise3(x * 500, y * 140, z * 500);
+    const st = (look.beard.streak || 0) * smooth(0.045, 0.012, Math.abs(x)) * smooth(M.neckY + 0.08, M.neckY + 0.02, y) * (0.6 + vnoise3(x * 90, y * 30, z * 90) * 0.8);
     o[0] = dark[0] + (col[0] - dark[0]) * k; o[1] = dark[1] + (col[1] - dark[1]) * k; o[2] = dark[2] + (col[2] - dark[2]) * k;
+    if (st > 0) { const g = 150 + k * 60; o[0] += (g - o[0]) * Math.min(1, st); o[1] += (g - 4 - o[1]) * Math.min(1, st); o[2] += (g - 12 - o[2]) * Math.min(1, st); }
     o[3] = 255 * clamp01(smooth(-0.002, 0.008, v) * (0.7 + k * 0.6));
   };
 }
