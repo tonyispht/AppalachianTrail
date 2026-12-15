@@ -4,7 +4,7 @@ import { SITES } from './landmarks.js';
 
 const HASH = 'a9b5835dd1a8165b828deb20487a840e336051b4a170f139160c3aadf98568c1';
 const ON = 'at-dev', HOME = 'at-dev-home';
-const ZONE_NAMES = { kuwohi: 'Kuwohi summit woods', maxpatch: 'Max Patch', mcafee: 'McAfee Knob', pinnacle: 'The Pinnacle', killington: 'Killington Peak', moosilauke: 'Mount Moosilauke', baldpate: 'Baldpate Mountain' };
+const ZONE_NAMES = { kuwohi: 'Kuwohi summit woods', maxpatch: 'Max Patch', mcafee: 'McAfee Knob', pinnacle: 'The Pinnacle', killington: 'Killington Peak', moosilauke: 'Mount Moosilauke', baldpate: 'Baldpate Mountain', hunt: 'Katahdin Hunt Trail ridge', baxter: 'Baxter Peak summit' };
 const $ = (id) => document.getElementById(id);
 const get = (k) => { try { return localStorage.getItem(k); } catch { return null; } };
 const put = (k, v) => { try { v === null ? localStorage.removeItem(k) : localStorage.setItem(k, v); } catch {} };

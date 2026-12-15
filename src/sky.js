@@ -8,11 +8,11 @@ export const ATM = {
   uHorizon: { value: C(0xbfd4e4) }, uZenith: { value: C(0x4f84c4) }, uAir: { value: C(0x6f93bd) },
   uHaze: { value: 1 / 17000 }, uMist: { value: 0.001 }, uMistY: { value: 0 }, uNight: { value: 0 },
   uWet: { value: 0 }, uPool: { value: 0 }, uRain: { value: 0 },
-  uFall: { value: 0 }, uFresh: { value: 0 }, uBare: { value: 0 }, uSnow: { value: 0 }, uBloom: { value: 0 }
+  uFall: { value: 0 }, uFresh: { value: 0 }, uBare: { value: 0 }, uSnow: { value: 0 }, uBloom: { value: 0 }, uCloud: { value: 1 }
 };
 
 export const SKY_GLSL = `
-uniform vec3 uSunDir, uSunCol, uHorizon, uZenith, uAir; uniform float uHaze, uMist, uMistY, uNight, uTime, uWet, uPool, uRain, uFall, uFresh, uBare, uSnow, uBloom;
+uniform vec3 uSunDir, uSunCol, uHorizon, uZenith, uAir; uniform float uHaze, uMist, uMistY, uNight, uTime, uWet, uPool, uRain, uFall, uFresh, uBare, uSnow, uBloom, uCloud;
 vec3 skyBase(vec3 d){
   float up = clamp(d.y,0.0,1.0);
   vec3 c = mix(uHorizon, uZenith, pow(up,0.55));
@@ -89,7 +89,7 @@ export function makeSky() {
         vec3 cc = mix(lit, uZenith*0.75+uHorizon*0.25, smoothstep(0.55,0.9,f));
         cc = mix(cc, vec3(0.025,0.032,0.055), uNight*0.92);
         cc = mix(cc, (uHorizon*0.55+uZenith*0.25)*(0.55+0.7*f), uRain);
-        c = mix(c, cc, cl*mix(0.82,1.0,uRain));
+        c = mix(c, cc, cl*mix(0.82*uCloud,1.0,uRain));
       }
       c = mix(c, atmosphere(c, cameraPosition+v*400.0, cameraPosition), 0.75*exp(-max(v.y,0.0)*9.0));
       gl_FragColor = vec4(c,1.0);

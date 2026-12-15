@@ -62,6 +62,20 @@ function label(lines, w, h, bg, fg) {
   const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), atmo(new THREE.MeshStandardMaterial({ map: t, roughness: 0.6 }), 'sign'));
   m.userData.text = true; return m;
 }
+// the routed, weathered board at Baxter Peak
+function summitSign(w, h) {
+  const c = document.createElement('canvas'); c.width = 768; c.height = Math.round(768 * h / w);
+  const g = c.getContext('2d'); g.fillStyle = '#6f685f'; g.fillRect(0, 0, c.width, c.height);
+  const R = rng(2198);
+  for (let i = 0; i < 700; i++) { g.fillStyle = R() < 0.5 ? 'rgba(40,34,28,.16)' : 'rgba(190,182,168,.12)'; g.fillRect(R() * c.width - 60, R() * c.height, 30 + R() * 190, 1 + R() * 3); }
+  g.fillStyle = '#efece4'; g.textAlign = 'center'; g.textBaseline = 'middle';
+  [['KATAHDIN', 108, 0.17], ['BAXTER PEAK — ELEVATION 5267 FT', 32, 0.37], ['NORTHERN TERMINUS OF THE APPALACHIAN TRAIL', 29, 0.48],
+    ['A MOUNTAIN FOOTPATH EXTENDING OVER 2000 MILES', 26, 0.59], ['TO SPRINGER MOUNTAIN, GEORGIA', 26, 0.67], ['THOREAU SPRING  1.0', 28, 0.80], ['KATAHDIN STREAM CAMPGROUND  5.2', 28, 0.89]]
+    .forEach(([t, size, at]) => { let s = size; do g.font = `bold ${s--}px system-ui, sans-serif`; while (g.measureText(t).width > 710 && s > 14); g.fillText(t, 384, c.height * at); });
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8;
+  const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), atmo(new THREE.MeshStandardMaterial({ map: t, roughness: 0.8 }), 'sign'));
+  m.userData.text = true; return m;
+}
 // a squared-off block of bedded stone with ragged edges
 function block(G, mat, w, h, d, x, y, z, seed, yaw = 0, tilt = 0) {
   const g = new THREE.BoxGeometry(w, h, d, Math.max(2, Math.round(w * 1.6)), 2, Math.max(2, Math.round(d * 1.6))), p = g.attributes.position, uv = g.attributes.uv;
@@ -318,13 +332,28 @@ const BUILD = {
     c.clear(0, 0, 14); c.clear(0, 18, 10); c.clear(0, -18, 10);
   },
   katahdin(c) {
-    const gr = tinted(c.M.rock, 0xd6bdb0);
-    cairn(c.G, gr, 3.6, c.h(3.6, 2), 2, 1.5, 4);
-    for (const x of [-0.75, 0.75]) box(c.G, c.M.bark, 0.13, 1.25, 0.13, x - 0.1, c.h(0, 3) + 0.55, 3.2);
-    const p = label(['KATAHDIN', 'BAXTER PEAK — ELEVATION 5,267 FT', 'NORTHERN TERMINUS OF THE', 'APPALACHIAN TRAIL'], 1.75, 1.0, '#6a5338', '#f3ead2');
-    p.position.set(-0.1, c.h(0, 3) + 1.0, 3.1); p.rotation.y = Math.PI; c.G.add(p);
-    box(c.G, c.M.bark, 1.85, 1.1, 0.08, -0.1, c.h(0, 3) + 1.0, 3.17);
-    for (let i = 0; i < 30; i++) { const x = (c.R() < 0.5 ? -1 : 1) * (2 + c.R() * 12), z = -10 + c.R() * 20, s = 0.3 + c.R() * c.R() * 1.3; crag(c.G, gr, s, s * 0.6, s, x, c.h(x, z) + s * 0.2, z, i, 0.4, c.R() * 6); }
+    const pink = tinted(c.M.rock, 0xc2b2ac), grey = tinted(c.M.rock, 0xaaa8a4), lichen = tinted(c.M.rock, 0x9a9c90), wood = plain(0x8b857c, 0.95);
+    const stoneAt = (...a) => { const m = crag(c.G, ...a), uv = m.geometry.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * 3.5, uv.getY(i) * 3.5); };
+    const Z = 11.7, y = c.h(0, Z), lean = Math.atan(0.7 / 2), back = -Math.atan(0.45 / 2);
+    c.clear(0, Z, 3.2); c.clear(0, Z - 3, 2.6); c.clear(0, Z - 5.5, 2);
+    for (const x of [-0.66, 0.66]) {                             // A-frame: splayed front legs, short rear braces
+      box(c.G, wood, 0.16, 2.3, 0.14, x * 1.13, y + 0.95, Z - 0.35, 0, x * 0.2, lean);
+      box(c.G, wood, 0.13, 2.15, 0.11, x, y + 0.95, Z + 0.23, 0, x * 0.05, back);
+      box(c.G, wood, 0.17, 0.12, 0.15, x * 0.96, y + 2.07, Z + 0.02);
+    }
+    const panel = new THREE.Group(); panel.position.set(0, y + 1.53, Z - 0.22); panel.rotation.x = lean; c.G.add(panel);
+    box(panel, wood, 1.6, 0.86, 0.09, 0, 0, 0);
+    const face = summitSign(1.52, 0.8); face.position.z = -0.05; face.rotation.y = Math.PI; panel.add(face);
+    for (let i = 0; i < 90; i++) {                               // the pile the legs are braced in
+      const a = c.R() * 6.283, r = Math.sqrt(c.R()) * 2.1, x = Math.cos(a) * r * 1.2, z = Z + Math.sin(a) * r * 0.8, s = 0.14 + c.R() * 0.24;
+      const lift = Math.max(0, 1 - r / 1.3) * 0.38 * c.R();
+      stoneAt(c.R() < 0.55 ? pink : c.R() < 0.75 ? grey : lichen, s * 1.3, s * 0.65, s, x, c.h(x, z) + s * 0.25 + lift, z, i, 0.3, c.R() * 6, (c.R() - 0.5) * 0.5);
+    }
+    for (const [x, z, sx, sy] of [[-3.1, 12.6, 1.2, 0.75], [-2.4, 10.9, 0.7, 0.5], [3.3, 14, 1.1, 0.65], [2.6, 10.2, 0.6, 0.35]]) stoneAt(lichen, sx, sy, sx * 0.85, x, c.h(x, z) + sy * 0.45, z, x * 7, 0.34, x, 0.18);
+    for (let i = 0; i < 90; i++) {
+      const x = (c.R() < 0.5 ? -1 : 1) * (1.6 + c.R() * 11), z = -4 + c.R() * 24, s = 0.16 + c.R() * c.R() * 0.6;
+      stoneAt(c.R() < 0.6 ? pink : grey, s * 1.2, s * 0.55, s, x, c.h(x, z) + s * 0.18, z, i + 90, 0.35, c.R() * 6);
+    }
   }
 };
 

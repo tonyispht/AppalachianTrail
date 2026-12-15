@@ -13,6 +13,7 @@ import * as J from './journey.js';
 import * as U from './supplies.js';
 import * as Gear from './gear.js';
 import { bearCountry } from './culture.js';
+import { zoneAt } from './places.js';
 import { createTrail } from './trailui.js';
 import { initDev, forgetHome } from './dev.js';
 import { clamp, lerp, smooth, noise2 } from './util.js';
@@ -464,6 +465,11 @@ function step(dt) {
   uOpen.value = ['bald', 'alpine', 'ledge'].includes(lastBio) ? 0.95 : 0.5;
   const { night } = applyTime(S.hour, fogNow, lights, farLights, rainA, sunNow);
   nightNow = night;
+  ATM.uCloud.value = zoneAt(m)?.hunt ? 0.2 : 1;
+  if (zoneAt(m)?.hunt) {                                        // thin, clean air: a deeper blue overhead
+    const k = (1 - night) * (1 - fogNow) * (1 - rainA);
+    ATM.uZenith.value.r *= 1 - 0.8 * k; ATM.uZenith.value.g *= 1 - 0.55 * k; ATM.uHorizon.value.r *= 1 - 0.3 * k; ATM.uHorizon.value.g *= 1 - 0.12 * k;
+  }
   ATM.uTime.value = t;
   ATM.uMist.value = 0.00006 + fogNow * fogNow * 0.02 + rainA * 0.0022;
   ATM.uMistY.value = ele;
