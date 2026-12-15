@@ -161,6 +161,31 @@ K = int(os.environ.get('K', 40))
 basis = Vt[:K]                                  # K x 3(NB+NP)
 coef = U[:, :K] * S[:K]                         # T x K
 
+# ---------- body detail targets (bicep, legs, chest, buttocks), stored sparse ----------
+T = os.path.join(MH, 'targets')
+def combo(parts):
+    d = np.zeros((len(V), 3))
+    for f, w in parts: d += load_target(os.path.join(T, f)) * w
+    return points_of(d).ravel() * SCALE
+side = lambda name: [('armslegs/l-' + name, 1), ('armslegs/r-' + name, 1)]
+DETAILS = {
+    'bicep+': side('upperarm-muscle-incr.target'), 'bicep-': side('upperarm-muscle-decr.target'),
+    'legs+': [(f, w * k) for f, w in side('upperleg-fat-incr.target') + side('lowerleg-fat-incr.target') for k in [0.8]] + [(f, w * 0.6) for f, w in side('upperleg-muscle-incr.target') + side('lowerleg-muscle-incr.target')],
+    'legs-': [(f, w * 0.8) for f, w in side('upperleg-fat-decr.target') + side('lowerleg-fat-decr.target')] + [(f, w * 0.6) for f, w in side('upperleg-muscle-decr.target') + side('lowerleg-muscle-decr.target')],
+    'chest+': [('breast/female-young-averagemuscle-averageweight-maxcup-averagefirmness.target', 1)],
+    'chest-': [('breast/female-young-averagemuscle-averageweight-mincup-averagefirmness.target', 1)],
+    'butt+': [('buttocks/buttocks-volume-incr.target', 1)], 'butt-': [('buttocks/buttocks-volume-decr.target', 1)],
+}
+detail_meta = {}
+detail_blobs = {}
+for name, parts in DETAILS.items():
+    d = combo(parts).reshape(-1, 3)
+    idx = np.nonzero(np.abs(d).max(1) > 1e-5)[0]
+    sc = float(np.abs(d[idx]).max()) / 32767 or 1
+    detail_blobs[name] = (idx.astype('<u2').tobytes(), np.round(d[idx] / sc).astype('<i2').tobytes())
+    detail_meta[name] = dict(n=int(len(idx)), scale=sc)
+    print('detail', name, len(idx))
+
 # ---------- eyes ----------
 EV, EUV, EF = [], [], []
 for line in open(os.path.join(MH, 'eyes/high-poly/high-poly.obj')):
@@ -202,6 +227,7 @@ for k in range(K):
     s = float(np.abs(basis[k]).max()) / 127; bs.append(s)       # 8 bits is enough: error stays near 5 mm
     put('b%d' % k, np.round(basis[k] / s).astype('i1').tobytes())
 head['basisScale'] = bs
+for name, (ib, db) in detail_blobs.items(): put('di:' + name, ib); put('dd:' + name, db, **detail_meta[name])
 s, d = q16(eyeP); put('eyeP', d, scale=s)
 put('eyeUV', np.round(eyeUV * 65535).astype('<u2').tobytes())
 put('eyeSide', side.astype('u1').tobytes())

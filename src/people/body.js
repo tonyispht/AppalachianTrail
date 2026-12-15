@@ -25,6 +25,8 @@ export async function loadPeople(b64) {
   const ep = view('eyeP', Int16Array); D.eyeP = new Float32Array(ep.length); for (let i = 0; i < ep.length; i++) D.eyeP[i] = ep[i] * H.eyeP.scale;
   const eu = view('eyeUV', Uint16Array); D.eyeUV = new Float32Array(eu.length); for (let i = 0; i < eu.length; i++) D.eyeUV[i] = eu[i] / 65535;
   D.eyeSide = view('eyeSide', Uint8Array); D.eyeTri = view('eyeTri', Uint16Array);
+  D.details = {};
+  for (const k of Object.keys(H)) if (k.startsWith('dd:')) { const n = k.slice(3); D.details[n] = { idx: view('di:' + n, Uint16Array), d: view(k, Int16Array), scale: H[k].scale }; }
   D.bones = H.bones.map(([name, parent]) => ({ name, parent }));
   D.boneIndex = Object.fromEntries(D.bones.map((b, i) => [b.name, i]));
   D.pointIndex = Object.fromEntries(H.points.map((n, i) => [n, i]));
@@ -90,6 +92,13 @@ function rawPoints(sh) {
   for (let k = 0; k < D.K; k++) {
     const ck = c[k] * bs[k]; if (Math.abs(ck) < 1e-7) continue;
     const b = D.basis[k]; for (let i = 0; i < N; i++) out[i] += ck * b[i];
+  }
+  // detail sliders: bicep, legs, chest, buttocks (-1 smaller .. +1 bigger)
+  for (const [k, v] of Object.entries(sh.detail || {})) {
+    if (!v) continue;
+    const t = D.details[k + (v > 0 ? '+' : '-')]; if (!t) continue;
+    const a = Math.abs(v) * t.scale;
+    for (let j = 0; j < t.idx.length; j++) { const i = t.idx[j] * 3; out[i] += t.d[j * 3] * a; out[i + 1] += t.d[j * 3 + 1] * a; out[i + 2] += t.d[j * 3 + 2] * a; }
   }
   return out;
 }
