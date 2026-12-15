@@ -2,6 +2,8 @@
 import * as L from '../data/logistics.json';
 import * as J from './journey.js';
 import * as U from './supplies.js';
+import * as Gear from './gear.js';
+import { gearSheet } from './gearui.js';
 import * as C from './culture.js';
 import { itinerary, toCSV } from './planner.js';
 import { hiker, bear, moose, cooler, post } from './critters.js';
@@ -68,6 +70,7 @@ export function createTrail(G) {
   let acts = {}, resume = false;
   function ask(title, html, choices) {                        // a stop on the trail
     resume = true; G.setWalking(false); G.setMode('event'); $('bottom').style.visibility = 'hidden';
+    if (['menu', 'guide', 'statsBox', 'sheet'].some((id) => !$(id).classList.contains('hidden'))) G.toast(title, 'you have stopped; close this to see', 6);
     acts = {};
     $('event').innerHTML = `<h2>${title}</h2>${html}<div class="choices">${choices.map(([label, fn], i) => (acts[i] = fn, `<button data-a="${i}">${label}</button>`)).join('')}</div>`;
     $('event').classList.remove('hidden');
@@ -86,27 +89,35 @@ export function createTrail(G) {
   $('sheet').addEventListener('click', (ev) => { const b = ev.target.closest('button[data-s]'); if (b && sacts[b.dataset.s]) sacts[b.dataset.s](); });
 
   /* ---------- new hike ---------- */
-  function setup(begin) {
-    const st = S(), name = st.name || C.NAMES[Math.floor(Math.random() * C.NAMES.length)];
+  function setup(begin, form = {}) {
+    const st = S(), name = form.name || st.name || C.NAMES[Math.floor(Math.random() * C.NAMES.length)];
+    Gear.ensure(st);
+    const f = { route: 'nobo', mpd: 16, days: 4, ...form };
     sheet(`<h2>Plan your thru-hike</h2>
       <label class="opt"><span>Trail name</span><span><input id="su_name" maxlength="18" value="${esc(name)}"> <button data-s="dice" title="Another name">🎲</button></span></label>
       <label class="opt"><span>Direction</span><select id="su_route">${Object.entries(J.ROUTES).map(([k, v]) => `<option value="${k}">${v}</option>`).join('')}</select></label>
       <label class="opt"><span>Start date</span><input id="su_date" type="date" value="${J.DEFAULT_START.nobo}"></label>
-      <label class="opt"><span>Calendar pace</span><select id="su_mpd">${[10, 12, 14, 16, 18, 20].map((n) => `<option value="${n}"${n === 16 ? ' selected' : ''}>${n} miles a day</option>`).join('')}</select></label>
-      <label class="opt"><span>Pack</span><select id="su_pack">${Object.entries(U.PACKS).map(([k, p]) => `<option value="${k}"${k === 'standard' ? ' selected' : ''}>${p.name}: ${p.base} lb base</option>`).join('')}</select></label>
+      <label class="opt"><span>Calendar pace</span><select id="su_mpd">${[6, 8, 10, 12, 14, 16, 18, 20].map((n) => `<option value="${n}"${n === 16 ? ' selected' : ''}>${n} miles a day</option>`).join('')}</select></label>
+      <button data-s="gear" style="width:100%">🎒 Choose your gear · ${Gear.totals(st).lb.toFixed(1)} lb · $${Math.round(Gear.totals(st).cost).toLocaleString()}</button>
       <p id="su_warn" class="warn"></p>
-      <p>The season, daylight and weather follow your start date and calendar pace. Water, food, weight and feet are yours to look after.</p>
+      <p>The season, daylight and weather follow your start date and calendar pace. Carry as much or as little as you like.</p>
       <div class="choices"><button data-s="go" class="primary">Start at the trailhead</button></div>`);
     const val = () => ({ route: $('su_route').value, start: $('su_date').value || J.DEFAULT_START[$('su_route').value], mpd: +$('su_mpd').value });
     const check = () => { const v = val(); $('su_warn').textContent = J.warnings(v.route, v.start, v.mpd, TOTAL).join(' '); };
     $('su_route').onchange = () => { $('su_date').value = J.DEFAULT_START[$('su_route').value]; check(); };
     $('su_date').onchange = $('su_mpd').onchange = check;
+    $('su_route').value = f.route; $('su_mpd').value = f.mpd; if (f.start) $('su_date').value = f.start;
     check();
+    sacts.gear = () => {
+      const keep = { ...val(), name: $('su_name').value, days: f.days };
+      if (!st.hiked) st.water = st.waterCap;
+      gearSheet(st, (html) => (sheet(html), sacts), { days: keep.days, onDays: (d) => { keep.days = d; }, onClose: () => setup(begin, keep) });
+    };
     sacts.dice = () => { $('su_name').value = C.NAMES[Math.floor(Math.random() * C.NAMES.length)]; };
     sacts.go = () => {
       const v = val(), t = S();
-      Object.assign(t, v, { name: $('su_name').value.trim() || 'Wanderer', pack: $('su_pack').value, leg: 1, s: J.startMile(v.route, TOTAL) * MI });
-      t.water = U.PACKS[t.pack].water; t.food = 8;
+      Object.assign(t, v, { name: $('su_name').value.trim() || 'Wanderer', leg: 1, s: J.startMile(v.route, TOTAL) * MI });
+      t.water = t.waterCap; t.food = f.days * 2;
       closeSheet();
       note(`${t.name} set out ${v.route === 'sobo' ? 'from Katahdin, heading south' : v.route === 'flip' ? 'north from Harpers Ferry' : 'north from Springer Mountain'}.`);
       begin();
@@ -120,13 +131,14 @@ export function createTrail(G) {
     const m = mile(), w = nextOf(water, m), t = nextOf(townList, m);
     return { water: w && { name: w[1], mi: Math.abs(w[0] - m) }, town: t && { name: t[1], mi: Math.abs(t[0] - m), level: t[2] } };
   }
+  const drink = (litres, msg) => done(U.fill(S(), litres, true) ? ['Stomach bug', 'that water wanted treating; the next miles will be slow'] : msg);
   function atWater(e) {
-    const st = S(), cap = U.pack(st).water;
+    const st = S(), cap = U.cap(st);
     if (st.water > cap * 0.55) return;
     const n = ahead2().water;
     ask('💧 ' + esc(e.name), `<p>You are carrying ${st.water.toFixed(1)} of ${cap} L.${n ? ` Next water in ${n.mi.toFixed(1)} mi.` : ''}</p>${e.src === 'unmapped' ? '<p><small>The public water data has a gap here, so this source is made up for the game.</small></p>' : ''}`, [
-      [`Fill up (+${((cap - st.water) * 2.2).toFixed(1)} lb)`, () => { U.fill(st); done(['Bottles full', 'cold and clear']); }],
-      ['Take one liter', () => { st.water = Math.min(cap, st.water + 1); done(); }],
+      [`Fill up (+${((cap - st.water) * 2.2).toFixed(1)} lb)`, () => drink(99, ['Bottles full', 'cold and clear'])],
+      ...(cap > 1 ? [['Take one liter', () => drink(1)]] : []),
       ['Walk on', () => done()]
     ]);
   }
@@ -139,7 +151,7 @@ export function createTrail(G) {
         ['🍔 Town meal', () => { st.energy = 100; st.meals++; G.passTime(1); redraw('A burger, fries and most of a pie.'); }],
         ['🩹 Buy moleskin', () => { st.kits = Math.min(6, st.kits + 3); redraw('Three patches in the hip belt.'); }],
         ['🛏️ Stay the night (zero the legs)', () => {
-          st.nights++; st.energy = 100; U.rest(st, 45); st.zeros++; st.hour = 7.5; st.day++; st.wet = 0;
+          st.nights++; st.energy = 100; st.sick = 0; U.rest(st, 45); st.zeros++; st.hour = 7.5; st.day++; st.wet = 0;
           note(`Stayed in ${e.name}. Shower, laundry, a real bed.`); redraw('Clean socks. You feel almost human.');
         }],
         ['🥾 Back to the trail', () => { U.fill(st); done(['Back on the white blazes']); }]
@@ -156,7 +168,7 @@ export function createTrail(G) {
     st.met[h.id] = met + 1;
     if (!met) note(`Met ${h.name}, ${h.about}.`);
     ask(`🥾 ${h.name}`, `<p><i>“${esc(line)}”</i></p>`, [
-      ['📷 Photo together', () => { snapshot(`${you()} and ${h.name}`); done(); }],
+      ...(Gear.canShoot(st) ? [['📷 Photo together', () => { snapshot(`${you()} and ${h.name}`); done(); }]] : []),
       ['Share a snack', () => { st.food = Math.max(0, st.food - 0.2); st.energy = Math.min(100, st.energy + 8); done([`${h.name} grins`, 'good company helps']); }],
       ['See you up the trail', () => done()]
     ]);
@@ -164,7 +176,7 @@ export function createTrail(G) {
   function atMagic() {
     const st = S();
     ask('✨ Trail magic', '<p>A cooler by the trail, left by a stranger. “For thru-hikers. Take what you need. Happy trails!”</p>', [
-      ['Take a soda and a snack', () => { st.energy = Math.min(100, st.energy + 30); st.water = Math.min(U.pack(st).water, st.water + 0.5); st.food = Math.min(14, st.food + 0.5); note('Trail magic: a cold soda out of a stranger’s cooler.'); done(['Cold soda', 'the best thing you have ever tasted']); }],
+      ['Take a soda and a snack', () => { st.energy = Math.min(100, st.energy + 30); U.fill(st, 0.5); st.food = Math.min(14, st.food + 0.5); note('Trail magic: a cold soda out of a stranger’s cooler.'); done(['Cold soda', 'the best thing you have ever tasted']); }],
       ['Sign the lid', () => { note(`Signed a trail magic cooler: “Thank you! ${you()}”`); done(['Signed', `“Thank you! ${you()}”`]); }],
       ['Leave it for the next hiker', () => done()]
     ]);
@@ -182,7 +194,7 @@ export function createTrail(G) {
     ask('🔀 A junction', `<p>${poor ? 'It is hard to see. ' : ''}On the left tree: ${leftRight ? white : blue}. On the right tree: ${leftRight ? blue : white}.</p><p><small>The A.T. is marked in white. Blue blazes lead to side trails.</small></p>`, [
       ['⬅️ Go left', () => (leftRight ? done(['Still on the A.T.']) : wrong())],
       ['➡️ Go right', () => (leftRight ? wrong() : done(['Still on the A.T.']))],
-      ['🗺️ Check the map (10 minutes)', () => { G.passTime(1 / 6); done(['Map out, bearings checked', 'you take the right branch']); }]
+      ...(Gear.canMap(st) ? [['🗺️ Check the map (10 minutes)', () => { G.passTime(1 / 6); done(['Map out, bearings checked', 'you take the right branch']); }]] : [])
     ]);
   }
   function leave(e) { const o = objs.get(e); if (o) o.leaving = 0.001; }
@@ -192,11 +204,11 @@ export function createTrail(G) {
     ask('🐻 Black bear', '<p>About forty feet ahead, nosing through the leaves. It has noticed you.</p>', [
       ['👏 Stand tall and make noise', () => go(['The bear ambles off', 'exactly right'], 'Met a black bear. Made myself big and loud, and it left.')],
       ['↩️ Back away slowly and wait', () => { G.passTime(0.25); go(['You give it room', 'a quarter hour later the trail is clear']); }],
-      ['📷 Step closer for a photo', () => {
+      ...(Gear.canShoot(st) ? [['📷 Step closer for a photo', () => {
         snapshot('A black bear, too close');
         if (e.pick < 0.45) { const lost = Math.min(st.food, 2); st.food -= lost; st.energy = Math.max(0, st.energy - 20); go(['Bluff charge!', `you drop your food bag: ${lost.toFixed(1)} lb gone`], 'Got too close to a bear. It charged and kept my dinner.'); }
         else go(['You got the shot', 'and got lucky'], 'Photographed a black bear. Closer than I should have.');
-      }],
+      }]] : []),
       ['🏃 Run', () => { st.energy = Math.max(0, st.energy - 30); st.blisters = Math.min(100, st.blisters + 10); go(['Never run from a bear', 'it chased a few steps. Your legs and feet paid'], 'Ran from a bear. Do not do that again.'); }]
     ]);
   }
@@ -206,11 +218,11 @@ export function createTrail(G) {
     ask('🫎 Moose', '<p>A moose is standing square in the trail, ears up.</p>', [
       ['🌲 Loop wide around through the trees', () => { st.hiked += 0.2 * MI; st.energy = Math.max(0, st.energy - 5); G.passTime(0.2); go(['Given plenty of room']); }],
       ['⏳ Wait for it to move', () => { G.passTime(0.5); go(['It wanders off', 'half an hour well spent']); }],
-      ['📷 Walk up for a photo', () => {
+      ...(Gear.canShoot(st) ? [['📷 Walk up for a photo', () => {
         snapshot('Moose!');
         if (e.pick < 0.5) { st.energy = Math.max(0, st.energy - 30); G.passTime(0.3); go(['It charges!', 'you dive behind a spruce'], 'A moose charged me. I hid behind a tree.'); }
         else go(['It only stares', 'that could have gone badly']);
-      }]
+      }]] : [])
     ]);
   }
   const HANDLE = { water: atWater, town: atTown, hiker: atHiker, magic: atMagic, fork: atFork, bear: atBear, moose: atMoose };
@@ -275,20 +287,26 @@ export function createTrail(G) {
   }
 
   /* ---------- pack, logbook, journal, planner ---------- */
-  function packSheet(msg) {
+  function packRows() {
     const st = S(), a = ahead2();
-    sheet(`<h2>🎒 ${esc(you())}’s pack</h2>${msg ? `<p class="good">${msg}</p>` : ''}
-      ${row('Pack weight', `${U.weight(st).toFixed(1)} lb (${U.pack(st).base} lb base)`)}${row('Water', `${st.water.toFixed(1)} of ${U.pack(st).water} L`)}
+    return `${row('Pack weight', `${U.weight(st).toFixed(1)} lb (${Gear.totals(st).lb.toFixed(1)} lb base)`)}${row('Water', `${st.water.toFixed(1)} of ${U.cap(st)} L`)}
       ${row('Food', `${st.food.toFixed(1)} lb · about ${(st.food / U.FOOD_PER_MILE).toFixed(0)} miles`)}${row('Feet', st.blisters < 15 ? 'fine' : st.blisters < 45 ? `hot spots (${Math.round(st.blisters)}%)` : `blistered (${Math.round(st.blisters)}%)`)}
-      ${row('Moleskin', `${st.kits} patches`)}${row('Energy', `${Math.round(st.energy)}%`)}${row('Temperature', `${Math.round(temp(G.rain()))}°F`)}
+      ${row('Moleskin', `${st.kits} patches`)}${row('Energy', `${Math.round(st.energy)}%`)}${row('Temperature', `${Math.round(temp(G.rain()))}°F`)}${st.sick > 0 ? row('Stomach', `upset for ${st.sick.toFixed(0)} more miles`) : ''}
       ${a.water ? row('Next water', `${a.water.mi.toFixed(1)} mi · ${esc(a.water.name)}`) : ''}${a.town ? row('Next town', `${a.town.mi.toFixed(1)} mi · ${esc(a.town.name)} (${LEVEL[a.town.level]})`) : ''}
-      <p>Walking speed ${Math.round(U.speedFactor(st) * 100)}% of normal. Every extra pound and every blister slows you.</p>
-      <div class="choices"><button data-s="eat">🥜 Eat a snack (0.4 lb)</button><button data-s="skin"${st.kits ? '' : ' disabled'}>🩹 Treat feet with moleskin</button>
-      <button data-s="dump">Pour out a liter (lighter pack)</button><button data-s="close">Close</button></div>`);
+      <p>Walking speed ${Math.round(U.speedFactor(st) * 100)}% of normal. Extra pounds and blisters slow you.</p>`;
+  }
+  function refresh() { const el = $('pk_rows'); if (el && !$('sheet').classList.contains('hidden')) el.innerHTML = packRows(); }
+  function packSheet(msg) {
+    const st = S();
+    sheet(`<h2>🎒 ${esc(you())}’s pack</h2>${msg ? `<p class="good">${msg}</p>` : ''}<div id="pk_rows">${packRows()}</div>
+      <div class="choices"><button data-s="gear" class="primary">Change what you carry</button><button data-s="eat">🥜 Eat a snack (0.4 lb)</button><button data-s="skin"${st.kits ? '' : ' disabled'}>🩹 Treat feet with moleskin</button>
+      <button data-s="dump">Pour out a liter</button><button data-s="leave">Leave 2 lb of food behind</button><button data-s="close">Close</button></div>`);
     sacts = {
+      gear: () => gearSheet(st, (html) => (sheet(html), sacts), { onClose: () => { G.save(); packSheet(); } }),
       eat: () => packSheet(U.eat(st, 0.4, 18) ? 'Trail mix. Better already.' : 'The food bag is empty. Find a town.'),
       skin: () => { st.kits--; U.moleskin(st); G.passTime(0.15); packSheet('Taped up. The hot spots ease.'); },
-      dump: () => { st.water = Math.max(0, st.water - 1); packSheet('Two pounds lighter.'); },
+      dump: () => { st.water = Math.max(0, st.water - 1); packSheet('Lighter already.'); },
+      leave: () => { st.food = Math.max(0, st.food - 2); packSheet('Left in a hiker box.'); },
       close: () => { closeSheet(); G.save(); }
     };
   }
@@ -335,5 +353,5 @@ export function createTrail(G) {
     sacts = { csv: () => download('AT itinerary.csv', 'text/csv', toCSV(days)), close: closeSheet };
   }
 
-  return { next, fire, tick, reset, focus, setup, packSheet, logbook, journal, planner, snapshot, note, ahead: ahead2, day, date, temp, season, sun, prog, dir, points, water, ask, done };
+  return { next, fire, tick, refresh, reset, focus, setup, packSheet, logbook, journal, planner, snapshot, note, ahead: ahead2, day, date, temp, season, sun, prog, dir, points, water, ask, done };
 }

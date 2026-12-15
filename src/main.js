@@ -11,6 +11,7 @@ import { makeAudio } from './audio.js';
 import { statsHTML, estimates, fmtHours } from './stats.js';
 import * as J from './journey.js';
 import * as U from './supplies.js';
+import * as Gear from './gear.js';
 import { bearCountry } from './culture.js';
 import { createTrail } from './trailui.js';
 import { clamp, lerp, smooth, noise2 } from './util.js';
@@ -19,18 +20,20 @@ import B from '../data/blobs.js';
 const $ = (id) => document.getElementById(id);
 const TEST = /[?&#]test/.test(location.href);
 const show = (id, on = true) => $(id).classList.toggle('hidden', !on);
-const PACES = [[1, '1× real walk'], [2, '2× brisk'], [4, '4× fast'], [10, '10× time-lapse'], [25, '25× blur']];
+const PACES = [[1, '1× real walk'], [2, '2× brisk'], [4, '4× fast']];
 const SHELTERS = D.META.shelters;
 
 /* ---------- saved hike ---------- */
 const fresh = () => ({ s: 0, hiked: 0, walkSec: 0, hikerSec: 0, restSec: 0, up: 0, down: 0, nights: 0, meals: 0, visited: [], done: {}, energy: 100, hour: 7.6, day: 1, wet: 0,
-  name: '', route: 'nobo', leg: 1, start: J.DEFAULT_START.nobo, mpd: 16, pack: 'standard', water: 3, food: 8, blisters: 0, moleskin: 0, kits: 2, zeros: 0, met: {}, past: {}, journal: [], logs: {} });
+  name: '', route: 'nobo', leg: 1, start: J.DEFAULT_START.nobo, mpd: 16, gear: null, custom: [], waterCap: 3, gearFx: true, sick: 0, water: 3, food: 8, blisters: 0, moleskin: 0, kits: 2, zeros: 0, met: {}, past: {}, journal: [], logs: {} });
 let S = fresh(), started = false;
 const cfg = { pace: 2, quality: matchMedia('(pointer: coarse)').matches ? 'med' : 'high', weather: 'auto', dayLen: 24, hpd: 8 };
 try {
   const v = JSON.parse(localStorage.getItem('at-hike-v1'));
   if (v) { S = Object.assign(fresh(), v.S); Object.assign(cfg, v.cfg); }
 } catch {}
+Gear.ensure(S);
+if (!PACES.some((p) => p[0] === cfg.pace)) cfg.pace = cfg.pace > 4 ? 4 : 2;
 const save = () => { if (TEST) return; try { localStorage.setItem('at-hike-v1', JSON.stringify({ S, cfg })); } catch {} };
 
 /* ---------- renderer and scenes ---------- */
@@ -174,6 +177,7 @@ function advance(dt) {
   if (dy > 0) S.up += dy; else S.down -= dy;
   const water = S.water, food = S.food, feet = S.blisters;
   U.walk(S, miles, g, tempNow, S.wet || 0);
+  S.energy = Math.max(0, S.energy - U.exposure(S, miles, tempNow, rainA));
   S.energy = Math.max(0, S.energy - ((base > 0 ? moved / base / 3600 : 0) * 7 + Math.max(0, dy) * 0.022 + (tempNow < 30 ? miles * 1.5 : 0)) * U.drainFactor(S));
   if (water > 0 && S.water <= 0) toast('Out of water', 'you slow right down until the next source', 6);
   if (food > 0 && S.food <= 0) toast('Food bag is empty', 'resupply in the next town', 6);
@@ -203,6 +207,7 @@ function arrive() {
   const sh = active.data, d = dir();
   S.s = active.s - 2 * d;
   setWalking(false); mode = 'arrive'; $('bottom').style.visibility = 'hidden';
+  if (['menu', 'guide', 'statsBox', 'sheet'].some((id) => !$(id).classList.contains('hidden'))) toast(active.data.n, 'you have arrived; close this to see', 6);
   if (!S.visited.includes(sh.m)) { S.visited.push(sh.m); trail.note(`Reached ${sh.n}.`); }
   active.hung = false;
   arrivePanel(); show('arrive');
@@ -215,13 +220,13 @@ function arrivePanel() {
     <p>${nx ? `Next: <b>${nx.n}</b>, ${gap.toFixed(1)} miles on${e ? ` (about ${fmtHours(gap / e.mph)} of hiking)` : ''}.` : 'The last shelter on your hike.'}</p>
     <p>⚡${Math.round(S.energy)}% · 💧${S.water.toFixed(1)} L · 🥪${S.food.toFixed(1)} lb · ${clockText(S.hour)} · ${Math.round(tempNow)}°F</p>
     <div class="choices"><button data-act="sleep">🏕️ Stay the night</button><button data-act="eat">🥪 Eat and continue</button>
-    <div class="pair"><button data-act="book">📖 Logbook</button><button data-act="fill">💧 Fill water</button>${bearCountry(sh.m) ? `<button data-act="hang">${active.hung ? '✅ Food hung' : '🐻 Hang food'}</button>` : ''}</div>
-    <button data-act="pass">🥾 ${S.water >= U.pack(S).water - 0.05 ? 'Pass it by' : 'Walk on'}</button></div>`;
+    <div class="pair"><button data-act="book">📖 Logbook</button><button data-act="fill">💧 Fill water</button>${bearCountry(sh.m) && (S.gearFx === false || (Gear.has(S, 'bear') && S.gear.bear.v === 'hang')) ? `<button data-act="hang">${active.hung ? '✅ Food hung' : '🐻 Hang food'}</button>` : ''}</div>
+    <button data-act="pass">🥾 ${S.water >= U.cap(S) - 0.05 ? 'Pass it by' : 'Walk on'}</button></div>`;
 }
 $('arrive').addEventListener('click', (ev) => {
   const act = ev.target.dataset.act; if (!act || !active) return;
   if (act === 'book') { trail.logbook(active.data); return; }
-  if (act === 'fill') { U.fill(S); toast('Bottles full', '', 3); arrivePanel(); return; }
+  if (act === 'fill') { const sick = U.fill(S, 99, true); toast(sick ? 'Stomach bug' : 'Bottles full', sick ? 'that water wanted treating; the next miles will be slow' : '', sick ? 6 : 3); arrivePanel(); return; }
   if (act === 'hang') { active.hung = true; arrivePanel(); return; }
   S.done[active.data.m] = 1; show('arrive', false); $('bottom').style.visibility = '';
   if (act === 'pass') { mode = 'hike'; setWalking(true); return; }
@@ -233,7 +238,7 @@ $('arrive').addEventListener('click', (ev) => {
     else { camp.hours = 0.4; S.meals++; }
     show('hud', false); show('camp');
     $('camp').innerHTML = act === 'sleep' ? `<h2>A night at ${active.data.n}</h2><p id="campText">Boots off. The fire crackles.</p><div class="choices"><button id="campGo">Sleep until morning</button></div>`
-      : `<h2>Lunch at ${active.data.n}</h2><p id="campText">${S.food > 0 ? 'Peanut butter, tortillas and cold spring water.' : 'Your food bag is empty. Water will have to do.'}</p><div class="choices"><button id="campGo">Shoulder the pack</button></div>`;
+      : `<h2>Lunch at ${active.data.n}</h2><p id="campText">${S.food > 0 ? (Gear.has(S, 'stove') ? 'A hot lunch off the stove, tortillas and cold spring water.' : 'Cold-soaked noodles, peanut butter and cold spring water.') : 'Your food bag is empty. Water will have to do.'}</p><div class="choices"><button id="campGo">Shoulder the pack</button></div>`;
     $('fade').style.opacity = 0;
   }, 900);
   save();
@@ -247,11 +252,14 @@ $('camp').addEventListener('click', (ev) => {
 function morning() {
   camp.sleeping = false; camp.type = 'done'; S.nights++;
   const fed = U.eat(S, 0.8, 0); S.energy = fed ? 100 : 70; U.rest(S, 20);
+  const rough = U.night(S, J.temperature(trail.date(), D.latAt(S.s), D.eleAt(S.s), 4, 0));
   let text = fed ? 'Morning. Mist in the hollows and birds in the canopy.' : 'You slept hungry. Find a town soon.';
-  if (bearCountry(active.data.m) && !active.hung && Math.random() < 0.35 && S.food > 0) {
-    const lost = S.food * 0.6; S.food -= lost; text = `A bear got your food in the night: ${lost.toFixed(1)} lb gone. Hang it next time.`;
-    trail.note('A bear raided my food bag. I should have hung it.');
+  const can = Gear.has(S, 'bear') && S.gear.bear.v === 'can';
+  if (bearCountry(active.data.m) && !can && !active.hung && Math.random() < 0.35 && S.food > 0) {
+    const lost = S.food * 0.6; S.food -= lost; text = `A bear got your food in the night: ${lost.toFixed(1)} lb gone.`;
+    trail.note('A bear raided my food bag in the night.');
   } else trail.note(`Slept at ${active.data.n}.`);
+  if (rough) text += ' ' + rough;
   $('campText').textContent = text; const b = $('campGo'); b.disabled = false; b.textContent = 'Hit the trail'; save();
 }
 function leaveCamp() {
@@ -288,7 +296,7 @@ $('dayLen').onchange = (e) => { cfg.dayLen = +e.target.value; save(); };
 $('hpd').onchange = (e) => { cfg.hpd = +e.target.value; save(); };
 $('time').oninput = (e) => { S.hour = +e.target.value; $('clockLabel').textContent = clockText(S.hour); };
 $('packBtn').onclick = () => { closeAll(); trail.packSheet(); };
-$('photoBtn').onclick = () => trail.snapshot();
+$('photoBtn').onclick = () => (Gear.canShoot(S) ? trail.snapshot() : toast('No camera in your pack', 'add a phone or camera from 🎒', 4));
 $('journalBtn').onclick = () => { closeAll(); trail.journal(); };
 $('planBtn').onclick = () => { closeAll(); trail.planner(); };
 $('sound').onclick = () => { audio.start(); $('sound').textContent = audio.toggle() ? '🔊 Sound: on' : '🔇 Sound: off'; };
@@ -301,7 +309,8 @@ $('full').onclick = toggleFull;
 let restartArm = 0;
 $('restart').onclick = () => {
   if (performance.now() - restartArm > 4000) { restartArm = performance.now(); $('restart').textContent = 'Tap again to erase this hike'; return; }
-  S = fresh(); $('restart').textContent = '↺ Start a new thru-hike'; closeAll(); camp = null; mode = 'hike'; show('camp', false); show('arrive', false); $('bottom').style.visibility = ''; rebase(); warm();
+  const kept = { gear: S.gear, custom: S.custom, waterCap: S.waterCap, gearFx: S.gearFx };
+  S = Object.assign(fresh(), kept); setWalking(false); $('restart').textContent = '↺ Start a new thru-hike'; closeAll(); camp = null; mode = 'hike'; show('camp', false); show('arrive', false); $('bottom').style.visibility = ''; rebase(); warm();
   trail.setup(() => { advance.st = D.stateAt(mile()); heading = dirAt(S.s); rebase(); warm(); drawProfile.dirty = true; save(); });
 };
 $('guideBtn').onclick = () => {
@@ -331,7 +340,7 @@ $('view').addEventListener('pointercancel', () => drag = null);
 $('view').addEventListener('dblclick', () => { yawOff = pitchOff = 0; });
 const keys = {};
 addEventListener('keydown', (e) => {
-  if (e.target.tagName === 'INPUT') return;
+  if (e.target.tagName === 'INPUT' || e.target.tagName === 'SELECT') return;
   keys[e.code] = true;
   if ((e.code === 'KeyW' || e.code === 'Space' || e.code === 'ArrowUp') && !e.repeat) { e.preventDefault(); audio.start(); setWalking(!walking); }
   if (e.code === 'KeyF') toggleFull();
@@ -366,6 +375,7 @@ function drawProfile() {
 }
 
 function hud() {
+  trail.refresh();
   const m = mile(), d = dir(), ft = Math.round(D.eleAt(S.s) * 3.28084), g = D.gradeAt(S.s) * d * 100;
   const prog = trail.prog(), total = D.META.total;
   $('mile').innerHTML = `${m.toFixed(2)} <small>mi</small>`;
@@ -392,11 +402,10 @@ function frame(now) {
   step(dt);
 }
 function step(dt) {
-  const paused = ['menu', 'guide', 'statsBox', 'sheet'].some((id) => !$(id).classList.contains('hidden'));
   if (mode === 'hike') {
-    if (walking && !paused) advance(dt);
-    else { curSpeed = 0; if (!paused && started) S.restSec += dt; }
-    if (!paused && cfg.dayLen) { const h = S.hour + dt * 24 / (cfg.dayLen * 60); if (h >= 24) S.day++; S.hour = h % 24; }
+    if (walking) advance(dt);
+    else { curSpeed = 0; if (started) S.restSec += dt; }
+    if (cfg.dayLen) { const h = S.hour + dt * 24 / (cfg.dayLen * 60); if (h >= 24) S.day++; S.hour = h % 24; }
   } else if (mode === 'camp') {
     camp.t += dt;
     if (camp.sleeping) {
@@ -431,7 +440,7 @@ function step(dt) {
     rainA = lerp(rainA, rainNow(), Math.min(1, dt * 0.5));
     if (cfg.weather === 'wet') S.wet = 1;
     else if (rainA > 0.2 && !freezing) S.wet = Math.min(1, S.wet + dt * rainA / 25);      // puddles fill in half a minute
-    else if (!paused) S.wet = Math.max(0, S.wet - dt / (camp?.sleeping ? 12 : 300));      // and take five minutes to dry
+    else S.wet = Math.max(0, S.wet - dt / (camp?.sleeping ? 12 : 300));      // and take five minutes to dry
   }
   ATM.uRain.value = freezing ? rainA * 0.4 : rainA; ATM.uWet.value = S.wet || 0;
   ATM.uPool.value = lastBio === 'snow' ? 0 : Math.max(S.wet || 0, boggy(m));
@@ -441,7 +450,7 @@ function step(dt) {
   ATM.uTime.value = t;
   ATM.uMist.value = 0.00006 + fogNow * fogNow * 0.02 + rainA * 0.0022;
   ATM.uMistY.value = ele;
-  headlamp.intensity = night * (mode === 'camp' ? 0 : 34);
+  headlamp.intensity = night * (mode === 'camp' || Gear.lacks(S, 'lamp') ? 0 : 34);
 
   // camera
   const want = dirAt(S.s);
