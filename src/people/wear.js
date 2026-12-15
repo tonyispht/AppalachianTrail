@@ -101,7 +101,7 @@ const blend = (o, c, t) => { o[0] += (c[0] - o[0]) * t; o[1] += (c[1] - o[1]) * 
 export function skinPainter(look, M, tattoos) {
   const L = M.L, base = rgb(look.skin || '#c69072'), red = [178, 70, 62], hairC = rgb(look.hair?.color || '#3a2a1e');
   const old = smooth(45, 85, look.age), kid = 1 - smooth(12, 18, look.age);
-  const brow = mix3(mix3(hairC, [40, 30, 24], 0.25), [190, 190, 186], smooth(55, 85, look.age) * 0.7 + (look.hair?.grey || 0) * 0.3);
+  const brow = mix3(mix3(hairC, [40, 30, 24], 0.25), [190, 190, 186], (look.hair?.grey || 0) * 0.8);
   const lipC = mix3(mix3(base, red, 0.38), [120, 60, 60], look.sex === 'f' ? 0.12 : 0.05), dark = lum(base) < 110;
   const beardRegion = region('beard', { ...look, beard: { style: 'full' } }, M);
   const bs = look.beard?.style || 'none', stub = bs === 'stubble' ? 0.8 : bs === 'none' ? (look.sex === 'm' && look.age > 17 ? 0.25 : 0) : 0.6;
@@ -364,7 +364,7 @@ export function hatPainter(look, M) {
 
 /* ---------- hair ---------- */
 export function hairColor(look) {
-  const c = rgb(look.hair?.color || '#3a2a1e'), g = Math.min(1, (look.hair?.grey || 0) + smooth(45, 80, look.age) * 0.75);
+  const c = rgb(look.hair?.color || '#3a2a1e'), g = Math.min(1, look.hair?.grey || 0);                       // greying is its own setting, not tied to age
   return mix3(c, [196, 194, 188], g);
 }
 export function hairPainter(look, M, f) {

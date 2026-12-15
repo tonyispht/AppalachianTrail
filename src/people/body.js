@@ -39,6 +39,11 @@ export async function loadPeople(b64) {
   for (let i = 0; i < NT; i += 3) for (let k = 0; k < 3; k++) { const a = bt[i + k], b = bt[i + (k + 1) % 3]; nb[a].add(b); nb[b].add(a); }
   D.adjStart = new Uint32Array(D.NB + 1); let n = 0; for (let i = 0; i < D.NB; i++) { D.adjStart[i] = n; n += nb[i].size; } D.adjStart[D.NB] = n;
   D.adj = new Uint32Array(n); n = 0; for (const s of nb) for (const j of s) D.adj[n++] = j;
+  // how much each vertex belongs to the head: face shape only reshapes the head
+  const hb = D.boneIndex.head, hw = new Float32Array(D.NB + D.NP);
+  for (let i = 0; i < D.NB; i++) { let w = 0; for (let k = 0; k < 4; k++) if (D.skinI[i * 4 + k] === hb) w += D.skinW[i * 4 + k] / 255; hw[i] = w * w * (3 - 2 * w); }
+  H.points.forEach((n, j) => { hw[D.NB + j] = /^(pivot:head|top|eye|jaw)/.test(n) ? 1 : 0; });
+  D.headW = hw;
   DATA = D;
   D.neutral = shapePoints(neutralShape());
   D.feat = features(D, D.neutral);
@@ -64,6 +69,18 @@ function macro(sh) {
 
 // every vertex and landmark of a body shape, in metres (feet near y=0, facing +z)
 export function shapePoints(sh) {
+  const D = DATA, even = [1 / 3, 1 / 3, 1 / 3], f = sh.face || even;
+  if (Math.abs(f[0] - f[1]) < 1e-6 && Math.abs(f[1] - f[2]) < 1e-6) return rawPoints(sh);
+  // the face mix changes the head only; the rest of the body keeps an even mix, so height and build stay put
+  const head = rawPoints(sh), body = rawPoints({ ...sh, face: even }), w = D.headW;
+  // keep the head the same size and on the same neck: only its features change
+  const at = (P, n) => { const i = (D.NB + D.pointIndex[n]) * 3; return [P[i], P[i + 1], P[i + 2]]; };
+  const nh = at(head, 'pivot:neck'), nb = at(body, 'pivot:neck'), k = (at(body, 'top')[1] - nb[1]) / (at(head, 'top')[1] - nh[1]);
+  for (let i = 0; i < head.length; i += 3) for (let c = 0; c < 3; c++) head[i + c] = nb[c] + (head[i + c] - nh[c]) * k;
+  for (let i = 0; i < w.length; i++) { const k = w[i]; if (k === 1) continue; for (let c = 0; c < 3; c++) head[i * 3 + c] = body[i * 3 + c] + (head[i * 3 + c] - body[i * 3 + c]) * k; }
+  return head;
+}
+function rawPoints(sh) {
   const D = DATA, v = macro(sh), c = new Float64Array(D.K);
   D.targets.forEach((parts, t) => {
     let w = 1; for (const p of parts) { w *= v[p] ?? 0; if (!w) return; }

@@ -57,6 +57,7 @@ const PACK_NAME = { frame: 'Framed pack', frameless: 'Frameless pack', hauler: '
 export function openCreator({ look, pack, gear, Gear, onDone }) {
   if (!document.getElementById('creatorCss')) { const st = document.createElement('style'); st.id = 'creatorCss'; st.textContent = CSS; document.head.appendChild(st); }
   let L = clone(look); L.pack ||= {}; L.tattoos ||= [];
+  let needCm = !L.cm;                                                // older saves: take the height they had and keep it from now on
   const root = document.createElement('div'); root.id = 'creator';
   root.innerHTML = `<div class="stage"><canvas></canvas><div class="busy">Tailoring…</div><div class="tag"></div>
       <div class="cams"><button data-cam="body" class="on">Full body</button><button data-cam="face">Face</button><button data-cam="back">Pack</button><button data-anim="walk">▶ Walk</button><button data-anim="run">🏃 Run</button></div></div>
@@ -116,13 +117,15 @@ export function openCreator({ look, pack, gear, Gear, onDone }) {
         if (t !== building) return;
         const p = new Person(L, { pack: { ...pack, color: L.pack.color || undefined, accent: L.pack.accent || undefined }, res: quick ? 256 : 512, skinRes: quick ? 512 : 1024 });
         if (person) { p.group.rotation.y = person.group.rotation.y; person.dispose(); }
-        person = p; scene.add(p.group); frameCam(); tag();
+        person = p; scene.add(p.group); frameCam();
+        if (needCm) { needCm = false; L.cm = Math.round(p.height * 100); draw(); }
+        tag();
         $('.busy').classList.remove('on');
         if (quick) rebuild(false);
       }, 0));
     }, fast ? 30 : 160);
   }
-  function tag() { const o = body.querySelector('[data-out="height"]'); if (o && person) o.textContent = feet(person.height); $('.tag').innerHTML = `<b>${esc(L.sex === 'f' ? 'Woman' : 'Man')}, ${Math.round(L.age)}</b>${person ? feet(person.height) : ''}`; }
+  function tag() { $('.tag').innerHTML = `<b>${esc(L.sex === 'f' ? 'Woman' : 'Man')}, ${Math.round(L.age)}</b>${person ? feet(person.height) : ''}`; }
   // drag to turn, wheel or pinch to come closer
   // a finger that leaves without a pointerup (cancelled, captured elsewhere) must not leave a stale touch behind
   let drag = null, pinch = 0; const pts = new Map();
@@ -158,14 +161,14 @@ export function openCreator({ look, pack, gear, Gear, onDone }) {
   const seg = (label, path, opts, after) => `<div class="row"><div class="lab">${label}</div><div class="seg" data-seg="${path}"${after ? ` data-after="${after}"` : ''}>${Object.entries(opts).map(([v, t]) => `<button data-v="${esc(v)}" class="${String(get(path)) === v ? 'on' : ''}">${t}</button>`).join('')}</div></div>`;
   const slider = (label, path, min, max, step, fmt) => `<div class="row"><div class="lab">${label}<i data-out="${path}">${fmt(get(path) ?? min)}</i></div><input type="range" data-range="${path}" min="${min}" max="${max}" step="${step}" value="${get(path) ?? min}"></div>`;
   const swatch = (label, path, colors, none) => `<div class="row"><div class="lab">${label}</div><div class="sw" data-sw="${path}">${none ? `<button data-v="" title="None" style="background:repeating-linear-gradient(45deg,#555 0 4px,#333 4px 8px)" class="${get(path) ? '' : 'on'}"></button>` : ''}${colors.map((c) => `<button data-v="${c}" title="${c}" style="background:${c}" class="${get(path) === c ? 'on' : ''}"></button>`).join('')}<input type="color" data-color="${path}" value="${/^#[0-9a-f]{6}$/i.test(get(path) || '') ? get(path) : '#888888'}" title="Any colour"></div></div>`;
-  const fmt = { age: (v) => `${Math.round(v)} years`, pct: (v) => ['very slim', 'slim', 'average', 'sturdy', 'heavy'][Math.min(4, Math.floor(v * 5))], mus: (v) => ['soft', 'average', 'fit', 'athletic'][Math.min(3, Math.floor(v * 4))], h: () => person ? feet(person.height) : '', len: (v) => `${Math.round(v * 100)}%`, grey: (v) => v < 0.05 ? 'none' : `${Math.round(v * 100)}%`, f: (v) => v < 0.05 ? 'none' : v < 0.5 ? 'a few' : 'lots' };
+  const fmt = { age: (v) => `${Math.round(v)} years`, pct: (v) => ['very slim', 'slim', 'average', 'sturdy', 'heavy'][Math.min(4, Math.floor(v * 5))], mus: (v) => ['soft', 'average', 'fit', 'athletic'][Math.min(3, Math.floor(v * 4))], h: (v) => feet(v / 100), len: (v) => `${Math.round(v * 100)}%`, grey: (v) => v < 0.05 ? 'none' : `${Math.round(v * 100)}%`, f: (v) => v < 0.05 ? 'none' : v < 0.5 ? 'a few' : 'lots' };
   let tab = 'Body', spot = 'forearmL';
   const CLOTH = K.CLOTH;
   function draw() {
     const m = L.sex === 'm';
-    if (tab === 'Body') body.innerHTML = seg('Sex', 'sex', { m: 'Male', f: 'Female' }, 'sex') + slider('Age', 'age', 10, 85, 1, fmt.age) + slider('Height', 'height', 0, 1, 0.01, fmt.h)
+    if (tab === 'Body') body.innerHTML = seg('Sex', 'sex', { m: 'Male', f: 'Female' }, 'sex') + slider('Age', 'age', 10, 85, 1, fmt.age) + slider('Height', 'cm', 120, 210, 1, fmt.h)
       + slider('Body size', 'size', 0, 1, 0.01, fmt.pct) + slider('Muscle', 'muscle', 0, 1, 0.01, fmt.mus) + swatch('Skin tone', 'skin', K.SKIN) + slider('Freckles', 'freckles', 0, 1, 0.01, fmt.f)
-      + `<p class="note">Ages under 16 get a child's build. Age also greys the hair and lines the face.</p>`;
+      + `<p class="note">Ages under 16 get a child's build. Each setting stays as you leave it: changing one never changes another.</p>`;
     if (tab === 'Face') body.innerHTML = seg('Face shape', 'face', Object.fromEntries([...Array(8)].map((_, i) => [String(i), `${i + 1}`])), 'num') + swatch('Eye colour', 'eyes', Object.values(K.EYES))
       + (m && L.age >= 16 ? seg('Facial hair', 'beard.style', K.BEARDS) + slider('Beard length', 'beard.len', 0, 1, 0.01, fmt.len) : '') + seg('Bandana', 'bandana', { '': 'None', '#8a2f2f': 'Red', '#2a62b8': 'Blue', '#c9a227': 'Gold', '#3f5a45': 'Green' });
     if (tab === 'Hair') body.innerHTML = seg('Style', 'hair.style', K.HAIR_STYLES) + slider('Length', 'hair.len', 0, 1, 0.01, fmt.len) + swatch('Colour', 'hair.color', Object.values(K.HAIR)) + slider('Greying', 'hair.grey', 0, 1, 0.01, fmt.grey);
@@ -217,7 +220,7 @@ export function openCreator({ look, pack, gear, Gear, onDone }) {
   });
   body.addEventListener('input', (e) => {
     const r = e.target.dataset.range, c = e.target.dataset.color;
-    if (r) { set(r, +e.target.value); const o = body.querySelector(`[data-out="${r}"]`); const f = { age: fmt.age, height: fmt.h, size: fmt.pct, muscle: fmt.mus, freckles: fmt.f, 'hair.grey': fmt.grey }[r] || fmt.len; if (o) o.textContent = f(+e.target.value); rebuild(true); }
+    if (r) { set(r, +e.target.value); const o = body.querySelector(`[data-out="${r}"]`); const f = { age: fmt.age, cm: fmt.h, size: fmt.pct, muscle: fmt.mus, freckles: fmt.f, 'hair.grey': fmt.grey }[r] || fmt.len; if (o) o.textContent = f(+e.target.value); rebuild(true); }
     if (c) { set(c, e.target.value); rebuild(true); }
   });
   body.addEventListener('change', (e) => {

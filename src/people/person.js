@@ -12,7 +12,7 @@ import { atmo } from '../sky.js';
 export const FACES = [[0.06, 0.04, 0.9], [0.1, 0.55, 0.35], [0.8, 0.05, 0.15], [0.33, 0.33, 0.34], [0.2, 0.1, 0.7], [0.05, 0.85, 0.1], [0.92, 0.04, 0.04], [0.45, 0.1, 0.45]];
 export function shapeOf(look) {
   return { sex: look.sex === 'f' ? 0.03 : 0.97, age: look.age ?? 30, muscle: 0.25 + (look.muscle ?? 0.5) * 0.55, size: 0.15 + (look.size ?? 0.5) * 0.75,
-    height: 0.33 + (look.height ?? 0.5) * 0.32, face: FACES[look.face ?? 0] || FACES[0] };
+    height: look.cm ? 0.5 : 0.33 + (look.height ?? 0.5) * 0.32, face: FACES[look.face ?? 0] || FACES[0] };
 }
 
 /* ---------- materials ---------- */
@@ -151,10 +151,20 @@ export class Person {
     const T0 = performance.now(), tick = (n) => { if (window.__ptime) window.__ptime.push([n, Math.round(performance.now() - T0)]); };
     const D = people(), look = this.look, opts = this.opts, M = W.marks();
     const res = opts.res || 512, skinRes = opts.skinRes || res;
-    const P = shapePoints(shapeOf(look));
+    // the height you chose is the height you get, whatever the age, sex, build or face
+    // (measured on the even-mix body, so a face shape never resizes the rest of the hiker)
+    const fit = (P, sh = shapeOf(look)) => {
+      if (!look.cm) return P;
+      const R = shapePoints({ ...sh, face: [1 / 3, 1 / 3, 1 / 3] });
+      let lo = 1e9; for (let i = 0; i < D.NB; i++) lo = Math.min(lo, R[i * 3 + 1]);
+      const k = look.cm / 100 / (point(R, 'top', new THREE.Vector3()).y - lo);
+      for (let i = 0; i < P.length; i += 3) { P[i] *= k; P[i + 1] = lo + (P[i + 1] - lo) * k; P[i + 2] *= k; }
+      return P;
+    };
+    const P = fit(shapePoints(shapeOf(look)));
     const young = (look.age ?? 30) < 18;
     if (young) {                                                    // under 18: a plain chest with no nipples
-      if (look.sex === 'f') { const Pm = shapePoints({ ...shapeOf(look), sex: 0.97 }); for (let i = 0; i < D.NB; i++) { const w = chestWeight(i); if (w) for (let c = 0; c < 3; c++) P[i * 3 + c] += (Pm[i * 3 + c] - P[i * 3 + c]) * w; } }
+      if (look.sex === 'f') { const Pm = fit(shapePoints({ ...shapeOf(look), sex: 0.97 }), { ...shapeOf(look), sex: 0.97 }); for (let i = 0; i < D.NB; i++) { const w = chestWeight(i); if (w) for (let c = 0; c < 3; c++) P[i * 3 + c] += (Pm[i * 3 + c] - P[i * 3 + c]) * w; } }
       smoothChest(D, P);
     }
     const N = bodyNormals(P);
