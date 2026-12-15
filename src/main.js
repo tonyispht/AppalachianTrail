@@ -296,7 +296,7 @@ function finish() {
   setWalking(false); mode = 'finish';
   const where = dir() > 0 ? 'Katahdin' : 'Springer Mountain';
   trail.note(`${S.name || 'I'} reached ${where}. 2,197.9 miles.`);
-  $('statsBox').innerHTML = `<h2>${where}. You made it, ${S.name || 'hiker'}.</h2><p>2,197.9 miles, day ${trail.day()} on the trail.</p>` + statsHTML(S, mile(), cfg.hpd, SHELTERS.length, trail.prog()) + '<div class="choices"><button data-close>Take in the view</button></div>';
+  $('statsBox').innerHTML = `<h2>${where}. You made it, ${S.name || 'hiker'}.</h2><p>2,197.9 miles, day ${trail.day()} on the trail.</p>` + statsHTML(S, mile(), cfg.hpd, SHELTERS.length, trail.prog()) + '<div class="choices"><a class="coffee" href="https://buymeacoffee.com/Tonyispht" target="_blank" rel="noopener">☕ Buy me a coffee</a><button data-close>Take in the view</button></div>';
   show('statsBox');
 }
 
