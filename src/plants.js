@@ -39,7 +39,7 @@ function clump(b, o, rx, ry, rz, count, size, r, shade = 1) {
   for (let i = 0; i < count; i++) {
     const u = r() * 2 - 1, a = r() * 7, s = Math.sqrt(1 - u * u), d = 0.45 + 0.55 * Math.sqrt(r());
     const p = V(o.x + Math.cos(a) * s * rx * d, o.y + u * ry * d, o.z + Math.sin(a) * s * rz * d);
-    card(b, p, o, size * (0.75 + r() * 0.5), r, shade * (0.45 + 0.5 * (p.y - o.y + ry) / (2 * ry) + r() * 0.15));
+    card(b, p, o, size * (0.75 + r() * 0.5), r, shade * (0.28 + 0.72 * (p.y - o.y + ry) / (2 * ry) + r() * 0.18));
   }
 }
 function tube(b, points, r0, r1, radial, segs, flare = 0, vScale = 0.45) {
@@ -121,10 +121,10 @@ export function makeSpecies() {
     const w = new Builder(), l = new Builder();
     const pts = [V(0, -0.3, 0), V(0.35, h * 0.3, 0.1), V(0.05, h * 0.62, -0.25), V(0.5, h, -0.1)];
     tube(w, pts, 0.08, 0.025, 5, 7, 4);
-    for (let i = 0; i < 6; i++) clump(l, V(0.25 + (r() - 0.5) * 1.6, h * (0.28 + i * 0.14), (r() - 0.5) * 1.6), 0.7, 0.4, 0.7, 6, 0.82, r);
+    for (let i = 0; i < 6; i++) clump(l, V(0.25 + (r() - 0.5) * 1.6, h * (0.56 + i * 0.09), (r() - 0.5) * 1.6), 0.7, 0.4, 0.7, 7, 0.82, r);
     sp(name, [[w, 'bark'], [l, leaves]]);
   };
-  sapling('sapling', 4.6, 'beech');
+  sapling('sapling', 6.4, 'beech');
 
   // spruce-fir: tiers of drooping needle sprays
   const conifer = (name, h, rad, width, from) => {
@@ -144,8 +144,8 @@ export function makeSpecies() {
     for (let i = 0; i < 4; i++) clump(l, V(0, h - 0.2 - i * 0.3, 0), 0.2 + i * 0.12, 0.3, 0.2 + i * 0.12, 3, 0.7, r);
     sp(name, [[w, 'barkFir'], [l, 'needle']]);
   };
-  conifer('spruce', 10, 0.2, 2.5, 0.16);
-  conifer('fir', 7, 0.13, 1.8, 0.06);
+  conifer('spruce', 11, 0.2, 2.5, 0.3);
+  conifer('fir', 8, 0.13, 1.8, 0.2);
   conifer('tallspruce', 17, 0.27, 2.2, 0.55);
   conifer('krumm', 1.8, 0.1, 1.2, 0.02);
 
@@ -158,15 +158,17 @@ export function makeSpecies() {
       const o = V(d.x * 0.1, y, d.z * 0.1), e = o.clone().addScaledVector(d, L);
       quad(t, [o.clone().add(V(0, -L * 0.22, 0)), e.clone().add(V(0, -L * 0.22, 0)), e.clone().add(V(0, L * 0.22, 0)), o.clone().add(V(0, L * 0.22, 0))], V(-d.z, 0.6, d.x).normalize(), 1);
     }
-    sp('pole', [[w, 'bark'], [t, 'twig']]);
+    const top = new Builder();   // a live crown, far overhead, so it never reads as a telephone pole
+    for (let i = 0; i < 9; i++) clump(top, V(0.05 + (r() - 0.5) * 2.2, 10.5 + i * 0.5, (r() - 0.5) * 2.2), 1.1 - i * 0.07, 0.45, 1.1 - i * 0.07, 7, 1.25, r, 0.8);
+    sp('pole', [[w, 'bark'], [t, 'twig'], [top, 'needle']]);
     sp('snag', [[w, 'barkPale'], [t, 'twig']]);   // dead grey fir
-    sp('trunk', [[w, 'bark']]); // the blazed tree beside the tread: no twigs in your face
+    sp('trunk', [[w, 'bark'], [top, 'needle']]); // the blazed tree beside the tread: no twigs in your face
   }
   // rhododendron: many crooked stems that arch up and over toward +x (the trail)
   const rhodo = (name, reach, h, leaves, cards) => {
     const w = new Builder(), l = new Builder();
     for (let i = 0; i < 6; i++) {
-      const z = (r() - 0.5) * 2.4, k = 0.45 + r() * 0.6;
+      const z = (r() - 0.5) * 2.4, k = 0.72 + r() * 0.36;
       const a = V((r() - 0.5) * 0.5, -0.3, z * 0.4), b = V(-0.2 + r() * 0.5, h * 0.42 * k, z * 0.8 + (r() - 0.5)), c = V(reach * 0.3 * k + (r() - 0.5), h * 0.78 * k, z + (r() - 0.5)), d = V(reach * k, h * k + (r() - 0.5) * 0.5, z + (r() - 0.5) * 1.4);
       tube(w, [a, b, c, d], 0.11 * (0.6 + r() * 0.7), 0.025, 5, 8, 4, 0.9);
       clump(l, d, 0.75, 0.45, 0.75, cards, 0.85, r);
@@ -174,7 +176,7 @@ export function makeSpecies() {
     }
     sp(name, [[w, 'bark'], [l, leaves]]);
   };
-  rhodo('rhodo', 2.4, 4.4, 'rhodo', 9);
+  rhodo('rhodo', 2.4, 5.2, 'rhodo', 9);
   const shrub = (name, leaves, rx, h, cards, size) => {
     const l = new Builder(), w = new Builder();
     for (let i = 0; i < 4; i++) {
@@ -208,6 +210,13 @@ export function makeSpecies() {
   sp('slab', [[rockGeo(3, 0, 0.55), 'rock']]);          // sharp, faceted blocks: sandstone and frost-split granite
   sp('mossrock', [[rockGeo(9, 2, 0.55), 'mossrock']]);
   sp('stone', [[rockGeo(4, 1, 0.34), 'rock']]);
+  {
+    const w = new Builder();     // a dead branch with a couple of forks
+    tube(w, [V(-0.55, 0, 0.04), V(-0.1, 0.02, -0.05), V(0.55, 0, 0.06)], 0.026, 0.012, 4, 5);
+    tube(w, [V(-0.05, 0.01, -0.04), V(0.2, 0.05, -0.3)], 0.014, 0.006, 3, 2);
+    tube(w, [V(0.2, 0.01, 0), V(0.36, 0.03, 0.25)], 0.012, 0.005, 3, 2);
+    sp('stick', [[w, 'bark']]);
+  }
   const log = (name, mat, len, rad, n) => {
     const b = new Builder();
     tube(b, [V(-len / 2, 0, 0), V(0, 0.03, 0.05), V(len / 2, 0, 0)], rad, rad * 0.85, n, 4, 0, 0.6);

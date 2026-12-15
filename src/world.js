@@ -115,7 +115,7 @@ export function makeMaterials(T) {
       .replace('#include <color_fragment>', `#include <color_fragment>
         { float l = dot(diffuseColor.rgb, vec3(0.3,0.59,0.11));
           float v = sin(vW.x*0.37)*sin(vW.z*0.41+vW.y*0.23);
-          diffuseColor.rgb = mix(vec3(l), diffuseColor.rgb, 0.9) * vec3(1.02+0.1*v, 1.08, 0.84-0.06*v);
+          diffuseColor.rgb = mix(vec3(l), diffuseColor.rgb, 0.84) * vec3(1.03+0.13*v, 1.0, 0.86-0.07*v);
           ${season === 'broad' ? `float h = fract(sin(dot(floor(vW.xz*0.34), vec2(41.3,289.1)))*43758.5);
           vec3 fallC = h < 0.3 ? vec3(2.9,0.55,0.25) : h < 0.55 ? vec3(2.7,1.35,0.2) : h < 0.8 ? vec3(2.3,1.9,0.3) : vec3(1.3,0.8,0.45);
           diffuseColor.rgb = mix(diffuseColor.rgb, vec3(l)*fallC, uFall*(h < 0.92 ? 0.95 : 0.2));
@@ -141,7 +141,7 @@ export function makeMaterials(T) {
   } : undefined);
   const M = {
     oak: leaf(T.oak, 0.05, 1, 'broad'), beech: leaf(T.beech, 0.06, 1.4, 'broad'), rhodo: leaf(T.rhodo, 0.035, 0.7), laurel: leaf(T.laurel, 0.035, 0.7),
-    azalea: leaf(T.azalea, 0.035, 0.9, 'broad'), needle: leaf(T.needle, 0.03, 0.5), fern: leaf(T.fern, 0.05, 1, 'ground'), grass: leaf(T.grass, 0.07, 1, 'ground'),
+    azalea: leaf(T.azalea, 0.035, 0.9, 'broad'), needle: leaf(T.needle, 0.03, 0.5), fern: leaf(T.fern, 0.05, 0.45, 'ground'), grass: leaf(T.grass, 0.07, 1, 'ground'),
     herb: leaf(T.herb, 0.05, 1, 'ground'), drygrass: leaf(T.drygrass, 0.09, 1.2), pinklaurel: leaf(T.pinklaurel, 0.03, 0.9), twig: leaf(T.twig, 0.012, 0.1),
     bark: solid(T.bark, 0.92, 1.2), barkPale: solid(T.barkPale, 0.85, 1.0), barkFir: solid(T.bark, 0.95, 1.5, ''),
     rock: solid(T.rock, 0.82, 1.1), mossrock: solid(T.rock, 0.88, 1.1, 'moss'), mosslog: solid(T.bark, 0.9, 1.2, 'moss'),
@@ -166,18 +166,26 @@ export function makeMaterials(T) {
       .replace('#include <map_fragment>', `
         vec2 w = vW.xz;
         float nz = gn(w*0.35)*0.65 + gn(w*1.9)*0.35;
-        vec3 lit = texture2D(map, w*0.42).rgb, moss = texture2D(tMoss, w*0.55).rgb;
+        vec3 lit = texture2D(map, w*0.5).rgb, moss = texture2D(tMoss, w*0.55).rgb;
+        lit = mix(lit, texture2D(map, vec2(w.y, -w.x)*0.37 + 0.31).rgb, smoothstep(0.35,0.65, gn(w*0.55+21.0)));   // hides the repeat
+        lit *= 0.82 + 0.36*gn(w*0.19+2.0);
+        vec3 wn = abs(normalize((vec4(vNormal,0.0)*viewMatrix).xyz));
+        float steep = smoothstep(0.86, 0.66, wn.y);
+        if (steep > 0.0) lit = mix(lit, texture2D(map, (wn.x > wn.z ? vec2(w.y, vW.y) : vec2(w.x, vW.y))*0.5).rgb*(0.82+0.36*gn(w*0.19+2.0)), steep);
         vec3 soil = texture2D(tSoil, w*0.3).rgb;
-        lit = mix(lit, soil*0.8, smoothstep(0.35,0.75, gn(w*0.23+4.0)));
-        float wm = smoothstep(0.38,0.62, vMix.x + (nz-0.5)*0.9);
+        lit = mix(lit, soil*0.7, smoothstep(0.62,0.85, gn(w*0.23+4.0))*0.7);
+        float wm = smoothstep(0.42,0.68, vMix.x + (nz-0.5)*1.1) * (1.0 - 0.55*smoothstep(0.3,0.7, gn(w*3.7+8.0)));
         float wr = smoothstep(0.4,0.6, vMix.y + (gn(w*0.8)-0.5)*0.8);
         float wg = vMix.z;
         vec3 g = mix(lit, mix(moss*0.85, soil, 0.45*gn(w*0.9)), wm);
         g = mix(g, mix(soil*1.25, moss*vec3(1.15,1.0,0.8), 0.4)*(0.75+0.5*gn(w*3.0)), wg);
         g = mix(g, texture2D(tRock, w*0.3).rgb*0.95, wr);
-        float tw = 0.62 + (gn(w*1.3)-0.5)*0.55 + (gn(w*5.0)-0.5)*0.18;
+        float tw = 0.56 + (gn(w*1.3)-0.5)*0.6 + (gn(w*5.0)-0.5)*0.42 + (gn(w*13.0)-0.5)*0.22;
         float trail = 1.0 - smoothstep(tw-0.13, tw+0.13, abs(vTrail));
-        vec3 dirt = texture2D(tDirt, w*0.55).rgb*(0.85+0.3*gn(w*0.23));
+        vec3 dirt = texture2D(tDirt, w*0.5).rgb*(0.8+0.4*gn(w*0.23));
+        // leaves drifted over the edges of the tread and lying here and there down the middle
+        float strew = smoothstep(0.56,0.7, gn(w*2.3+3.0)*0.62 + gn(w*7.0)*0.38 + smoothstep(0.15, tw, abs(vTrail))*0.2 - 0.06);
+        dirt = mix(dirt, lit*1.05, strew*0.9);
         dirt = mix(dirt, soil*vec3(0.75,0.6,0.5), smoothstep(0.4,0.75,gn(w*0.7+11.0))*0.8);
         dirt = mix(dirt, texture2D(tRock, w*0.45).rgb*0.9, wr*0.8);
         // golden meadow with a mown grass path
@@ -218,10 +226,11 @@ export function makeMaterials(T) {
       .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
         roughnessFactor = mix(roughnessFactor*(1.0-0.35*damp), 0.07, pud);`)
       .replace('#include <normal_fragment_maps>', `
-        { vec3 tn = mix(texture2D(nLit, w*0.42).xyz, texture2D(nDirt, w*0.55).xyz, trail);
+        { vec3 tn = mix(texture2D(nLit, w*0.5).xyz, texture2D(nDirt, w*0.5).xyz, trail);
           tn = mix(tn, texture2D(nRock, w*0.3).xyz, wr*(1.0-trail*0.6))*2.0-1.0;
           if (vFx.y > 0.001) tn.xy += (texture2D(nRock, w*0.71).xy*2.0-1.0)*vFx.y;
-          normal = normalize(normal + (viewMatrix*vec4(tn.x, 0.0, tn.y, 0.0)).xyz*0.9*(1.0-pud));
+          vec2 lump = vec2(gn(w*1.6+vec2(0.12,0.0))-gn(w*1.6-vec2(0.12,0.0)), gn(w*1.6+vec2(0.0,0.12))-gn(w*1.6-vec2(0.0,0.12))) * (1.0-trail);
+          normal = normalize(normal + (viewMatrix*vec4(tn.x*1.3 - lump.x*1.4, 0.0, tn.y*1.3 - lump.y*1.4, 0.0)).xyz*(1.0-pud));
           if (pud > 0.001) {                                 // still water, ringed by raindrops while it rains
             vec2 rip = vec2(0.0);
             if (uRain > 0.01) for (int k=0;k<2;k++) {
@@ -354,15 +363,32 @@ export function regionRock(mi) {
 /* ---------- the world ---------- */
 const CAP = { oak: 640, beech: 540, maple: 390, sapling: 1500, spruce: 620, fir: 620, tallspruce: 360, krumm: 260, pole: 520, rhodo: 420,
   laurel: 500, azalea: 260, bush: 1600, greenrhodo: 380, fern: 4600, grass: 7600, herb: 4200, rock: 300, mossrock: 420, stone: 1500,
-  log: 90, step: 260, root: 200, blaze: 40, post: 30, trunk: 30, snag: 200, drygrass: 13000, birch: 420, slab: 900, bogboard: 500 };
-const SHADOWLESS = new Set(['grass', 'herb', 'drygrass', 'blaze']);
-const M4 = new THREE.Matrix4(), Q = new THREE.Quaternion(), E = new THREE.Euler(), P3 = new THREE.Vector3(), S3 = new THREE.Vector3();
+  log: 90, step: 260, root: 200, stick: 1400, blaze: 40, post: 30, trunk: 30, snag: 200, drygrass: 13000, birch: 420, slab: 900, bogboard: 500 };
+const SHADOWLESS = new Set(['grass', 'herb', 'drygrass', 'blaze', 'stick']);
+export const CLEAR = { half: 1.1, low: 0.85, high: 2.9 };   // metres the walker needs free of branches
+const TALL = ['oak', 'beech', 'maple', 'birch', 'sapling', 'spruce', 'fir', 'tallspruce', 'krumm', 'rhodo', 'laurel', 'azalea', 'bush', 'greenrhodo', 'pole', 'snag'];
+const V3 = new THREE.Vector3(), M4 = new THREE.Matrix4(), Q = new THREE.Quaternion(), E = new THREE.Euler(), P3 = new THREE.Vector3(), S3 = new THREE.Vector3();
 
 export class World {
   constructor(scene, farScene, T) {
     this.scene = scene; this.farScene = farScene;
     this.M = makeMaterials(T);
     this.species = makeSpecies();
+    this.samples = {};
+    for (const name of TALL) {
+      const pts = []; let reach = 0;
+      for (const { geo } of this.species[name]) {
+        const P = geo.attributes.position, step = Math.max(1, Math.floor(P.count / 260));
+        for (let i = 0; i < P.count; i++) {
+          reach = Math.max(reach, Math.hypot(P.getX(i), P.getZ(i)));
+          if (i % step === 0) pts.push(P.getX(i), P.getY(i), P.getZ(i));
+        }
+      }
+      // visit them in a scattered order so an intrusion is found early
+      const n = pts.length / 3, mixed = new Float32Array(n * 3);
+      for (let i = 0; i < n; i++) { const j = (i * 97) % n; mixed.set(pts.slice(j * 3, j * 3 + 3), i * 3); }
+      this.samples[name] = { pts: mixed, reach };
+    }
     this.inst = {};
     for (const [name, parts] of Object.entries(this.species)) {
       this.inst[name] = parts.map((p) => {
@@ -455,7 +481,7 @@ export class World {
       trail[k] = info.d > 50 ? 50 : info.d * info.side;
       const hx = groundH(x + 1.5, z) - h, hz = groundH(x, z + 1.5) - h;
       const slope = Math.hypot(hx, hz) / 1.5, n = noise2(x * 0.05, z * 0.05);
-      let moss = bio === 'sprucefir' ? 0.78 : bio === 'rhodo' ? 0.45 : bio === 'pine' ? 0.62 : 0.25 + n * 0.45;
+      let moss = bio === 'sprucefir' ? 0.74 : bio === 'rhodo' ? 0.34 : bio === 'pine' ? 0.5 : 0.08 + n * 0.4;
       let rock = smooth(0.75, 1.3, slope) * 0.8 + rk * 0.18, grass = 0;
       if (bio === 'bald') { grass = 0.95; moss = 0.6; }
       if (bio === 'alpine') { rock = 0.55 + noise2(x * 0.11, z * 0.11) * 0.45; grass = 0.45; moss = 0.3; }
@@ -500,6 +526,28 @@ export class World {
       for (let i = 0; i < 16; i++) a.m.push(M4.elements[i]);
       if (tint) a.c.push(tint[0], tint[1], tint[2]);
       else { const h = R(); a.c.push(0.82 + h * 0.34, 0.86 + R() * 0.26, 0.8 + R() * 0.24); }
+    };
+    // anything whose branches would reach into the walking space is stood further back, or left out
+    const stand = (name, x, h, z, d, yaw, s, sy, rx, rz) => {
+      const sm = this.samples[name];
+      if (!sm) return add(name, x, h, z, yaw, s, sy, rx, rz);
+      if (d > sm.reach * s + 1.4) return add(name, x, h, z, yaw, s, sy, rx, rz);
+      const t = nearest(x, z, sm.reach * s + 3);
+      if (!t) return add(name, x, h, z, yaw, s, sy, rx, rz);
+      const cx = t.x, cz = t.z, cs = t.s, len = Math.hypot(x - cx, z - cz) || 1, ox = (x - cx) / len, oz = (z - cz) / len;
+      const a = D.pathPos(Math.max(0, cs - 2), {}), b = D.pathPos(cs + 2, {}), L = Math.hypot(b.x - a.x, b.z - a.z) || 1;
+      const fx = (b.x - a.x) / L, fz = (b.z - a.z) / L, grade = (b.y - a.y) / L, y0 = groundH(cx, cz);
+      for (const push of [0, 0.9, 1.9, 3.2]) {
+        const px = x + ox * push, pz = z + oz * push, py = push ? groundH(px, pz) + (h - groundH(x, z)) : h;
+        M4.compose(P3.set(px, py, pz), Q.setFromEuler(E.set(rx, yaw, rz, 'YXZ')), S3.set(s, sy, s));
+        let hits = 0;
+        for (let i = 0; i < sm.pts.length && hits < 2; i += 3) {
+          V3.set(sm.pts[i], sm.pts[i + 1], sm.pts[i + 2]).applyMatrix4(M4);
+          const along = (V3.x - cx) * fx + (V3.z - cz) * fz, across = Math.abs((V3.x - cx) * fz - (V3.z - cz) * fx), up = V3.y - y0 - grade * along;
+          if (across < CLEAR.half && up > CLEAR.low && up < CLEAR.high && Math.abs(along) < 6) hits++;
+        }
+        if (hits < 2) return add(name, px, py, pz, yaw, s, sy, rx, rz);
+      }
     };
     const pick = (list) => { let t = R(); for (const [n, w] of list) { if ((t -= w) <= 0) return n; } return null; };
     const scatter = (spacing, fn) => {
@@ -555,7 +603,7 @@ export class World {
       if (n === 'krumm' && d < 3.5) return;
       const s = (0.72 + R() * 0.6) * (n !== 'krumm' ? 1 : bio === 'ledge' ? (zone?.vein ? 0.55 : 1.05) : 0.65);
       const lean = d < 5 ? -side * 0.05 : (R() - 0.5) * 0.08;
-      add(n, x, h - 0.05, z, R() * 7, s * (d < 3 ? 0.75 : 1), s, (R() - 0.5) * 0.08, lean);
+      stand(n, x, h - 0.05, z, d, R() * 7, s * (d < 3 ? 0.75 : 1), s, (R() - 0.5) * 0.08, lean);
     });
 
     const SHRUBS = {
@@ -573,7 +621,7 @@ export class World {
       let s = 0.6 + R() * 0.7;
       if (this.openedByVista(x, z, d) || w > 0.3) s *= 0.55;
       if (d < 2.4) s *= 0.7;
-      add(n, x, h - (n === 'fir' ? 0.1 : 0.02), z, R() * 7, n === 'fir' ? s * 0.3 : s);
+      { const k = n === 'fir' ? s * 0.3 : s; stand(n, x, h - (n === 'fir' ? 0.1 : 0.02), z, d, R() * 7, k, k, 0, 0); }
     });
 
     const COVER = {
@@ -595,6 +643,10 @@ export class World {
       if (d < 2.6 && (bio === 'hardwood' || bio === 'laurel') && R() < 0.5) n = 'grass';
       const s = (0.5 + R() * 0.75) * (d < 1.4 ? 0.55 : 1) * (open ? 0.62 : 1);
       add(n, x, h - 0.02, z, R() * 7, n === 'drygrass' ? s * 1.3 : s, n === 'drygrass' ? s * 0.45 : s, 0, 0, n === 'drygrass' ? (bio === 'snow' ? [0.62, 0.55, 0.46] : [0.55, 0.52, 0.45]) : undefined);
+      if (n === 'fern' && d > 1.8 && d < 16) for (let i = 0; i < 1; i++) {
+        const fx = x + (R() - 0.5) * 1.1, fz = z + (R() - 0.5) * 1.1, k = s * (0.45 + R() * 0.45);
+        add('fern', fx, groundH(fx, fz) - 0.03, fz, R() * 7, k, k * (0.8 + R() * 0.4), (R() - 0.5) * 0.3, (R() - 0.5) * 0.3, [0.62 + R() * 0.3, 0.72 + R() * 0.2, 0.6]);
+      }
     });
     // rocks, logs, mossy boulders
     scatter(5, (x, h, z, d, side) => {
@@ -606,6 +658,13 @@ export class World {
       } else if (r < 0.085 + rk * 0.14 && d > 3.6 && !open) {
         add('log', x, h + 0.16, z, R() * 7, 0.6 + R() * 0.7, undefined, 0, (R() - 0.5) * 0.15);
       }
+    });
+    // fallen branches and small stones, so no bank is ever smooth
+    if (!open && !straw) scatter(2.1, (x, h, z, d) => {
+      if (d < 1.0 || d > 16 || onPad(x, z, 1)) return;
+      const r = R();
+      if (r < 0.2) { if (rk < 0.35) add('stick', x, h + 0.02, z, R() * 7, 0.35 + R() * 0.65, undefined, (R() - 0.5) * 0.2, (R() - 0.5) * 0.35, [1.5, 1.35, 1.15]); }
+      else if (r < 0.36) { const s = 0.06 + R() * R() * 0.22; add('stone', x, h + s * 0.1, z, R() * 7, s, s * (0.6 + R()), 0, 0, rock.tint); }
     });
     // things that belong to the path itself
     for (let k = 0; k < pts.length - 1; k++) {
@@ -640,7 +699,7 @@ export class World {
       if (bio === 'rhodo' && !this.hidden(p.s, 0)) for (const side of [-1, 1]) {
         if (R() > 0.88) continue;
         const [x, h, z] = at(R() * 4, side * (2.1 + R() * 1.2));
-        add('rhodo', x, h - 0.1, z, heading + (side > 0 ? Math.PI : 0) + (R() - 0.5) * 0.5, 0.85 + R() * 0.35);
+        { const k = 0.85 + R() * 0.35; stand('rhodo', x, h - 0.1, z, Math.hypot(x - p.x, z - p.z), heading + (side > 0 ? Math.PI : 0) + (R() - 0.5) * 0.5, k, k, 0, 0); }
       }
       // white blazes: on a trunk in the woods, on a post or rock in the open
       if (u % 16 === 0) {
