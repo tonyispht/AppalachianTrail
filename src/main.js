@@ -388,7 +388,7 @@ function fireChat() {
   mode = 'camp'; camp = { type: 'fire', t: 0, from: S.hour, hours: 1 }; yawOff = pitchOff = 0; active.lit = true; show('hud', false); show('camp');
   const line = () => CHAT[Math.floor(Math.random() * CHAT.length)];
   const n = active.social?.count || 0;
-  $('camp').innerHTML = `<h2>By the fire at ${active.data.n}</h2><p id="campText">${n ? `${n} hiker${n > 1 ? 's' : ''} sit around the fire. ${line()}` : 'Nobody else is here. Just the fire and the trees.'}</p><div class="choices"><button id="campMore">Stay a while longer (1 hr)</button><button id="campGo">Head back to the trail</button></div>`;
+  $('camp').innerHTML = `<h2>By the fire at ${active.data.n}</h2><p id="campText">${n ? `${n} hiker${n > 1 ? 's' : ''} sit around the fire. ${line()}` : 'Nobody else is here. Just the fire and the trees.'}</p><div class="choices"><button id="campMore">Stay a while longer (1 hr)</button><button id="campBack">🏕️ Back to the shelter (to sleep, eat or restock)</button><button id="campGo">Head back to the trail</button></div>`;
   $('camp').dataset.chat = '1';
   S.meals += 0; save();
 }
@@ -399,6 +399,10 @@ $('camp').addEventListener('click', (ev) => {
   U.eat(S, m.lb, m.e); if (mk === 'breakfast') S.meals++; else S.coffees = (S.coffees || 0) + 1;
   addHours(m.hrs); ev.target.disabled = true; ev.target.textContent = mk === 'coffee' ? '✅ Coffee done' : '✅ Breakfast done';
   $('campText').textContent = m.say(hot) + ` (${clockText(S.hour)})`; save();
+});
+$('camp').addEventListener('click', (ev) => {
+  if (ev.target.id !== 'campBack' || !camp || camp.type !== 'fire' || camp.leaving) return;
+  camp = null; mode = 'arrive'; $('bottom').style.visibility = 'hidden'; show('camp', false); show('hud'); show('arrive'); arrivePanel(); save();
 });
 $('camp').addEventListener('click', (ev) => {
   if (ev.target.id !== 'campMore' || !camp || camp.type !== 'fire') return;
