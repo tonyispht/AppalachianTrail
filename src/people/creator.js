@@ -30,7 +30,8 @@ const CSS = `
 #creator .seg{display:flex;flex-wrap:wrap;gap:5px}
 #creator .seg button{padding:6px 11px;font-size:13px;border-radius:16px}
 #creator .seg button.on{background:rgba(108,132,52,.92);border-color:#c8dc8a}
-#creator input[type=range]{width:100%;max-width:none;accent-color:#a9c45a;background:none;border:none;padding:0;height:26px}
+#creator input[type=range]{width:100%;max-width:none;accent-color:#a9c45a;background:none;border:none;padding:0;height:26px;pointer-events:none}
+#creator .rng{touch-action:pan-y;padding:4px 0;cursor:pointer}
 #creator .sw{display:flex;flex-wrap:wrap;gap:7px;align-items:center}
 #creator .sw button{width:28px;height:28px;padding:0;border-radius:50%;border:2px solid rgba(255,255,255,.25)}
 #creator .sw button.on{border-color:#fff;box-shadow:0 0 0 2px #d9b24a}
@@ -159,7 +160,7 @@ export function openCreator({ look, pack, gear, Gear, onDone }) {
   const get = (path) => path.split('.').reduce((o, k) => o?.[k], L);
   const set = (path, v) => { const ks = path.split('.'); let o = L; for (const k of ks.slice(0, -1)) o = o[k] ||= {}; o[ks.at(-1)] = v; };
   const seg = (label, path, opts, after) => `<div class="row"><div class="lab">${label}</div><div class="seg" data-seg="${path}"${after ? ` data-after="${after}"` : ''}>${Object.entries(opts).map(([v, t]) => `<button data-v="${esc(v)}" class="${String(get(path)) === v ? 'on' : ''}">${t}</button>`).join('')}</div></div>`;
-  const slider = (label, path, min, max, step, fmt) => { const v = get(path) ?? (min < 0 ? 0 : min); return `<div class="row"><div class="lab">${label}<i data-out="${path}">${fmt(v)}</i></div><input type="range" data-range="${path}" min="${min}" max="${max}" step="${step}" value="${v}"></div>`; };
+  const slider = (label, path, min, max, step, fmt) => { const v = get(path) ?? (min < 0 ? 0 : min); return `<div class="row"><div class="lab">${label}<i data-out="${path}">${fmt(v)}</i></div><div class="rng"><input type="range" data-range="${path}" min="${min}" max="${max}" step="${step}" value="${v}"></div></div>`; };
   const swatch = (label, path, colors, none) => `<div class="row"><div class="lab">${label}</div><div class="sw" data-sw="${path}">${none ? `<button data-v="" title="None" style="background:repeating-linear-gradient(45deg,#555 0 4px,#333 4px 8px)" class="${get(path) ? '' : 'on'}"></button>` : ''}${colors.map((c) => `<button data-v="${c}" title="${c}" style="background:${c}" class="${get(path) === c ? 'on' : ''}"></button>`).join('')}<input type="color" data-color="${path}" value="${/^#[0-9a-f]{6}$/i.test(get(path) || '') ? get(path) : '#888888'}" title="Any colour"></div></div>`;
   const fmt = { age: (v) => `${Math.round(v)} years`, pct: (v) => ['very slim', 'slim', 'average', 'sturdy', 'heavy', 'very heavy'][Math.min(5, Math.floor(v * 6))],
     rel: (v) => Math.abs(v) < 0.05 ? 'average' : (v > 0 ? 'bigger ' : 'smaller ') + Math.round(Math.abs(v) * 100) + '%', mus: (v) => ['soft', 'average', 'fit', 'athletic'][Math.min(3, Math.floor(v * 4))], h: (v) => feet(v / 100), len: (v) => `${Math.round(v * 100)}%`, grey: (v) => v < 0.05 ? 'none' : `${Math.round(v * 100)}%`, f: (v) => v < 0.05 ? 'none' : v < 0.5 ? 'a few' : 'lots' };
@@ -221,6 +222,30 @@ export function openCreator({ look, pack, gear, Gear, onDone }) {
     }
     if (b.closest('[data-inkc]')) { const t = L.tattoos.find((x) => x.at === spot); if (t) t.ink = b.dataset.v; draw(); rebuild(); }
   });
+  // sliders move only on a sideways drag, so scrolling the panel up and down never changes them
+  let sl = null;
+  body.addEventListener('pointerdown', (e) => {
+    const w = e.target.closest('.rng'); if (!w) return;
+    sl = { w, input: w.querySelector('input'), x: e.clientX, y: e.clientY, id: e.pointerId, on: false };
+    if (e.pointerType === 'mouse') { sl.on = true; w.setPointerCapture(e.pointerId); slide(e.clientX); }
+  });
+  body.addEventListener('pointermove', (e) => {
+    if (!sl || e.pointerId !== sl.id) return;
+    const dx = e.clientX - sl.x, dy = e.clientY - sl.y;
+    if (!sl.on) {
+      if (Math.abs(dy) > 8 && Math.abs(dy) > Math.abs(dx)) { sl = null; return; }     // a scroll: leave the slider alone
+      if (Math.abs(dx) > 8 && Math.abs(dx) > Math.abs(dy) * 1.2) { sl.on = true; try { sl.w.setPointerCapture(e.pointerId); } catch {} }
+      else return;
+    }
+    slide(e.clientX);
+  });
+  const endSlide = (e) => { if (!sl || e.pointerId !== sl.id) return; if (sl.on) sl.input.dispatchEvent(new Event('change', { bubbles: true })); sl = null; };
+  for (const ev of ['pointerup', 'pointercancel']) body.addEventListener(ev, endSlide);
+  function slide(x) {
+    const i = sl.input, r = i.getBoundingClientRect(), mn = +i.min, mx = +i.max, st = +i.step || 0.01;
+    const v = Math.min(mx, Math.max(mn, mn + Math.round(((x - r.left) / r.width) * (mx - mn) / st) * st));
+    if (+i.value !== v) { i.value = v; i.dispatchEvent(new Event('input', { bubbles: true })); }
+  }
   body.addEventListener('input', (e) => {
     const r = e.target.dataset.range, c = e.target.dataset.color;
     if (r) { set(r, +e.target.value); const o = body.querySelector(`[data-out="${r}"]`); const f = { age: fmt.age, cm: fmt.h, size: fmt.pct, muscle: fmt.mus, bicep: fmt.rel, legs: fmt.rel, chest: fmt.rel, butt: fmt.rel, freckles: fmt.f, 'hair.grey': fmt.grey }[r] || fmt.len; if (o) o.textContent = f(+e.target.value); rebuild(true); }
