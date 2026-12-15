@@ -1,0 +1,148 @@
+// Walking, running and standing, made from joint-angle curves of real gait, with poles planted in rhythm.
+import * as THREE from 'three';
+
+const R = Math.PI / 180;
+// periodic curve through [phase, value] keys (Catmull-Rom)
+function curve(keys) {
+  const k = keys.slice(0, -1), n = k.length;
+  return (p) => {
+    p = ((p % 1) + 1) % 1;
+    let i = 0; while (i < n - 1 && k[i + 1][0] <= p) i++;
+    const a = k[(i - 1 + n) % n], b = k[i], c = k[(i + 1) % n], d = k[(i + 2) % n];
+    const span = ((c[0] - b[0]) + 1) % 1 || 1, t = (((p - b[0]) % 1) + 1) % 1 / span;
+    const t2 = t * t, t3 = t2 * t;
+    return 0.5 * (2 * b[1] + (-a[1] + c[1]) * t + (2 * a[1] - 5 * b[1] + 4 * c[1] - d[1]) * t2 + (-a[1] + 3 * b[1] - 3 * c[1] + d[1]) * t3);
+  };
+}
+const WALK = {
+  hip: curve([[0, 25], [0.12, 21], [0.3, 7], [0.5, -11], [0.6, -7], [0.75, 14], [0.88, 27], [1, 25]]),
+  knee: curve([[0, 4], [0.13, 17], [0.3, 7], [0.45, 6], [0.6, 37], [0.72, 61], [0.85, 30], [0.95, 6], [1, 4]]),
+  ankle: curve([[0, 0], [0.08, -8], [0.3, 6], [0.48, 11], [0.6, -16], [0.7, -4], [0.85, 3], [1, 0]]),
+  toe: curve([[0, 0], [0.45, 8], [0.58, 28], [0.68, 4], [0.8, 0], [1, 0]])
+};
+const RUN = {
+  hip: curve([[0, 33], [0.15, 18], [0.35, -12], [0.45, -18], [0.6, 6], [0.8, 46], [0.9, 40], [1, 33]]),
+  knee: curve([[0, 20], [0.15, 40], [0.35, 18], [0.45, 22], [0.62, 95], [0.74, 108], [0.86, 60], [0.95, 25], [1, 20]]),
+  ankle: curve([[0, 4], [0.15, 16], [0.33, -24], [0.45, -18], [0.62, 2], [0.8, 10], [1, 4]]),
+  toe: curve([[0, 0], [0.3, 22], [0.42, 6], [1, 0]])
+};
+const qa = new THREE.Quaternion(), qb = new THREE.Quaternion(), X = new THREE.Vector3(1, 0, 0), Y = new THREE.Vector3(0, 1, 0), Z = new THREE.Vector3(0, 0, 1);
+const axisQ = (q, axis, a) => q.setFromAxisAngle(axis, a);
+const V1 = new THREE.Vector3(), V2 = new THREE.Vector3(), V3 = new THREE.Vector3(), M4 = new THREE.Matrix4();
+
+export class Gait {
+  constructor(p) {
+    this.p = p; const B = this.B = p.bones, piv = p.piv;
+    this.phase = Math.random(); this.wWalk = 0; this.wRun = 0; this.t = Math.random() * 10; this.look = 0;
+    this.legLen = piv['thigh.L'].y - piv['foot.L'].y + 0.08;
+    // arms hang from the A-pose they were modelled in
+    this.arm = {};
+    for (const s of ['L', 'R']) {
+      const sg = s === 'L' ? 1 : -1, a = V1.subVectors(piv['forearm.' + s], piv['upperarm.' + s]).normalize();
+      const want = V2.set(sg * 0.16, -1, 0.04).normalize();
+      const hang = new THREE.Quaternion().setFromUnitVectors(a.clone(), want.clone());
+      const elbowAxis = X.clone().applyQuaternion(hang.clone().invert());
+      // the model's forearm is bent 40 degrees in its rest pose: straighten it first
+      const fore = V3.subVectors(piv['hand.' + s], piv['forearm.' + s]).normalize();
+      const foreFix = new THREE.Quaternion().setFromUnitVectors(fore.clone(), a.clone());
+      const fingerDir = V3.subVectors(piv['finger3-1.' + s], piv['hand.' + s]).normalize().clone();
+      const across = new THREE.Vector3().subVectors(piv['finger5-1.' + s], piv['finger2-1.' + s]).normalize();
+      const curl = new THREE.Vector3().crossVectors(across, fingerDir).normalize().multiplyScalar(sg);
+      const thumbDir = new THREE.Vector3().subVectors(piv['finger1-2.' + s], piv['finger1-1.' + s]).normalize();
+      const thumbCurl = new THREE.Vector3().crossVectors(thumbDir, curl).normalize().cross(thumbDir).normalize();
+      const knuck = new THREE.Vector3().addVectors(piv['finger2-1.' + s], piv['finger5-1.' + s]).multiplyScalar(0.5);
+      const palm = new THREE.Vector3().crossVectors(fingerDir, curl).normalize().multiplyScalar(-sg);
+      const grip = knuck.clone().lerp(piv['hand.' + s], 0.25).addScaledVector(palm, 0.028).sub(piv['hand.' + s]);
+      this.arm[s] = { sg, hang, elbowAxis, foreFix, fingerDir, curl, thumbCurl, grip };
+    }
+    this.poles = p.poles;
+    this.tips = [new THREE.Vector3(), new THREE.Vector3()];
+  }
+  // st: { speed (m/s along the ground), run (bool), grade, load (0..1), talk }
+  update(dt, st = {}) {
+    const B = this.B, sp = st.speed || 0, run = !!st.run && sp > 0.3, h = this.legLen;
+    this.t += dt;
+    const tw = sp > 0.05 && !run ? 1 : 0, tr = run ? 1 : 0;
+    this.wWalk += (tw - this.wWalk) * Math.min(1, dt * 5); this.wRun += (tr - this.wRun) * Math.min(1, dt * 5);
+    const wM = Math.min(1, this.wWalk + this.wRun), wR = this.wRun / Math.max(1e-3, this.wWalk + this.wRun) || 0;
+    // stride length grows with speed until it tops out; beyond that the legs just go faster
+    const real = Math.min(sp, run ? 4.5 : 1.9), stride = run ? h * (1.9 + 0.35 * Math.max(0, real - 2.6)) : h * (0.95 + 0.42 * Math.min(1.7, real));
+    const amp = run ? 1 : Math.max(0.55, Math.min(1.15, stride / (1.55 * h)));
+    if (sp > 0.02) this.phase = (this.phase + dt * sp / stride) % 1;
+    const ph = this.phase;
+    const lean = (run ? 9 : 3.5) * R * wM + (st.load || 0) * 6 * R + Math.max(-0.1, Math.min(0.25, st.grade || 0)) * 0.8 * wM;
+    // legs
+    for (const [s, off] of [['L', 0], ['R', 0.5]]) {
+      const p = ph + off, mix = (k) => (WALK[k](p) * (1 - wR) + RUN[k](p) * wR);
+      const hip = mix('hip') * amp, knee = mix('knee') * (0.75 + 0.25 * amp), ank = mix('ankle'), toe = mix('toe');
+      axisQ(B['thigh.' + s].quaternion, X, -(hip * wM + lean / R * 0.4) * R);
+      B['thigh.' + s].quaternion.multiply(axisQ(qa, Z, (s === 'L' ? 1 : -1) * (-4.5 + (1 - wM) * 1.5) * R));
+      B['shin.' + s].userData.ad = 1;
+      axisQ(B['shin.' + s].quaternion, X, (knee * wM + (1 - wM) * 3) * R);
+      axisQ(B['foot.' + s].quaternion, X, (-ank * wM) * R);
+      axisQ(B['toes.' + s].quaternion, X, (-toe * wM) * R);
+    }
+    // pelvis and spine
+    const c2 = Math.cos(2 * Math.PI * ph), bobW = Math.cos(4 * Math.PI * (ph - 0.3)), bobR = Math.cos(4 * Math.PI * (ph - 0.45));
+    const idleB = Math.sin(this.t * 1.7) * (1 - wM);
+    const hips = B.hips;
+    hips.position.copy(this.p.piv.hips);
+    hips.position.y += wM * ((1 - wR) * (0.012 * bobW - 0.008) + wR * (0.03 * bobR - 0.035)) - (st.load || 0) * 0.01 * wM;
+    hips.position.x += wM * (1 - wR) * 0.014 * Math.cos(2 * Math.PI * (ph - 0.3)) + (1 - wM) * Math.sin(this.t * 0.4) * 0.008;
+    hips.quaternion.setFromEuler(new THREE.Euler(lean * 0.35, -6 * R * c2 * wM * (1 - wR * 0.4), (1 - wR) * 2.5 * R * Math.cos(2 * Math.PI * (ph - 0.3)) * wM, 'YXZ'));
+    const sp1 = new THREE.Euler(lean * 0.25 + idleB * 0.01, 2 * R * c2 * wM, 0, 'YXZ');
+    B.spine1.quaternion.setFromEuler(sp1); B.spine2.quaternion.setFromEuler(new THREE.Euler(lean * 0.2, 2.5 * R * c2 * wM, 0, 'YXZ'));
+    B.spine3.quaternion.setFromEuler(new THREE.Euler(lean * 0.15 + idleB * 0.012, 3 * R * c2 * wM, 0, 'YXZ'));
+    B.chest.quaternion.setFromEuler(new THREE.Euler(idleB * 0.01, 2 * R * c2 * wM, 0, 'YXZ'));
+    // the head stays level and looks about now and then
+    this.look += ((st.lookAt ?? (Math.sin(this.t * 0.23) * 0.5 + Math.sin(this.t * 0.61)) * (1 - wM) * 0.45) - this.look) * Math.min(1, dt * 2);
+    B.neck.quaternion.setFromEuler(new THREE.Euler(-lean * 0.45, this.look * 0.4, 0, 'YXZ'));
+    B.head.quaternion.setFromEuler(new THREE.Euler(-lean * 0.45 + (st.talk ? Math.sin(this.t * 3.1) * 0.04 : 0), this.look * 0.6 - 4 * R * c2 * wM, 0, 'YXZ'));
+    // arms swing against the legs; poles add a deliberate reach
+    const poles = this.poles, swingAmp = (poles ? 0.75 : 0.6) * (1 - wR) + 1.0 * wR;
+    for (const [s, off] of [['L', 0.5], ['R', 0]]) {
+      const a = this.arm[s], legHip = WALK.hip(ph + off) * (1 - wR) + RUN.hip(ph + off) * wR;
+      const swing = (legHip - 8) * swingAmp * wM * amp + (1 - wM) * (poles ? 8 : 2);
+      const ab = (poles ? 6 : 3) + (st.load ? 4 : 0);
+      const q = B['upperarm.' + s].quaternion;
+      q.copy(a.hang);
+      q.premultiply(axisQ(qa, X, -swing * R));
+      q.premultiply(axisQ(qb, Z, a.sg * ab * R));
+      const elbow = (poles ? 28 : 12) * (1 - wR) + 88 * wR + Math.max(0, swing) * (poles ? 0.7 : 0.4) * (1 - wR) + (1 - wM) * (poles ? 30 : 6);
+      axisQ(B['forearm.' + s].quaternion, a.elbowAxis, -elbow * R).multiply(a.foreFix);
+      B['clavicle.' + s].quaternion.setFromEuler(new THREE.Euler(0, a.sg * swing * 0.06 * R, a.sg * -2 * R));
+      // hands: a loose fist, closed round the grip when there are poles
+      const curl = poles ? 1.25 : 0.45 + wR * 0.6;
+      for (let f = 1; f <= 5; f++) for (let k = 1; k <= 3; k++) {
+        const b = B[`finger${f}-${k}.${s}`]; if (!b) continue;
+        const amt = f === 1 ? curl * 0.3 : curl * (k === 1 ? 0.8 : k === 2 ? 1.05 : 0.75) * (1 + (f - 2) * 0.06);
+        axisQ(b.quaternion, a.curl, amt);
+      }
+      axisQ(B['hand.' + s].quaternion, X, -0.1 - wR * 0.2);
+    }
+    this.p.rig.updateMatrixWorld(true);
+    if (poles) this.placePoles(ph, wM, wR, stride);
+  }
+  placePoles(ph, wM, wR, stride) {
+    const P = this.p, G = P.group, len = this.poles.len;
+    G.updateMatrixWorld();
+    const inv = M4.copy(G.matrixWorld).invert();
+    ['L', 'R'].forEach((s, i) => {
+      const pole = this.poles.meshes[i], hand = P.bones['hand.' + s], a = this.arm[s];
+      // grip sits in the palm, a little toward the fingers
+      hand.getWorldPosition(V2); V3.copy(a.grip).applyQuaternion(hand.getWorldQuaternion(qa)); V2.add(V3);
+      V2.applyMatrix4(inv);
+      // tip: planted while the opposite foot is down, then swung forward
+      const p = ((ph + (s === 'L' ? 0 : 0.5)) % 1);
+      const stance = p < 0.55, u = stance ? p / 0.55 : (p - 0.55) / 0.45;
+      const reach = stride * 0.42 * wM;
+      let tz = stance ? reach * (0.5 - u) * 1.2 + 0.12 : reach * (-0.6 + u * 1.1) + 0.12, ty = stance ? 0 : Math.sin(u * Math.PI) * 0.1 * wM;
+      if (wM < 0.5) { tz = 0.12 + (wM * 2) * tz; }
+      const tip = V3.set(a.sg * (0.2 + wR * 0.05), ty, tz * (1 - wR * 0.6));
+      if (wR > 0.5) tip.set(V2.x + a.sg * 0.05, V2.y - len * 0.9, V2.z - 0.25);
+      pole.position.copy(V2);
+      const dir = tip.sub(V2).normalize();
+      pole.quaternion.setFromUnitVectors(Y, dir.negate());
+    });
+  }
+}

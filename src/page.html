@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8">
-<title>Appalachian Trail: First-Person Thru-Hike</title>
+<title>Appalachian Trail: A Thru-Hike</title>
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <style>
 html,body{margin:0;height:100%;overflow:hidden;background:#14201a;font:14px/1.35 system-ui,sans-serif;color:#f3efe2;user-select:none;-webkit-user-select:none}
@@ -31,6 +31,7 @@ a.coffee{display:block;text-align:center;text-decoration:none;color:#201a05;back
 #ctrl button{padding:9px 12px}
 #walk{min-width:96px;font-weight:700;background:rgba(108,132,52,.82)}
 #walk.stop{background:rgba(140,82,40,.82)}
+#runBtn.on{background:rgba(190,120,40,.9);border-color:#ffd28a}
 .pair{display:flex;gap:6px}.pair button{flex:1;padding:8px 4px;font-size:13px}
 #event{position:fixed;left:50%;bottom:max(14px,env(safe-area-inset-bottom));transform:translateX(-50%);width:min(440px,94vw);max-height:62vh;overflow:auto;padding:13px 16px;box-sizing:border-box;text-align:center;z-index:4}
 #event h2{margin:0 0 4px;font:600 21px Georgia,serif}#event p{margin:6px 0;font-size:13px;opacity:.92}#event .choices{gap:6px}
@@ -77,7 +78,7 @@ select,input[type=range]{font:inherit;background:#1c2c20;color:#f3efe2;border:1p
 #fade{position:fixed;inset:0;background:#050807;opacity:0;pointer-events:none;transition:opacity .9s;z-index:3}
 @media (max-height:520px){#profile{height:46px;max-width:360px}#mile{font-size:23px}#next{display:none}}
 </style></head><body>
-<canvas id="view" aria-label="First-person view hiking the Appalachian Trail"></canvas>
+<canvas id="view" aria-label="Hiking the Appalachian Trail"></canvas>
 <div id="fade"></div>
 <div id="hud" class="hidden">
   <div id="top">
@@ -90,7 +91,7 @@ select,input[type=range]{font:inherit;background:#1c2c20;color:#f3efe2;border:1p
   <div id="bottom">
     <div id="chips"></div>
     <canvas id="profile"></canvas>
-    <div id="ctrl"><button id="walk">▶ Walk</button><button id="turn" title="Turn around" aria-label="Turn around">🔄</button><button id="pace"></button><button id="packBtn" title="Pack">🎒</button><button id="photoBtn" title="Take a photo">📷</button><button id="statsBtn" title="Stats">📊</button><button id="menuBtn" title="Menu">☰</button></div>
+    <div id="ctrl"><button id="walk">▶ Walk</button><button id="turn" title="Turn around" aria-label="Turn around">🔄</button><button id="runBtn" title="Run (R)" aria-label="Run">🏃</button><button id="pace"></button><button id="packBtn" title="Pack">🎒</button><button id="photoBtn" title="Take a photo">📷</button><button id="statsBtn" title="Stats">📊</button><button id="viewBtn" title="Camera (V)" aria-label="Switch camera">🎥</button><button id="menuBtn" title="Menu">☰</button></div>
   </div>
 </div>
 <div id="toast" style="opacity:0"></div>
@@ -102,11 +103,13 @@ select,input[type=range]{font:inherit;background:#1c2c20;color:#f3efe2;border:1p
 <div id="menu" class="modal panel hidden">
   <h2>Menu</h2>
   <div class="opt"><span>Graphics</span><select id="quality"><option value="low">Low</option><option value="med">Medium</option><option value="high">High</option></select></div>
+  <div class="opt"><span>Camera</span><select id="viewSel"><option value="third">Behind your hiker</option><option value="first">Your own eyes</option></select></div>
   <div class="opt"><span>Weather</span><select id="weather"><option value="auto">Changing</option><option value="clear">Clear</option><option value="fog">Misty</option><option value="rain">Rain</option><option value="wet">After rain (puddles)</option></select></div>
   <div class="opt"><span>Time of day <b id="clockLabel"></b></span><input id="time" type="range" min="0" max="23.9" step="0.1"></div>
   <div class="opt"><span>Length of a day</span><select id="dayLen"><option value="12">12 minutes</option><option value="24">24 minutes</option><option value="60">1 hour</option><option value="0">Time stands still</option></select></div>
   <div class="opt"><span>Hiking hours per day (estimates)</span><select id="hpd"><option>6</option><option>8</option><option>10</option><option>12</option></select></div>
   <div class="choices">
+    <button id="lookBtn">👤 Your hiker: looks and clothes</button>
     <button id="journalBtn">📓 Journal and photos</button>
     <button id="planBtn">🗓️ Itinerary planner</button>
     <button id="guideBtn">🗺️ Shelter guide and scouting</button>
@@ -116,7 +119,7 @@ select,input[type=range]{font:inherit;background:#1c2c20;color:#f3efe2;border:1p
     <a class="coffee" href="https://buymeacoffee.com/Tonyispht" target="_blank" rel="noopener">☕ Buy me a coffee</a>
     <button data-close>Close</button>
   </div>
-  <p>Drag to look around. Keys: W or Space walk, S or ↓ turn around, ← → look, F full screen.</p>
+  <p>Drag to look around; scroll or pinch to move the camera in and out. Keys: W or Space walk, R or Shift run, S or ↓ turn around, ← → look, V camera, F full screen.</p>
   <p style="opacity:.65">Trail line: National Park Service / ATC. Shelter miles: 2026 A.T. Thru-Hikers' Companion, via tnlandforms.us. Elevation: SRTM and 3DEP via AWS Terrain Tiles (slopes drawn 1.6× taller; the numbers are true). Resupply towns: The Trek. Water: Georgia ATC, National Park Service and shelter sites, with made-up trickles in gaps. Hikers and logbook entries are fictional. A game, not a navigation aid.</p>
 </div>
 <div id="dev" class="modal panel hidden">
