@@ -6,8 +6,8 @@ import * as K from './looks.js';
 import { TATTOO_SPOTS, TATTOOS, inkIcon } from './wear.js';
 
 const CSS = `
-#creator{position:fixed;inset:0;z-index:12;display:grid;grid-template-columns:1fr min(430px,44vw);background:radial-gradient(120% 90% at 30% 35%,#3c4a3a 0%,#1b241c 55%,#0f1510 100%);color:#f3efe2}
-#creator .stage{position:relative;min-height:0;overflow:hidden}
+#creator{position:fixed;inset:0;z-index:12;display:grid;grid-template-columns:minmax(0,1fr) min(430px,44vw);grid-template-rows:minmax(0,1fr);overflow:hidden;background:radial-gradient(120% 90% at 30% 35%,#3c4a3a 0%,#1b241c 55%,#0f1510 100%);color:#f3efe2}
+#creator .stage{position:relative;min-height:0;min-width:0;overflow:hidden}
 #creator canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none;cursor:grab}
 #creator .cams{position:absolute;left:50%;bottom:14px;transform:translateX(-50%);display:flex;gap:6px;flex-wrap:wrap;justify-content:center}
 #creator .cams button{padding:7px 12px;font-size:13px}#creator .cams button.on{background:rgba(108,132,52,.9)}
@@ -15,7 +15,7 @@ const CSS = `
 #creator .busy.on{opacity:.85}
 #creator .tag{position:absolute;right:14px;top:12px;text-align:right;font-size:12.5px;opacity:.8;text-shadow:0 1px 4px #000}
 #creator .tag b{font:600 18px Georgia,serif;display:block;opacity:1}
-#creator .side{display:flex;flex-direction:column;min-height:0;background:rgba(12,20,14,.88);border-left:1px solid rgba(240,232,200,.16)}
+#creator .side{display:flex;flex-direction:column;min-height:0;min-width:0;overflow:hidden;background:rgba(12,20,14,.88);border-left:1px solid rgba(240,232,200,.16)}
 #creator .head{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:12px 14px 6px}
 #creator h2{margin:0;font:600 22px Georgia,serif}
 #creator .presets{display:flex;gap:6px;overflow-x:auto;padding:4px 14px 8px;scrollbar-width:thin}
@@ -42,7 +42,11 @@ const CSS = `
 #creator .note{font-size:12.5px;opacity:.78;margin:8px 0}
 #creator .foot{display:flex;gap:8px;padding:10px 14px max(12px,env(safe-area-inset-bottom));border-top:1px solid rgba(240,232,200,.15)}
 #creator .foot button{flex:1}
-@media (max-aspect-ratio:1/1){#creator{grid-template-columns:1fr;grid-template-rows:44vh 1fr}#creator .side{border-left:none;border-top:1px solid rgba(240,232,200,.16)}}
+@media (max-aspect-ratio:1/1){#creator{grid-template-columns:minmax(0,1fr);grid-template-rows:42% minmax(0,1fr)}#creator .side{border-left:none;border-top:1px solid rgba(240,232,200,.16)}#creator .cams{bottom:8px}#creator .cams button{padding:6px 10px;font-size:12.5px}}
+@media (max-height:520px){#creator h2{font-size:17px}#creator .head{padding:6px 12px 2px}#creator .head button{padding:5px 10px;font-size:12.5px}
+  #creator .presets{padding:2px 12px 5px}#creator .presets button{padding:4px 9px;font-size:12px}#creator .tabs button{padding:6px 2px;font-size:12.5px}
+  #creator .body{padding:2px 14px 10px}#creator .row{padding:6px 0 2px}#creator .foot{padding:6px 12px max(6px,env(safe-area-inset-bottom))}#creator .foot button{padding:7px 12px}
+  #creator .cams{bottom:6px;gap:4px}#creator .cams button{padding:5px 9px;font-size:12px}#creator .tag{top:6px;font-size:11px}#creator .tag b{font-size:15px}}
 `;
 
 const clone = (o) => JSON.parse(JSON.stringify(o));
