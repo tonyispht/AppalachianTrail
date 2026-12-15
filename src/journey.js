@@ -58,14 +58,18 @@ export function season(date, lat, eleM) {
   const autumn = clamp((fall - 270) / 24) * clamp((330 - fall) / 14);
   const cold = temperature(date, lat, eleM, 9);
   const winter = n > 320 || n < 110;
-  return { bare: n < 60 || n > 345 ? 1 : bare, fresh, autumn, snow: winter || lat > 44 ? clamp((34 - cold) / 12) : 0 };
+  // Georgia to Virginia is mostly snow-free between storms; it lies longer going north and on the high tops.
+  const depth = clamp(0.1 + (lat - 37) * 0.11 + Math.max(0, eleM - 1500) / 1000 * 0.9, 0.1, 1);
+  const roll = Math.sin(Math.floor(n / 4) * 91.7 + 3.1) * 43758.5453, storm = roll - Math.floor(roll) < 0.12 ? 0.6 : 0;
+  const snow = winter || lat > 44 ? clamp((34 - cold) / 12) * Math.max(depth, storm) : 0;
+  return { bare: n < 60 || n > 345 ? 1 : bare, fresh, autumn, snow, bloom: n >= 130 && n <= 190 ? 1 : 0, winter: n > 334 || n < 75 };
 }
-export const seasonName = (s) => (s.snow > 0.4 ? 'Winter' : s.bare > 0.5 ? 'Bare woods' : s.autumn > 0.3 ? 'Autumn colour' : s.fresh > 0.3 ? 'Spring' : 'Summer');
+export const seasonName = (s) => (s.snow > 0.4 ? 'Winter' : s.bare > 0.5 ? (s.winter ? 'Winter' : 'Bare woods') : s.autumn > 0.3 ? 'Autumn colour' : s.fresh > 0.3 ? 'Spring' : 'Summer');
 
 export function warnings(route, start, mpd, total, days = Math.ceil(total / mpd), north = null) {
   const out = [], end = dateFor(start, days), s = dateFor(start, 1);
   const md = (d) => (d.getUTCMonth() + 1) * 100 + d.getUTCDate();
-  if (route !== 'sobo' && md(s) < 501) out.push('An early spring start means bare woods, cold nights and some snow up high. Start in May or later for full leaves.');
+  if (route !== 'sobo' && md(s) < 501) out.push('An early spring start means leafless hardwoods, cold nights and some snow up high. Evergreens stay green; start in May or later for full leaves.');
   if (route === 'nobo' && (md(end) > 1015 || end.getUTCFullYear() > s.getUTCFullYear())) out.push('You would reach Katahdin after October 15, the recommended last summit date.');
   if (route === 'sobo' && md(s) < 601) out.push('Southbound hikers are advised not to start before June 1, when Katahdin usually opens.');
   if (route === 'flip') { const k = dateFor(start, north || Math.ceil((total - HF) / mpd)); if (md(k) > 1015) out.push('You would reach Katahdin after October 15.'); if (md(k) < 601) out.push('You would reach Katahdin before it usually opens (about June 1).'); }

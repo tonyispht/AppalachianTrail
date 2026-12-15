@@ -116,14 +116,16 @@ export function makeMaterials(T) {
         { float l = dot(diffuseColor.rgb, vec3(0.3,0.59,0.11));
           float v = sin(vW.x*0.37)*sin(vW.z*0.41+vW.y*0.23);
           diffuseColor.rgb = mix(vec3(l), diffuseColor.rgb, 0.84) * vec3(1.03+0.13*v, 1.0, 0.86-0.07*v);
-          ${season === 'broad' ? `float h = fract(sin(dot(floor(vW.xz*0.34), vec2(41.3,289.1)))*43758.5);
+          ${season === 'laurel' ? `if (uBloom < 0.5 && diffuseColor.r > diffuseColor.g*0.93) diffuseColor.rgb = l*vec3(0.32,0.55,0.2);` : ''}
+          ${season === 'broad' || season === 'keep' ? `float h = fract(sin(dot(floor(vW.xz*0.34), vec2(41.3,289.1)))*43758.5);
           vec3 fallC = h < 0.3 ? vec3(2.9,0.55,0.25) : h < 0.55 ? vec3(2.7,1.35,0.2) : h < 0.8 ? vec3(2.3,1.9,0.3) : vec3(1.3,0.8,0.45);
           diffuseColor.rgb = mix(diffuseColor.rgb, vec3(l)*fallC, uFall*(h < 0.92 ? 0.95 : 0.2));
           diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb*vec3(1.25,1.35,0.8), uFresh);
-          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(l)*vec3(1.7,1.15,0.7), uBare);
-          vec2 bn = floor(vMapUv*46.0);
-          if (uBare > 0.01 && fract(sin(dot(bn, vec2(12.99,78.23)) + floor(vW.x*0.7))*43758.5) < uBare*0.988) discard;` : ''}
-          ${season === 'ground' ? `diffuseColor.rgb = mix(diffuseColor.rgb, vec3(l)*vec3(1.5,1.2,0.7), max(uBare, uFall*0.55));
+          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(l)*vec3(1.35,0.85,0.45), uBare);
+          vec3 bn = floor(vW*1.6);
+          if (uBare > 0.01 && fract(sin(dot(bn, vec3(12.99,78.23,37.71)))*43758.5) < uBare*${season === 'keep' ? '0.75' : '1.001'}) discard;` : ''}
+          ${season === 'ground' ? `diffuseColor.rgb = mix(diffuseColor.rgb, vec3(l)*vec3(0.95,0.85,0.42), max(uBare*0.85, uFall*0.55));
+          if (uBare > 0.01 && fract(sin(dot(floor(vW.xz*1.4), vec2(39.34,11.13)))*43758.5) < uBare*0.6) discard;
           if (uSnow > 0.01 && fract(sin(dot(floor(vW.xz*3.0), vec2(12.99,78.23)))*43758.5) < uSnow*0.85) discard;` : ''}
           diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.6,0.66,0.74), uSnow*0.45*smoothstep(0.1,0.6,sin(vW.x*3.1+vW.y*5.0)*sin(vW.z*2.7)+0.4)); }`)
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
@@ -140,7 +142,7 @@ export function makeMaterials(T) {
         diffuseColor.rgb = mix(diffuseColor.rgb, texture2D(tMoss, vW.xz*0.8+vW.y).rgb*1.25, up); }`);
   } : undefined);
   const M = {
-    oak: leaf(T.oak, 0.05, 1, 'broad'), beech: leaf(T.beech, 0.06, 1.4, 'broad'), rhodo: leaf(T.rhodo, 0.035, 0.7), laurel: leaf(T.laurel, 0.035, 0.7),
+    oak: leaf(T.oak, 0.05, 1, 'broad'), beech: leaf(T.beech, 0.06, 1.4, 'broad'), beechKeep: leaf(T.beech, 0.06, 1.4, 'keep'), evfern: leaf(T.fern, 0.04, 0.35), rhodo: leaf(T.rhodo, 0.035, 0.7), laurel: leaf(T.laurel, 0.035, 0.7, 'laurel'),
     azalea: leaf(T.azalea, 0.035, 0.9, 'broad'), needle: leaf(T.needle, 0.03, 0.5), fern: leaf(T.fern, 0.05, 0.45, 'ground'), grass: leaf(T.grass, 0.07, 1, 'ground'),
     herb: leaf(T.herb, 0.05, 1, 'ground'), drygrass: leaf(T.drygrass, 0.09, 1.2), pinklaurel: leaf(T.pinklaurel, 0.03, 0.9), twig: leaf(T.twig, 0.012, 0.1),
     bark: solid(T.bark, 0.92, 1.2), barkPale: solid(T.barkPale, 0.85, 1.0), barkFir: solid(T.bark, 0.95, 1.5, ''),
@@ -267,24 +269,25 @@ export function makeMaterials(T) {
           float lum = dot(diffuseColor.rgb, vec3(0.3,0.59,0.11));
           vec3 fc = c2 < 0.45 ? vec3(2.3,0.8,0.35) : c2 < 0.62 ? vec3(2.2,1.4,0.35) : vec3(1.4,1.5,0.6);
           diffuseColor.rgb = mix(diffuseColor.rgb, lum*fc, uFall*vForest*0.85);
-          diffuseColor.rgb = mix(diffuseColor.rgb, lum*vec3(1.35,1.1,0.95)*(0.8+0.5*c1), uBare*vForest*0.8);
+          diffuseColor.rgb = mix(diffuseColor.rgb, lum*vec3(1.35,1.1,0.95)*(0.8+0.5*c1), uBare*vForest*0.8*(1.0-0.8*smoothstep(0.5,0.68,gn(vP.xz*0.012+31.0))));
           diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.62,0.66,0.74)*(0.75+0.35*c1), uSnow*(0.75-0.4*vForest)); }`);
   });
   M.mid = distant('mid', uHole, 14, 4);
   M.far = distant('far', uHoleB, 90, 30);
   M.impostor = atmo(new THREE.MeshStandardMaterial({ map: T.impostor, alphaTest: 0.45, side: THREE.DoubleSide, roughness: 1, alphaToCoverage: true }), 'impostor', (sh) => {
     sh.uniforms.uImp = uImp;
-    sh.vertexShader = 'uniform float uImp; varying float vHard;\n' + sh.vertexShader
+    sh.vertexShader = 'uniform float uImp; varying float vHard; varying float vEver;\n' + sh.vertexShader
       .replace('#include <uv_vertex>', '#include <uv_vertex>\n vMapUv.x = vMapUv.x*0.5 + step(0.5, instanceColor.b)*0.5;')
       .replace('#include <begin_vertex>', `#include <begin_vertex>
+        vEver = step(0.68, fract(sin(dot(instanceMatrix[3].xz, vec2(12.9898,78.233)))*43758.5453));
         if(distance(instanceMatrix[3].xz, cameraPosition.xz) < uImp) transformed *= 0.0;`)
       // instanceColor.b carries the species, so keep it out of the tint
       .replace('#include <color_vertex>', '#include <color_vertex>\n vColor.b = vColor.g*0.7; vHard = 1.0 - step(0.5, instanceColor.b);');
-    sh.fragmentShader = 'varying float vHard;\n' + sh.fragmentShader;
+    sh.fragmentShader = 'varying float vHard; varying float vEver;\n' + sh.fragmentShader;
     sh.fragmentShader = sh.fragmentShader
       .replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\n normal *= faceDirection;')
       .replace('#include <alphatest_fragment>', 'diffuseColor.a *= 1.25;\n #include <alphatest_fragment>')
-      .replace('#include <color_fragment>', '#include <color_fragment>\n diffuseColor.rgb = mix(vec3(dot(diffuseColor.rgb, vec3(0.3,0.59,0.11))), diffuseColor.rgb, 0.88)*vec3(1.0,1.06,0.86);\n if (vHard > 0.5) { float l = dot(diffuseColor.rgb, vec3(0.3,0.59,0.11)); diffuseColor.rgb = mix(diffuseColor.rgb, l*vec3(2.1,1.0,0.3), uFall*0.85); diffuseColor.rgb = mix(diffuseColor.rgb, l*vec3(1.4,1.1,0.9), uBare*0.8); } diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.6,0.65,0.73), uSnow*0.3);')
+      .replace('#include <color_fragment>', '#include <color_fragment>\n diffuseColor.rgb = mix(vec3(dot(diffuseColor.rgb, vec3(0.3,0.59,0.11))), diffuseColor.rgb, 0.88)*vec3(1.0,1.06,0.86);\n if (vHard > 0.5) { float l = dot(diffuseColor.rgb, vec3(0.3,0.59,0.11)); diffuseColor.rgb = mix(diffuseColor.rgb, l*vec3(2.1,1.0,0.3), uFall*0.85); diffuseColor.rgb = mix(diffuseColor.rgb, l*vec3(1.4,1.1,0.9), uBare*0.8*(1.0-vEver)); } diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.6,0.65,0.73), uSnow*0.3);')
       .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n totalEmissiveRadiance += diffuseColor.rgb*uSunCol*(1.0-uNight)*0.07;');
   });
   return M;
@@ -362,9 +365,9 @@ export function regionRock(mi) {
 
 /* ---------- the world ---------- */
 const CAP = { oak: 640, beech: 540, maple: 390, sapling: 1500, spruce: 620, fir: 620, tallspruce: 360, krumm: 260, pole: 520, rhodo: 420,
-  laurel: 500, azalea: 260, bush: 1600, greenrhodo: 380, fern: 4600, grass: 7600, herb: 4200, rock: 300, mossrock: 420, stone: 1500,
+  laurel: 3000, azalea: 260, bush: 1600, greenrhodo: 2600, galax: 2600, evfern: 1800, fern: 4600, grass: 7600, herb: 4200, rock: 300, mossrock: 420, stone: 1500,
   log: 90, step: 260, root: 200, stick: 1400, blaze: 40, post: 30, trunk: 30, snag: 200, drygrass: 13000, birch: 420, slab: 900, bogboard: 500 };
-const SHADOWLESS = new Set(['grass', 'herb', 'drygrass', 'blaze', 'stick']);
+const SHADOWLESS = new Set(['grass', 'herb', 'drygrass', 'blaze', 'stick', 'galax']);
 export const CLEAR = { half: 1.1, low: 0.85, high: 2.9 };   // metres the walker needs free of branches
 const TALL = ['oak', 'beech', 'maple', 'birch', 'sapling', 'spruce', 'fir', 'tallspruce', 'krumm', 'rhodo', 'laurel', 'azalea', 'bush', 'greenrhodo', 'pole', 'snag'];
 const V3 = new THREE.Vector3(), M4 = new THREE.Matrix4(), Q = new THREE.Quaternion(), E = new THREE.Euler(), P3 = new THREE.Vector3(), S3 = new THREE.Vector3();
@@ -606,8 +609,11 @@ export class World {
       stand(n, x, h - 0.05, z, d, R() * 7, s * (d < 3 ? 0.75 : 1), s, (R() - 0.5) * 0.08, lean);
     });
 
+    // evergreens carry the winter woods: thickest in the south
+    const lat = D.latOf(z0), south = lat < 38.5, middle = lat < 42;
+    if (bio === 'hardwood' && south) TREES.hardwood = [['spruce', 0.12], ...TREES.hardwood];
     const SHRUBS = {
-      hardwood: [['bush', 0.38], ['sapling', 0.22]], laurel: [['laurel', 0.58], ['bush', 0.2], ['sapling', 0.08]], rhodo: [['greenrhodo', 0.46], ['bush', 0.16], ['sapling', 0.1]],
+      hardwood: south ? [['laurel', 0.34], ['greenrhodo', 0.3], ['bush', 0.12], ['sapling', 0.18]] : middle ? [['laurel', 0.26], ['bush', 0.28], ['sapling', 0.2]] : [['fir', 0.1], ['bush', 0.3], ['sapling', 0.2]], laurel: [['laurel', 0.58], ['bush', 0.2], ['sapling', 0.08]], rhodo: [['greenrhodo', 0.46], ['bush', 0.16], ['sapling', 0.1]],
       sprucefir: [['fir', 0.18], ['bush', 0.12]], pine: [['fir', 0.1], ['bush', 0.14]], bald: [['azalea', 0.26], ['bush', 0.12]], alpine: [['krumm', 0.07], ['bush', 0.04]],
       ledge: [['krumm', 0.16], ['bush', 0.03]], snow: []
     };
@@ -621,11 +627,21 @@ export class World {
       let s = 0.6 + R() * 0.7;
       if (this.openedByVista(x, z, d) || w > 0.3) s *= 0.55;
       if (d < 2.4) s *= 0.7;
+      const evergreen = n === 'laurel' || n === 'greenrhodo';
+      if (evergreen) s *= 1.45;
       { const k = n === 'fir' ? s * 0.3 : s; stand(n, x, h - (n === 'fir' ? 0.1 : 0.02), z, d, R() * 7, k, k, 0, 0); }
     });
 
+    if (south && (bio === 'hardwood' || bio === 'laurel' || bio === 'rhodo' || mid < 0.2)) scatter(2.5, (x, h, z, d, side, ps) => {
+      if (d < 2.1 || d > 24 || onPad(x, z, 2) || R() > dens || this.hidden(ps, d) || straw) return;
+      if (noise2(x * 0.045 + 7, z * 0.045) < (mid < 0.2 ? 0.28 : 0.36) || this.openedByVista(x, z, d) || R() < windowed(ps, side)) return;
+      const n = bio === 'rhodo' || R() < 0.45 ? 'greenrhodo' : 'laurel', s = (0.95 + R() * 0.65) * (d < 3.5 ? 0.72 : 1.15);
+      stand(n, x, h - 0.05, z, d, R() * 7, s, s, 0, 0);
+    });
+
+    if (mid < 0.2) SHRUBS.bald = [['laurel', 0.34], ['greenrhodo', 0.22], ['bush', 0.08]];       // Springer's summit is ringed with laurel
     const COVER = {
-      hardwood: [['herb', 0.38], ['fern', 0.26], ['grass', 0.3]], laurel: [['herb', 0.28], ['fern', 0.2], ['grass', 0.3]],
+      hardwood: [['galax', south ? 0.22 : 0.08], ['evfern', 0.12], ['herb', south ? 0.26 : 0.32], ['fern', 0.2], ['grass', 0.22]], laurel: [['herb', 0.28], ['fern', 0.2], ['grass', 0.3]],
       rhodo: [['fern', 0.45], ['herb', 0.26], ['grass', 0.1]], sprucefir: [['fern', 0.42], ['herb', 0.18], ['grass', 0.1]], pine: [['herb', 0.24], ['fern', 0.28], ['grass', 0.18]],
       bald: [['grass', 0.72], ['herb', 0.2]], alpine: [['grass', 0.16]],
       ledge: [['drygrass', 0.1]], snow: [['drygrass', 0.14]]
@@ -642,7 +658,7 @@ export class World {
       let n = pick(COVER[bio]); if (!n) return;
       if (d < 2.6 && (bio === 'hardwood' || bio === 'laurel') && R() < 0.5) n = 'grass';
       const s = (0.5 + R() * 0.75) * (d < 1.4 ? 0.55 : 1) * (open ? 0.62 : 1);
-      add(n, x, h - 0.02, z, R() * 7, n === 'drygrass' ? s * 1.3 : s, n === 'drygrass' ? s * 0.45 : s, 0, 0, n === 'drygrass' ? (bio === 'snow' ? [0.62, 0.55, 0.46] : [0.55, 0.52, 0.45]) : undefined);
+      add(n, x, h - 0.02, z, R() * 7, n === 'drygrass' ? s * 1.3 : n === 'galax' || n === 'evfern' ? s * 1.5 : s, n === 'drygrass' ? s * 0.45 : n === 'galax' || n === 'evfern' ? s * 1.3 : s, 0, 0, n === 'drygrass' ? (bio === 'snow' ? [0.62, 0.55, 0.46] : [0.55, 0.52, 0.45]) : undefined);
       if (n === 'fern' && d > 1.8 && d < 16) for (let i = 0; i < 1; i++) {
         const fx = x + (R() - 0.5) * 1.1, fz = z + (R() - 0.5) * 1.1, k = s * (0.45 + R() * 0.45);
         add('fern', fx, groundH(fx, fz) - 0.03, fz, R() * 7, k, k * (0.8 + R() * 0.4), (R() - 0.5) * 0.3, (R() - 0.5) * 0.3, [0.62 + R() * 0.3, 0.72 + R() * 0.2, 0.6]);
@@ -721,7 +737,7 @@ export class World {
     const count = {};
     for (const [dist, c] of list) {
       for (const [name, a] of Object.entries(c.items)) {
-        if ((name === 'grass' || name === 'herb' || name === 'fern' || name === 'stone' || name === 'drygrass') && dist > this.q.ground) continue;
+        if ((name === 'grass' || name === 'herb' || name === 'fern' || name === 'evfern' || name === 'galax' || name === 'stone' || name === 'drygrass') && dist > this.q.ground) continue;
         const have = count[name] || 0, n = Math.min(a.c.length / 3, CAP[name] - have);
         if (n <= 0) continue;
         if (!a.fm) { a.fm = new Float32Array(a.m); a.fc = new Float32Array(a.c); }

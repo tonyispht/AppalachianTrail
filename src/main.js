@@ -429,7 +429,7 @@ function step(dt) {
 
   // weather, season and light
   sunNow = trail.sun(); seasonNow = trail.season(); tempNow = trail.temp(rainA);
-  ATM.uFall.value = seasonNow.autumn; ATM.uFresh.value = seasonNow.fresh; ATM.uBare.value = seasonNow.bare; ATM.uSnow.value = seasonNow.snow;
+  ATM.uFall.value = seasonNow.autumn; ATM.uFresh.value = seasonNow.fresh; ATM.uBare.value = seasonNow.bare; ATM.uSnow.value = seasonNow.snow; ATM.uBloom.value = seasonNow.bloom;
   world.setBare(seasonNow.bare);
   const freezing = tempNow < 33;
   const dawn = Math.exp(-((S.hour - sunNow.rise - 0.7) ** 2) / 3);

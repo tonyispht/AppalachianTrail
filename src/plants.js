@@ -124,7 +124,7 @@ export function makeSpecies() {
     for (let i = 0; i < 6; i++) clump(l, V(0.25 + (r() - 0.5) * 1.6, h * (0.56 + i * 0.09), (r() - 0.5) * 1.6), 0.7, 0.4, 0.7, 7, 0.82, r);
     sp(name, [[w, 'bark'], [l, leaves]]);
   };
-  sapling('sapling', 6.4, 'beech');
+  sapling('sapling', 6.4, 'beechKeep');
 
   // spruce-fir: tiers of drooping needle sprays
   const conifer = (name, h, rad, width, from) => {
@@ -194,6 +194,12 @@ export function makeSpecies() {
     const b = new Builder();
     for (let i = 0; i < 9; i++) strip(b, V(0, 0.02, 0), i * 0.7 + r() * 0.4, 0.85 + r() * 0.45, 0.8 + r() * 0.5, 0.3, 1.4 + r() * 0.6, 6, 0.12);
     sp('fern', [[b, 'fern']]);
+    sp('evfern', [[b, 'evfern']]);                    // Christmas fern: green all year
+  }
+  {
+    const l = new Builder();                          // galax: a low mat of round evergreen leaves
+    for (let i = 0; i < 4; i++) clump(l, V((r() - 0.5) * 0.5, 0.08, (r() - 0.5) * 0.5), 0.16, 0.05, 0.16, 4, 0.2, r, 0.9);
+    sp('galax', [[l, 'laurel']]);
   }
   const tuft = (name, mat, w, h) => {
     const b = new Builder();
