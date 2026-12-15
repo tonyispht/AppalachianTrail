@@ -9,6 +9,9 @@ import { makeSocial, isEvening, CHAT } from './social.js';
 import { Dog, DOGS, bannedAt } from './dog.js';
 import { SITES, buildSite } from './landmarks.js';
 import { Post } from './post.js';
+import { makeFx, dress } from './fx.js';
+import { makeCreeks } from './creeks.js';
+import { makeWildlife } from './wildlife.js';
 import { makeAudio } from './audio.js';
 import { statsHTML, estimates, fmtHours } from './stats.js';
 import * as J from './journey.js';
@@ -38,7 +41,7 @@ const SHELTERS = D.META.shelters;
 const fresh = () => ({ s: 0, hiked: 0, walkSec: 0, hikerSec: 0, restSec: 0, up: 0, down: 0, nights: 0, meals: 0, visited: [], done: {}, energy: 100, hour: 7.6, day: 1, wet: 0,
   name: '', route: 'nobo', leg: 1, back: false, retraced: 0, start: J.DEFAULT_START.nobo, mpd: 16, gear: null, custom: [], waterCap: 3, gearFx: true, sick: 0, water: 3, food: 8, blisters: 0, moleskin: 0, kits: 2, zeros: 0, met: {}, past: {}, journal: [], logs: {}, look: null, mode: 'challenge', type: 'hiker', cash: 1500, cash0: 1500, fktStop: 0, fkt: null, bw: 0, bw0: 0, bwT: null, bwFood: 0, bonusKcal: 0, bwShown: 0, bwMark: 0, dog: null, dogOut: false });
 let S = fresh(), started = false;
-const cfg = { pace: 1, hs: 1, quality: matchMedia('(pointer: coarse)').matches ? 'med' : 'high', weather: 'auto', dayLen: 24, hpd: 8, view: 'third', camDist: 2.7 };
+const cfg = { pace: 1, hs: 1, quality: matchMedia('(pointer: coarse)').matches ? 'med' : 'high', weather: 'auto', dayLen: 24, hpd: 8, view: 'third', camDist: 2.7, cine: 1 };
 try {
   const v = JSON.parse(localStorage.getItem('at-hike-v1'));
   if (v) { S = Object.assign(fresh(), v.S); Object.assign(cfg, v.cfg); }
@@ -64,7 +67,7 @@ headlamp.position.set(0.1, 0.12, 0); camera.add(headlamp, headlamp.target); head
 scene.add(camera);
 const post = new Post(renderer);
 const audio = makeAudio();
-let world, trail, nightNow = 0, sunNow = { rise: 6.1, set: 20.4, high: 0.92 }, tempNow = 60, seasonNow = { bare: 0, fresh: 0, autumn: 0, snow: 0 };
+let world, trail, fx, creeks, wildlife, nightNow = 0, sunNow = { rise: 6.1, set: 20.4, high: 0.92 }, tempNow = 60, seasonNow = { bare: 0, fresh: 0, autumn: 0, snow: 0 };
 
 // drifting motes by day, fireflies by night
 const MOTES = 220, moteGeo = new THREE.BufferGeometry(), motePos = new Float32Array(MOTES * 3);
@@ -170,7 +173,7 @@ function rebase() {
   pads.length = 0;
   D.setFrame(S.s); world.reset(); buildPathIndex(S.s); world.setVistas(S.s);
   heading = dirAt(S.s);
-  passers?.reset();
+  passers?.reset(); creeks?.reset(); fx?.clear(); wildlife?.clear();
 }
 const sites = new Map();
 function ensureSites() {
@@ -451,6 +454,7 @@ $('runBtn').onclick = () => { audio.start(); setRunning(!running); if (running &
 $('viewBtn').onclick = () => setView(cfg.view === 'third' ? 'first' : 'third');
 $('hsSel').onchange = (e) => { cfg.hs = +e.target.value; toast('Hiking speed', HSPEEDS.find((p) => p[0] === cfg.hs)?.[1] || '', 3); save(); };
 $('viewSel').onchange = (e) => setView(e.target.value);
+$('cineSel').onchange = (e) => { cfg.cine = +e.target.value; lastInput = t; save(); toast('Cinematic camera', cfg.cine ? 'drifting shots start after a quiet spell' : 'off', 3); };
 function creator(after) {
   closeAll(); const was = walking; setWalking(false);
   openCreator({ look: S.look || defaultLook(), pack: playerSpec(), gear: S, Gear, onDone(look) { if (look) { S.look = look; ensurePlayer(); save(); } if (after) after(); else if (was) setWalking(true); } });
@@ -518,8 +522,8 @@ function devRestore(json) {
 // look around by dragging; in third person, wheel or pinch to move the camera in and out
 let drag = null;
 const touches = new Map();
-$('view').addEventListener('wheel', (e) => { cfg.camDist = clamp(cfg.camDist * Math.exp(e.deltaY * 0.001), 1.4, 8); e.preventDefault(); }, { passive: false });
-$('view').addEventListener('pointerdown', (e) => { touches.set(e.pointerId, [e.clientX, e.clientY]); drag = [e.clientX, e.clientY]; $('view').setPointerCapture(e.pointerId); audio.start(); });
+$('view').addEventListener('wheel', (e) => { lastInput = t; cfg.camDist = clamp(cfg.camDist * Math.exp(e.deltaY * 0.001), 1.4, 8); e.preventDefault(); }, { passive: false });
+$('view').addEventListener('pointerdown', (e) => { lastInput = t; touches.set(e.pointerId, [e.clientX, e.clientY]); drag = [e.clientX, e.clientY]; $('view').setPointerCapture(e.pointerId); audio.start(); });
 $('view').addEventListener('pointermove', (e) => {
   if (touches.size === 2 && touches.has(e.pointerId)) {
     const [a, b] = [...touches.values()], d0 = Math.hypot(a[0] - b[0], a[1] - b[1]);
@@ -530,7 +534,7 @@ $('view').addEventListener('pointermove', (e) => {
   }
   if (touches.has(e.pointerId)) touches.set(e.pointerId, [e.clientX, e.clientY]);
   if (!drag) return;
-  yawOff -= (e.clientX - drag[0]) * 0.0048; pitchOff = clamp(pitchOff - (e.clientY - drag[1]) * 0.0035, -0.9, 0.9);
+  lastInput = t; yawOff -= (e.clientX - drag[0]) * 0.0048; pitchOff = clamp(pitchOff - (e.clientY - drag[1]) * 0.0035, -0.9, 0.9);
   drag = [e.clientX, e.clientY];
 });
 $('view').addEventListener('pointerup', (e) => { touches.delete(e.pointerId); drag = null; });
@@ -539,7 +543,7 @@ $('view').addEventListener('dblclick', () => { yawOff = pitchOff = 0; });
 const keys = {};
 addEventListener('keydown', (e) => {
   if (e.target.tagName === 'INPUT' || e.target.tagName === 'SELECT') return;
-  keys[e.code] = true;
+  keys[e.code] = true; if (e.code === 'ArrowLeft' || e.code === 'ArrowRight') lastInput = t;
   if ((e.code === 'KeyW' || e.code === 'Space' || e.code === 'ArrowUp') && !e.repeat) { e.preventDefault(); audio.start(); setWalking(!walking); }
   if ((e.code === 'KeyS' || e.code === 'ArrowDown') && !e.repeat) { e.preventDefault(); turnAround(); }
   if (e.code === 'KeyF') toggleFull();
@@ -603,6 +607,35 @@ function hud() {
   drawProfile();
 }
 
+/* ---------- regional colour grading: mile, tint rgb, saturation, contrast ---------- */
+const GRADES = [
+  [0, 1.02, 1.01, 0.97, 1.02, 1.0], [60, 1.0, 1.01, 0.99, 1.0, 1.0], [195, 0.97, 1.0, 1.05, 0.95, 0.97], [275, 0.98, 1.01, 1.03, 0.98, 0.99],
+  [450, 1.02, 1.01, 0.97, 1.03, 1.0], [650, 1.04, 1.0, 0.94, 1.06, 1.02], [1000, 1.0, 1.0, 0.99, 1.0, 1.0], [1300, 0.99, 1.01, 0.99, 1.0, 1.0],
+  [1500, 0.98, 1.03, 0.99, 1.04, 1.01], [1750, 0.98, 1.02, 1.01, 1.02, 1.03], [1830, 0.96, 1.0, 1.05, 0.96, 1.09], [1900, 0.95, 1.02, 1.03, 1.0, 1.05], [2198, 0.96, 1.02, 1.03, 1.02, 1.05]
+];
+const gradeNow = [1, 1, 1, 1, 1];
+function gradeAt(m, out) {
+  let i = 0; while (i < GRADES.length - 2 && m > GRADES[i + 1][0]) i++;
+  const a = GRADES[i], b = GRADES[i + 1], k = clamp((m - a[0]) / (b[0] - a[0]), 0, 1);
+  for (let j = 0; j < 5; j++) out[j] = lerp(a[j + 1], b[j + 1], k);
+}
+
+/* ---------- cinematic camera: after a quiet spell the camera drifts through slow film shots of your hiker ---------- */
+let lastInput = 0, cineK = 0, cineShot = -1, cineT = 0, cineDur = 9, cineSide = 1, cineFov = 62, cineFocus = 4, sweatNow = 0, dressT = 0, ridgeT = 0, ridgeDrop = 0, invNow = 0, lensNow = 0;
+const cinePos = new THREE.Vector3(), cineLook = new THREE.Vector3(), cineTgt = new THREE.Vector3(), cineLookT = new THREE.Vector3(), cineQ = new THREE.Quaternion(), userQ = new THREE.Quaternion(), userPos = new THREE.Vector3(), cineM = new THREE.Matrix4(), UPV = new THREE.Vector3(0, 1, 0);
+const headV = new THREE.Vector3(), headD = new THREE.Vector3(), FORCE = {};
+// every shot stays inside the cleared corridor along the trail (about 1 m either side, 1 to 2.8 m up), so no branch gets in the lens.
+// each is [lens fov, u => [metres along the trail (+ ahead of you), metres to the side, metres above the ground]]
+const SHOTS = [
+  [50, (u) => [7 - 3.5 * u, 0.4, 1.1 + 0.3 * u]],         // low front dolly, the hiker walks toward the camera
+  [55, (u) => [-5.5 + 2 * u, 0.5, 1.9 + 0.5 * u]],        // high follow from behind
+  [30, (u) => [14 - 4 * u, 0, 1.6]],                      // long lens from ahead, the forest stacked up behind him
+  [30, (u) => [-12 + 3 * u, 0.2, 1.7]],                   // long lens from behind
+  [40, (u) => [2.5 - 5 * u, 0.95, 1.0 + 0.2 * u]],        // close pass along his side
+  [45, (u) => [5 - 1.5 * u, -0.5 + u, 0.95]]              // low hero angle looking up the trail
+];
+const cineP = {};
+
 /* ---------- frame ---------- */
 let noRender = false;
 let t = 0, last = performance.now(), fogNow = 0;
@@ -638,7 +671,7 @@ function step(dt) {
   world.update(P.x, P.z, S.s, 2);
 
   // weather, season and light
-  sunNow = trail.sun(); seasonNow = trail.season(); tempNow = trail.temp(rainA);
+  sunNow = trail.sun(); seasonNow = FORCE.season || trail.season(); tempNow = trail.temp(rainA);
   ATM.uFall.value = seasonNow.autumn; ATM.uFresh.value = seasonNow.fresh; ATM.uBare.value = seasonNow.bare; ATM.uSnow.value = seasonNow.snow; ATM.uBloom.value = seasonNow.bloom;
   world.setBare(seasonNow.bare);
   const freezing = tempNow < 33;
@@ -655,7 +688,7 @@ function step(dt) {
   ATM.uRain.value = freezing ? rainA * 0.4 : rainA; ATM.uWet.value = S.wet || 0;
   ATM.uPool.value = lastBio === 'snow' ? 0 : Math.max(S.wet || 0, boggy(m));
   uOpen.value = ['bald', 'alpine', 'ledge'].includes(lastBio) ? 0.95 : 0.5;
-  const { night } = applyTime(S.hour, fogNow, lights, farLights, rainA, sunNow);
+  const { night, sunUp } = applyTime(S.hour, fogNow, lights, farLights, rainA, sunNow);
   nightNow = night;
   ATM.uCloud.value = zoneAt(m)?.hunt ? 0.2 : 1;
   if (zoneAt(m)?.hunt) {                                        // thin, clean air: a deeper blue overhead
@@ -666,6 +699,24 @@ function step(dt) {
   ATM.uMist.value = 0.00006 + fogNow * fogNow * 0.02 + rainA * 0.0022;
   ATM.uMistY.value = ele;
   headlamp.intensity = night * (mode === 'camp' || Gear.lacks(S, 'lamp') ? 0 : 34);
+
+  // wind, leaf-gap light, cloud shadows, valley cloud seas
+  const open = ['bald', 'alpine', 'ledge'].includes(lastBio);
+  const gustA = 0.5 + 0.5 * Math.sin(t * 0.17) * Math.sin(t * 0.071 + 2);
+  const windA = FORCE.wind ?? clamp(0.2 + 0.2 * noise2(t * 0.025, 4.1) + 0.5 * rainA + (open ? 0.3 : 0) - fogNow * 0.12, 0.08, 1);
+  ATM.uWind.value = windA;
+  const wa = 0.9 + 0.55 * Math.sin(S.day * 0.7 + 1.3) + 0.25 * Math.sin(t * 0.02);
+  ATM.uWindDir.value.set(Math.cos(wa), Math.sin(wa));
+  const sunK = clamp(sunUp * 2.5, 0, 1) * (1 - night) * (1 - rainA) * (1 - fogNow * 0.8);
+  ATM.uDapple.value = open || lastBio === 'snow' ? 0 : sunK * 0.85;
+  ATM.uCloudSh.value = sunK * (zoneAt(m)?.hunt ? 0.25 : 1) * (cfg.weather === 'clear' ? 0.8 : 1);
+  ridgeT -= dt;
+  if (ridgeT <= 0) { ridgeT = 0.7; let mn = 1e9; for (const [ax, az] of [[260, 0], [-260, 0], [0, 260], [0, -260], [190, 190], [-190, -190]]) mn = Math.min(mn, groundH(P.x + ax, P.z + az)); ridgeDrop = ele - mn; }
+  const morn = clamp(1 - Math.abs(S.hour - (sunNow.rise + 1.4)) / 2.6, 0, 1), chance = smooth(0.35, 0.6, noise2(S.day * 1.9, 8.3));
+  const invK = FORCE.inv ?? (cfg.weather === 'rain' || cfg.weather === 'fog' || rainA > 0.2 ? 0 : morn * chance * clamp((ridgeDrop - 70) / 110, 0, 1));
+  invNow = lerp(invNow, invK, Math.min(1, dt * 0.4));
+  ATM.uInv.value = invNow; ATM.uInvY.value = ele - clamp(ridgeDrop * 0.35, 40, 110);
+  if (ATM.uFlash.value > 0.01) { lights.hemi.intensity += ATM.uFlash.value * 1.2; farLights.hemi.intensity += ATM.uFlash.value * 1.2; }
 
   // camera
   const want = dirAt(S.s);
@@ -716,6 +767,35 @@ function step(dt) {
       else camera.rotation.set(pitch, yaw, 0, 'YXZ');
     }
   }
+  // cinematic shots: only in third person while walking and after the camera has been left alone for a while
+  const cineWant = !!cfg.cine && third && mode === 'hike' && walking && !!player && t - lastInput > 14 && !drag;
+  if (cineK === 0 && cineWant) { cinePos.copy(camera.position); cineLook.set(P.x, groundH(P.x, P.z) + player.height * 0.6, P.z); cineShot = -1; cineT = 99; cineFov = camera.fov; }
+  cineK += ((cineWant ? 1 : 0) - cineK) * Math.min(1, dt * (cineWant ? 0.55 : 3.5));
+  if (cineK < 0.003 && !cineWant) cineK = 0;
+  document.body.classList.toggle('cine', cineK > 0.55);
+  const baseFov = innerWidth < innerHeight ? 76 : 62;
+  let wantFov = baseFov;
+  if (cineK > 0 && player) {
+    cineT += dt;
+    if (cineT > cineDur) { let n; do n = Math.floor(Math.random() * SHOTS.length); while (n === cineShot); cineShot = n; cineT = 0; cineDur = 8 + Math.random() * 4; cineSide = Math.random() < 0.5 ? -1 : 1; }
+    const gy = groundH(P.x, P.z), fx2 = -Math.sin(heading), fz2 = -Math.cos(heading);
+    const [sf, fn] = SHOTS[cineShot], u = clamp(cineT / cineDur, 0, 1), eu = u * u * (3 - 2 * u) * 0.6 + u * 0.4;
+    const [sa, sl, sh] = fn(eu);
+    D.pathPos(clamp(S.s + dir() * sa, 0, D.TOTAL_M), cineP);
+    cineTgt.set(cineP.x + Math.cos(heading) * sl * cineSide, 0, cineP.z - Math.sin(heading) * sl * cineSide);
+    cineTgt.y = groundH(cineTgt.x, cineTgt.z) + sh;
+    const lag = 1 - Math.exp(-dt * 3.2);
+    cinePos.lerp(cineTgt, lag); cinePos.y = Math.max(cinePos.y, groundH(cinePos.x, cinePos.z) + 0.5);
+    cineLookT.set(P.x + fx2 * 0.5, gy + player.height * 0.6, P.z + fz2 * 0.5); cineLook.lerp(cineLookT, 1 - Math.exp(-dt * 4));
+    cineM.lookAt(cinePos, cineLook, UPV); cineQ.setFromRotationMatrix(cineM);
+    const k = cineK * cineK * (3 - 2 * cineK);
+    userPos.copy(camera.position); userQ.copy(camera.quaternion);
+    camera.position.lerpVectors(userPos, cinePos, k); camera.quaternion.slerpQuaternions(userQ, cineQ, k);
+    cineFov = lerp(cineFov, sf, 1 - Math.exp(-dt * 1.5)); wantFov = lerp(baseFov, cineFov, k);
+    cineFocus = camera.position.distanceTo(cineLook);
+  }
+  if (Math.abs(camera.fov - wantFov) > 0.03) { camera.fov = farCam.fov = wantFov; camera.updateProjectionMatrix(); farCam.updateProjectionMatrix(); }
+
   ensureDog();
   if (dog) {
     const hx = -Math.sin(heading), hz = -Math.cos(heading);
@@ -757,7 +837,32 @@ function step(dt) {
   moteMat.size = night > 0.5 ? 0.12 : 0.035;
   moteMat.opacity = night > 0.5 ? 0.55 + 0.4 * Math.sin(t * 2.2) : 0.45 * (1 - fogNow);
 
-  audio.tick(dt, { night, open: ['bald', 'alpine', 'ledge', 'snow'].includes(lastBio) ? 1 : 0, fire: !!active?.lit, t, rain: freezing ? 0 : rainA });
+  // small living details
+  const moving = walking && mode === 'hike', yawF = heading;
+  headD.set(-Math.sin(yawF), 0, -Math.cos(yawF));
+  if (third && player) headV.set(P.x, groundH(P.x, P.z) + player.height * 0.92, P.z); else headV.copy(camera.position);
+  sweatNow = lerp(sweatNow, moving ? clamp(0.2 + Math.max(0, D.gradeAt(S.s) * dir()) * 3.5 + (running ? 0.4 : 0), 0, 1) * clamp((tempNow - 40) / 30, 0.3, 1) : 0, Math.min(1, dt * 0.04));
+  if ((dressT -= dt) <= 0) { dressT = 0.4; if (player) dress(player, S.wet || 0, sweatNow); }
+  fx.update(dt, t, { rainA, night, wet: S.wet || 0, tempF: tempNow, fog: fogNow, season: seasonNow, walking: moving, speed: curSpeed, headPos: headV, headDir: headD, third, S, heading: yawF, sunUp, open, bio: lastBio });
+  creeks.tick(dt, t, tempNow < 29 && seasonNow.snow > 0.3);
+  wildlife.update(dt, t, { heading: yawF, night, rainA, open, season: seasonNow, bio: lastBio, walking: moving, hour: S.hour });
+  const cr = creeks.nearest(camera.position.x, camera.position.z);
+
+  // screen effects: glow, soft focus, lens drops, regional grade
+  const PU = post.mat.uniforms;
+  PU.bloomAmt.value = cfg.quality === 'low' ? 0 : 0.3 + 0.3 * (1 - smooth(0.05, 0.3, sunUp)) * (1 - night) + night * 0.25 + (S.wet || 0) * 0.08;
+  PU.flash.value = ATM.uFlash.value;
+  gradeAt(m, gradeNow); PU.tint.value.set(gradeNow[0], gradeNow[1], gradeNow[2]); PU.sat.value = gradeNow[3]; PU.contrast.value = gradeNow[4];
+  PU.clock.value = t;
+  const overlook = !third && open && !walking;
+  const dofT = cineK > 0.05 ? 1 : cfg.quality === 'low' ? 0 : third ? 0.4 : overlook ? 1 : 0.12;
+  PU.dof.value = lerp(PU.dof.value, cfg.quality === 'low' ? 0 : dofT, Math.min(1, dt * 2));
+  const focusT = third && player ? Math.max(1.5, camera.position.distanceTo(headV)) : overlook ? 300 : 9;
+  PU.focus.value = lerp(PU.focus.value, cineK > 0.05 ? Math.max(1.5, cineFocus) : focusT, Math.min(1, dt * 3));
+  const lensT = (!third ? clamp((rainA - 0.25) * 1.4, 0, 1) : 0) + (cr.cas ? clamp((cr.level - 0.5) * 1.6, 0, 1) * (third ? 0.5 : 1) : 0);
+  lensNow += (Math.min(1, lensT) - lensNow) * Math.min(1, dt * (lensT > lensNow ? 1.2 : 0.12)); PU.lens.value = lensNow;
+
+  audio.tick(dt, { night, open: ['bald', 'alpine', 'ledge', 'snow'].includes(lastBio) ? 1 : 0, fire: !!active?.lit, t, rain: freezing ? 0 : rainA, gustA, windA, water: cr.level, fall: cr.cas ? 1 : 0 });
   if (!noRender) post.render(scene, camera, farScene, farCam, night);
 
   if ((toastT -= dt) <= 0) $('toast').style.opacity = 0;
@@ -792,6 +897,9 @@ async function boot() {
       return c.toDataURL('image/jpeg', 0.7);
     }
   });
+  fx = makeFx({ scene, camera, groundH, audio, dotTex: T.dot });
+  creeks = makeCreeks({ scene, D, groundH, world, getS: () => S.s, getDir: () => dir(), points: trail.points.filter((e) => e.kind === 'water' && e.src === 'stream'), falls: D.META.vistas.filter(([, n]) => /falls|cascade/i.test(n || '')), dotTex: T.dot });
+  wildlife = makeWildlife({ scene, camera, groundH });
   initDev({
     total: D.META.total, mile, dir, toast, close: closeAll, go: devGo, restore: devRestore, snapshot: () => JSON.stringify(S),
     places: () => [
@@ -804,7 +912,7 @@ async function boot() {
   });
   D.setFrame(S.s); buildPathIndex(S.s); world.setVistas(S.s);
   ensurePlayer(); passers = makePassers({ D, scene, groundH }); $('hud').classList.toggle('mini', !!cfg.mini); setView(cfg.view === 'first' ? 'first' : 'third');
-  $('quality').value = cfg.quality; $('weather').value = cfg.weather; $('dayLen').value = cfg.dayLen; $('hpd').value = cfg.hpd;
+  $('quality').value = cfg.quality; $('cineSel').value = String(cfg.cine ? 1 : 0); $('weather').value = cfg.weather; $('dayLen').value = cfg.dayLen; $('hpd').value = cfg.hpd;
   $('hsSel').innerHTML = HSPEEDS.map(([v, n]) => `<option value="${v}">${n}</option>`).join(''); $('hsSel').value = cfg.hs;
   paceLabel(); advance.st = D.stateAt(mile()); heading = dirAt(S.s);
   applyQuality(); warm();
@@ -822,6 +930,7 @@ async function boot() {
   if (TEST) {
     window.__game = {
       world, probe: { nearest: (x, z, r) => { const t = nearest(x, z, r); return t && { x: t.x, z: t.z, s: t.s }; }, path: (s) => D.pathPos(s, {}), ground: groundH },
+      force: FORCE, atm: ATM, fx, creeks, wildlife, cine: { get k() { return cineK; }, input() { lastInput = t; }, idle() { lastInput = -99; } },
       get S() { return S; }, cfg, renderer, camera, trail, setup() { trail.setup(() => { rebase(); warm(); mode = 'hike'; show('title', false); show('hud'); }); }, mode: () => mode, start() { $('go').onclick(); },
       at(mi, o = {}) {
         jump(mi * D.MI); S.hour = o.hour ?? 10; cfg.weather = o.weather ?? 'clear'; yawOff = o.yaw ?? 0; pitchOff = o.pitch ?? 0; fogNow = o.weather === 'fog' ? 0.85 : 0; rainA = o.weather === 'rain' ? 1 : 0; S.wet = o.weather === 'rain' || o.weather === 'wet' ? 1 : 0; mode = 'hike';

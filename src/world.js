@@ -78,6 +78,7 @@ export function groundH(x, z, info) {
     h += (noise2(x * 0.02, z * 0.02) - 0.5) * 6;
   }
   for (const p of pads) {
+    if (p.shape) { h = p.shape(x, z, h); continue; }   // creek beds sink the ground to the water
     if (p.carve) { h -= p.carve(x, z); continue; }   // cliffs cut below a viewpoint
     if (p.clear) continue;                      // cleared of plants only
     const q = Math.hypot(x - p.x, z - p.z);
@@ -91,16 +92,23 @@ export function groundH(x, z, info) {
 const uHole = { value: new THREE.Vector4() }, uHoleB = { value: new THREE.Vector4() };
 export function makeMaterials(T) {
   const wind = (sh, amt) => {
-    sh.vertexShader = 'uniform float uTime;\n' + sh.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
+    // a prevailing wind with gust fronts that sweep across the forest: whole bands of trees lean together, then ease back
+    sh.vertexShader = 'uniform float uTime, uWind; uniform vec2 uWindDir;\n' + sh.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
       vec3 ip = vec3(0.0);
       #ifdef USE_INSTANCING
         ip = instanceMatrix[3].xyz;
       #endif
+      vec3 ipw = (modelMatrix*vec4(ip,1.0)).xyz;
       float sway = clamp(length(position.xz)*0.3+position.y*0.07, 0.0, 1.3);
-      float ph = uTime*1.25 + ip.x*0.31 + ip.z*0.23 + position.x*0.8 + position.z*0.7;
-      transformed.x += sin(ph)*${amt.toFixed(3)}*sway;
-      transformed.y += sin(ph*1.7)*${(amt * 0.45).toFixed(3)}*sway;
-      transformed.z += cos(ph*0.8)*${(amt * 0.6).toFixed(3)}*sway;`);
+      float ph = uTime*1.25 + ipw.x*0.31 + ipw.z*0.23 + position.x*0.8 + position.z*0.7;
+      float gp = dot(ipw.xz, uWindDir)*0.035 - uTime*(0.8 + uWind*1.3);
+      float gust = pow(max(0.5 + 0.5*sin(gp) * (0.65 + 0.35*sin(gp*0.41 + ipw.x*0.004)), 0.0), 1.6);
+      float W = (0.55 + 1.0*uWind) * (0.5 + 1.1*gust);
+      vec2 wd = uWindDir, wn = vec2(-wd.y, wd.x);
+      float lean = (gust*0.6 + uWind*0.4) * sway;
+      transformed.xz += wd * (sin(ph)*0.55 + 0.45 + lean*1.4) * ${amt.toFixed(3)} * sway * W;
+      transformed.xz += wn * cos(ph*1.3) * ${(amt * 0.5).toFixed(3)} * sway * W;
+      transformed.y += sin(ph*1.7) * ${(amt * 0.45).toFixed(3)} * sway * W;`);
   };
   const leaf = (map, amt, glow = 1, season = '') => atmo(new THREE.MeshStandardMaterial({
     map, vertexColors: true, side: THREE.DoubleSide, alphaTest: 0.42, roughness: 0.78, metalness: 0, alphaToCoverage: true
@@ -224,6 +232,11 @@ export function makeMaterials(T) {
           surf = mix(surf, vec3(0.74,0.77,0.83)*(0.9+0.18*gn(w*3.0)), sc*(1.0-0.45*trail));
         }
         diffuseColor.rgb *= surf*(0.86+0.28*gn(w*0.06));
+        if (uDapple > 0.001) {                               // small sun patches through the leaves, shimmering in the wind
+          vec2 dq = w + uWindDir*uTime*0.28;
+          float dap = gn(dq*2.1)*0.55 + gn(dq*5.3 - uTime*0.15)*0.3 + gn(dq*11.0 + uTime*0.4)*0.15;
+          diffuseColor.rgb *= 1.0 - uDapple*0.22 + uDapple*0.7*smoothstep(0.52,0.7,dap);
+        }
         // standing water: collects in the low, flat parts of the tread
         float pud = 0.0, damp = 0.0;
         if (uPool > 0.01) {
