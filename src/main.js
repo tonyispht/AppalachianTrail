@@ -784,7 +784,7 @@ async function boot() {
   flakeMat.map = T.dot; flakeMat.size = 0.075;
   trail = createTrail({
     D, scene, world, toast, setWalking, save, passTime(h) { const x = S.hour + h; if (x >= 24) S.day++; S.hour = x % 24; },
-    get S() { return S; }, setMode(m) { mode = m; }, pace: () => cfg.pace, creator: (after) => creator(after), rain: () => rainA, fog: () => fogNow, night: () => nightNow,
+    get S() { return S; }, setMode(m) { mode = m; }, pace: () => cfg.pace, creator: (after) => creator(after), ensurePlayer: () => ensurePlayer(), rain: () => rainA, fog: () => fogNow, night: () => nightNow,
     capture() {                                        // draw a frame and shrink it for the journal
       post.render(scene, camera, farScene, farCam, nightNow);
       const src = renderer.domElement, c = document.createElement('canvas'), w = 360;

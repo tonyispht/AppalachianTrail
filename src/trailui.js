@@ -14,6 +14,7 @@ import { TOWNS, PRICE } from './towns.js';
 import { fktLook } from './people/looks.js';
 import { makeRoads } from './roads.js';
 import { DOGS } from './dog.js';
+import { HIKER_PRESETS, presetById } from './presets.js';
 
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
@@ -102,6 +103,8 @@ export function createTrail(G) {
     const f = { route: 'nobo', mpd: 16, days: 4, mode: st.mode || 'challenge', kind: st.type || 'hiker', cash: st.cash0 || 1500, ...form };
     sheet(`<h2>Plan your thru-hike</h2>
       <label class="opt"><span>Trail name</span><span><input id="su_name" maxlength="18" value="${esc(name)}"> <button data-s="dice" title="Another name">🎲</button></span></label>
+      <label class="opt"><span>Quick start hiker</span><select id="su_pre"><option value="">Choose a ready-made hiker (or build your own below)</option>${HIKER_PRESETS.map((p) => `<option value="${p.id}">${esc(p.name)}</option>`).join('')}</select></label>
+      <p id="su_preNote" class="note hidden"></p>
       <label class="opt"><span>Direction</span><select id="su_route">${Object.entries(J.ROUTES).map(([k, v]) => `<option value="${k}">${v}</option>`).join('')}</select></label>
       <label class="opt"><span>Start date</span><input id="su_date" type="date" value="${J.DEFAULT_START.nobo}"></label>
       <label class="opt"><span>Hiker type</span><select id="su_kind"><option value="hiker">Thru-hiker: the whole trail at your own pace</option><option value="fkt">FKT runner: Fastest Known Time, the whole trail as fast as you can</option></select></label>
@@ -115,12 +118,20 @@ export function createTrail(G) {
       <p id="su_warn" class="warn"></p>
       <p>The season, daylight and weather follow your start date and calendar pace. Carry as much or as little as you like.</p>
       <div class="choices"><button data-s="go" class="primary">Start at the trailhead</button></div>`);
-    const val = () => ({ route: $('su_route').value, start: $('su_date').value || J.DEFAULT_START[$('su_route').value], mpd: $('su_kind').value === 'fkt' ? 54 : +$('su_mpd').value, mode: $('su_mode').value, dog: $('su_dog').value, kind: $('su_kind').value, cash: +$('su_cash').value });
+    const val = () => ({ route: $('su_route').value, start: $('su_date').value || J.DEFAULT_START[$('su_route').value], mpd: $('su_kind').value === 'fkt' ? 54 : +$('su_mpd').value, mode: $('su_mode').value, dog: $('su_dog').value, kind: $('su_kind').value, cash: +$('su_cash').value, preset: $('su_pre').value });
     const kindUi = () => { const k = $('su_kind').value === 'fkt'; $('su_fkt').classList.toggle('hidden', !k); $('su_mpdrow').classList.toggle('hidden', k); $('su_cashrow').classList.toggle('hidden', $('su_mode').value === 'peaceful' || k); };
     const check = () => { const v = val(); $('su_warn').textContent = J.warnings(v.route, v.start, v.mpd, TOTAL).join(' '); };
     $('su_route').onchange = () => { $('su_date').value = J.DEFAULT_START[$('su_route').value]; check(); };
     $('su_date').onchange = $('su_mpd').onchange = check;
     $('su_kind').onchange = $('su_mode').onchange = () => { kindUi(); check(); };
+    $('su_dog').value = f.dog || 'ada'; $('su_pre').value = f.preset || ''; { const pp = presetById(f.preset); if (pp) { $('su_preNote').textContent = pp.blurb; $('su_preNote').classList.remove('hidden'); } }
+    $('su_pre').onchange = () => {
+      const pp = presetById($('su_pre').value); if (!pp) return;
+      st.look = JSON.parse(JSON.stringify(pp.look)); st.look.pack ||= {}; st.look.tattoos ||= [];
+      if (pp.gear) { Gear.preset(st, pp.gear); st.water = st.waterCap; }
+      G.ensurePlayer?.(); G.save?.();
+      setup(begin, { ...val(), name: $('su_name').value, days: f.days, preset: pp.id, dog: pp.dog || 'none', kind: pp.kind || 'hiker', mode: pp.mode || $('su_mode').value });
+    };
     $('su_route').value = f.route; $('su_mpd').value = f.mpd >= 20 && f.kind === 'fkt' ? 16 : f.mpd; $('su_mode').value = f.mode; $('su_kind').value = f.kind; $('su_cash').value = f.cash; kindUi(); if (f.start) $('su_date').value = f.start;
     check();
     sacts.gear = () => {
@@ -132,7 +143,7 @@ export function createTrail(G) {
     sacts.dice = () => { $('su_name').value = C.NAMES[Math.floor(Math.random() * C.NAMES.length)]; };
     sacts.go = () => {
       const v = val(), t = S();
-      const { kind, cash, dog, ...rest } = v;
+      const { kind, cash, dog, preset, ...rest } = v;
       Object.assign(t, rest, { name: $('su_name').value.trim() || 'Wanderer', type: kind, cash: v.mode === 'peaceful' ? 0 : kind === 'fkt' ? 0 : cash, cash0: cash, fktStop: 0, leg: 1, back: false, retraced: 0, s: J.startMile(v.route, TOTAL) * MI });
       if (kind === 'fkt') { Gear.preset(t, 'fkt'); t.look = fktLook(t.look); t.fkt = { t0: 0 }; t.hikerSec = 0; t.fktStop = 0; t.food = 4; }
       t.water = t.waterCap; if (kind !== 'fkt') t.food = f.days * 2;

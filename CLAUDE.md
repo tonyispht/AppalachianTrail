@@ -65,4 +65,5 @@ hostels, groceries and outfitters is in `src/towns.js` (keyed by the town mile i
   - Roads: `src/roads.js` draws a road across the trail at every town crossing (flattened pads, texture, sign, cars); `STANDOFF.town = 9` stops you before it.
   - Dogs: `src/dog.js` (`Dog`, `DOGS`: ada white shepherd, lab, collie, husky, beagle). Chosen on the plan sheet (`S.dog = {kind}`). Follows, sits, lies by the fire; eats 0.05 lb/mi from the food bag in challenge mode; banned in the Smokies and Baxter (`NO_DOGS`, `S.dogOut`). Kitchen has Feed/Pet buttons.
   - Shelter cooking: `kitchen()`/`cookItem()` in main.js (coffee, breakfast, lunch, dinner, snack, stay afterwards); morning coffee/breakfast buttons in the camp panel.
+  - Hiker presets: `src/presets.js` (`HIKER_PRESETS`: look + pack colours + `dog` + optional `gear`/`kind`/`mode`), picked from the "Quick start hiker" select (`su_pre`) on the plan sheet in `trailui.js`. First entry "Long Beard & Ada" is the owner's own hiker. Add more by copying an entry.
 - Test: `index.html?test` exposes `window.__game` (at, run, walk, trail.fire, S). Headless Chromium draws a blank 3D scene here, but DOM and logic can be checked.
