@@ -457,7 +457,7 @@ $('viewSel').onchange = (e) => setView(e.target.value);
 $('cineSel').onchange = (e) => { cfg.cine = +e.target.value; lastInput = t; save(); toast('Cinematic camera', cfg.cine ? 'drifting shots start after a quiet spell' : 'off', 3); };
 function creator(after) {
   closeAll(); const was = walking; setWalking(false);
-  openCreator({ look: S.look || defaultLook(), pack: playerSpec(), gear: S, Gear, onDone(look) { if (look) { S.look = look; ensurePlayer(); save(); } if (after) after(); else if (was) setWalking(true); } });
+  openCreator({ look: S.look || defaultLook(), pack: playerSpec(), gear: S, Gear, onDone(look, dogKey) { if (look) { S.look = look; ensurePlayer(); if (dogKey !== undefined) { S.dog = dogKey === 'none' ? null : { kind: dogKey }; S.dogOut = false; ensureDog(); } save(); } if (after) after(); else if (was) setWalking(true); } });
 }
 $('lookBtn').onclick = () => creator();
 $('mile').onclick = () => { cfg.mini = !cfg.mini; $('hud').classList.toggle('mini', cfg.mini); drawProfile.dirty = true; save(); };

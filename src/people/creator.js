@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { Person } from './person.js';
 import { ATM } from '../sky.js';
 import * as K from './looks.js';
+import { HIKER_PRESETS } from '../presets.js';
 import { TATTOO_SPOTS, TATTOOS, inkIcon } from './wear.js';
 
 const CSS = `
@@ -65,6 +66,8 @@ export function openCreator({ look, pack, gear, Gear, onDone }) {
       <div class="cams"><button data-cam="body" class="on">Full body</button><button data-cam="face">Face</button><button data-cam="back">Pack</button><button data-anim="walk">▶ Walk</button><button data-anim="run">🏃 Run</button></div></div>
     <div class="side"><div class="head"><h2>Your hiker</h2><button data-act="random" title="Surprise me">🎲 Random</button></div>
       <div class="io"><button data-act="export" title="Save this hiker as a file you can share">⬇ Export</button><button data-act="import" title="Load a hiker file">⬆ Import</button><button data-act="paste" title="Load a hiker you copied">📋 Paste</button><input type="file" accept=".json,application/json,text/plain" hidden></div>
+      <div class="presets hp" title="Ready-made hikers">${HIKER_PRESETS.map((p) => `<button data-hp="${p.id}">${p.name}</button>`).join('')}</div>
+      <label class="io hpdog"><input type="checkbox" class="takedog"> <span>Also take their trail dog</span></label>
       <div class="presets">${K.PRESETS.map((p, i) => `<button data-preset="${i}">${p.name}</button>`).join('')}</div>
       <div class="tabs">${['Body', 'Face', 'Hair', 'Clothes', 'Pack', 'Tattoos'].map((t, i) => `<button data-tab="${t}" class="${i ? '' : 'on'}">${t}</button>`).join('')}</div>
       <div class="body"></div>
@@ -260,7 +263,9 @@ export function openCreator({ look, pack, gear, Gear, onDone }) {
     if (e.target.dataset.color) { draw(); rebuild(); }
   });
   root.querySelector('.tabs').addEventListener('click', (e) => { const b = e.target.closest('button'); if (!b) return; tab = b.dataset.tab; root.querySelectorAll('.tabs button').forEach((x) => x.classList.toggle('on', x === b)); draw(); if (tab === 'Face') { view = 'face'; setCamBtn(); frameCam(); } else if (tab === 'Pack') { view = 'back'; setCamBtn(); } else if (view !== 'body') { view = 'body'; setCamBtn(); frameCam(); } });
-  root.querySelector('.presets').addEventListener('click', (e) => { const b = e.target.closest('button'); if (!b) return; L = clone(K.PRESETS[+b.dataset.preset].look); L.pack ||= {}; L.tattoos ||= []; draw(); rebuild(); });
+  let pickedDog;
+  root.querySelector('.hp').addEventListener('click', (e) => { const b = e.target.closest('button'); const pp = b && HIKER_PRESETS.find((x) => x.id === b.dataset.hp); if (!pp) return; L = clone(pp.look); L.pack ||= {}; L.tattoos ||= []; pickedDog = pp.dog || 'none'; draw(); rebuild(); say(pp.name + ' · ' + pp.blurb.slice(0, 60)); });
+  root.querySelector('.presets:not(.hp)').addEventListener('click', (e) => { const b = e.target.closest('button'); if (!b) return; L = clone(K.PRESETS[+b.dataset.preset].look); L.pack ||= {}; L.tattoos ||= []; draw(); rebuild(); });
   const busyEl = root.querySelector('.busy');
   let sayT; function say(m) { busyEl.textContent = m; busyEl.classList.add('on'); clearTimeout(sayT); sayT = setTimeout(() => { busyEl.classList.remove('on'); busyEl.textContent = 'Tailoring…'; }, 3500); }
   function loadText(text) { try { const r = K.importBuild(text); L = r.look; draw(); rebuild(); say('Loaded ' + r.name); } catch (err) { say(err.message); } }
@@ -270,7 +275,7 @@ export function openCreator({ look, pack, gear, Gear, onDone }) {
     navigator.clipboard?.writeText(txt).then(() => say('Saved hiker-build.json and copied it'), () => say('Saved hiker-build.json'));
   }
   root.querySelector('.io input').addEventListener('change', (e) => { const f = e.target.files[0]; e.target.value = ''; if (f) f.text().then(loadText); });
-  function close(result) { cancelAnimationFrame(raf); removeEventListener('resize', resize); clearTimeout(timer); building++; person?.dispose(); renderer.dispose(); root.remove(); onDone(result); }
+  function close(result, dog) { cancelAnimationFrame(raf); removeEventListener('resize', resize); clearTimeout(timer); building++; person?.dispose(); renderer.dispose(); root.remove(); onDone(result, dog); }
   root.addEventListener('click', (e) => {
     const a = e.target.closest('[data-act]')?.dataset.act;
     if (a === 'random') { L = K.randomHiker(Math.floor(Math.random() * 1e6)).look; draw(); rebuild(); }
@@ -278,7 +283,7 @@ export function openCreator({ look, pack, gear, Gear, onDone }) {
     if (a === 'import') root.querySelector('.io input').click();
     if (a === 'paste') navigator.clipboard?.readText().then(loadText, () => say('Paste is blocked here. Use Import with the file instead.'));
     if (a === 'cancel') close(null);
-    if (a === 'done') close(L);
+    if (a === 'done') close(L, root.querySelector('.takedog').checked ? pickedDog : undefined);
   });
   addEventListener('resize', resize);
   resize(); draw(); rebuild(); raf = requestAnimationFrame(loop);
