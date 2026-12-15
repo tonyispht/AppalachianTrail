@@ -6,7 +6,8 @@ import * as Gear from './gear.js';
 import { gearSheet } from './gearui.js';
 import * as C from './culture.js';
 import { itinerary, toCSV } from './planner.js';
-import { hiker, bear, moose, cooler, post } from './critters.js';
+import { bear, moose, cooler, post } from './critters.js';
+import { hiker } from './people/crowd.js';
 import { groundH } from './world.js';
 import { clamp } from './util.js';
 
@@ -98,6 +99,7 @@ export function createTrail(G) {
       <label class="opt"><span>Direction</span><select id="su_route">${Object.entries(J.ROUTES).map(([k, v]) => `<option value="${k}">${v}</option>`).join('')}</select></label>
       <label class="opt"><span>Start date</span><input id="su_date" type="date" value="${J.DEFAULT_START.nobo}"></label>
       <label class="opt"><span>Calendar pace</span><select id="su_mpd">${[6, 8, 10, 12, 14, 16, 18, 20].map((n) => `<option value="${n}"${n === 16 ? ' selected' : ''}>${n} miles a day</option>`).join('')}</select></label>
+      <button data-s="look" style="width:100%;margin-bottom:6px">👤 Your hiker: looks, clothes and tattoos</button>
       <button data-s="gear" style="width:100%">🎒 Choose your gear · ${Gear.totals(st).lb.toFixed(1)} lb · $${Math.round(Gear.totals(st).cost).toLocaleString()}</button>
       <p id="su_warn" class="warn"></p>
       <p>The season, daylight and weather follow your start date and calendar pace. Carry as much or as little as you like.</p>
@@ -113,6 +115,7 @@ export function createTrail(G) {
       if (!st.hiked) st.water = st.waterCap;
       gearSheet(st, (html) => (sheet(html), sacts), { days: keep.days, onDays: (d) => { keep.days = d; }, onClose: () => setup(begin, keep) });
     };
+    sacts.look = () => { const keep = { ...val(), name: $('su_name').value, days: f.days }; closeSheet(); G.creator(() => setup(begin, keep)); };
     sacts.dice = () => { $('su_name').value = C.NAMES[Math.floor(Math.random() * C.NAMES.length)]; };
     sacts.go = () => {
       const v = val(), t = S();
@@ -170,7 +173,7 @@ export function createTrail(G) {
     ask(`🥾 ${h.name}`, `<p><i>“${esc(line)}”</i></p>`, [
       ...(Gear.canShoot(st) ? [['📷 Photo together', () => { snapshot(`${you()} and ${h.name}`); done(); }]] : []),
       ['Share a snack', () => { st.food = Math.max(0, st.food - 0.2); st.energy = Math.min(100, st.energy + 8); done([`${h.name} grins`, 'good company helps']); }],
-      ['See you up the trail', () => done()]
+      ['See you up the trail', () => { leave(e); done(); }]
     ]);
   }
   function atMagic() {
@@ -249,9 +252,9 @@ export function createTrail(G) {
     const len = Math.hypot(b.x - a.x, b.z - a.z) || 1, d = dir(), fx = (b.x - a.x) / len * d, fz = (b.z - a.z) / len * d, p = D.pathPos(e.s, {});
     const put = (o, side, along = 0, turn = 0) => {
       const x = p.x - fz * side + fx * along, z = p.z + fx * side + fz * along;
-      o.position.set(x, groundH(x, z), z); o.rotation.y = Math.atan2(-fx, -fz) + turn; scene.add(o); g.push({ o, x, z, rx: -fz, rz: fx });
+      o.position.set(x, groundH(x, z), z); o.rotation.y = Math.atan2(-fx, -fz) + turn; scene.add(o); g.push({ o, x, z, rx: -fz, rz: fx, fx, fz });
     };
-    if (e.kind === 'hiker') { const h = C.HIKERS[Math.floor(e.pick * C.HIKERS.length)]; put(hiker(h.coat, h.pack), 0.75, 0, 0.25); }
+    if (e.kind === 'hiker') { const h = C.HIKERS[Math.floor(e.pick * C.HIKERS.length)], p = hiker(h.id); p.group.userData.person = p; put(p.group, 0.75, 0, 0.25); }
     if (e.kind === 'magic') put(cooler(), 1.3, 0, -0.35);
     if (e.kind === 'fork') { const l = e.pick < 0.5; put(post(l ? 0xf4f2ea : 0x2b63c4), -1.05); put(post(l ? 0x2b63c4 : 0xf4f2ea), 1.05); }
     if (e.kind === 'bear') put(bear(), 0.3, 0, 0.55);
@@ -265,16 +268,21 @@ export function createTrail(G) {
       if (!STANDOFF[e.kind]) continue;
       const ahead = (e.s - s) * d;
       let o = objs.get(e);
-      const want = ahead < 90 && ahead > -25 && (!o || o.leaving < 6);
+      const want = ahead < 90 && ahead > -25 && (!o || o.leaving < (o.g[0]?.o.userData.person ? 25 : 6));
       if (o && !want) { drop(o); objs.delete(e); continue; }
       if (!o && want && !S().past[key(e)]) { o = build(e); objs.set(e, o); }
       if (!o) continue;
-      for (const { o: m, rx, rz } of o.g) {
+      for (const { o: m, rx, rz, fx, fz } of o.g) {
+        if (o.leaving && m.userData.person) {                    // a friend heads on up the trail
+          const v = 1.35 * (G.pace?.() || 1); m.position.x += fx * dt * v; m.position.z += fz * dt * v; m.position.y = groundH(m.position.x, m.position.z);
+          m.rotation.y = Math.atan2(fx, fz); m.userData.person.update(dt, { speed: v, load: 0.3 }); continue;
+        }
         if (o.leaving) {                                        // the animal walks off into the woods
           m.position.x += rx * dt * 3.2; m.position.z += rz * dt * 3.2; m.position.y = groundH(m.position.x, m.position.z);
           m.rotation.y = Math.atan2(rx, rz);
         }
         if (m.userData.head) m.userData.head.rotation.x = Math.sin(t * 0.8) * 0.18 + 0.08;
+        if (m.userData.person) m.userData.person.update(dt, { speed: 0, talk: Math.abs(e.s - s) < 8 && !!S().met });
       }
       if (o.leaving) o.leaving += dt;
     }
