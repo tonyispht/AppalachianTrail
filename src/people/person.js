@@ -104,9 +104,13 @@ function chestWeight(i) {
   return Math.max(0, Math.min(1, (0.09 - Math.hypot(dx, dy)) / 0.08)) * Math.min(1, NP0[i * 3 + 2] / 0.04);
 }
 // even out the surface direction over the chest, so clothes laid over it stay smooth
-function smoothNormals(D, N) {
+function braWeight(i) {
+  const NP0 = people().neutral; if (NP0[i * 3 + 2] < 0.03) return 0;
+  return Math.hypot(Math.abs(NP0[i * 3]) - NIPPLE[0], NP0[i * 3 + 1] - NIPPLE[1], NP0[i * 3 + 2] - NIPPLE[2]) < 0.07 ? 1 : 0;
+}
+function smoothNormals(D, N, weight = chestWeight) {
   const tmp = new Float32Array(N.length), w = new Float32Array(D.NB);
-  for (let i = 0; i < D.NB; i++) w[i] = chestWeight(i) > 0 ? 1 : 0;
+  for (let i = 0; i < D.NB; i++) w[i] = weight(i) > 0 ? 1 : 0;
   for (let it = 0; it < 20; it++) {
     for (let i = 0; i < D.NB; i++) {
       if (!w[i]) continue;
@@ -120,20 +124,25 @@ function smoothNormals(D, N) {
 // a bra smooths the nipples away and keeps the shape of the chest
 const NIPPLE = [0.104, 0.392, 0.148];                               // on the neutral body
 function smoothNipples(D, P) {
+  // Taubin smoothing (shrink, then grow back) over each breast: fine detail goes, the round shape stays
   const NP0 = D.neutral, w = new Float32Array(D.NB), tmp = new Float32Array(D.NB * 3);
   for (let i = 0; i < D.NB; i++) {
-    if (NP0[i * 3 + 2] < 0.05) continue;
-    const d = Math.hypot(Math.abs(NP0[i * 3]) - NIPPLE[0], NP0[i * 3 + 1] - NIPPLE[1], NP0[i * 3 + 2] - NIPPLE[2]);
-    w[i] = Math.max(0, Math.min(1, (0.04 - d) / 0.02));
+    if (NP0[i * 3 + 2] < 0.03) continue;
+    const d = Math.hypot(Math.abs(NP0[i * 3]) - NIPPLE[0], (NP0[i * 3 + 1] - NIPPLE[1]) * 0.9, NP0[i * 3 + 2] - NIPPLE[2]);
+    const t = Math.max(0, Math.min(1, (0.085 - d) / 0.04)); w[i] = t * t * (3 - 2 * t);
   }
-  for (let it = 0; it < 60; it++) {
+  // first press the tip down with plain smoothing, then Taubin to round over what is left
+  const tip = new Float32Array(D.NB);
+  for (let i = 0; i < D.NB; i++) if (w[i]) { const d = Math.hypot(Math.abs(NP0[i * 3]) - NIPPLE[0], NP0[i * 3 + 1] - NIPPLE[1], NP0[i * 3 + 2] - NIPPLE[2]); tip[i] = Math.max(0, Math.min(1, (0.045 - d) / 0.02)); }
+  for (let it = 0; it < 380; it++) {
+    const plain = it < 80, lam = plain ? 0.5 : it % 2 ? -0.53 : 0.5, wt = plain ? tip : w;
     for (let i = 0; i < D.NB; i++) {
-      if (!w[i]) continue;
+      if (!wt[i]) continue;
       let n = 0, x = 0, y = 0, z = 0;
       for (let k = D.adjStart[i]; k < D.adjStart[i + 1]; k++) { const j = D.adj[k]; x += P[j * 3]; y += P[j * 3 + 1]; z += P[j * 3 + 2]; n++; }
       tmp[i * 3] = x / n; tmp[i * 3 + 1] = y / n; tmp[i * 3 + 2] = z / n;
     }
-    for (let i = 0; i < D.NB; i++) if (w[i]) for (let c = 0; c < 3; c++) P[i * 3 + c] += (tmp[i * 3 + c] - P[i * 3 + c]) * 0.6 * w[i];
+    for (let i = 0; i < D.NB; i++) if (wt[i]) for (let c = 0; c < 3; c++) P[i * 3 + c] += (tmp[i * 3 + c] - P[i * 3 + c]) * lam * wt[i];
   }
 }
 function smoothChest(D, P) {
@@ -188,8 +197,10 @@ export class Person {
       if (look.sex === 'f') { const Pm = fit(shapePoints({ ...shapeOf(look), sex: 0.97 }), { ...shapeOf(look), sex: 0.97 }); for (let i = 0; i < D.NB; i++) { const w = chestWeight(i); if (w) for (let c = 0; c < 3; c++) P[i * 3 + c] += (Pm[i * 3 + c] - P[i * 3 + c]) * w; } }
       smoothChest(D, P);
     } else if (look.sex === 'f' && !look.braless) smoothNipples(D, P);
+    const smoothBra = look.sex === 'f' && !young && !look.braless;
     const N = bodyNormals(P);
     if (young) smoothNormals(D, N);
+    else if (smoothBra) smoothNormals(D, N, braWeight);
     this.P = P;
     const rig = this.rig = new THREE.Group(); this.group.add(rig);
     // skeleton: every bone starts unrotated at its joint, so poses are plain rotations
