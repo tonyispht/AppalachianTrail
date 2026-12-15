@@ -249,7 +249,7 @@ export class Person {
     if (look.bandana) layer('bandana', W.region('bandana', look, M), () => 0.026, W.flatPainter(look.bandana, 0.12, 60), fabric('twill', 0.9, 'bandana'), { smooth: 6 });
     if (look.gloves) layer('gloves', W.region('gloves', look, M), () => 0.0035, W.flatPainter(look.gloveColor || '#3b3a36', 0.1, 120), fabric('knit', 0.9, 'gloves'), { smooth: 1 });
     const strapGeo = buildStraps(D, P, N, M, pack, top);
-    if (strapGeo) addSkinned(strapGeo, mat('standard', { color: new THREE.Color(pack.strap || '#24272b'), roughness: 0.85, normalMap: detailMap('mesh'), normalScale: new THREE.Vector2(0.4, 0.4) }, null, 'straps'), 'straps');
+    if (strapGeo) addSkinned(strapGeo, mat('standard', { color: new THREE.Color(pack.strap || '#24272b'), roughness: 0.85, normalMap: detailMap('mesh'), normalScale: new THREE.Vector2(0.4, 0.4), polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 }, null, 'straps'), 'straps');
     // hair and beard
     const hairF = W.region('hair', look, M), style = look.hair?.style || 'short', hl = look.hair?.len ?? 0.5;
     const hairMat = mat('standard', { roughness: 0.55, alphaTest: 0.45, alphaToCoverage: true, side: THREE.DoubleSide, normalMap: detailMap('hair'), normalScale: new THREE.Vector2(0.5, 0.5) }, null, 'hair');

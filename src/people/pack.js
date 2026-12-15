@@ -43,6 +43,12 @@ function ribbon(D, P, N, ids, width, thick, lift, out) {
   const n = ids.length, pts = [], nor = [];
   for (const i of ids) { pts.push(new THREE.Vector3(P[i * 3], P[i * 3 + 1], P[i * 3 + 2])); nor.push(new THREE.Vector3(N[i * 3], N[i * 3 + 1], N[i * 3 + 2])); }
   for (let it = 0; it < 4; it++) for (let k = 1; k < n - 1; k++) { pts[k].lerp(pts[k - 1].clone().add(pts[k + 1]).multiplyScalar(0.5), 0.5); nor[k].lerp(nor[k - 1].clone().add(nor[k + 1]).multiplyScalar(0.5), 0.5).normalize(); }
+  // a strap is pulled tight: it spans hollows (between and under breasts, above the collarbone) instead of following them in
+  const mid = new THREE.Vector3();
+  for (let it = 0; it < 120; it++) for (let k = 1; k < n - 1; k++) {
+    mid.addVectors(pts[k - 1], pts[k + 1]).multiplyScalar(0.5);
+    if (mid.clone().sub(pts[k]).dot(nor[k]) > 0) pts[k].copy(mid);
+  }
   const base = out.pos.length / 3, t = new THREE.Vector3(), side = new THREE.Vector3();
   for (let k = 0; k < n; k++) {
     t.subVectors(pts[Math.min(n - 1, k + 1)], pts[Math.max(0, k - 1)]).normalize();
@@ -64,11 +70,11 @@ export function buildStraps(D, P, N, M, spec, top) {
     for (let z = -0.04; z <= 0.06; z += 0.01) { const i = pt(s * 0.072, z); if (i >= 0) ids.push(i); }
     for (let y = yTop; y >= M.chestY - 0.09; y -= 0.012) ids.push(pr(xc(y), y, 1));
     for (let k = 1; k <= 5; k++) ids.push(pr(xc(M.chestY - 0.09) + s * k * 0.014, M.chestY - 0.09 - k * 0.012, 1));
-    ribbon(D, P, N, ids.filter((i, k) => i >= 0 && ids.indexOf(i) === k), pad ? (u) => 0.05 - Math.abs(u - 0.45) * 0.03 : 0.04, pad ? 0.012 : 0.007, () => jacket + 0.004, out);
+    ribbon(D, P, N, ids.filter((i, k) => i >= 0 && ids.indexOf(i) === k), pad ? (u) => 0.05 - Math.abs(u - 0.45) * 0.03 : 0.04, pad ? 0.012 : 0.007, () => jacket + 0.014, out);
   }
   // sternum strap
   const st = []; for (let x = -0.08; x <= 0.08; x += 0.01) st.push(pr(x, yS, 1));
-  ribbon(D, P, N, st.filter((i) => i >= 0), 0.016, 0.004, () => jacket + 0.016, out);
+  ribbon(D, P, N, st.filter((i) => i >= 0), 0.016, 0.004, () => jacket + 0.026, out);
   // hip belt: padded wings round the sides, thin webbing and a buckle at the front
   const hb = []; for (let a = -1.9; a <= 1.9; a += 0.08) { const x = Math.sin(a) * 0.16, i = pr(x, yHip, Math.cos(a) > 0 ? 1 : -1); hb.push(i); }
   ribbon(D, P, N, hb.filter((i, k) => i >= 0 && hb.indexOf(i) === k), (u) => pad ? 0.025 + 0.06 * Math.max(0, Math.abs(u - 0.5) * 2 - 0.35) : 0.025, pad ? 0.012 : 0.004, () => jacket + 0.01, out);
