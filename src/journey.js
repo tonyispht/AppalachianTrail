@@ -4,7 +4,8 @@ export const HF = 1026.7;                         // Harpers Ferry: the usual fl
 export const ROUTES = { nobo: 'Northbound: Springer to Katahdin', sobo: 'Southbound: Katahdin to Springer', flip: 'Flip-flop: Harpers Ferry north, then south' };
 const clamp = (v, a = 0, b = 1) => Math.max(a, Math.min(b, v));
 
-export const dirOf = (S) => (S.route === 'sobo' || (S.route === 'flip' && S.leg === 2) ? -1 : 1);
+// the way you are walking: the route's direction, reversed if you have turned around (S.back)
+export const dirOf = (S) => (S.route === 'sobo' || (S.route === 'flip' && S.leg === 2) ? -1 : 1) * (S.back ? -1 : 1);
 export const startMile = (route, total) => (route === 'sobo' ? total : route === 'flip' ? HF : 0);
 // miles of trail completed
 export function progress(S, mile, total) {
@@ -30,7 +31,7 @@ export function dateFor(start, trailDay) {
   const [y, m, d] = (start || DEFAULT_START.nobo).split('-').map(Number);
   return new Date(Date.UTC(y, m - 1, d + trailDay - 1, 12));
 }
-export const trailDay = (S, mile, total) => Math.floor(Math.max(0, progress(S, mile, total)) / (S.mpd || 16) + 1e-6) + 1 + (S.zeros || 0);
+export const trailDay = (S, mile, total) => Math.floor(Math.max(0, progress(S, mile, total) + (S.retraced || 0)) / (S.mpd || 16) + 1e-6) + 1 + (S.zeros || 0);
 export const dayOfYear = (date) => Math.floor((date - Date.UTC(date.getUTCFullYear(), 0, 0)) / 864e5);
 export const fmtDate = (date) => date.toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' });
 

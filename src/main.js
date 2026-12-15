@@ -27,7 +27,7 @@ const SHELTERS = D.META.shelters;
 
 /* ---------- saved hike ---------- */
 const fresh = () => ({ s: 0, hiked: 0, walkSec: 0, hikerSec: 0, restSec: 0, up: 0, down: 0, nights: 0, meals: 0, visited: [], done: {}, energy: 100, hour: 7.6, day: 1, wet: 0,
-  name: '', route: 'nobo', leg: 1, start: J.DEFAULT_START.nobo, mpd: 16, gear: null, custom: [], waterCap: 3, gearFx: true, sick: 0, water: 3, food: 8, blisters: 0, moleskin: 0, kits: 2, zeros: 0, met: {}, past: {}, journal: [], logs: {} });
+  name: '', route: 'nobo', leg: 1, back: false, retraced: 0, start: J.DEFAULT_START.nobo, mpd: 16, gear: null, custom: [], waterCap: 3, gearFx: true, sick: 0, water: 3, food: 8, blisters: 0, moleskin: 0, kits: 2, zeros: 0, met: {}, past: {}, journal: [], logs: {} });
 let S = fresh(), started = false;
 const cfg = { pace: 2, quality: matchMedia('(pointer: coarse)').matches ? 'med' : 'high', weather: 'auto', dayLen: 24, hpd: 8 };
 try {
@@ -172,9 +172,11 @@ function advance(dt) {
   const tired = 1 - Math.max(0, 30 - S.energy) / 100;
   const base = tobler(g) * tired * U.speedFactor(S);
   curSpeed = base * cfg.pace;
-  const before = S.s, y0 = D.eleAt(S.s), ev = trail.next(curSpeed * dt);
+  const before = S.s, p0 = J.progress(S, mile(), D.META.total), y0 = D.eleAt(S.s), ev = trail.next(curSpeed * dt);
   S.s = clamp(S.s + d * (ev ? ev.go : curSpeed * dt), 0, D.TOTAL_M);
   const moved = Math.abs(S.s - before), dy = D.eleAt(S.s) - y0, miles = moved / D.MI;
+  // ground walked twice still takes days: the calendar never runs backwards
+  S.retraced = (S.retraced || 0) + Math.max(0, miles - (J.progress(S, mile(), D.META.total) - p0));
   S.hiked += moved; S.walkSec += dt; S.hikerSec += base > 0 ? moved / base : 0;
   if (dy > 0) S.up += dy; else S.down -= dy;
   const water = S.water, food = S.food, feet = S.blisters;
@@ -192,16 +194,32 @@ function advance(dt) {
   for (const [m, name] of D.META.landmarks) if (crossed(m * D.MI)) { toast(name, `mile ${m.toFixed(1)} · ${Math.round(D.eleAt(m * D.MI) * 3.28084).toLocaleString()} ft`, 7); trail.note(`Passed ${name}.`); }
   for (const [m, name] of D.META.vistas) if (crossed(m * D.MI) && name) toast(name.replace(/ Vista$/, ''), 'official A.T. viewpoint — look around', 5);
   const st = D.stateAt(mile()); if (advance.st && advance.st !== st) { toast('Entering ' + st, `mile ${mile().toFixed(1)}`, 6); trail.note(`Crossed into ${st}.`); } advance.st = st;
-  if (active && !S.done[active.data.m] && (S.s - (active.s - 2 * d)) * d >= 0) return arrive();
-  if (S.route === 'flip' && S.leg === 1 && S.s >= D.TOTAL_M) return flipOver();
-  if (d > 0 ? S.s >= D.TOTAL_M : S.s <= 0) return finish();
+  const at = active ? (S.s - (active.s - 2 * d)) * d : -1;      // metres past the stopping point; a shelter well behind you doesn't stop you
+  if (active && !S.done[active.data.m] && at >= 0 && at < 30) return arrive();
+  if (S.route === 'flip' && S.leg === 1 && !S.back && S.s >= D.TOTAL_M) return flipOver();
+  if (d > 0 ? S.s >= D.TOTAL_M : S.s <= 0) {
+    if (!S.back) return finish();
+    setWalking(false); toast(d > 0 ? 'Katahdin, the end of the trail' : 'Springer Mountain, the end of the trail', 'turn around to keep hiking', 6);
+  }
   if (ev && mode === 'hike') trail.fire(ev.e);
 }
 function flipOver() {
   trail.note('Summited Katahdin, the halfway point of the flip-flop.');
   trail.ask('🏔️ Katahdin', `<p>The northern half is done. A long ride south puts you back in Harpers Ferry, heading for Springer.</p>`, [
-    ['Ride to Harpers Ferry and head south', () => { S.leg = 2; jump(J.HF * D.MI); toast('Harpers Ferry', 'southbound to Springer Mountain', 6); trail.done(); setWalking(true); }]
+    ['Ride to Harpers Ferry and head south', () => { S.leg = 2; S.back = false; jump(J.HF * D.MI); toast('Harpers Ferry', 'southbound to Springer Mountain', 6); trail.done(); setWalking(true); }]
   ]);
+}
+
+// about-face, anywhere on the trail
+function turnAround() {
+  if (mode !== 'hike') return;
+  heading += yawOff + 0.001; yawOff = 0;                        // swing round smoothly from wherever you were looking
+  S.back = !S.back;
+  const d = dir();
+  for (const m in S.done) if ((m * D.MI - S.s) * d > 30) delete S.done[m];   // shelters now ahead can be visited again
+  trail.turn();
+  toast(d > 0 ? 'Heading north' : 'Heading south', `toward ${d > 0 ? 'Katahdin' : 'Springer Mountain'}`, 4);
+  hudT = 0; save();
 }
 
 /* ---------- shelters ---------- */
@@ -287,6 +305,7 @@ const clockText = (h) => { const m = Math.floor(h * 60), H = Math.floor(m / 60) 
 function closeAll() { for (const id of ['menu', 'guide', 'statsBox', 'sheet', 'dev']) show(id, false); if (mode === 'finish') mode = 'hike'; }
 document.addEventListener('click', (e) => { if (e.target.hasAttribute?.('data-close')) closeAll(); });
 $('walk').onclick = () => { audio.start(); setWalking(!walking); };
+$('turn').onclick = () => { audio.start(); turnAround(); };
 const paceLabel = () => { $('pace').textContent = '⏩ ' + (PACES.find((p) => p[0] === cfg.pace) || PACES[1])[0] + '×'; };
 $('pace').onclick = () => { const i = PACES.findIndex((p) => p[0] === cfg.pace); cfg.pace = PACES[(i + 1) % PACES.length][0]; paceLabel(); toast(PACES.find((p) => p[0] === cfg.pace)[1], 'walking speed', 2); save(); };
 const openStats = () => { $('statsBox').innerHTML = '<h2>Trail stats</h2>' + statsHTML(S, mile(), cfg.hpd, SHELTERS.length, trail.prog()) + '<div class="choices"><button data-close>Close</button></div>'; show('statsBox'); };
@@ -361,6 +380,7 @@ addEventListener('keydown', (e) => {
   if (e.target.tagName === 'INPUT' || e.target.tagName === 'SELECT') return;
   keys[e.code] = true;
   if ((e.code === 'KeyW' || e.code === 'Space' || e.code === 'ArrowUp') && !e.repeat) { e.preventDefault(); audio.start(); setWalking(!walking); }
+  if ((e.code === 'KeyS' || e.code === 'ArrowDown') && !e.repeat) { e.preventDefault(); turnAround(); }
   if (e.code === 'KeyF') toggleFull();
   if (e.target.tagName === 'INPUT') return;
   if (e.code === 'Escape') closeAll();
@@ -396,7 +416,7 @@ function hud() {
   trail.refresh();
   const m = mile(), d = dir(), ft = Math.round(D.eleAt(S.s) * 3.28084), g = D.gradeAt(S.s) * d * 100;
   const prog = trail.prog(), total = D.META.total;
-  $('mile').innerHTML = `${m.toFixed(2)} <small>mi</small>`;
+  $('mile').innerHTML = `${m.toFixed(2)} <small>mi ${d > 0 ? '▲N' : '▼S'}</small>`;
   const e = estimates(S, prog, cfg.hpd);
   $('right').innerHTML = `${ft.toLocaleString()} ft · ${g >= 0.5 ? '↗' : g <= -0.5 ? '↘' : '→'} ${Math.abs(g).toFixed(0)}%<br>Day ${trail.day()} · ${J.fmtDate(trail.date())} · ${clockText(S.hour)}<br>${Math.round(tempNow)}°F · ${J.seasonName(seasonNow)} · ${D.stateAt(m)}<br>${BIOME_NAME[lastBio] || ''}`;
   const [from, to] = J.doneSpan(S, m, total);
@@ -598,7 +618,7 @@ async function boot() {
         return { bio: lastBio, ele: D.eleAt(S.s), calls: renderer.info.render.calls, tris: renderer.info.render.triangles };
       },
       run(sec, dt = 0.05) { noRender = true; for (let i = 0; i < sec / dt; i++) { t += dt; step(dt); } noRender = false; shadowT = 0; step(0.0001); hud(); return { mode, mile: mile(), walking }; },
-      walk(v) { setWalking(v); }
+      walk(v) { setWalking(v); }, turn: turnAround
     };
     window.__booted = true;
     window.__ready = true;

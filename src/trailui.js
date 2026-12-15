@@ -116,7 +116,7 @@ export function createTrail(G) {
     sacts.dice = () => { $('su_name').value = C.NAMES[Math.floor(Math.random() * C.NAMES.length)]; };
     sacts.go = () => {
       const v = val(), t = S();
-      Object.assign(t, v, { name: $('su_name').value.trim() || 'Wanderer', leg: 1, s: J.startMile(v.route, TOTAL) * MI });
+      Object.assign(t, v, { name: $('su_name').value.trim() || 'Wanderer', leg: 1, back: false, retraced: 0, s: J.startMile(v.route, TOTAL) * MI });
       t.water = t.waterCap; t.food = f.days * 2;
       closeSheet();
       note(`${t.name} set out ${v.route === 'sobo' ? 'from Katahdin, heading south' : v.route === 'flip' ? 'north from Harpers Ferry' : 'north from Springer Mountain'}.`);
@@ -280,6 +280,8 @@ export function createTrail(G) {
     }
   }
   const reset = () => { for (const o of objs.values()) drop(o); objs.clear(); $('event').classList.add('hidden'); closeSheet(); };
+  // after an about-face the people and animals beside the trail are set out again facing the new way
+  const turn = () => { for (const o of objs.values()) drop(o); objs.clear(); };
   // where to look while stopped in front of something
   function focus() {
     for (const [e, o] of objs) if (Math.abs(e.s - S().s) < 20 && !o.leaving && e.kind !== 'fork') { const m = o.g[0].o; return { x: m.position.x, z: m.position.z }; }
@@ -353,5 +355,5 @@ export function createTrail(G) {
     sacts = { csv: () => download('AT itinerary.csv', 'text/csv', toCSV(days)), close: closeSheet };
   }
 
-  return { next, fire, tick, refresh, reset, focus, setup, packSheet, logbook, journal, planner, snapshot, note, ahead: ahead2, day, date, temp, season, sun, prog, dir, points, water, ask, done };
+  return { next, fire, tick, refresh, reset, turn, focus, setup, packSheet, logbook, journal, planner, snapshot, note, ahead: ahead2, day, date, temp, season, sun, prog, dir, points, water, ask, done };
 }

@@ -48,6 +48,7 @@ button:active{background:rgba(80,100,60,.7)}
 p.warn{color:#ffb98a}p.good{color:#c4e59a}
 button.primary{background:rgba(108,132,52,.9);font-weight:700}button:disabled{opacity:.45}
 @media (max-width:400px){#ctrl{gap:4px}#ctrl button{padding:9px 10px}#ctrl #walk{min-width:80px}#chips{gap:3px}#chips span{padding:2px 5px;font-size:11.5px}}
+@media (max-width:380px){#ctrl{gap:3px}#ctrl button{padding:9px 7px}#ctrl #walk{min-width:74px}}
 .modal{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);width:min(430px,92vw);max-height:84vh;overflow:auto;padding:16px 18px;box-sizing:border-box;z-index:5}
 #arrive,#camp{position:fixed;left:50%;bottom:max(14px,env(safe-area-inset-bottom));transform:translateX(-50%);width:min(440px,94vw);padding:13px 16px;box-sizing:border-box;text-align:center;z-index:4}
 #arrive{max-height:62vh;overflow:auto}
@@ -88,7 +89,7 @@ select,input[type=range]{font:inherit;background:#1c2c20;color:#f3efe2;border:1p
   <div id="bottom">
     <div id="chips"></div>
     <canvas id="profile"></canvas>
-    <div id="ctrl"><button id="walk">▶ Walk</button><button id="pace"></button><button id="packBtn" title="Pack">🎒</button><button id="photoBtn" title="Take a photo">📷</button><button id="statsBtn" title="Stats">📊</button><button id="menuBtn" title="Menu">☰</button></div>
+    <div id="ctrl"><button id="walk">▶ Walk</button><button id="turn" title="Turn around" aria-label="Turn around">🔄</button><button id="pace"></button><button id="packBtn" title="Pack">🎒</button><button id="photoBtn" title="Take a photo">📷</button><button id="statsBtn" title="Stats">📊</button><button id="menuBtn" title="Menu">☰</button></div>
   </div>
 </div>
 <div id="toast" style="opacity:0"></div>
@@ -113,7 +114,7 @@ select,input[type=range]{font:inherit;background:#1c2c20;color:#f3efe2;border:1p
     <button id="restart">↺ Start a new thru-hike</button>
     <button data-close>Close</button>
   </div>
-  <p>Drag to look around. Keys: W or Space walk, ← → look, F full screen.</p>
+  <p>Drag to look around. Keys: W or Space walk, S or ↓ turn around, ← → look, F full screen.</p>
   <p style="opacity:.65">Trail line: National Park Service / ATC. Shelter miles: 2026 A.T. Thru-Hikers' Companion, via tnlandforms.us. Elevation: SRTM and 3DEP via AWS Terrain Tiles (slopes drawn 1.6× taller; the numbers are true). Resupply towns: The Trek. Water: Georgia ATC, National Park Service and shelter sites, with made-up trickles in gaps. Hikers and logbook entries are fictional. A game, not a navigation aid.</p>
 </div>
 <div id="dev" class="modal panel hidden">
