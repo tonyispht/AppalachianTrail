@@ -34,7 +34,7 @@ const SHELTERS = D.META.shelters;
 
 /* ---------- saved hike ---------- */
 const fresh = () => ({ s: 0, hiked: 0, walkSec: 0, hikerSec: 0, restSec: 0, up: 0, down: 0, nights: 0, meals: 0, visited: [], done: {}, energy: 100, hour: 7.6, day: 1, wet: 0,
-  name: '', route: 'nobo', leg: 1, back: false, retraced: 0, start: J.DEFAULT_START.nobo, mpd: 16, gear: null, custom: [], waterCap: 3, gearFx: true, sick: 0, water: 3, food: 8, blisters: 0, moleskin: 0, kits: 2, zeros: 0, met: {}, past: {}, journal: [], logs: {}, look: null, mode: 'challenge', type: 'hiker', cash: 1500, cash0: 1500, fktStop: 0, fkt: null });
+  name: '', route: 'nobo', leg: 1, back: false, retraced: 0, start: J.DEFAULT_START.nobo, mpd: 16, gear: null, custom: [], waterCap: 3, gearFx: true, sick: 0, water: 3, food: 8, blisters: 0, moleskin: 0, kits: 2, zeros: 0, met: {}, past: {}, journal: [], logs: {}, look: null, mode: 'challenge', type: 'hiker', cash: 1500, cash0: 1500, fktStop: 0, fkt: null, bw: 0, bw0: 0, bwT: null, bwFood: 0, bonusKcal: 0, bwShown: 0, bwMark: 0 });
 let S = fresh(), started = false;
 const cfg = { pace: 2, quality: matchMedia('(pointer: coarse)').matches ? 'med' : 'high', weather: 'auto', dayLen: 24, hpd: 8, view: 'third', camDist: 2.7 };
 try {
@@ -196,6 +196,22 @@ function setWalking(v) {
   $('walk').classList.toggle('stop', walking);
 }
 
+// Body weight (challenge mode): food eaten against energy burned. About 3,500 kcal to the pound.
+const KCAL_LB = 1900, STORE = 3500;
+function settleBody(moved = 0, dy = 0) {
+  if (S.mode === 'peaceful') return;
+  const now = (S.day - 1) * 24 + S.hour;
+  if (!S.bw) { S.bw = S.bw0 = S.bwShown = S.bwMark = Math.round(S.look?.sex === 'f' ? 135 + (S.look?.size ?? 0.5) * 60 : 160 + (S.look?.size ?? 0.5) * 70); S.bwT = now; S.bwFood = S.food; S.hs0 = S.hikerSec; }
+  const dh = Math.max(0, Math.min(48, now - S.bwT)), hikeH = Math.max(0, (S.hikerSec - S.hs0) / 3600);
+  S.bwT = now; S.hs0 = S.hikerSec;
+  const idle = Math.max(0, dh - hikeH);
+  if (idle > 0 && S.food > 0) S.food = Math.max(0, S.food - idle * 0.02);              // camp and town days still eat out of the bag
+  let kin = Math.max(0, S.bwFood - S.food) * KCAL_LB + (S.bonusKcal || 0); S.bonusKcal = 0; S.bwFood = S.food;
+  const mass = (S.bw + U.weight(S)) / 200;
+  const kout = Math.max(dh, hikeH) * 75 * (S.bw / 175) + (moved / D.MI) * 0.45 * (S.bw + U.weight(S)) + Math.max(0, dy) * 0.8 * mass + Math.max(0, -dy) * 0.15 * mass;
+  S.bw = Math.max(80, Math.min(400, S.bw + (kin - kout) / STORE));
+  if (Math.abs(S.bw - S.bwMark) >= 5) { const dn = S.bw < S.bwMark; S.bwMark = Math.round(S.bw / 5) * 5; toast(dn ? 'Losing weight' : 'Gaining weight', `${Math.round(S.bw)} lb (started ${S.bw0}). ${dn ? 'Eat more, or take a zero.' : ''}`, 6); trail.note(`Weighed about ${Math.round(S.bw)} lb.`); }
+}
 function advance(dt) {
   const d = dir(), g = clamp(D.gradeAt(S.s) * d, -0.45, 0.45);
   const tired = 1 - Math.max(0, 30 - S.energy) / 100;
@@ -213,6 +229,7 @@ function advance(dt) {
   const water = S.water, food = S.food, feet = S.blisters;
   const e0 = S.energy;
   U.walk(S, miles, g, tempNow, S.wet || 0);
+  settleBody(moved, dy);
   if (running) {                                                   // running costs more: water, feet and energy
     S.water = Math.max(0, S.water - (water - S.water) * 0.4); S.blisters = Math.min(100, S.blisters + (S.blisters - feet) * 0.6);
     S.energy = Math.max(0, S.energy - (moved / (base * runK)) / 3600 * 26 * U.drainFactor(S));
@@ -330,7 +347,8 @@ $('camp').addEventListener('click', (ev) => {
 });
 function morning() {
   camp.sleeping = false; camp.type = 'done'; S.nights++;
-  const fed = U.eat(S, 0.8, 0); S.energy = fed ? 100 : 70; U.rest(S, 20);
+  const fed = U.eat(S, 0.8, 0); settleBody();
+  if (S.bw && Math.abs(S.bw - S.bwShown) >= 8 && S.look) { S.look.size = Math.max(0.02, Math.min(1, (S.look.size ?? 0.5) + (S.bw - S.bwShown) / 160)); S.bwShown = S.bw; ensurePlayer(); } S.energy = fed ? 100 : 70; U.rest(S, 20);
   const rough = S.mode === 'peaceful' ? '' : U.night(S, J.temperature(trail.date(), D.latAt(S.s), D.eleAt(S.s), 4, 0));
   let text = fed ? 'Morning. Mist in the hollows and birds in the canopy.' : 'You slept hungry. Find a town soon.';
   const can = Gear.has(S, 'bear') && S.gear.bear.v === 'can';
@@ -502,6 +520,7 @@ function fktLine() {
   return `⏱ ${fmtDH(h)}${pace ? ` · on pace for ${(pace / 24).toFixed(1)} d (record ${REC_SUP.toFixed(1)} d)` : ''}`;
 }
 function hud() {
+  settleBody();
   trail.refresh();
   const m = mile(), d = dir(), ft = Math.round(D.eleAt(S.s) * 3.28084), g = D.gradeAt(S.s) * d * 100;
   const prog = trail.prog(), total = D.META.total;

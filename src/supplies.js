@@ -5,7 +5,8 @@ const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 export const cap = (S) => S.waterCap;
 export const weight = (S) => G.totals(S).lb + S.food + S.water * 2.2;
 export const speedFactor = (S) => (1 - Math.max(0, weight(S) - 22) * 0.008) * (1 - S.blisters * 0.0038) * (S.water <= 0 ? 0.65 : 1) * (S.sick > 0 ? 0.75 : 1);
-export const drainFactor = (S) => (1 + Math.max(0, weight(S) - 22) * 0.015) * (S.food <= 0 ? 1.9 : 1) * (S.water <= 0 ? 2.2 : 1) * (S.sick > 0 ? 1.4 : 1);
+export const lean = (S) => S.bw && S.bw0 ? Math.max(0, 1 - S.bw / S.bw0 - 0.06) : 0;   // underweight: past a 6% loss you tire faster
+export const drainFactor = (S) => (1 + lean(S) * 2.5) * (1 + Math.max(0, weight(S) - 22) * 0.015) * (S.food <= 0 ? 1.9 : 1) * (S.water <= 0 ? 2.2 : 1) * (S.sick > 0 ? 1.4 : 1);
 
 // miles just walked; grade is positive uphill in the direction of travel
 export function walk(S, miles, grade, tempF, wet) {
