@@ -5,6 +5,7 @@ import { World, buildPathIndex, groundH, nearest, pads, QUALITY, uOpen } from '.
 import { biomeAt, rockiness, BIOME_NAME } from './biome.js';
 import { makeTextures, loadPhoto } from './textures.js';
 import { buildShelter } from './shelter.js';
+import { makeSocial, isEvening, CHAT } from './social.js';
 import { SITES, buildSite } from './landmarks.js';
 import { Post } from './post.js';
 import { makeAudio } from './audio.js';
@@ -33,7 +34,7 @@ const SHELTERS = D.META.shelters;
 
 /* ---------- saved hike ---------- */
 const fresh = () => ({ s: 0, hiked: 0, walkSec: 0, hikerSec: 0, restSec: 0, up: 0, down: 0, nights: 0, meals: 0, visited: [], done: {}, energy: 100, hour: 7.6, day: 1, wet: 0,
-  name: '', route: 'nobo', leg: 1, back: false, retraced: 0, start: J.DEFAULT_START.nobo, mpd: 16, gear: null, custom: [], waterCap: 3, gearFx: true, sick: 0, water: 3, food: 8, blisters: 0, moleskin: 0, kits: 2, zeros: 0, met: {}, past: {}, journal: [], logs: {}, look: null });
+  name: '', route: 'nobo', leg: 1, back: false, retraced: 0, start: J.DEFAULT_START.nobo, mpd: 16, gear: null, custom: [], waterCap: 3, gearFx: true, sick: 0, water: 3, food: 8, blisters: 0, moleskin: 0, kits: 2, zeros: 0, met: {}, past: {}, journal: [], logs: {}, look: null, mode: 'challenge', type: 'hiker', cash: 1500, cash0: 1500, fktStop: 0, fkt: null });
 let S = fresh(), started = false;
 const cfg = { pace: 2, quality: matchMedia('(pointer: coarse)').matches ? 'med' : 'high', weather: 'auto', dayLen: 24, hpd: 8, view: 'third', camDist: 2.7 };
 try {
@@ -182,8 +183,9 @@ function ensureShelter() {
   // build the next (or the current) shelter once it is within 350 m
   const sh = shelterAhead(90), d = dir();
   const near = sh && (sh.m * D.MI - S.s) * d < 350;
-  if (active && (!near || active.data !== sh || active.dir !== d)) { active.dispose(); active = null; }
+  if (active && (!near || active.data !== sh || active.dir !== d)) { active.social?.dispose(); active.dispose(); active = null; }
   if (near && !active) { active = buildShelter(scene, world, sh, d); active.dir = d; world.update(P.x, P.z, S.s, 1); world.update(P.x, P.z, S.s, 25); world.compose(P.x, P.z); }
+  if (active && (!active.social || active.social.eve !== isEvening(S.hour)) && Math.abs(S.s - active.s) < 220) { active.social?.dispose(); active.social = makeSocial(scene, active, S.hour, groundH, S.day); }
 }
 
 function toast(title, sub = '', secs = 5) { $('toast').innerHTML = title + (sub ? `<small>${sub}</small>` : ''); $('toast').style.opacity = 1; toastT = secs; }
@@ -197,7 +199,8 @@ function setWalking(v) {
 function advance(dt) {
   const d = dir(), g = clamp(D.gradeAt(S.s) * d, -0.45, 0.45);
   const tired = 1 - Math.max(0, 30 - S.energy) / 100;
-  const base = tobler(g) * tired * U.speedFactor(S);
+  const peace = S.mode === 'peaceful', fk = S.type === 'fkt';
+  const base = tobler(g) * tired * (peace ? 1 : U.speedFactor(S)) * (fk ? 1.9 : 1);
   const runK = running ? clamp(2.5 - Math.max(0, g) * 6 - Math.max(0, -g - 0.15) * 4, 1.35, 2.5) : 1;   // a jog: slower up steep ground and down very steep ground
   curSpeed = base * cfg.pace * runK;
   const before = S.s, p0 = J.progress(S, mile(), D.META.total), y0 = D.eleAt(S.s), ev = trail.next(curSpeed * dt);
@@ -208,6 +211,7 @@ function advance(dt) {
   S.hiked += moved; S.walkSec += dt; S.hikerSec += base > 0 ? moved / (base * runK) : 0;
   if (dy > 0) S.up += dy; else S.down -= dy;
   const water = S.water, food = S.food, feet = S.blisters;
+  const e0 = S.energy;
   U.walk(S, miles, g, tempNow, S.wet || 0);
   if (running) {                                                   // running costs more: water, feet and energy
     S.water = Math.max(0, S.water - (water - S.water) * 0.4); S.blisters = Math.min(100, S.blisters + (S.blisters - feet) * 0.6);
@@ -216,7 +220,9 @@ function advance(dt) {
   }
   S.energy = Math.max(0, S.energy - U.exposure(S, miles, tempNow, rainA));
   S.energy = Math.max(0, S.energy - ((base > 0 ? moved / base / 3600 : 0) * 7 + Math.max(0, dy) * 0.022 + (tempNow < 30 ? miles * 1.5 : 0)) * U.drainFactor(S));
-  if (water > 0 && S.water <= 0) toast('Out of water', 'you slow right down until the next source', 6);
+  if (fk) S.energy = Math.min(100, e0 - (e0 - S.energy) * 0.55);                  // a trained runner tires slowly
+  if (peace) { S.water = U.cap(S); S.energy = 100; S.blisters = 0; S.sick = 0; S.food = Math.max(S.food, 3); }
+  if (water > 0 && S.water <= 0 && !peace) toast('Out of water', 'you slow right down until the next source', 6);
   if (food > 0 && S.food <= 0) toast('Food bag is empty', 'resupply in the next town', 6);
   if (feet < 45 && S.blisters >= 45) toast('Blisters', 'treat your feet from the 🎒 pack, or rest', 6);
   phase += dt * Math.min(2.5, 1.25 + curSpeed * 0.28) * Math.PI;
@@ -272,7 +278,7 @@ function arrivePanel() {
   $('arrive').innerHTML = `<h2>${sh.n}</h2><p>Mile ${sh.m.toFixed(1)} · ${sh.e.toLocaleString()} ft · ${D.stateAt(sh.m)}${sh.off ? ' · off the A.T. on a side trail' : ''}</p>
     <p>${nx ? `Next: <b>${nx.n}</b>, ${gap.toFixed(1)} miles on${e ? ` (about ${fmtHours(gap / e.mph)} of hiking)` : ''}.` : 'The last shelter on your hike.'}</p>
     <p>⚡${Math.round(S.energy)}% · 💧${S.water.toFixed(1)} L · 🥪${S.food.toFixed(1)} lb · ${clockText(S.hour)} · ${Math.round(tempNow)}°F</p>
-    <div class="choices"><button data-act="sleep">🏕️ Stay the night</button><button data-act="eat">🥪 Eat and continue</button>
+    <div class="choices">${S.type === 'fkt' ? '<button data-act="fnap">😴 Power nap (90 min)</button><button data-act="fsleep">🛌 Sleep 3 hours</button><button data-act="eat">🥪 Eat and continue</button>' : '<button data-act="sleep">🏕️ Stay the night</button><button data-act="eat">🥪 Eat and continue</button>'}${S.type !== 'fkt' ? '<button data-act="fire">🔥 Hang out by the fire</button>' : ''}
     <div class="pair"><button data-act="book">📖 Logbook</button><button data-act="fill">💧 Fill water</button>${bearCountry(sh.m) && (S.gearFx === false || (Gear.has(S, 'bear') && S.gear.bear.v === 'hang')) ? `<button data-act="hang">${active.hung ? '✅ Food hung' : '🐻 Hang food'}</button>` : ''}</div>
     <button data-act="pass">🥾 ${S.water >= U.cap(S) - 0.05 ? 'Pass it by' : 'Walk on'}</button></div>`;
 }
@@ -281,6 +287,8 @@ $('arrive').addEventListener('click', (ev) => {
   if (act === 'book') { trail.logbook(active.data); return; }
   if (act === 'fill') { const sick = U.fill(S, 99, true); toast(sick ? 'Stomach bug' : 'Bottles full', sick ? 'that water wanted treating; the next miles will be slow' : '', sick ? 6 : 3); arrivePanel(); return; }
   if (act === 'hang') { active.hung = true; arrivePanel(); return; }
+  if (act === 'fnap' || act === 'fsleep') { const h = act === 'fnap' ? 1.5 : 3; S.fktStop = (S.fktStop || 0) + h; S.hour = (S.hour + h) % 24; S.energy = Math.min(100, S.energy + (act === 'fnap' ? 22 : 55)); U.eat(S, 0.3, 0); toast(act === 'fnap' ? 'Power nap' : 'Three hours of sleep', fktLine(), 5); arrivePanel(); return; }
+  if (act === 'fire') { fireChat(); return; }
   S.done[active.data.m] = 1; show('arrive', false); $('bottom').style.visibility = '';
   if (act === 'pass') { mode = 'hike'; setWalking(true); return; }
   $('fade').style.opacity = 1;
@@ -300,15 +308,33 @@ $('camp').addEventListener('click', (ev) => {
   if (ev.target.id !== 'campGo' || !camp || camp.leaving) return;
   if (camp.type === 'sleep' && !camp.sleeping) { camp.sleeping = true; camp.t = 0; ev.target.disabled = true; $('campText').textContent = 'Sleeping… the stars wheel over the ridge.'; return; }
   if (camp.type === 'eat') U.eat(S, 0.5, 55);
+  if (camp.type === 'fire') { camp.leaving = true; $('fade').style.opacity = 1; setTimeout(() => { if (active) active.lit = false; camp = null; mode = 'hike'; show('camp', false); show('hud'); $('fade').style.opacity = 0; save(); }, 600); return; }
   leaveCamp();
+});
+function fireChat() {
+  S.done[active.data.m] = 1; show('arrive', false); $('bottom').style.visibility = '';
+  mode = 'camp'; camp = { type: 'fire', t: 0, from: S.hour, hours: 1 }; yawOff = pitchOff = 0; active.lit = true; show('hud', false); show('camp');
+  const line = () => CHAT[Math.floor(Math.random() * CHAT.length)];
+  const n = active.social?.count || 0;
+  $('camp').innerHTML = `<h2>By the fire at ${active.data.n}</h2><p id="campText">${n ? `${n} hiker${n > 1 ? 's' : ''} sit around the fire. ${line()}` : 'Nobody else is here. Just the fire and the trees.'}</p><div class="choices"><button id="campMore">Stay a while longer (1 hr)</button><button id="campGo">Head back to the trail</button></div>`;
+  $('camp').dataset.chat = '1';
+  S.meals += 0; save();
+}
+$('camp').addEventListener('click', (ev) => {
+  if (ev.target.id !== 'campMore' || !camp || camp.type !== 'fire') return;
+  S.hour = (S.hour + 1) % 24; if (S.hour < 1) S.day++;
+  U.rest(S, 6); S.energy = Math.min(100, S.energy + 4);
+  const n = active?.social?.count || 0;
+  $('campText').textContent = (n ? CHAT[Math.floor(Math.random() * CHAT.length)] : 'The fire pops. Stars start to show.') + ` (${clockText(S.hour)})`;
+  camp.from = S.hour;
 });
 function morning() {
   camp.sleeping = false; camp.type = 'done'; S.nights++;
   const fed = U.eat(S, 0.8, 0); S.energy = fed ? 100 : 70; U.rest(S, 20);
-  const rough = U.night(S, J.temperature(trail.date(), D.latAt(S.s), D.eleAt(S.s), 4, 0));
+  const rough = S.mode === 'peaceful' ? '' : U.night(S, J.temperature(trail.date(), D.latAt(S.s), D.eleAt(S.s), 4, 0));
   let text = fed ? 'Morning. Mist in the hollows and birds in the canopy.' : 'You slept hungry. Find a town soon.';
   const can = Gear.has(S, 'bear') && S.gear.bear.v === 'can';
-  if (bearCountry(active.data.m) && !can && !active.hung && Math.random() < 0.35 && S.food > 0) {
+  if (S.mode !== 'peaceful' && bearCountry(active.data.m) && !can && !active.hung && Math.random() < 0.35 && S.food > 0) {
     const lost = S.food * 0.6; S.food -= lost; text = `A bear got your food in the night: ${lost.toFixed(1)} lb gone.`;
     trail.note('A bear raided my food bag in the night.');
   } else trail.note(`Slept at ${active.data.n}.`);
@@ -329,7 +355,8 @@ function finish() {
   setWalking(false); mode = 'finish';
   const where = dir() > 0 ? 'Katahdin' : 'Springer Mountain';
   trail.note(`${S.name || 'I'} reached ${where}. 2,197.9 miles.`);
-  $('statsBox').innerHTML = `<h2>${where}. You made it, ${S.name || 'hiker'}.</h2><p>2,197.9 miles, day ${trail.day()} on the trail.</p>` + statsHTML(S, mile(), cfg.hpd, SHELTERS.length, trail.prog()) + '<div class="choices"><a class="coffee" href="https://buymeacoffee.com/Tonyispht" target="_blank" rel="noopener">☕ Buy me a coffee</a><button data-close>Take in the view</button></div>';
+  const fktBlock = S.type === 'fkt' ? (() => { const h = fktHours(), d = h / 24; return `<p><b>FKT time: ${fmtDH(h)}</b>${S.mode === 'peaceful' ? ' (peaceful mode)' : ''}</p><p>${d < REC_SUP ? 'That beats the supported record of 40d 18h 5m (Tara Dower, 2024).' : d < REC_UNS ? 'The supported record is 40d 18h 5m (Tara Dower, 2024). You beat the unsupported record of 54d 7h 48m (Heather Anderson, 2015).' : 'The records are 40d 18h 5m supported and 54d 7h 48m unsupported.'}</p>`; })() : '';
+  $('statsBox').innerHTML = `<h2>${where}. You made it, ${S.name || 'hiker'}.</h2><p>2,197.9 miles, day ${trail.day()} on the trail.</p>` + fktBlock + statsHTML(S, mile(), cfg.hpd, SHELTERS.length, trail.prog()) + '<div class="choices"><a class="coffee" href="https://buymeacoffee.com/Tonyispht" target="_blank" rel="noopener">☕ Buy me a coffee</a><button data-close>Take in the view</button></div>';
   show('statsBox');
 }
 
@@ -466,13 +493,21 @@ function drawProfile() {
   g.textAlign = 'right'; g.fillText('next 6 miles →', w - 6, 12);
 }
 
+// FKT clock: moving time plus every stop, against the records
+const REC_SUP = 40 + 18 / 24 + 5 / 1440, REC_UNS = 54 + 7 / 24 + 48 / 1440;
+const fmtDH = (h) => `${Math.floor(h / 24)}d ${Math.floor(h % 24)}h ${String(Math.floor((h % 1) * 60)).padStart(2, '0')}m`;
+const fktHours = () => S.hikerSec / 3600 + (S.fktStop || 0);
+function fktLine() {
+  const h = fktHours(), prog = trail.prog() / D.META.total, pace = prog > 0.002 ? h / prog : 0;
+  return `⏱ ${fmtDH(h)}${pace ? ` · on pace for ${(pace / 24).toFixed(1)} d (record ${REC_SUP.toFixed(1)} d)` : ''}`;
+}
 function hud() {
   trail.refresh();
   const m = mile(), d = dir(), ft = Math.round(D.eleAt(S.s) * 3.28084), g = D.gradeAt(S.s) * d * 100;
   const prog = trail.prog(), total = D.META.total;
   $('mile').innerHTML = `${m.toFixed(2)} <small>mi ${d > 0 ? '▲N' : '▼S'}</small>`;
   const e = estimates(S, prog, cfg.hpd);
-  $('right').innerHTML = `${ft.toLocaleString()} ft · ${g >= 0.5 ? '↗' : g <= -0.5 ? '↘' : '→'} ${Math.abs(g).toFixed(0)}%<br>Day ${trail.day()} · ${J.fmtDate(trail.date())} · ${clockText(S.hour)}<br>${Math.round(tempNow)}°F · ${J.seasonName(seasonNow)} · ${D.stateAt(m)}<br>${BIOME_NAME[lastBio] || ''}`;
+  $('right').innerHTML = `${ft.toLocaleString()} ft · ${g >= 0.5 ? '↗' : g <= -0.5 ? '↘' : '→'} ${Math.abs(g).toFixed(0)}%<br>Day ${trail.day()} · ${J.fmtDate(trail.date())} · ${clockText(S.hour)}<br>${Math.round(tempNow)}°F · ${J.seasonName(seasonNow)} · ${D.stateAt(m)}<br>${BIOME_NAME[lastBio] || ''}${S.type === 'fkt' ? '<br>' + fktLine() : ''}`;
   const [from, to] = J.doneSpan(S, m, total);
   $('fill').style.left = (from / total * 100).toFixed(3) + '%';
   $('fill').style.width = ((to - from) / total * 100).toFixed(3) + '%';
@@ -602,7 +637,7 @@ function step(dt) {
   camera.updateMatrixWorld();
   farCam.position.copy(camera.position); farCam.quaternion.copy(camera.quaternion); farCam.updateMatrixWorld();
 
-  if (active) active.tick(t, night);
+  if (active) { active.tick(t, night); active.social?.tick(dt, t, night); }
   trail.tick(t, dt);
   for (const o of sites.values()) o.tick(t, night);
   // shadows follow the hiker

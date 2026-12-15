@@ -37,6 +37,7 @@ export const PRESETS = {
   light: { name: 'Ultralight', water: 2, list: 'backpack:frameless shelter:tarp bag:quilt pad:foam spoon filter rain warm poles lamp phone' },
   budget: { name: 'Shoestring', water: 3, list: 'backpack:thrift shelter:budget bag:synth pad:foam stove:alcohol pot:big spoon filter:drops rain:poncho warm:fleece clothes:socks poles:stick lamp bear map' },
   comfort: { name: 'All the comforts', water: 4, list: 'backpack:hauler shelter bag pad stove pot spoon knife:fixed filter:pump rain warm hat clothes camp poles lamp aid bear:can trowel map phone power camera notebook luxury' },
+  fkt: { name: 'FKT vest', water: 1.5, list: 'backpack:frameless filter:squeeze rain:jacket lamp phone' },
   empty: { name: 'Empty pack', water: 1, list: '' }
 };
 export function preset(S, key) {

@@ -2,6 +2,7 @@
 // with hair, hat, eyes, pack and poles. Every figure faces its own +z with its feet at y = 0.
 import * as THREE from 'three';
 import { people, shapePoints, bodyNormals, pivot, point } from './body.js';
+import { Physics } from './physics.js';
 import * as W from './wear.js';
 import { paint, canvasTex, detail } from './paint.js';
 import { buildPack, buildPoles, buildStraps, packLayout } from './pack.js';
@@ -201,7 +202,7 @@ export class Person {
     const N = bodyNormals(P);
     if (young) smoothNormals(D, N);
     else if (smoothBra) smoothNormals(D, N, braWeight);
-    this.P = P;
+    this.P = P; this.D = D;
     const rig = this.rig = new THREE.Group(); this.group.add(rig);
     // skeleton: every bone starts unrotated at its joint, so poses are plain rotations
     const piv = D.bones.map((b) => pivot(P, b.name, new THREE.Vector3()));
@@ -231,16 +232,17 @@ export class Person {
     };
     const fabric = (kind, rough = 0.85, key = kind, ns = 0.16) => mat('standard', { roughness: rough, normalMap: detailMap(kind), normalScale: new THREE.Vector2(ns, ns), side: THREE.DoubleSide }, null, key);
     // clothes, inside out
-    const top = look.top?.kind || 'shell', bot = look.bottom?.kind || 'pants', shoes = look.shoes?.kind || 'boots';
+    const top = look.top?.kind || 'shell', bot0 = look.bottom?.kind || 'pants', bot = W.baseBottom(bot0), shoes = look.shoes?.kind || 'boots';
     const pack = this.packSpec = opts.pack || null;
     const loose = (look.size ?? 0.5) * 0.004;
     if (bot === 'shorts' || look.socks) layer('socks', W.region('socks', look, M), () => 0.0018, W.flatPainter(look.socks || '#8a8478', 0.08, 300), fabric('knit', 0.95, 'socks'), { smooth: 1 });
     layer('shoes', W.region('shoes', look, M), (i) => { const low = NP0[i * 3 + 1] - (M.L.hips.y - 0.87), toe = Math.max(0, F.s[i] - M.ball); return (shoes === 'boots' ? 0.012 : 0.008) + Math.max(0, 0.035 - low) * 0.35 + toe * 0.12; }, W.shoePainter(look, M), fabric('leather', 0.75, 'shoes', 0.1), { smooth: 12 });
-    const bottomThick = (i) => { const c = F.chain[i]; if (bot === 'leggings') return 0.0025; return c >= 4 ? 0.007 + loose + Math.max(0, F.s[i] - M.knee) * (bot === 'shorts' ? 0 : 0.035) + (bot === 'shorts' ? 0.006 : 0) : 0.006 + loose; };
+    const baggy = bot0 === 'baggy' ? 0.011 : bot0 === 'runshorts' ? -0.003 : bot0 === 'cargo' ? 0.006 : 0;
+    const bottomThick = (i) => { const c = F.chain[i]; if (bot === 'leggings') return 0.0025; return c >= 4 ? baggy + 0.007 + loose + Math.max(0, F.s[i] - M.knee) * (bot === 'shorts' ? 0 : 0.035) + (bot === 'shorts' ? 0.006 : 0) : 0.006 + loose; };
     layer('bottom', W.region('bottom', look, M), bottomThick, W.bottomPainter(look, M), fabric(bot === 'leggings' ? 'knit' : 'twill', 0.9, 'bottom'), { smooth: bot === 'leggings' ? 2 : 6, bridge: bot === 'leggings' ? 1 : 3 });
     if (look.gaiters) layer('gaiters', W.region('gaiters', look, M), () => 0.02, W.flatPainter(look.gaiterColor || '#2b2f2c', 0.1, 40), fabric('ripstop', 0.7, 'gaiters'), { smooth: 6 });
     const topThick = (i) => {
-      const c = F.chain[i], base = { shell: 0.015, fleece: 0.017, hoody: 0.01, tee: 0.009, tank: 0.008 }[top] + loose * 2;
+      const c = F.chain[i], base = { shell: 0.015, fleece: 0.017, hoody: 0.01, tee: 0.009, tank: 0.008, buttonup: 0.009, longsleeve: 0.006, crop: 0.008 }[top] + loose * 2;
       if (c === 1) return base * 0.8 + (top === 'hoody' && NP0[i * 3 + 2] < M.L.neck.z ? 0.02 : 0);
       if (c === 0 && NP0[i * 3 + 1] < M.waistY) return base + 0.004;
       return base;
@@ -296,10 +298,12 @@ export class Person {
     let minY = 1e9; for (let i = 0; i < D.NB; i++) minY = Math.min(minY, P[i * 3 + 1]);
     this.footY = minY; rig.position.y = -minY + (shoes === 'boots' ? 0.014 : 0.011);
     this.height = point(P, 'top', new THREE.Vector3()).y - minY;
-    this.gait = new Gait(this); tick('done');
+    this.gait = new Gait(this);
+    try { this.phys = new Physics(this, look); } catch (e) { console.warn('physics off', e); }
+    tick('done');
     this.group.traverse((o) => { if (o.isMesh) { o.castShadow = o.castShadow !== false; o.receiveShadow = true; } });
   }
-  update(dt, st) { this.gait.update(dt, st); }
+  update(dt, st) { this.gait.update(dt, st); if (this.phys) this.phys.update(dt, st || {}); }
   dispose() {
     this.group.traverse((o) => { if (o.geometry) o.geometry.dispose(); const ms = o.material ? [].concat(o.material) : []; for (const m of ms) { if (m.map) m.map.dispose(); m.dispose(); } });
     this.group.removeFromParent();

@@ -24,6 +24,10 @@ Bodies come from the [MakeHuman](http://www.makehumancommunity.org/) base mesh, 
 - **Your pack:** every item is optional, with its own kind, weight and price. Add your own things, start from a preset or from nothing, and choose whether going without changes anything besides weight. Menus stay open while you keep walking.
 - **Logistics:** water sources and resupply towns at their trail miles, food, water and pack weight to manage, blisters and moleskin.
 - **Culture:** shelter logbooks to read and sign, trail magic, recurring hikers, a photo journal you can save.
+- **Towns and road crossings:** 71 real crossings. Walk in, road walk, thumb a ride or call a hostel shuttle. In town: grocery, restaurant, a real hostel or motel, and the outfitter where one exists (Mountain Crossings, Outdoor 76, Mt. Rogers Outfitters and others). Hostel names and prices come from The Trek and change often, so verify before a real hike.
+- **Shelters:** hang out by the fire with other hikers. Evenings are crowded and tents ring the shelter.
+- **Style:** Peaceful (no challenges, free everything) or Challenge. Hiker type Standard or FKT runner, timed against the records (40d 18h 5m supported, 54d 7h 48m unsupported).
+- **People:** many more clothes and patterns, long beards, and hair, beards and clothing that move.
 - **Challenges:** seasons and daylight that follow your start date, snow, black bears, moose and wrong turns.
 
 Town miles come from The Trek's resupply list. Water points come from the Georgia Appalachian Trail Club, the National Park Service (Shenandoah and A.T. bridges) and shelter sites. Where no public data exists for more than 9 miles, the game adds a trickle and labels it as not mapped. Hikers, logbook entries and encounter locations are invented. The scene is drawn 1.6 times taller than life so slopes read as they feel; on-screen elevation, grade and climb are true.

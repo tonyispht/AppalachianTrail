@@ -2,6 +2,11 @@
 // (a signed function, > 0 inside) plus a painter for its texture.
 import { people } from './body.js';
 import { fbm3, vnoise3, hash3, smooth, clamp01, rgb, mix3 } from './noise.js';
+import { pattern } from './patterns.js';
+
+// garments that share another garment's cut
+export const BASE_BOTTOM = { runshorts: 'shorts', baggy: 'shorts', capri: 'pants', cargo: 'pants' };
+export const baseBottom = (k) => BASE_BOTTOM[k] || k;
 
 const SX = (i) => people().neutral[i * 3], SY = (i) => people().neutral[i * 3 + 1], SZ = (i) => people().neutral[i * 3 + 2];
 const F = () => people().feat;
@@ -24,14 +29,14 @@ export function region(kind, look, M) {
   const top = look.top?.kind || 'shell', bot = look.bottom?.kind || 'pants', shoe = look.shoes?.kind || 'boots';
   switch (kind) {
     case 'top': {
-      const sleeve = { shell: M.wrist - 0.012, fleece: M.wrist - 0.015, hoody: M.wrist + 0.004, tee: M.elbow * 0.48, tank: -1 }[top];
-      const collar = { shell: 0.055, fleece: 0.045, hoody: 0.035, tee: -0.035, tank: -0.045 }[top];
-      const hem = M.L.hips.y + { shell: -0.065, fleece: -0.045, hoody: -0.03, tee: -0.01, tank: -0.005 }[top];
+      const sleeve = { shell: M.wrist - 0.012, fleece: M.wrist - 0.015, hoody: M.wrist + 0.004, tee: M.elbow * 0.48, tank: -1, buttonup: M.wrist - 0.004, longsleeve: M.wrist + 0.002, crop: M.elbow * 0.48 }[top];
+      const collar = { shell: 0.055, fleece: 0.045, hoody: 0.035, tee: -0.035, tank: -0.045, buttonup: 0.042, longsleeve: -0.03, crop: -0.035 }[top];
+      const hem = M.L.hips.y + { shell: -0.065, fleece: -0.045, hoody: -0.03, tee: -0.01, tank: -0.005, buttonup: -0.045, longsleeve: -0.02, crop: 0.1 }[top];
       return (x, y, z, c, s, a) => {
         if (c === 0 || c >= 4) {
           let f = y - hem;
           if (top === 'tank' && y > M.chestY - 0.03) f = Math.min(f, 0.085 - Math.abs(x) + (y - M.chestY) * -0.4 + (z > 0 ? 0 : 0.015));
-          if ((top === 'tee' || top === 'tank') && z > 0) f = Math.min(f, (M.neckY - 0.06 - y) + Math.abs(x) * 0.6);
+          if ((top === 'tee' || top === 'tank' || top === 'crop' || top === 'longsleeve') && z > 0) f = Math.min(f, (M.neckY - 0.06 - y) + Math.abs(x) * 0.6);
           return c >= 4 ? Math.min(f, 0.25 - s) : f;
         }
         if (c === 1) { let f = M.neckY + collar - y; if (z > 0.02 && top !== 'shell') f = Math.min(f, M.neckY + collar - 0.025 - y + Math.abs(x) * 0.5); return f; }
@@ -40,14 +45,14 @@ export function region(kind, look, M) {
       };
     }
     case 'bottom': {
-      const cuff = { pants: M.ankle + 0.005, convertible: M.ankle + 0.005, leggings: M.ankle - 0.01, shorts: M.knee * 0.62 }[bot];
+      const cuff = { pants: M.ankle + 0.005, cargo: M.ankle + 0.005, convertible: M.ankle + 0.005, leggings: M.ankle - 0.01, shorts: M.knee * 0.62, runshorts: M.knee * 0.4, baggy: M.knee * 0.97, capri: M.knee + (M.ankle - M.knee) * 0.58 }[bot];
       return (x, y, z, c, s) => c >= 4 ? Math.min(cuff - s, M.waistY - y) : c === 0 ? M.waistY - y : -1;
     }
     case 'shoes': {
       const h = shoe === 'boots' ? 0.135 : 0.045;
       return (x, y, z, c, s, a) => c >= 4 ? s - (M.ankle - h + (shoe === 'runners' ? Math.max(0, -Math.cos(a)) * 0.025 : 0)) : -1;
     }
-    case 'socks': return (x, y, z, c, s) => c >= 4 ? s - (M.ankle - (look.bottom?.kind === 'shorts' ? 0.14 : 0.1)) : -1;
+    case 'socks': return (x, y, z, c, s) => c >= 4 ? s - (M.ankle - (baseBottom(look.bottom?.kind) === 'shorts' ? 0.14 : 0.1)) : -1;
     case 'gaiters': return (x, y, z, c, s) => c >= 4 ? Math.min(s - (M.ankle - 0.19), M.ankle + 0.035 - s) : -1;
     case 'gloves': return (x, y, z, c, s) => (c === 2 || c === 3) ? Math.min(s - (M.wrist - 0.025), M.wrist + (M.tip - M.wrist) * 0.5 - s) : -1;
     case 'bandana': return (x, y, z, c) => c === 1 || c === 0 ? Math.min(y - (M.neckY - 0.015), M.neckY + 0.035 - y) : -1;
@@ -243,7 +248,7 @@ export function tattooPainters(look, M) {
 /* ---------- fabrics ---------- */
 // panels, seams, zips, pockets and wear, all from where the texel sits on the body
 export function topPainter(look, M) {
-  const t = look.top || {}, kind = t.kind || 'shell', main = rgb(t.color || '#b8572e'), acc = rgb(t.accent || t.color || '#4f6577');
+  const t = look.top || {}, kind = t.kind || 'shell', main = rgb(t.color || '#b8572e'), acc = rgb(t.accent || t.color || '#4f6577'), pat = t.pattern && t.pattern !== 'none' ? t.pattern : null;
   const zipC = mix3(main, [20, 20, 22], 0.75), L = M.L;
   return (i, T, o) => {
     const x = T.x[i], y = T.y[i], z = T.z[i], c = T.ch[i], s = T.s[i];
@@ -261,7 +266,8 @@ export function topPainter(look, M) {
       if (c === 0 || c === 1) seam = Math.max(seam, 1 - smooth(0, 0.0025, Math.abs(y - yoke)));
       if (onArm) seam = Math.max(seam, 1 - smooth(0, 0.003, Math.abs(s - (M.elbow - 0.03))));
     }
-    if (kind === 'hoody' || kind === 'tee' || kind === 'tank') {
+    if (pat) col = pattern(pat, T, i, main, acc, M);
+    if (kind === 'hoody' || kind === 'tee' || kind === 'tank' || kind === 'buttonup' || kind === 'longsleeve' || kind === 'crop') {
       const h = vnoise3(x * 400, y * 90, z * 400); col = mix3(col, [255, 255, 255], (h - 0.5) * 0.12);
     }
     shade(o, col, 1);
@@ -292,30 +298,36 @@ export function topPainter(look, M) {
     if (c === 0 && y < M.hemY + 0.018) shade(o, o, 0.88);
     if (seam) shade(o, o, 1 - seam * 0.3);
     // hood bunched at the back of the neck
+    if (kind === 'buttonup' && z > 0 && (c === 0 || c === 1)) {                       // button placket, buttons and two chest pockets
+      if (Math.abs(x) < 0.0045) shade(o, o, 0.78);
+      if (Math.abs(x) < 0.0016 && Math.abs(((y * 95) % 1) - 0.5) < 0.18 && y > M.hemY + 0.05) blend(o, [235, 232, 220], 0.7);
+      for (const px of [-0.075, 0.075]) { const du = Math.abs(x - px), dv = y - (M.chestY + 0.02); if (du < 0.036 && dv > -0.05 && dv < 0.05 && (du > 0.033 || dv < -0.047 || dv > 0.047)) shade(o, o, 0.8); }
+    }
     if (kind === 'hoody' && c === 1 && z < L.neck.z) shade(o, o, 0.9 + vnoise3(x * 200, y * 200, 0) * 0.1);
   };
 }
 export function bottomPainter(look, M) {
-  const b = look.bottom || {}, kind = b.kind || 'pants', main = rgb(b.color || '#55583f'), acc = mix3(main, [20, 20, 20], 0.35);
+  const b = look.bottom || {}, kind0 = b.kind || 'pants', kind = baseBottom(kind0), main = rgb(b.color || '#55583f'), acc = b.pattern && b.pattern !== 'none' ? rgb(b.accent || '#f2c94c') : mix3(main, [20, 20, 20], 0.35), pat = b.pattern && b.pattern !== 'none' ? b.pattern : null, cuffS = { runshorts: M.knee * 0.4, baggy: M.knee * 0.97, capri: M.knee + (M.ankle - M.knee) * 0.58 }[kind0];
   return (i, T, o) => {
     const x = T.x[i], y = T.y[i], z = T.z[i], c = T.ch[i], s = T.s[i], ca = T.ca[i], sa = T.sa[i];
     let col = main;
+    if (pat) col = pattern(pat, T, i, main, acc, M);
     // reinforced knees, seat and cuffs
-    if (c >= 4 && kind !== 'shorts' && kind !== 'leggings' && Math.abs(s - M.knee) < 0.085 && ca > 0.2) col = acc;
-    if (c >= 4 && kind === 'pants' && s > M.ankle - 0.06 && ca < -0.2) col = acc;
+    if (!pat && c >= 4 && kind !== 'shorts' && kind !== 'leggings' && Math.abs(s - M.knee) < 0.085 && ca > 0.2) col = acc;
+    if (!pat && c >= 4 && kind === 'pants' && kind0 !== 'capri' && s > M.ankle - 0.06 && ca < -0.2) col = acc;
     shade(o, col, 1);
     shade(o, o, 0.9 + fbm3(x * 12, y * 12, z * 12, 3) * 0.17);
     if (c >= 4) {
       // outer seam and a cargo pocket on each thigh
       if (Math.abs(sa - 1) < 0.004 || Math.abs(ca + 1) < 0.003) shade(o, o, 0.75);
-      if (kind !== 'leggings' && sa > 0.55 && s > M.knee * 0.33 && s < M.knee * (kind === 'shorts' ? 0.6 : 0.78)) {
-        const edge = Math.min(sa - 0.55, s - M.knee * 0.33, M.knee * (kind === 'shorts' ? 0.6 : 0.78) - s);
+      if (kind0 !== 'runshorts' && kind !== 'leggings' && sa > 0.55 && s > M.knee * 0.33 && s < M.knee * (kind === 'shorts' ? (kind0 === 'baggy' ? 0.8 : 0.6) : 0.78)) {
+        const edge = Math.min(sa - 0.55, s - M.knee * 0.33, M.knee * (kind === 'shorts' ? (kind0 === 'baggy' ? 0.8 : 0.6) : 0.78) - s);
         shade(o, o, edge < 0.006 ? 0.72 : 0.96);
         if (Math.abs(s - M.knee * 0.4) < 0.004) shade(o, o, 0.7);
       }
       if (kind === 'convertible' && Math.abs(s - M.knee * 0.78) < 0.003) shade(o, o, 0.45);
       // cuffs and dust
-      const cuff = kind === 'shorts' ? M.knee * 0.62 : M.ankle;
+      const cuff = cuffS ?? (kind === 'shorts' ? M.knee * 0.62 : M.ankle);
       if (s > cuff - 0.02) shade(o, o, 0.85);
       if (s > M.knee) blend(o, [120, 100, 75], smooth(M.knee, M.ankle, s) * 0.18);
       if (kind === 'leggings') shade(o, o, 0.95 + sa * 0.05);

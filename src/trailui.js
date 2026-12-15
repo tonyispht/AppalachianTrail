@@ -10,11 +10,14 @@ import { bear, moose, cooler, post } from './critters.js';
 import { hiker } from './people/crowd.js';
 import { groundH } from './world.js';
 import { clamp } from './util.js';
+import { TOWNS, PRICE } from './towns.js';
+import { fktLook } from './people/looks.js';
 
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 const row = (a, b) => `<div class="row"><span>${a}</span><b>${b}</b></div>`;
 const LEVEL = ['limited resupply', 'partial resupply', 'full resupply'], FOOD_CAP = [4, 8, 14];
+const SKIP_CALM = new Set(['bear', 'moose', 'fork']);
 const STANDOFF = { hiker: 3.2, magic: 3.4, fork: 4.5, bear: 12, moose: 17 };
 
 export function createTrail(G) {
@@ -44,6 +47,7 @@ export function createTrail(G) {
   const sun = () => J.sun(date(), D.latAt(S().s));
   const key = (e) => `${e.kind}:${e.id || e.m}:${S().leg}`;
   const you = () => S().name || 'friend';
+  const calm = () => S().mode === 'peaceful';
 
   /* ---------- journal ---------- */
   let photos = {};
@@ -93,22 +97,28 @@ export function createTrail(G) {
   function setup(begin, form = {}) {
     const st = S(), name = form.name || st.name || C.NAMES[Math.floor(Math.random() * C.NAMES.length)];
     Gear.ensure(st);
-    const f = { route: 'nobo', mpd: 16, days: 4, ...form };
+    const f = { route: 'nobo', mpd: 16, days: 4, mode: st.mode || 'challenge', kind: st.type || 'hiker', cash: st.cash0 || 1500, ...form };
     sheet(`<h2>Plan your thru-hike</h2>
       <label class="opt"><span>Trail name</span><span><input id="su_name" maxlength="18" value="${esc(name)}"> <button data-s="dice" title="Another name">🎲</button></span></label>
       <label class="opt"><span>Direction</span><select id="su_route">${Object.entries(J.ROUTES).map(([k, v]) => `<option value="${k}">${v}</option>`).join('')}</select></label>
       <label class="opt"><span>Start date</span><input id="su_date" type="date" value="${J.DEFAULT_START.nobo}"></label>
-      <label class="opt"><span>Calendar pace</span><select id="su_mpd">${[6, 8, 10, 12, 14, 16, 18, 20].map((n) => `<option value="${n}"${n === 16 ? ' selected' : ''}>${n} miles a day</option>`).join('')}</select></label>
+      <label class="opt"><span>Hiker type</span><select id="su_kind"><option value="hiker">Thru-hiker: the whole trail at your own pace</option><option value="fkt">FKT runner: Fastest Known Time, the whole trail as fast as you can</option></select></label>
+      <label class="opt"><span>Style of hike</span><select id="su_mode"><option value="peaceful">Peaceful: no eating, drinking, blisters or bears. Just walk.</option><option value="challenge">Challenge: food, water, feet, weather and wildlife all matter</option></select></label>
+      <label class="opt" id="su_cashrow"><span>Spending money</span><select id="su_cash">${[500, 1000, 1500, 2500, 4000].map((n) => `<option value="${n}">$${n.toLocaleString()}</option>`).join('')}</select></label>
+      <label class="opt" id="su_mpdrow"><span>Calendar pace</span><select id="su_mpd">${[6, 8, 10, 12, 14, 16, 18, 20].map((n) => `<option value="${n}"${n === 16 ? ' selected' : ''}>${n} miles a day</option>`).join('')}</select></label>
+      <p id="su_fkt" class="note hidden">The record for the whole trail, with a crew and pacers, is 40 days 18 hours 5 minutes (Tara Dower, 2024); the unsupported record is 54 days 7 hours 48 minutes (Heather “Anish” Anderson, 2015). You carry a small vest pack, meet your crew at road crossings, and sleep in short naps. The clock runs on your moving time plus every stop.</p>
       <button data-s="look" style="width:100%;margin-bottom:6px">👤 Your hiker: looks, clothes and tattoos</button>
       <button data-s="gear" style="width:100%">🎒 Choose your gear · ${Gear.totals(st).lb.toFixed(1)} lb · $${Math.round(Gear.totals(st).cost).toLocaleString()}</button>
       <p id="su_warn" class="warn"></p>
       <p>The season, daylight and weather follow your start date and calendar pace. Carry as much or as little as you like.</p>
       <div class="choices"><button data-s="go" class="primary">Start at the trailhead</button></div>`);
-    const val = () => ({ route: $('su_route').value, start: $('su_date').value || J.DEFAULT_START[$('su_route').value], mpd: +$('su_mpd').value });
+    const val = () => ({ route: $('su_route').value, start: $('su_date').value || J.DEFAULT_START[$('su_route').value], mpd: $('su_kind').value === 'fkt' ? 54 : +$('su_mpd').value, mode: $('su_mode').value, kind: $('su_kind').value, cash: +$('su_cash').value });
+    const kindUi = () => { const k = $('su_kind').value === 'fkt'; $('su_fkt').classList.toggle('hidden', !k); $('su_mpdrow').classList.toggle('hidden', k); $('su_cashrow').classList.toggle('hidden', $('su_mode').value === 'peaceful' || k); };
     const check = () => { const v = val(); $('su_warn').textContent = J.warnings(v.route, v.start, v.mpd, TOTAL).join(' '); };
     $('su_route').onchange = () => { $('su_date').value = J.DEFAULT_START[$('su_route').value]; check(); };
     $('su_date').onchange = $('su_mpd').onchange = check;
-    $('su_route').value = f.route; $('su_mpd').value = f.mpd; if (f.start) $('su_date').value = f.start;
+    $('su_kind').onchange = $('su_mode').onchange = () => { kindUi(); check(); };
+    $('su_route').value = f.route; $('su_mpd').value = f.mpd >= 20 && f.kind === 'fkt' ? 16 : f.mpd; $('su_mode').value = f.mode; $('su_kind').value = f.kind; $('su_cash').value = f.cash; kindUi(); if (f.start) $('su_date').value = f.start;
     check();
     sacts.gear = () => {
       const keep = { ...val(), name: $('su_name').value, days: f.days };
@@ -119,10 +129,12 @@ export function createTrail(G) {
     sacts.dice = () => { $('su_name').value = C.NAMES[Math.floor(Math.random() * C.NAMES.length)]; };
     sacts.go = () => {
       const v = val(), t = S();
-      Object.assign(t, v, { name: $('su_name').value.trim() || 'Wanderer', leg: 1, back: false, retraced: 0, s: J.startMile(v.route, TOTAL) * MI });
-      t.water = t.waterCap; t.food = f.days * 2;
+      const { kind, cash, ...rest } = v;
+      Object.assign(t, rest, { name: $('su_name').value.trim() || 'Wanderer', type: kind, cash: v.mode === 'peaceful' ? 0 : kind === 'fkt' ? 0 : cash, cash0: cash, fktStop: 0, leg: 1, back: false, retraced: 0, s: J.startMile(v.route, TOTAL) * MI });
+      if (kind === 'fkt') { Gear.preset(t, 'fkt'); t.look = fktLook(t.look); t.fkt = { t0: 0 }; t.hikerSec = 0; t.fktStop = 0; t.food = 4; }
+      t.water = t.waterCap; if (kind !== 'fkt') t.food = f.days * 2;
       closeSheet();
-      note(`${t.name} set out ${v.route === 'sobo' ? 'from Katahdin, heading south' : v.route === 'flip' ? 'north from Harpers Ferry' : 'north from Springer Mountain'}.`);
+      note(`${t.name}${kind === 'fkt' ? ', a fastest-known-time runner,' : ''} set out ${v.route === 'sobo' ? 'from Katahdin, heading south' : v.route === 'flip' ? 'north from Harpers Ferry' : 'north from Springer Mountain'}.`);
       begin();
     };
   }
@@ -134,7 +146,7 @@ export function createTrail(G) {
     const m = mile(), w = nextOf(water, m), t = nextOf(townList, m);
     return { water: w && { name: w[1], mi: Math.abs(w[0] - m) }, town: t && { name: t[1], mi: Math.abs(t[0] - m), level: t[2] } };
   }
-  const drink = (litres, msg) => done(U.fill(S(), litres, true) ? ['Stomach bug', 'that water wanted treating; the next miles will be slow'] : msg);
+  const drink = (litres, msg) => done(U.fill(S(), litres, !calm()) ? ['Stomach bug', 'that water wanted treating; the next miles will be slow'] : msg);
   function atWater(e) {
     const st = S(), cap = U.cap(st);
     if (st.water > cap * 0.55) return;
@@ -146,6 +158,117 @@ export function createTrail(G) {
     ]);
   }
   function atTown(e) {
+    const st = S(), T = TOWNS[e.m];
+    if (!T) return atTownBasic(e);
+    if (st.type === 'fkt') return crewStop(e, T);
+    const name = T.name || e.name, calmMode = calm();
+    const usd = (n) => (calmMode ? 'free' : n > 0 ? '$' + Math.round(n) : 'donation');
+    const pay = (n) => { if (calmMode || n <= 0) return true; if ((st.cash ?? 0) < n) return false; st.cash -= n; return true; };
+    const fmtMin = (m) => (m < 90 ? `${Math.round(m)} min` : `${(m / 60).toFixed(1)} hours`);
+    const shuttleFee = Math.round(PRICE.shuttleBase + T.to * PRICE.shuttlePerMi);
+    const foodPrice = [18, 15, 12][e.level], cap = FOOD_CAP[e.level];
+    let how = 'trail', ride = 0;
+    note(`Reached the road at ${T.cross}.`);
+
+    /* getting to town */
+    function crossing(msg) {
+      const fits = T.how === 'trail';
+      ask('🛣️ ' + esc(T.cross), `<p><b>${esc(name)}</b> is ${fits ? 'right on the trail' : `${T.to} mile${T.to === 1 ? '' : 's'} from here`} · ${LEVEL[e.level]}.</p>${msg ? `<p class="good">${msg}</p>` : ''}
+        <p><small>${esc(T.groc.join(', '))}${T.outfit ? ' · outfitter: ' + esc(T.outfit[0]) : ''}${T.hostels.length ? ' · lodging: ' + esc(T.hostels.map((h) => h[0]).join(', ')) : ''}</small></p>`, [
+        ...(fits ? [[`🚶 Walk into ${esc(name)}`, () => enter('trail')]] : [
+          [`🚶 Road walk (${T.to} mi, about ${fmtMin(T.to / 3 * 60)} each way)`, () => enter('walk')],
+          [`👍 Stick out a thumb (${T.to} mi)`, thumb],
+          ...(T.shuttle ? [[`📞 Call a hostel shuttle (${usd(shuttleFee)} round trip)`, () => { if (!pay(shuttleFee)) return crossing('Not enough cash for the shuttle.'); enter('shuttle'); }]] : [])
+        ]),
+        ['🥾 Stay on the trail', () => done()]
+      ]);
+    }
+    function thumb() {
+      const hr = st.hour, dark = hr < 6 || hr > 20.5;
+      const p = clamp(0.58 - T.to * 0.011 - (dark ? 0.3 : 0) - G.rain() * 0.15, 0.1, 0.8), wait = 6 + Math.random() * 22;
+      G.passTime(wait / 60);
+      if (Math.random() < p) { ride = wait; enter('hitch'); }
+      else crossing(`${Math.round(wait)} minutes of passing cars${dark ? ' in the dark' : ''}. Nobody stops.`);
+    }
+    function enter(h) {
+      how = h;
+      if (h === 'walk') { G.passTime(T.to / 3); if (!calmMode) { U.walk(st, T.to, 0, temp(), 0); st.hiked += T.to * MI * 0.0; st.energy = Math.max(0, st.energy - T.to * 3); } note(`Road-walked ${T.to} miles into ${name}.`); }
+      else if (h === 'hitch') { G.passTime(0.1 + T.to / 40); note(`Hitched into ${name}${ride ? ` after ${Math.round(ride)} minutes of waiting` : ''}.`); }
+      else if (h === 'shuttle') { G.passTime(0.1 + T.to / 35); note(`A hostel shuttle took me into ${name}.`); }
+      else G.passTime(0.1);
+      hub(h === 'hitch' ? 'A kind driver gave you a lift.' : h === 'shuttle' ? 'The shuttle driver says to call when you are ready.' : '');
+    }
+
+    /* in town */
+    const cashLine = () => (calmMode ? '' : ` · 💵 $${Math.round(st.cash ?? 0)}`);
+    const stats = () => `<p>🥪 ${st.food.toFixed(1)} lb of ${cap} · 🎒 ${U.weight(st).toFixed(0)} lb · 🦶 ${Math.round(100 - st.blisters)}% · ⚡ ${Math.round(st.energy)}%${cashLine()}</p>`;
+    function hub(msg) {
+      ask('🏘️ ' + esc(name), `<p>${esc(T.cross)} · ${LEVEL[e.level]}.</p>${stats()}${msg ? `<p class="good">${msg}</p>` : ''}`, [
+        ['🛒 Grocery store', () => grocery()],
+        [`🍔 Eat at a restaurant (${usd(PRICE.meal)})`, () => { if (!pay(PRICE.meal)) return hub('Not enough cash for a meal.'); st.energy = 100; st.meals++; G.passTime(1); hub(T.treat === 'half-gallon' ? 'A burger, fries and a slice of pie.' : 'A burger, fries and most of a pie.'); }],
+        ['🛏️ Hostel or motel', () => lodging()],
+        ...(T.outfit ? [[`🏬 ${esc(T.outfit[0])}`, () => outfitter()]] : []),
+        ['🥾 Back to the trail', leaveTown]
+      ]);
+    }
+    function grocery(msg) {
+      const room = cap - st.food, days = [2, 4, 6].filter((d) => d * 2 <= room + 0.01);
+      ask('🛒 ' + esc(T.groc[0]), `<p>${esc(T.groc.join(' · '))}</p>${e.level < 2 ? '<p><small>The shelves here are thin.</small></p>' : ''}${stats()}${msg ? `<p class="good">${msg}</p>` : ''}`, [
+        ...days.map((d) => [`Buy ${d} days of food (${d * 2} lb, ${usd(d * foodPrice)})`, () => { if (!pay(d * foodPrice)) return grocery('Not enough cash for that much.'); st.food = Math.min(cap, st.food + d * 2); grocery(`${d} days of food in the bag.`); }]),
+        ...(room < 1.9 ? [['Your food bag is full', () => grocery()]] : []),
+        [`🩹 Moleskin and tape (${usd(PRICE.moleskin)})`, () => { if (!pay(PRICE.moleskin)) return grocery('Not enough cash.'); st.kits = Math.min(6, st.kits + 3); grocery('Three patches in the hip belt.'); }],
+        ...(T.treat === 'half-gallon' ? [[`🍦 Half-gallon ice cream challenge (${usd(PRICE.ice * 3)})`, () => { if (!pay(PRICE.ice * 3)) return grocery('Not enough cash.'); st.energy = Math.min(100, st.energy + 35); G.passTime(0.5); note('Finished the half-gallon ice cream challenge at Pine Grove Furnace.'); grocery('A half-gallon of ice cream, a wooden spoon and a long sit on the porch. Done.'); }]] : []),
+        ['⬅️ Back', () => hub()]
+      ]);
+    }
+    function lodging(msg) {
+      ask('🛏️ Where to sleep', `<p>${T.hostels.length ? 'Real places hikers stay here. Check before a real hike: hostels change hands often.' : 'Nothing to rent here. You can camp behind the store.'}</p>${stats()}${msg ? `<p class="good">${msg}</p>` : ''}`, [
+        ...T.hostels.map(([n, price]) => [`${esc(n)} · ${usd(price)}`, () => stay(n, price)]),
+        ...(T.hostels.length ? [] : [['⛺ Camp by the road (free, a light rest)', () => { st.nights++; st.energy = Math.min(100, st.energy + 55); G.passTime(8); st.day++; st.hour = 7.2; note(`Camped by the road near ${name}.`); hub('A quiet night. Not much rest, but it was free.'); }]]),
+        ['⬅️ Back', () => hub()]
+      ]);
+    }
+    function stay(hostel, price) {
+      if (!pay(price)) return lodging('Not enough cash for a bed there.');
+      st.nights++; st.energy = 100; st.sick = 0; U.rest(st, 45); st.zeros++; st.hour = 7.5; st.day++; st.wet = 0;
+      note(`Stayed at ${hostel} in ${name}. Shower, laundry, a real bed.`);
+      hub('Showered, laundry done, slept like a log. You feel almost human.');
+    }
+    function outfitter(msg) {
+      const [shop, blurb] = T.outfit, s = [];
+      const buy = (label, cost, fn, ok = true) => s.push([`${label} (${usd(cost)})`, () => { if (!ok) return outfitter('You already have that.'); if (!pay(cost)) return outfitter('Not enough cash.'); fn(); }]);
+      buy('🩹 Moleskin and tape', 8, () => { st.kits = Math.min(6, st.kits + 3); outfitter('Three patches in the hip belt.'); });
+      buy('🧦 Fresh wool socks', 22, () => { U.rest(st, 20); outfitter('Dry wool socks. Your feet cheer.'); });
+      buy('👟 New trail runners', 140, () => { st.blisters = 0; outfitter('Fresh shoes. The hot spots are gone.'); });
+      buy('🥾 Trekking poles', 90, () => { st.gear.poles = { on: true, v: 'alu' }; outfitter('Poles tied to the pack.'); }, !Gear.has(st, 'poles'));
+      buy('🧥 Rain jacket', 130, () => { st.gear.rain = { on: true, v: 'jacket' }; outfitter('A proper rain jacket.'); }, !Gear.has(st, 'rain'));
+      buy('🔥 Fuel canister and snacks', 12, () => { st.food = Math.min(cap, st.food + 0.6); outfitter('A bit more food in the bag.'); });
+      ask('🏬 ' + esc(shop), `<p>${esc(blurb)}.</p>${stats()}${msg ? `<p class="good">${msg}</p>` : ''}`, [
+        ...s,
+        ...(e.m === 31 ? [['🎒 Free pack shakedown', () => { packSheet('The staff pulls out the things you will never use. Change what you carry.'); }]] : []),
+        ['⬅️ Back', () => hub()]
+      ]);
+    }
+    function leaveTown() {
+      if (how === 'walk') { G.passTime(T.to / 3); if (!calmMode) { U.walk(st, T.to, 0, temp(), 0); st.energy = Math.max(0, st.energy - T.to * 3); } }
+      else if (how === 'hitch') G.passTime(0.2 + T.to / 40);
+      else if (how === 'shuttle') G.passTime(0.15 + T.to / 35);
+      U.fill(st, 99, false);
+      done(['Back on the white blazes', how === 'trail' ? '' : `back at ${esc(T.cross)}`]);
+    }
+    crossing();
+  }
+  // a quick pit stop for a fastest-known-time runner: the crew meets you at the road
+  function crewStop(e, T) {
+    const st = S(), name = T.name || e.name;
+    ask('🚐 Crew at ' + esc(T.cross), `<p>Your crew is waiting by the van with food, water and dry socks. Every minute here counts on the clock.</p><p>🥪 ${st.food.toFixed(1)} lb · 💧 ${st.water.toFixed(1)} L · ⚡ ${Math.round(st.energy)}% · 🦶 ${Math.round(100 - st.blisters)}%</p>`, [
+      ['🍝 Quick refuel (6 minutes)', () => { st.food = FOOD_CAP[2]; U.fill(st, 99, false); st.energy = Math.min(100, st.energy + 18); st.fktStop = (st.fktStop || 0) + 0.1; note(`Crew stop at ${T.cross}: refuelled in six minutes.`); done(['Refuelled', 'six minutes at the van']); }],
+      ['🧦 Refuel and change socks (12 minutes)', () => { st.food = FOOD_CAP[2]; U.fill(st, 99, false); st.energy = Math.min(100, st.energy + 22); U.rest(st, 45); st.fktStop = (st.fktStop || 0) + 0.2; note(`Crew stop at ${T.cross}: new socks and a fast meal.`); done(['Fresh socks', 'twelve minutes']); }],
+      ['🏃 Run through the aid station', () => { U.fill(st, 1, false); done(['Waved at the crew', 'no time lost']); }]
+    ]);
+  }
+
+  function atTownBasic(e) {
     const st = S(), cap = FOOD_CAP[e.level];
     const redraw = (msg) => {
       ask('🏘️ ' + esc(e.name), `<p>Mile ${e.m} · ${LEVEL[e.level]} · off the trail, by shuttle or thumb.</p>
@@ -235,6 +358,7 @@ export function createTrail(G) {
     const s = S().s, d = dir();
     let best = null;
     for (const e of points) {
+      if (calm() && SKIP_CALM.has(e.kind)) continue;
       const ahead = (e.s - s) * d, stop = STANDOFF[e.kind] || 0;
       if (ahead > move + 20 || ahead <= stop - 6 || (stop === 0 && ahead <= 1e-6)) continue;
       if (stop && S().past[key(e)]) continue;
@@ -265,7 +389,7 @@ export function createTrail(G) {
   function tick(t, dt) {
     const s = S().s, d = dir();
     for (const e of points) {
-      if (!STANDOFF[e.kind]) continue;
+      if (!STANDOFF[e.kind] || (calm() && SKIP_CALM.has(e.kind))) continue;
       const ahead = (e.s - s) * d;
       let o = objs.get(e);
       const want = ahead < 90 && ahead > -25 && (!o || o.leaving < (o.g[0]?.o.userData.person ? 25 : 6));

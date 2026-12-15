@@ -53,6 +53,11 @@ hostels, groceries and outfitters is in `src/towns.js` (keyed by the town mile i
 
 ## Feature log (keep short; add a line when you ship something)
 - Base game: real route, 280 shelters, elevation, day/night, weather, logistics, culture, planner, creator, people, third person.
-- 2026-12: clothing patterns and more garments, long beards, real road crossings and towns (grocery, hostel, outfitter),
-  shelter social scenes (fire, hikers, tents by evening), Peaceful vs Challenge mode, FKT hiker type. See `src/towns.js`,
-  `src/social.js` (if present) and the Feature notes below once added.
+- 2026-12: shipped. Notes for each:
+  - Clothes: `people/patterns.js` (11 patterns, painted per texel), new garments in `wear.js`/`looks.js`, creator pattern + second colour.
+  - Beards: `long` and `wizard` hanging sheets in `hair.js` (mesh name `beard-hang`).
+  - Towns: `src/towns.js` (real hostels/outfitters/groceries from The Trek, keyed by town mile); `trailui.js` `atTown` = crossing (walk/hitch/shuttle) then hub (grocery, meal, lodging, outfitter). Cash is `S.cash`.
+  - Modes: `S.mode` 'peaceful' | 'challenge' (main.js `advance`, `morning`; free prices; no bears/moose/forks). `S.type` 'hiker' | 'fkt' (speed x1.9, tires slower, aid-station stops `S.fktStop`, clock `fktHours()` vs records in `finish()`).
+  - Shelter life: `src/social.js` (`makeSocial`): hikers at the fire (ids 20-59), tents; more in the evening (`isEvening`). "Hang out by the fire" = `fireChat()` in main.js. FKT runners get nap/3 h sleep instead.
+  - Physics: `people/physics.js` springs for hair, ponytail, braid, beard, breasts (halved with a bra), loose tops/sleeves/baggy legs. Driven by `Person.update` (st.speed + pelvis bob). Disabled safely if it throws.
+- Test: `index.html?test` exposes `window.__game` (at, run, walk, trail.fire, S). Headless Chromium draws a blank 3D scene here, but DOM and logic can be checked.

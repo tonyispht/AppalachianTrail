@@ -4,11 +4,13 @@ import { seeded } from './noise.js';
 export const SKIN = ['#f3cfb8', '#e9b796', '#d9a07c', '#c68a64', '#a96f4c', '#8a5638', '#6b3f28', '#4c2b1c'];
 export const EYES = { Brown: '#5b3b22', 'Dark brown': '#3a2516', Hazel: '#7a6a3a', Green: '#4f7a4a', Blue: '#4a7aa8', Grey: '#7d8a90', Amber: '#9a6a2a' };
 export const HAIR = { Black: '#1d1a18', 'Dark brown': '#3a2a1e', Brown: '#6a4a30', Auburn: '#7a3a22', Blonde: '#c8a46a', 'Light blonde': '#e0c896', Red: '#a0461e', Grey: '#9a9894', White: '#e8e6e0' };
-export const CLOTH = ['#b8572e', '#d0782e', '#c9a227', '#6f7f3a', '#3f5a45', '#2f7f86', '#2a62b8', '#2b3a52', '#4f6577', '#5a5f66', '#2f3133', '#7a4560', '#8a2f2f', '#8a7d5a', '#55583f', '#a8b0a8', '#d9d9d2', '#e8e6df'];
+export const VIVID = ['#e63946', '#ff6f91', '#ff9f1c', '#ffd23f', '#7bd389', '#06d6a0', '#00b4d8', '#3a86ff', '#7b2cbf', '#d00070', '#9bf6ff', '#f8f9fa'];
+export const CLOTH = ['#b8572e', '#d0782e', '#c9a227', '#6f7f3a', '#3f5a45', '#2f7f86', '#2a62b8', '#2b3a52', '#4f6577', '#5a5f66', '#2f3133', '#7a4560', '#8a2f2f', '#8a7d5a', '#55583f', '#a8b0a8', '#d9d9d2', '#e8e6df', ...VIVID];
 export const HAIR_STYLES = { bald: 'Shaved', buzz: 'Buzz cut', short: 'Short', medium: 'Shoulder length', long: 'Long', ponytail: 'Ponytail', braids: 'Braids', bun: 'Bun' };
-export const BEARDS = { none: 'Clean shaven', stubble: 'Stubble', short: 'Short beard', full: 'Full beard', mustache: 'Mustache' };
-export const TOPS = { shell: 'Rain shell', fleece: 'Fleece', hoody: 'Sun hoody', tee: 'T-shirt', tank: 'Tank top' };
-export const BOTTOMS = { pants: 'Hiking pants', convertible: 'Zip-off pants', shorts: 'Shorts', leggings: 'Leggings' };
+export const BEARDS = { none: 'Clean shaven', stubble: 'Stubble', short: 'Short beard', full: 'Full beard', mustache: 'Mustache', long: 'Long beard (to the chest)', wizard: 'Wizard beard (to the belly)' };
+export const TOPS = { shell: 'Rain shell', fleece: 'Fleece', hoody: 'Sun hoody', buttonup: 'Sun shirt', longsleeve: 'Long sleeve', tee: 'T-shirt', crop: 'Short tee', tank: 'Tank top' };
+export const BOTTOMS = { pants: 'Hiking pants', cargo: 'Cargo pants', convertible: 'Zip-off pants', capri: 'Capris', baggy: 'Baggy shorts', shorts: 'Shorts', runshorts: 'Running shorts', leggings: 'Leggings' };
+export { PATTERNS } from './patterns.js';
 export const SHOES = { boots: 'Hiking boots', runners: 'Trail runners' };
 export const HATS = { none: 'No hat', cap: 'Ball cap', beanie: 'Beanie', bucket: 'Bucket hat' };
 
@@ -16,6 +18,11 @@ const base = { v: 1, sex: 'm', age: 32, cm: 178, size: 0.45, muscle: 0.5, face: 
   hair: { style: 'short', len: 0.5, color: HAIR['Dark brown'], grey: 0 }, beard: { style: 'none', len: 0.4 },
   top: { kind: 'shell', color: '#b8572e', accent: '#4f6577' }, bottom: { kind: 'pants', color: '#55583f' }, shoes: { kind: 'boots', color: '#6b4a30', accent: '#3a2c22' },
   socks: '#8a8478', gaiters: false, hat: { kind: 'cap', color: '#2f3133' }, gloves: false, bandana: null, pack: { color: null, accent: null }, tattoos: [] };
+export const fktLook = (look) => {                // a trail runner's kit: short shorts, a bright shirt, light shoes, a cap and a small vest
+  const l = JSON.parse(JSON.stringify(look || base));
+  Object.assign(l, { top: { kind: 'tank', color: '#ff9f1c', accent: '#2f3133', pattern: 'none' }, bottom: { kind: 'runshorts', color: '#1d3557', pattern: 'none' }, shoes: { kind: 'runners', color: '#2f3133', accent: '#e0683a' }, socks: '#e8e6df', hat: { kind: 'cap', color: '#f8f9fa' }, gaiters: false, gloves: false });
+  return l;
+};
 const L = (o) => JSON.parse(JSON.stringify({ ...base, ...o }));
 
 // modelled on the reference sheet: four adults, two older hikers and two kids
@@ -27,6 +34,9 @@ export const PRESETS = [
   { name: 'Thru-hiker', look: L({ cm: 165, sex: 'f', age: 27, size: 0.35, skin: SKIN[2], eyes: EYES.Green, hair: { style: 'braids', len: 0.45, color: HAIR.Brown }, top: { kind: 'hoody', color: '#9fb5ae' }, bottom: { kind: 'shorts', color: '#4a4d52' }, shoes: { kind: 'runners', color: '#4f6577', accent: '#e0683a' }, socks: '#9a9488', hat: { kind: 'cap', color: '#4f6f8a' } }) },
   { name: 'Mountain guide', look: L({ cm: 170, sex: 'f', age: 44, size: 0.5, skin: SKIN[3], eyes: EYES['Dark brown'], hair: { style: 'ponytail', len: 0.4, color: HAIR['Dark brown'] }, top: { kind: 'shell', color: '#2f5a3f', accent: '#2b3a52' }, bottom: { kind: 'pants', color: '#3a3c3e' }, gaiters: true, gloves: true, hat: { kind: 'cap', color: '#5a5a4a' } }) },
   { name: 'Expedition', look: L({ cm: 185, sex: 'm', age: 41, size: 0.62, muscle: 0.65, skin: SKIN[3], eyes: EYES.Brown, hair: { style: 'short', len: 0.4, color: HAIR['Dark brown'] }, beard: { style: 'short', len: 0.35 }, top: { kind: 'shell', color: '#7a5a2e', accent: '#2f3133' }, bottom: { kind: 'pants', color: '#3a3c3e' }, gaiters: true, gloves: true, hat: { kind: 'beanie', color: '#4a4a3c' } }) },
+  { name: 'FKT runner', look: L({ cm: 176, sex: 'm', age: 30, size: 0.2, muscle: 0.6, skin: SKIN[2], eyes: EYES.Brown, hair: { style: 'short', len: 0.3, color: HAIR['Dark brown'] }, beard: { style: 'stubble', len: 0.2 }, top: { kind: 'tank', color: '#ff9f1c', accent: '#2f3133' }, bottom: { kind: 'runshorts', color: '#1d3557' }, shoes: { kind: 'runners', color: '#2f3133', accent: '#e0683a' }, socks: '#e8e6df', hat: { kind: 'cap', color: '#f8f9fa' } }) },
+  { name: 'Tie-dye hoody', look: L({ cm: 172, sex: 'f', age: 25, size: 0.38, skin: SKIN[1], eyes: EYES.Green, hair: { style: 'ponytail', len: 0.6, color: HAIR.Auburn }, top: { kind: 'hoody', color: '#ff6f91', accent: '#3a86ff', pattern: 'tiedye' }, bottom: { kind: 'shorts', color: '#7b2cbf', accent: '#ffd23f', pattern: 'dots' }, shoes: { kind: 'runners', color: '#06d6a0', accent: '#ffd23f' }, hat: { kind: 'bucket', color: '#ff9f1c' } }) },
+  { name: 'Long beard', look: L({ cm: 183, sex: 'm', age: 47, size: 0.5, skin: SKIN[1], eyes: EYES.Hazel, hair: { style: 'medium', len: 0.5, color: HAIR.Red, grey: 0.4 }, beard: { style: 'wizard', len: 0.85 }, top: { kind: 'buttonup', color: '#00b4d8', accent: '#f8f9fa', pattern: 'plaid' }, bottom: { kind: 'baggy', color: '#3f5a45', accent: '#ffd23f', pattern: 'camo' }, hat: { kind: 'bucket', color: '#8a7d5a' } }) },
   { name: 'Junior hiker', look: L({ cm: 142, sex: 'm', age: 11, size: 0.45, skin: SKIN[0], eyes: EYES.Blue, hair: { style: 'short', len: 0.6, color: HAIR.Brown }, top: { kind: 'shell', color: '#2a62b8', accent: '#1f3f7a' }, bottom: { kind: 'pants', color: '#b9a27c' }, hat: { kind: 'cap', color: '#2a62b8' } }) },
   { name: 'Trail scout', look: L({ cm: 136, sex: 'f', age: 10, size: 0.45, skin: SKIN[0], eyes: EYES.Hazel, hair: { style: 'braids', len: 0.55, color: HAIR.Brown }, top: { kind: 'shell', color: '#2aa0a8', accent: '#6a4a8a' }, bottom: { kind: 'pants', color: '#b9a27c' }, shoes: { kind: 'boots', color: '#6b4a30', accent: '#7a4a8a' }, hat: { kind: 'cap', color: '#7a4a9a' } }) }
 ];
@@ -53,13 +63,13 @@ export function randomHiker(seed) {
   const age = kid ? 9 + Math.floor(r() * 7) : old ? 58 + Math.floor(r() * 22) : 19 + Math.floor(r() * 36);
   const light = r() < 0.4 && !kid;
   const hairStyle = sex === 'f' ? pick(['ponytail', 'ponytail', 'braids', 'bun', 'long', 'medium', 'short']) : pick(['short', 'short', 'buzz', 'medium', 'short', 'bald']);
-  const top = light ? pick(['hoody', 'tee', 'hoody']) : pick(['shell', 'shell', 'fleece', 'hoody']);
+  const top = light ? pick(['hoody', 'tee', 'hoody', 'buttonup', 'longsleeve']) : pick(['shell', 'shell', 'fleece', 'hoody', 'buttonup']);
   const c1 = pick(CLOTH), c2 = pick(CLOTH);
   const look = L({
     sex, age, size: 0.2 + r() * 0.6, cm: Math.round(kid ? 124 + (age - 9) * 6 + r() * 8 : sex === 'm' ? 166 + r() * 24 : 155 + r() * 21), muscle: 0.3 + r() * 0.5, face: Math.floor(r() * 8), skin: pick(SKIN), eyes: pick(Object.values(EYES)), freckles: r() < 0.2 ? r() * 0.6 : 0,
     hair: { style: hairStyle, len: 0.25 + r() * 0.6, color: old ? pick([HAIR.Grey, HAIR.White, HAIR.Grey]) : pick(Object.values(HAIR).slice(0, 7)), grey: old ? 0.7 : 0 },
-    beard: { style: sex === 'm' && !kid ? pick(keys(BEARDS)) : 'none', len: 0.2 + r() * 0.6 },
-    top: { kind: top, color: c1, accent: r() < 0.5 ? c2 : c1 }, bottom: { kind: light ? pick(['shorts', 'shorts', 'leggings']) : pick(['pants', 'pants', 'convertible', 'shorts']), color: pick(['#55583f', '#4f5540', '#3a3c3e', '#2f3133', '#8a7d5a', '#b9a27c', '#2b3a52']) },
+    beard: { style: sex === 'm' && !kid ? pick(keys(BEARDS)) : 'none', len: 0.2 + r() * 0.75 },
+    top: { kind: top, color: c1, accent: r() < 0.5 ? c2 : c1, pattern: r() < 0.3 ? pick(['stripes', 'plaid', 'camo', 'tiedye', 'floral', 'dots', 'geo', 'fade', 'vstripes']) : 'none' }, bottom: { kind: light ? pick(['shorts', 'runshorts', 'leggings', 'baggy']) : pick(['pants', 'pants', 'convertible', 'shorts', 'cargo', 'capri']), color: r() < 0.3 ? pick(VIVID) : pick(['#55583f', '#4f5540', '#3a3c3e', '#2f3133', '#8a7d5a', '#b9a27c', '#2b3a52']), accent: pick(VIVID), pattern: r() < 0.2 ? pick(['stripes', 'plaid', 'camo', 'dots', 'floral', 'geo']) : 'none' },
     shoes: light || r() < 0.4 ? { kind: 'runners', color: pick(CLOTH), accent: pick(['#e0683a', '#c9a227', '#2f7f86', '#d9d9d2']) } : { kind: 'boots', color: pick(['#6b4a30', '#4a3a2c', '#7a5a3a', '#3a3a38']), accent: '#3a2c22' },
     socks: pick(['#8a8478', '#5a5f66', '#9a9488', '#4f6577']), gaiters: !light && r() < 0.15, gloves: !light && r() < 0.3,
     hat: { kind: pick(['cap', 'cap', 'cap', 'none', 'beanie', 'bucket']), color: pick(CLOTH) }, bandana: r() < 0.15 ? pick(['#8a2f2f', '#2a62b8', '#c9a227']) : null,

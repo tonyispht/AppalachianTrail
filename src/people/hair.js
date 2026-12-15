@@ -85,7 +85,8 @@ function tube(pts, radius, seg, uvRepeat = 2) {
 
 export function buildHair(look, P, piv, box, D) {
   const style = look.hair?.style || 'short', len = look.hair?.len ?? 0.5, out = [];
-  if (!['medium', 'long', 'ponytail', 'braids', 'bun'].includes(style)) return out;
+  const longBeard = ['long', 'wizard'].includes(look.beard?.style) && look.sex !== 'f';
+  if (!['medium', 'long', 'ponytail', 'braids', 'bun'].includes(style) && !longBeard) return out;
   const eL = point(P, 'eye.L', new THREE.Vector3()), eR = point(P, 'eye.R', new THREE.Vector3()), top = point(P, 'top', new THREE.Vector3());
   const eyeY = (eL.y + eR.y) / 2, skull = new THREE.Vector3(0, eyeY + 0.025, eL.z - 0.075);
   const head = piv.head, hatted = look.hat?.kind && look.hat.kind !== 'none';
@@ -131,6 +132,27 @@ export function buildHair(look, P, piv, box, D) {
       out.push(Object.assign(new THREE.Mesh(local(g), bm), { name: 'braid', castShadow: true }));
       const tie = new THREE.Mesh(new THREE.SphereGeometry(0.008, 8, 6), atmo(new THREE.MeshStandardMaterial({ color: 0x7a3a8a, roughness: 0.6 }), 'band'));
       tie.position.copy(pts[Math.floor(pts.length * 0.9)]).sub(head); out.push(tie);
+    }
+  }
+  if (longBeard) {
+    // a beard that hangs from the jaw and falls over the chest, in two layers, longest at the chin
+    const wiz = look.beard.style === 'wizard', bl = look.beard.len ?? 0.5;
+    const L = wiz ? 0.26 + bl * 0.4 : 0.1 + bl * 0.17, NC = 26, NK = Math.max(8, Math.round(L / 0.02)), jy = jawY + 0.012;
+    const bmat = strandMat(look, false);
+    const bpush = (p) => coll(p, p.y > jawY - 0.02 ? 0.01 : 0.01 + Math.min(0.032, (jawY - 0.02 - p.y) * 0.4));
+    for (const [lay, inset] of [[0, 0], [1, 0.007]]) {
+      const pos = [], uv = [], idx = [];
+      for (let j = 0; j <= NC; j++) {
+        const th = -1.3 + (j / NC) * 2.6, front = Math.max(0, Math.cos(th * 1.15)), y0 = jy + (1 - front) * 0.05;
+        const r = headR(th, y0) + 0.006 - inset, root = new THREE.Vector3(Math.sin(th) * r, y0, skull.z + Math.cos(th) * r);
+        const dir = new THREE.Vector3(Math.sin(th) * 0.12, -1, 0.1 + Math.cos(th) * 0.2);
+        const len = L * (0.22 + 0.78 * Math.pow(front, 1.4)) * (1 - lay * 0.06) * (0.9 + 0.1 * Math.sin(j * 2.3));
+        const pts = fall(root, dir, len, bpush, NK, wiz ? 0.78 : 0.7);
+        pts.forEach((p, k) => { pos.push(p.x, p.y, p.z); uv.push(j / NC * 5 + lay * 0.41, 1 - k / NK * 0.97); });
+      }
+      for (let j = 0; j < NC; j++) for (let k = 0; k < NK; k++) { const a = j * (NK + 1) + k; idx.push(a, a + 1, a + NK + 1, a + 1, a + NK + 2, a + NK + 1); }
+      const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(idx); g.computeVertexNormals();
+      const m = new THREE.Mesh(local(g), bmat); m.castShadow = true; m.name = 'beard-hang'; out.push(m);
     }
   }
   if (style === 'bun') {
