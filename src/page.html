@@ -77,6 +77,35 @@ select,input[type=range]{font:inherit;background:#1c2c20;color:#f3efe2;border:1p
 #loading{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;background:#14201a;z-index:10;text-align:center;padding:20px;font:18px Georgia,serif}
 #fade{position:fixed;inset:0;background:#050807;opacity:0;pointer-events:none;transition:opacity .9s;z-index:3}
 @media (max-height:520px){#profile{height:46px;max-width:360px}#mile{font-size:23px}#next{display:none}}
+
+/* compact HUD: small type, thin bar, one row of small buttons, nothing in the middle of the view */
+#top{font-size:12px}
+#mile{font-size:22px;pointer-events:auto;cursor:pointer}#mile small{font-size:11px}
+#right{font-size:11px;line-height:1.25;opacity:.92}
+#bar{height:5px;margin:4px 0 2px}#barLabel{font-size:10.5px;opacity:.8}
+#next{font-size:11px;margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;opacity:.92}
+#bottom{gap:4px}
+#profile{height:38px;max-width:300px;opacity:.7}
+#chips{gap:3px}#chips span{font-size:11px;padding:1px 6px;background:rgba(14,26,18,.5)}
+#ctrl{gap:4px;flex-wrap:nowrap}
+#ctrl button{padding:5px 8px;font-size:13px;min-width:0;background:rgba(14,26,18,.5)}
+#ctrl #walk{min-width:66px;padding:5px 10px}
+#devBtn{padding:3px 7px;font-size:12px;top:calc(env(safe-area-inset-top) + 92px);opacity:.7}
+#hud.mini #right,#hud.mini #next,#hud.mini #barLabel,#hud.mini #chips,#hud.mini #profile{display:none}
+#hud.mini #mile{font-size:17px}
+@media (max-width:420px){#ctrl{gap:3px}#ctrl button{padding:5px 6px;font-size:12.5px}#ctrl #walk{min-width:58px;padding:5px 8px}#chips span{font-size:10.5px;padding:1px 4px}}
+/* landscape phones: stats and profile tucked into the lower left, buttons in the lower right */
+@media (orientation:landscape) and (max-height:560px){
+  #bottom{display:grid;grid-template-columns:auto 1fr auto;grid-template-areas:"chips . ." "profile . ctrl";align-items:end;gap:4px 8px}
+  #chips{grid-area:chips;flex-direction:column;align-items:flex-start;justify-content:flex-start}
+  #profile{grid-area:profile;width:210px;height:34px;align-self:end}
+  #ctrl{grid-area:ctrl;justify-content:flex-end}
+  #top{right:auto;width:min(420px,46vw)}
+  #right{position:fixed;right:max(10px,env(safe-area-inset-right));top:max(6px,env(safe-area-inset-top));font-size:10.5px}
+  #line1{justify-content:flex-start}
+}
+#title .ver{position:absolute;right:max(10px,env(safe-area-inset-right));bottom:max(8px,env(safe-area-inset-bottom));opacity:.55;font-size:11px}
+#devTag{position:fixed;left:50%;top:max(3px,env(safe-area-inset-top));transform:translateX(-50%);z-index:20;pointer-events:none;font:600 9.5px/1 system-ui,sans-serif;letter-spacing:.04em;text-transform:uppercase;color:#f3e3a0;background:rgba(10,16,12,.45);border:1px solid rgba(243,227,160,.3);border-radius:8px;padding:3px 7px;opacity:.75;white-space:nowrap}
 </style></head><body>
 <canvas id="view" aria-label="Hiking the Appalachian Trail"></canvas>
 <div id="fade"></div>
@@ -119,8 +148,8 @@ select,input[type=range]{font:inherit;background:#1c2c20;color:#f3efe2;border:1p
     <a class="coffee" href="https://buymeacoffee.com/Tonyispht" target="_blank" rel="noopener">☕ Buy me a coffee</a>
     <button data-close>Close</button>
   </div>
-  <p>Drag to look around; scroll or pinch to move the camera in and out. Keys: W or Space walk, R or Shift run, S or ↓ turn around, ← → look, V camera, F full screen.</p>
-  <p style="opacity:.65">Trail line: National Park Service / ATC. Shelter miles: 2026 A.T. Thru-Hikers' Companion, via tnlandforms.us. Elevation: SRTM and 3DEP via AWS Terrain Tiles (slopes drawn 1.6× taller; the numbers are true). Resupply towns: The Trek. Water: Georgia ATC, National Park Service and shelter sites, with made-up trickles in gaps. Hikers and logbook entries are fictional. A game, not a navigation aid.</p>
+  <p>Tap the mile number to hide or show the details. Drag to look around; scroll or pinch to move the camera in and out. Keys: W or Space walk, R or Shift run, S or ↓ turn around, ← → look, V camera, F full screen.</p>
+  <p style="opacity:.65">Version %VERSION%. Trail line: National Park Service / ATC. Shelter miles: 2026 A.T. Thru-Hikers' Companion, via tnlandforms.us. Elevation: SRTM and 3DEP via AWS Terrain Tiles (slopes drawn 1.6× taller; the numbers are true). Resupply towns: The Trek. Water: Georgia ATC, National Park Service and shelter sites, with made-up trickles in gaps. Hikers and logbook entries are fictional. A game, not a navigation aid.</p>
 </div>
 <div id="dev" class="modal panel hidden">
   <h2>Developer mode</h2>
@@ -136,8 +165,10 @@ select,input[type=range]{font:inherit;background:#1c2c20;color:#f3efe2;border:1p
   <h1>APPALACHIAN<br>TRAIL</h1>
   <p>2,197.9 miles from Springer Mountain, Georgia to Mount Katahdin, Maine. Real climbs, real shelters, real distances.</p>
   <div class="choices"><button id="go">Start hiking</button></div>
+  <small class="ver">%VERSION%</small>
 </div>
-<div id="loading">Lacing up boots…</div>
+<div id="devTag">In development · %VERSION%</div>
+<div id="loading">Lacing up boots…<br><small style="opacity:.5">%VERSION%</small></div>
 <script>window.onerror=function(m){if(window.__booted)return;var l=document.getElementById('loading');l.className='';l.style.display='flex';l.textContent='This device could not start the game: '+m};</script>
 <script>/*BUNDLE*/</script>
 </body></html>

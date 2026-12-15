@@ -347,7 +347,8 @@ function creator(after) {
   openCreator({ look: S.look || defaultLook(), pack: playerSpec(), gear: S, Gear, onDone(look) { if (look) { S.look = look; ensurePlayer(); save(); } if (after) after(); else if (was) setWalking(true); } });
 }
 $('lookBtn').onclick = () => creator();
-const paceLabel = () => { $('pace').textContent = '⏩ ' + (PACES.find((p) => p[0] === cfg.pace) || PACES[1])[0] + '×'; };
+$('mile').onclick = () => { cfg.mini = !cfg.mini; $('hud').classList.toggle('mini', cfg.mini); drawProfile.dirty = true; save(); };
+const paceLabel = () => { $('pace').textContent = (PACES.find((p) => p[0] === cfg.pace) || PACES[1])[0] + '×'; };
 $('pace').onclick = () => { const i = PACES.findIndex((p) => p[0] === cfg.pace); cfg.pace = PACES[(i + 1) % PACES.length][0]; paceLabel(); toast(PACES.find((p) => p[0] === cfg.pace)[1], 'walking speed', 2); save(); };
 const openStats = () => { $('statsBox').innerHTML = '<h2>Trail stats</h2>' + statsHTML(S, mile(), cfg.hpd, SHELTERS.length, trail.prog()) + '<div class="choices"><button data-close>Close</button></div>'; show('statsBox'); };
 $('statsBtn').onclick = () => { closeAll(); openStats(); };
@@ -444,7 +445,7 @@ addEventListener('keyup', (e) => keys[e.code] = false);
 function drawProfile() {
   const c = $('profile'), w = c.clientWidth, h = c.clientHeight, pr = Math.min(2, devicePixelRatio || 1);
   if (!w) return;
-  if (c.width !== Math.round(w * pr)) { c.width = w * pr; c.height = h * pr; }
+  if (c.width !== Math.round(w * pr) || c.height !== Math.round(h * pr)) { c.width = Math.round(w * pr); c.height = Math.round(h * pr); }
   const g = c.getContext('2d'); g.setTransform(pr, 0, 0, pr, 0, 0); g.clearRect(0, 0, w, h);
   g.fillStyle = 'rgba(12,22,15,.55)'; g.beginPath(); g.roundRect(0, 0, w, h, 10); g.fill();
   const a = S.s - 1 * D.MI * dir(), b = S.s + 6 * D.MI * dir(), N = 140, ys = [];
@@ -677,7 +678,7 @@ async function boot() {
     ]
   });
   D.setFrame(S.s); buildPathIndex(S.s); world.setVistas(S.s);
-  ensurePlayer(); passers = makePassers({ D, scene, groundH }); setView(cfg.view === 'first' ? 'first' : 'third');
+  ensurePlayer(); passers = makePassers({ D, scene, groundH }); $('hud').classList.toggle('mini', !!cfg.mini); setView(cfg.view === 'first' ? 'first' : 'third');
   $('quality').value = cfg.quality; $('weather').value = cfg.weather; $('dayLen').value = cfg.dayLen; $('hpd').value = cfg.hpd;
   paceLabel(); advance.st = D.stateAt(mile()); heading = dirAt(S.s);
   applyQuality(); warm();
