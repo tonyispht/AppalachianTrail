@@ -13,7 +13,9 @@ export const TOPS = { shell: 'Rain shell', fleece: 'Fleece', hoody: 'Sun hoody',
 export const BOTTOMS = { pants: 'Hiking pants', cargo: 'Cargo pants', convertible: 'Zip-off pants', capri: 'Capris', baggy: 'Baggy shorts', kilt: 'Kilt', shorts: 'Shorts', runshorts: 'Running shorts', leggings: 'Leggings' };
 export { PATTERNS } from './patterns.js';
 export const SHOES = { boots: 'Hiking boots', runners: 'Trail runners' };
-export const HATS = { none: 'No hat', cap: 'Ball cap', beanie: 'Beanie', bucket: 'Bucket hat', outdoor76: 'Outdoor 76 gaiter', headband: 'Headband' };
+export const HATS = { none: 'No hat', cap: 'Ball cap', beanie: 'Beanie', bucket: 'Bucket hat', outdoor76: 'Outdoor 76 gaiter', headband: 'Headband', cowboy: 'Straw cowboy hat' }
+export const GLASSES = { none: 'None', sport: 'Wraparound shades' };
+export const LENS = ['#1f8fe0', '#2f3133', '#7a5a2a', '#c23b3b', '#3fae6a', '#c8c8c0'];
 
 const base = { v: 1, sex: 'm', age: 32, cm: 178, size: 0.45, muscle: 0.5, face: 0, skin: SKIN[2], freckles: 0, eyes: EYES.Brown,
   hair: { style: 'short', len: 0.5, color: HAIR['Dark brown'], grey: 0 }, beard: { style: 'none', len: 0.4 },
@@ -103,6 +105,7 @@ export function importBuild(text) {
     top: { kind: key(t.kind, TOPS, 'shell'), color: hex(t.color, '#b8572e'), accent: hex(t.accent, '#4f6577'), pattern: key(t.pattern, PAT, 'none') },
     bottom: { kind: key(bo.kind, BOTTOMS, 'pants'), color: hex(bo.color, '#55583f'), accent: hex(bo.accent, '#f2c94c'), pattern: key(bo.pattern, PAT, 'none') },
     shoes: { kind: key(sh.kind, SHOES, 'boots'), color: hex(sh.color, '#6b4a30'), accent: hex(sh.accent, '#3a2c22') },
+    glasses: { style: key(obj(src.glasses).style, GLASSES, 'none'), lens: hex(obj(src.glasses).lens, '#1f8fe0') },
     socks: hex(src.socks, '#8a8478'), gaiters: !!src.gaiters, gloves: !!src.gloves, braless: !!src.braless, hat: { kind: key(ha.kind, HATS, 'none'), color: hex(ha.color, '#2f3133') },
     bandana: hex(src.bandana, null), pack: { color: hex(pk.color, null), accent: hex(pk.accent, null) },
     tattoos: (Array.isArray(src.tattoos) ? src.tattoos : []).slice(0, 12).map((x) => { const o = {}; for (const [k, v] of Object.entries(obj(x))) if (['string', 'number', 'boolean'].includes(typeof v)) o[k] = v; return o; })

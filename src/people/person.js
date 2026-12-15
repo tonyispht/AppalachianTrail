@@ -287,6 +287,7 @@ export class Person {
     this.body = addSkinned(bg, skinMat, 'body'); tick('skin');
     // eyes
     this.bones.head.add(eyes(D, P, look, this.piv.head));
+    if (look.glasses?.style && look.glasses.style !== 'none') this.bones.head.add(shades(P, look, this.piv.head));
     // long hair, ponytails, braids and buns hang from the head
     const lay = this.lay = pack ? packLayout(pack, P, this.piv) : null;
     const extra = buildHair(look, P, this.piv, lay?.box, D);
@@ -365,9 +366,45 @@ function kiltMesh(look, M, piv, mat) {
   m.name = 'kilt'; m.castShadow = true; return m;
 }
 
+/* ---------- straw cowboy hat: a wide curled brim, a dark band and a tall crown, in one piece ---------- */
+function cowboyHat(look, at, cz, head) {
+  const prof = [[0.135, 0.014, 0], [0.07, 0.006, 0.3], [0.006, 0.003, 0.44], [0.004, 0.03, 0.56], [0.0, 0.07, 0.72], [-0.012, 0.098, 0.9], [-1, 0.102, 1]];
+  const Wn = 64, pos = [], uv = [], idx = [];
+  for (let j = 0; j < prof.length; j++) for (let i = 0; i <= Wn; i++) {
+    const a = (i / Wn) * Math.PI * 2 - Math.PI, [r0, y0] = at(a), [ext, dy, v] = prof[j], s2 = Math.sin(a) ** 2, side = j < 3 ? s2 * (j === 0 ? 0.04 : 0.012) : 0;
+    const pinch = j >= 3 ? -0.006 * (1 - Math.abs(Math.cos(a))) * (j - 2) / 4 : 0;       // crown pinched at the front
+    const r = ext < -0.5 ? 0 : Math.max(0, r0 - 0.012 + ext + pinch + (j === 0 ? 0.012 * Math.cos(a) ** 2 : 0));
+    pos.push(Math.sin(a) * r - head.x, y0 + dy + side - head.y, cz + Math.cos(a) * r - head.z); uv.push(i / Wn, v);
+  }
+  for (let j = 0; j < prof.length - 1; j++) for (let i = 0; i < Wn; i++) { const a = j * (Wn + 1) + i; idx.push(a, a + 1, a + Wn + 1, a + 1, a + Wn + 2, a + Wn + 1); }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(idx); g.computeVertexNormals();
+  const c = document.createElement('canvas'); c.width = 128; c.height = 128; const x = c.getContext('2d'), base = look.hat.color || '#dcc08e';
+  x.fillStyle = base; x.fillRect(0, 0, 128, 128); x.globalAlpha = 0.22; x.fillStyle = '#000';
+  for (let k = 0; k < 128; k += 4) { x.fillRect(0, k, 128, 1); x.fillRect(k, 0, 1, 128); }                  // woven straw
+  x.globalAlpha = 1; x.fillStyle = '#1c1b1a'; x.fillRect(0, 128 * 0.44, 128, 128 * 0.13);
+  const m = mat('standard', { map: canvasTex(c), roughness: 0.95, side: THREE.DoubleSide }, null, 'cowboy');
+  const mesh = new THREE.Mesh(g, m); mesh.name = 'brim'; mesh.castShadow = true; return mesh;
+}
+
+/* ---------- sunglasses: wraparound frame, mirrored lenses, arms to the ears ---------- */
+function shades(P, look, head) {
+  const eL = point(P, 'eye.L', new THREE.Vector3()), eR = point(P, 'eye.R', new THREE.Vector3()), grp = new THREE.Group(), g = look.glasses || {};
+  const frame = mat('standard', { color: 0x15161a, roughness: 0.4 }, null, 'frame'), lens = mat('physical', { color: new THREE.Color(g.lens || '#1f8fe0'), metalness: 0.6, roughness: 0.1, clearcoat: 1, emissive: new THREE.Color(g.lens || '#1f8fe0').multiplyScalar(0.45), side: THREE.DoubleSide }, null, 'lens');
+  const mid = eL.clone().add(eR).multiplyScalar(0.5), half = eL.distanceTo(eR) / 2, fz = 0.034;
+  for (const e of [eL, eR]) {
+    const cx = e.x - head.x, cy = e.y - head.y - 0.001, cz = e.z - head.z + fz, side = Math.sign(e.x - mid.x);
+    const ln = new THREE.Mesh(new THREE.CylinderGeometry(1, 1, 0.003, 28), lens); ln.rotation.x = Math.PI / 2; ln.scale.set(0.0275, 1, 0.0175); ln.position.set(cx, cy, cz); ln.rotation.y = 0; grp.add(ln);
+    const rim = new THREE.Mesh(new THREE.TorusGeometry(1, 0.085, 6, 28), frame); rim.scale.set(0.0285, 0.0185, 0.012); rim.position.set(cx, cy, cz); grp.add(rim);
+    const arm = new THREE.Mesh(new THREE.BoxGeometry(0.004, 0.006, 0.125), frame); arm.position.set(cx + side * (half * 0.2 + 0.0295 - 0.002) * 1.0 + side * 0.004, cy + 0.004, cz - 0.065); arm.rotation.y = side * 0.0; grp.add(arm);
+    const wrap = new THREE.Mesh(new THREE.BoxGeometry(0.004, 0.012, 0.026), frame); wrap.position.set(cx + side * 0.03, cy, cz - 0.01); grp.add(wrap);
+  }
+  const br = new THREE.Mesh(new THREE.BoxGeometry(half * 2 - 0.05, 0.006, 0.006), frame); br.position.set(mid.x - head.x, eL.y - head.y + 0.006, eL.z - head.z + fz); grp.add(br);
+  grp.name = 'shades'; return grp;
+}
+
 /* ---------- hat brims ---------- */
 function hatBrim(look, M, P, head, m) {
-  const kind = look.hat.kind; if (kind !== 'cap' && kind !== 'bucket') return null;
+  const kind = look.hat.kind; if (kind !== 'cap' && kind !== 'bucket' && kind !== 'cowboy') return null;
   // where the hat's edge runs round this head: angle → radius and height
   const D = people(), F = D.feat, NP0 = D.neutral, sk = M.L.skull, line = W.region('hat', look, M), BIN = 72, rr = new Float32Array(BIN), yy = new Float32Array(BIN), nn = new Float32Array(BIN);
   const eL = point(P, 'eye.L', new THREE.Vector3()), cz = eL.z - 0.075;
@@ -379,6 +416,7 @@ function hatBrim(look, M, P, head, m) {
   }
   for (let b = 0; b < BIN; b++) if (nn[b]) yy[b] /= nn[b];
   const at = (a) => { const f = ((a + Math.PI) / (2 * Math.PI)) * BIN; let b = Math.floor(f) % BIN; for (let k = 0; k < BIN && !nn[b]; k++) b = (b + 1) % BIN; return [rr[b] + 0.012, yy[b]]; };
+  if (kind === 'cowboy') return cowboyHat(look, at, cz, head);
   const g = new THREE.BufferGeometry(), pos = [], uv = [], idx = [];
   if (kind === 'cap') {
     // a curved peak out over the eyes

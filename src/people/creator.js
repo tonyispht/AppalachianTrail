@@ -176,13 +176,13 @@ export function openCreator({ look, pack, gear, Gear, onDone }) {
       + (!m && L.age >= 18 ? slider('Chest', 'chest', -1, 1, 0.01, fmt.rel) : '') + (!m ? slider('Buttocks', 'butt', -1, 1, 0.01, fmt.rel) : '') + swatch('Skin tone', 'skin', K.SKIN) + slider('Freckles', 'freckles', 0, 1, 0.01, fmt.f)
       + `<p class="note">Chest and buttocks sliders are for women; chest is for adults only. Ages under 16 get a child's build. Each setting stays as you leave it: changing one never changes another.</p>`;
     if (tab === 'Face') body.innerHTML = seg('Face shape', 'face', Object.fromEntries([...Array(8)].map((_, i) => [String(i), `${i + 1}`])), 'num') + swatch('Eye colour', 'eyes', Object.values(K.EYES))
-      + (m && L.age >= 16 ? seg('Facial hair', 'beard.style', K.BEARDS) + slider('Beard length', 'beard.len', 0, 1, 0.01, fmt.len) + (['long', 'wizard'].includes(L.beard?.style) ? '<p class="note">Long and wizard beards hang down over your chest. The slider sets how far.</p>' : '') : '') + seg('Bandana', 'bandana', { '': 'None', '#8a2f2f': 'Red', '#2a62b8': 'Blue', '#c9a227': 'Gold', '#3f5a45': 'Green' });
+      + (m && L.age >= 16 ? seg('Facial hair', 'beard.style', K.BEARDS) + slider('Beard length', 'beard.len', 0, 1, 0.01, fmt.len) + (['long', 'wizard'].includes(L.beard?.style) ? '<p class="note">Long and wizard beards hang down over your chest. The slider sets how far.</p>' : '') : '') + seg('Sunglasses', 'glasses.style', K.GLASSES) + (L.glasses?.style && L.glasses.style !== 'none' ? swatch('Lens colour', 'glasses.lens', K.LENS) : '') + seg('Bandana', 'bandana', { '': 'None', '#8a2f2f': 'Red', '#2a62b8': 'Blue', '#c9a227': 'Gold', '#3f5a45': 'Green' });
     if (tab === 'Hair') body.innerHTML = seg('Style', 'hair.style', K.HAIR_STYLES) + slider('Length', 'hair.len', 0, 1, 0.01, fmt.len) + swatch('Colour', 'hair.color', Object.values(K.HAIR)) + slider('Greying', 'hair.grey', 0, 1, 0.01, fmt.grey);
     if (tab === 'Clothes') body.innerHTML = seg('Top', 'top.kind', K.TOPS) + swatch('Top colour', 'top.color', CLOTH) + seg('Top pattern', 'top.pattern', K.PATTERNS) + (['shell', 'fleece'].includes(L.top.kind) || (L.top.pattern && L.top.pattern !== 'none') ? swatch(L.top.pattern && L.top.pattern !== 'none' ? 'Second colour' : 'Shoulders and sleeves', 'top.accent', CLOTH) : '')
       + seg('Bottoms', 'bottom.kind', K.BOTTOMS) + swatch('Bottoms colour', 'bottom.color', ['#55583f', '#4f5540', '#3a3c3e', '#2f3133', '#8a7d5a', '#b9a27c', '#2b3a52', '#6b4a30', ...CLOTH.slice(0, 6), ...K.VIVID]) + seg('Bottoms pattern', 'bottom.pattern', K.PATTERNS) + (L.bottom.pattern && L.bottom.pattern !== 'none' ? swatch('Second colour', 'bottom.accent', CLOTH) : '')
       + seg('Footwear', 'shoes.kind', K.SHOES) + swatch('Footwear colour', 'shoes.color', ['#6b4a30', '#4a3a2c', '#7a5a3a', '#3a3a38', ...CLOTH]) + (L.shoes.kind === 'runners' ? swatch('Sole and trim', 'shoes.accent', ['#e0683a', '#c9a227', '#2f7f86', '#d9d9d2', '#2f3133']) : '')
       + swatch('Socks', 'socks', ['#8a8478', '#5a5f66', '#9a9488', '#4f6577', '#2f3133', '#e8e6df'])
-      + seg('Hat', 'hat.kind', K.HATS) + (L.hat?.kind !== 'none' && L.hat?.kind !== 'outdoor76' ? swatch('Hat colour', 'hat.color', CLOTH) : '')
+      + seg('Hat', 'hat.kind', K.HATS) + (L.hat?.kind !== 'none' && L.hat?.kind !== 'outdoor76' ? swatch('Hat colour', 'hat.color', ['#dcc08e', ...CLOTH]) : '')
       + (!m && L.age >= 18 ? seg('Bra', 'braless', { false: 'Wearing one', true: 'None' }, 'bool') : '') + seg('Gloves', 'gloves', { false: 'None', true: 'Fingerless' }, 'bool') + seg('Gaiters', 'gaiters', { false: 'None', true: 'Over the boots' }, 'bool');
     if (tab === 'Pack') {
       const t = Gear && gear ? Gear.totals(gear) : null;
@@ -211,6 +211,8 @@ export function openCreator({ look, pack, gear, Gear, onDone }) {
       const path = sg.dataset.seg, a = sg.dataset.after; let v = b.dataset.v;
       if (a === 'bool') v = v === 'true'; if (a === 'num') v = +v; if (path === 'bandana' && !v) v = null;
       if (path === 'hat.kind' && !L.hat) L.hat = { color: '#2f3133' };
+      if (path === 'glasses.style' && !L.glasses) L.glasses = { lens: '#1f8fe0' };
+      if (path === 'hat.kind' && v === 'cowboy' && L.hat.color === '#2f3133') L.hat.color = '#dcc08e';
       set(path, v);
       if (path === 'sex' && v === 'f') L.beard = { style: 'none', len: 0.4 };
       draw(); rebuild(); return;
