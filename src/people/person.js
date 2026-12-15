@@ -93,6 +93,53 @@ function shell(D, P, N, val, thick, o = {}) {
   return { geo, inside };
 }
 
+// smooth away the nipples: a band across the chest at their height, fading out at its edges
+const CHEST_Y = 0.39;                                             // nipple height on the neutral body
+function chestWeight(i) {
+  const NP0 = people().neutral;
+  if (people().feat.chain[i] === 1 || NP0[i * 3 + 2] < 0) return 0;
+  const dx = Math.max(0, Math.abs(NP0[i * 3]) - 0.15), dy = Math.max(0, Math.abs(NP0[i * 3 + 1] - CHEST_Y) - 0.07);
+  return Math.max(0, Math.min(1, (0.09 - Math.hypot(dx, dy)) / 0.08)) * Math.min(1, NP0[i * 3 + 2] / 0.04);
+}
+// even out the surface direction over the chest, so clothes laid over it stay smooth
+function smoothNormals(D, N) {
+  const tmp = new Float32Array(N.length), w = new Float32Array(D.NB);
+  for (let i = 0; i < D.NB; i++) w[i] = chestWeight(i) > 0 ? 1 : 0;
+  for (let it = 0; it < 20; it++) {
+    for (let i = 0; i < D.NB; i++) {
+      if (!w[i]) continue;
+      let x = N[i * 3], y = N[i * 3 + 1], z = N[i * 3 + 2];
+      for (let k = D.adjStart[i]; k < D.adjStart[i + 1]; k++) { const j = D.adj[k]; x += N[j * 3]; y += N[j * 3 + 1]; z += N[j * 3 + 2]; }
+      const l = Math.hypot(x, y, z) || 1; tmp[i * 3] = x / l; tmp[i * 3 + 1] = y / l; tmp[i * 3 + 2] = z / l;
+    }
+    for (let i = 0; i < D.NB; i++) if (w[i]) { N[i * 3] = tmp[i * 3]; N[i * 3 + 1] = tmp[i * 3 + 1]; N[i * 3 + 2] = tmp[i * 3 + 2]; }
+  }
+}
+function smoothChest(D, P) {
+  // nothing on the chest may stand out past a gently curved surface through the breastbone
+  const NP0 = D.neutral, bins = new Map(), key = (y) => Math.round(y * 200);
+  for (let i = 0; i < D.NB; i++) if (Math.abs(NP0[i * 3]) < 0.012 && NP0[i * 3 + 2] > 0) { const k = key(NP0[i * 3 + 1]); bins.set(k, Math.max(bins.get(k) ?? -9, P[i * 3 + 2])); }
+  const R = 0.2;
+  for (let pass = 0; pass < 2; pass++) for (let i = 0; i < D.NB; i++) {
+    const w = chestWeight(i); if (!w) continue;
+    let zs = -9; for (let d = -2; d <= 2; d++) zs = Math.max(zs, bins.get(key(NP0[i * 3 + 1]) + d) ?? -9);
+    if (zs < -1) continue;
+    const x = Math.min(R * 0.98, Math.abs(P[i * 3])), cap = zs - (R - Math.sqrt(R * R - x * x));
+    if (P[i * 3 + 2] > cap) P[i * 3 + 2] -= (P[i * 3 + 2] - cap) * w;
+  }
+  // then soften the edge of what was trimmed
+  const tmp = new Float32Array(D.NB * 3);
+  for (let it = 0; it < 30; it++) {
+    for (let i = 0; i < D.NB; i++) {
+      if (!chestWeight(i)) continue;
+      let n = 0, x = 0, y = 0, z = 0;
+      for (let k = D.adjStart[i]; k < D.adjStart[i + 1]; k++) { const j = D.adj[k]; x += P[j * 3]; y += P[j * 3 + 1]; z += P[j * 3 + 2]; n++; }
+      tmp[i * 3] = x / n; tmp[i * 3 + 1] = y / n; tmp[i * 3 + 2] = z / n;
+    }
+    for (let i = 0; i < D.NB; i++) { const w = chestWeight(i); if (w) for (let c = 0; c < 3; c++) P[i * 3 + c] += (tmp[i * 3 + c] - P[i * 3 + c]) * 0.5 * w; }
+  }
+}
+
 /* ---------- the person ---------- */
 export class Person {
   constructor(look, opts = {}) {
@@ -104,7 +151,14 @@ export class Person {
     const T0 = performance.now(), tick = (n) => { if (window.__ptime) window.__ptime.push([n, Math.round(performance.now() - T0)]); };
     const D = people(), look = this.look, opts = this.opts, M = W.marks();
     const res = opts.res || 512, skinRes = opts.skinRes || res;
-    const P = shapePoints(shapeOf(look)), N = bodyNormals(P);
+    const P = shapePoints(shapeOf(look));
+    const young = (look.age ?? 30) < 18;
+    if (young) {                                                    // under 18: a plain chest with no nipples
+      if (look.sex === 'f') { const Pm = shapePoints({ ...shapeOf(look), sex: 0.97 }); for (let i = 0; i < D.NB; i++) { const w = chestWeight(i); if (w) for (let c = 0; c < 3; c++) P[i * 3 + c] += (Pm[i * 3 + c] - P[i * 3 + c]) * w; } }
+      smoothChest(D, P);
+    }
+    const N = bodyNormals(P);
+    if (young) smoothNormals(D, N);
     this.P = P;
     const rig = this.rig = new THREE.Group(); this.group.add(rig);
     // skeleton: every bone starts unrotated at its joint, so poses are plain rotations
@@ -149,7 +203,7 @@ export class Person {
       if (c === 0 && NP0[i * 3 + 1] < M.waistY) return base + 0.004;
       return base;
     };
-    layer('top', W.region('top', look, M), topThick, W.topPainter(look, M), fabric(top === 'fleece' ? 'fleece' : top === 'shell' ? 'ripstop' : 'knit', top === 'shell' ? 0.62 : 0.92, 'top-' + top), { smooth: 9, bridge: 4 });
+    layer('top', W.region('top', look, M), topThick, W.topPainter(look, M), fabric(top === 'fleece' ? 'fleece' : top === 'shell' ? 'ripstop' : 'knit', top === 'shell' ? 0.62 : 0.92, 'top-' + top), { smooth: 9, bridge: (look.age ?? 30) < 18 ? 0 : 4 });
     if (look.bandana) layer('bandana', W.region('bandana', look, M), () => 0.026, W.flatPainter(look.bandana, 0.12, 60), fabric('twill', 0.9, 'bandana'), { smooth: 6 });
     if (look.gloves) layer('gloves', W.region('gloves', look, M), () => 0.0035, W.flatPainter(look.gloveColor || '#3b3a36', 0.1, 120), fabric('knit', 0.9, 'gloves'), { smooth: 1 });
     const strapGeo = buildStraps(D, P, N, M, pack, top);
