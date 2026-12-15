@@ -180,7 +180,7 @@ export function openCreator({ look, pack, gear, Gear, onDone }) {
       + seg('Footwear', 'shoes.kind', K.SHOES) + swatch('Footwear colour', 'shoes.color', ['#6b4a30', '#4a3a2c', '#7a5a3a', '#3a3a38', ...CLOTH]) + (L.shoes.kind === 'runners' ? swatch('Sole and trim', 'shoes.accent', ['#e0683a', '#c9a227', '#2f7f86', '#d9d9d2', '#2f3133']) : '')
       + swatch('Socks', 'socks', ['#8a8478', '#5a5f66', '#9a9488', '#4f6577', '#2f3133', '#e8e6df'])
       + seg('Hat', 'hat.kind', K.HATS) + (L.hat?.kind !== 'none' ? swatch('Hat colour', 'hat.color', CLOTH) : '')
-      + seg('Gloves', 'gloves', { false: 'None', true: 'Fingerless' }, 'bool') + seg('Gaiters', 'gaiters', { false: 'None', true: 'Over the boots' }, 'bool');
+      + (!m && L.age >= 18 ? seg('Bra', 'braless', { false: 'Wearing one', true: 'None' }, 'bool') : '') + seg('Gloves', 'gloves', { false: 'None', true: 'Fingerless' }, 'bool') + seg('Gaiters', 'gaiters', { false: 'None', true: 'Over the boots' }, 'bool');
     if (tab === 'Pack') {
       const t = Gear && gear ? Gear.totals(gear) : null;
       body.innerHTML = `<div class="row"><div class="lab">Your pack</div><p class="note"><b>${PACK_NAME[pack.kind] || 'Pack'}</b>${pack.kind !== 'none' ? ` · about ${Math.round(pack.liters || 40)} litres` : ''}${t ? ` · ${t.lb.toFixed(1)} lb of gear` : ''}.<br>The size follows your gear list: a light load rides in a small frameless pack, a heavy one in a big framed hauler. A foam pad rides outside, bottles sit in the side pockets, and poles go in your hands.</p></div>`

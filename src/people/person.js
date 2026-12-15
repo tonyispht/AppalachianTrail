@@ -117,6 +117,25 @@ function smoothNormals(D, N) {
     for (let i = 0; i < D.NB; i++) if (w[i]) { N[i * 3] = tmp[i * 3]; N[i * 3 + 1] = tmp[i * 3 + 1]; N[i * 3 + 2] = tmp[i * 3 + 2]; }
   }
 }
+// a bra smooths the nipples away and keeps the shape of the chest
+const NIPPLE = [0.104, 0.392, 0.148];                               // on the neutral body
+function smoothNipples(D, P) {
+  const NP0 = D.neutral, w = new Float32Array(D.NB), tmp = new Float32Array(D.NB * 3);
+  for (let i = 0; i < D.NB; i++) {
+    if (NP0[i * 3 + 2] < 0.05) continue;
+    const d = Math.hypot(Math.abs(NP0[i * 3]) - NIPPLE[0], NP0[i * 3 + 1] - NIPPLE[1], NP0[i * 3 + 2] - NIPPLE[2]);
+    w[i] = Math.max(0, Math.min(1, (0.04 - d) / 0.02));
+  }
+  for (let it = 0; it < 60; it++) {
+    for (let i = 0; i < D.NB; i++) {
+      if (!w[i]) continue;
+      let n = 0, x = 0, y = 0, z = 0;
+      for (let k = D.adjStart[i]; k < D.adjStart[i + 1]; k++) { const j = D.adj[k]; x += P[j * 3]; y += P[j * 3 + 1]; z += P[j * 3 + 2]; n++; }
+      tmp[i * 3] = x / n; tmp[i * 3 + 1] = y / n; tmp[i * 3 + 2] = z / n;
+    }
+    for (let i = 0; i < D.NB; i++) if (w[i]) for (let c = 0; c < 3; c++) P[i * 3 + c] += (tmp[i * 3 + c] - P[i * 3 + c]) * 0.6 * w[i];
+  }
+}
 function smoothChest(D, P) {
   // nothing on the chest may stand out past a gently curved surface through the breastbone
   const NP0 = D.neutral, bins = new Map(), key = (y) => Math.round(y * 200);
@@ -168,7 +187,7 @@ export class Person {
     if (young) {                                                    // under 18: a plain chest with no nipples
       if (look.sex === 'f') { const Pm = fit(shapePoints({ ...shapeOf(look), sex: 0.97 }), { ...shapeOf(look), sex: 0.97 }); for (let i = 0; i < D.NB; i++) { const w = chestWeight(i); if (w) for (let c = 0; c < 3; c++) P[i * 3 + c] += (Pm[i * 3 + c] - P[i * 3 + c]) * w; } }
       smoothChest(D, P);
-    }
+    } else if (look.sex === 'f' && !look.braless) smoothNipples(D, P);
     const N = bodyNormals(P);
     if (young) smoothNormals(D, N);
     this.P = P;
