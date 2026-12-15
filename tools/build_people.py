@@ -91,6 +91,23 @@ for bone, lst in W.items():
     gb = GI[game_bone(bone)]
     for v, w in lst:
         if v in bidx: acc[bidx[v], gb] += w
+# the breast bones carry a small patch of skin on their own; when the spine bends that patch moves as a lump.
+# Blend those weights with the skin around them so the chest bends smoothly.
+breast = np.zeros(NB, bool)
+for bone in ('breast.L', 'breast.R'):
+    for v, w in W[bone]:
+        if v in bidx: breast[bidx[v]] = True
+nbrs = [set() for _ in range(NB)]
+for i in range(0, len(tris), 3):
+    a, b, c = (bidx[rv[t][0]] for t in tris[i:i + 3])
+    nbrs[a].update((b, c)); nbrs[b].update((a, c)); nbrs[c].update((a, b))
+grow = breast.copy()
+for _ in range(3): grow = grow | np.array([any(breast[j] for j in nbrs[i]) or grow[i] for i in range(NB)])
+idx = np.nonzero(grow)[0]
+for _ in range(12):
+    new = acc.copy()
+    for i in idx: new[i] = (acc[i] + sum(acc[j] for j in nbrs[i])) / (1 + len(nbrs[i]))
+    acc = new
 order = np.argsort(-acc, axis=1)[:, :4]
 wts = np.take_along_axis(acc, order, 1)
 wts[wts < 0.01] = 0
