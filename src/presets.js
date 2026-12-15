@@ -18,7 +18,7 @@ const longBeard = mk(fromLook('Trail veteran'), {
 });
 
 export const HIKER_PRESETS = [
-  { id: 'longbeard-ada', name: 'Long Beard & Ada', blurb: 'Grey cap, short grey beard, green and teal sun hoody, tropical shorts, white pack, poles. Ada the white shepherd walks with you.', look: longBeard, dog: 'ada' },
+  { id: 'longbeard-ada', name: 'Corey & Ada', blurb: 'Grey cap, short grey beard, green and teal sun hoody, tropical shorts, white pack, poles. Ada the white shepherd walks with you.', look: longBeard, dog: 'ada' },
   // starters built from the creator's ready-made hikers; replace or extend these with your own details
   { id: 'veteran-copper', name: 'Trail veteran & Copper', blurb: 'A steady all-rounder in a rust rain shell, with Copper the yellow Lab.', look: fromLook('Trail veteran'), dog: 'lab', gear: 'standard' },
   { id: 'ultralight-juneau', name: 'Ultralight & Juneau', blurb: 'Sun hoody, shorts, a light pack and Juneau the husky.', look: fromLook('Ultralight'), dog: 'husky', gear: 'light' },
