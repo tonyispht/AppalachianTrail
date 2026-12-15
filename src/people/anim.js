@@ -71,6 +71,9 @@ export class Gait {
     if (sp > 0.02) this.phase = (this.phase + dt * sp / stride) % 1;
     const ph = this.phase;
     const lean = (run ? 9 : 3.5) * R * wM + (st.load || 0) * 6 * R + Math.max(-0.1, Math.min(0.25, st.grade || 0)) * 0.8 * wM;
+    // the pelvis twists and drops as you walk; the legs cancel that so planted feet stay put instead of skating sideways
+    const c2 = Math.cos(2 * Math.PI * ph), hipYaw = -4.5 * R * c2 * wM * (1 - wR * 0.4), hipRoll = (1 - wR) * 2 * R * Math.cos(2 * Math.PI * (ph - 0.3)) * wM;
+    const pelvisInv = new THREE.Quaternion().setFromEuler(new THREE.Euler(0, hipYaw, hipRoll, 'YXZ')).invert();
     // legs
     for (const [s, off] of [['L', 0], ['R', 0.5]]) {
       const p = ph + off, mix = (k) => (WALK[k](p) * (1 - wR) + RUN[k](p) * wR);
@@ -78,19 +81,20 @@ export class Gait {
       axisQ(B['thigh.' + s].quaternion, X, -(hip * wM + lean / R * 0.4) * R);
       B['thigh.' + s].quaternion.multiply(axisQ(qa, Z, (s === 'L' ? 1 : -1) * (-4.5 + (1 - wM) * 1.5) * R));
       B['shin.' + s].userData.ad = 1;
+      B['thigh.' + s].quaternion.premultiply(pelvisInv);
       axisQ(B['shin.' + s].quaternion, X, (knee * wM + (1 - wM) * 3) * R);
       axisQ(B['foot.' + s].quaternion, X, (-ank * wM) * R);
       axisQ(B['toes.' + s].quaternion, X, (-toe * wM) * R);
     }
     // pelvis and spine
-    const c2 = Math.cos(2 * Math.PI * ph), bobW = Math.cos(4 * Math.PI * (ph - 0.3)), bobR = Math.cos(4 * Math.PI * (ph - 0.45));
+    const bobW = Math.cos(4 * Math.PI * (ph - 0.3)), bobR = Math.cos(4 * Math.PI * (ph - 0.45));
     const idleB = Math.sin(this.t * 1.7) * (1 - wM);
     const hips = B.hips;
     hips.position.copy(this.p.piv.hips);
     hips.position.y += wM * ((1 - wR) * (0.012 * bobW - 0.008) + wR * (0.03 * bobR - 0.035)) - (st.load || 0) * 0.01 * wM;
-    hips.position.x += wM * (1 - wR) * 0.014 * Math.cos(2 * Math.PI * (ph - 0.3)) + (1 - wM) * Math.sin(this.t * 0.4) * 0.008;
-    hips.quaternion.setFromEuler(new THREE.Euler(lean * 0.35, -6 * R * c2 * wM * (1 - wR * 0.4), (1 - wR) * 2.5 * R * Math.cos(2 * Math.PI * (ph - 0.3)) * wM, 'YXZ'));
-    const sp1 = new THREE.Euler(lean * 0.25 + idleB * 0.01, 2 * R * c2 * wM, 0, 'YXZ');
+    hips.position.x += (1 - wM) * Math.sin(this.t * 0.4) * 0.008;
+    hips.quaternion.setFromEuler(new THREE.Euler(lean * 0.35, hipYaw, hipRoll, 'YXZ'));
+    const sp1 = new THREE.Euler(lean * 0.25 + idleB * 0.01, 2 * R * c2 * wM, -hipRoll * 0.7, 'YXZ');
     B.spine1.quaternion.setFromEuler(sp1); B.spine2.quaternion.setFromEuler(new THREE.Euler(lean * 0.2, 2.5 * R * c2 * wM, 0, 'YXZ'));
     B.spine3.quaternion.setFromEuler(new THREE.Euler(lean * 0.15 + idleB * 0.012, 3 * R * c2 * wM, 0, 'YXZ'));
     B.chest.quaternion.setFromEuler(new THREE.Euler(idleB * 0.01, 2 * R * c2 * wM, 0, 'YXZ'));
