@@ -10,7 +10,7 @@ export const CLOTH = ['#b8572e', '#d0782e', '#c9a227', '#6f7f3a', '#3f5a45', '#2
 export const HAIR_STYLES = { bald: 'Shaved', buzz: 'Buzz cut', short: 'Short', medium: 'Shoulder length', long: 'Long', ponytail: 'Ponytail', braids: 'Braids', bun: 'Bun' };
 export const BEARDS = { none: 'Clean shaven', stubble: 'Stubble', short: 'Short beard', full: 'Full beard', mustache: 'Mustache', long: 'Long beard (to the chest)', wizard: 'Wizard beard (to the belly)' };
 export const TOPS = { shell: 'Rain shell', fleece: 'Fleece', hoody: 'Sun hoody', buttonup: 'Sun shirt', longsleeve: 'Long sleeve', tee: 'T-shirt', crop: 'Short tee', tank: 'Tank top' };
-export const BOTTOMS = { pants: 'Hiking pants', cargo: 'Cargo pants', convertible: 'Zip-off pants', capri: 'Capris', baggy: 'Baggy shorts', shorts: 'Shorts', runshorts: 'Running shorts', leggings: 'Leggings' };
+export const BOTTOMS = { pants: 'Hiking pants', cargo: 'Cargo pants', convertible: 'Zip-off pants', capri: 'Capris', baggy: 'Baggy shorts', kilt: 'Kilt', shorts: 'Shorts', runshorts: 'Running shorts', leggings: 'Leggings' };
 export { PATTERNS } from './patterns.js';
 export const SHOES = { boots: 'Hiking boots', runners: 'Trail runners' };
 export const HATS = { none: 'No hat', cap: 'Ball cap', beanie: 'Beanie', bucket: 'Bucket hat', outdoor76: 'Outdoor 76 gaiter', headband: 'Headband' };

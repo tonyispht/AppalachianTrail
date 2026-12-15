@@ -48,11 +48,22 @@ const greyBeard = mk(fromLook('Old timer'), {
   hat: { kind: 'cap', color: '#d8c9a0' }, bandana: null, pack: { color: '#5a5f66', accent: '#2f3133' }, tattoos: []
 });
 
+// K1tch3n Sink: big grey beard, bright floral shirt, a kilt, and a huge hauler pack with a lime rain cover carrying about 75 lb of everything
+const kitchenSink = mk(fromLook('Trail veteran'), {
+  cm: 183, sex: 'm', age: 42, size: 0.75, muscle: 0.5, skin: SKIN[1], eyes: EYES.Brown,
+  hair: { style: 'short', len: 0.3, color: HAIR['Dark brown'], grey: 0.1 }, beard: { style: 'long', len: 0.65 },
+  top: { kind: 'tee', color: '#f2c230', accent: '#e8603a', pattern: 'floral' },
+  bottom: { kind: 'kilt', color: '#1f2a52', accent: '#4a6a3a', pattern: 'plaid' },
+  shoes: { kind: 'boots', color: '#6b4a30', accent: '#3a2c22' }, socks: '#3a3d40', gaiters: false, gloves: false,
+  hat: { kind: 'none', color: '#2f3133' }, bandana: null, pack: { color: '#7be04a', accent: '#1c1f22' }, tattoos: []
+});
+
 export const HIKER_PRESETS = [
   { id: 'longbeard-ada', name: 'Corey & Ada', blurb: 'Bald, short grey beard, navy fleece, teal tropical shorts, white pack, poles. Ada the white shepherd walks with you.', look: longBeard, dog: 'ada' },
   { id: 'walmart', name: 'Walmart', blurb: 'Long beard with a grey streak, long hair, an Outdoor 76 Appalachian Trail gaiter, a wood-grain sun hoody, khaki pants and green trail runners.', look: walmart, dog: 'none' },
   { id: 'wingit', name: 'Wingit & St Cloud', blurb: 'Teal headband, grey beard, black tee, cream shorts and full tattoo sleeves, with St Cloud the golden retriever.', look: wingit, dog: 'cloud' },
   { id: 'greybeard', name: 'Grey Beard', blurb: 'Ninety-one and still hiking: long white beard, tan cap, blue puffy jacket and khaki pants. No dog, just the trail.', look: greyBeard, dog: 'none' },
+  { id: 'kitchensink', name: 'K1tch3n Sink', blurb: 'Big grey beard, a loud floral shirt and a kilt, hauling a giant lime-green pack with about 75 lb of everything, kitchen sink included.', look: kitchenSink, dog: 'none', gear: 'kitchensink' },
   // starters built from the creator's ready-made hikers; replace or extend these with your own details
   { id: 'veteran-copper', name: 'Trail veteran & Copper', blurb: 'A steady all-rounder in a rust rain shell, with Copper the yellow Lab.', look: fromLook('Trail veteran'), dog: 'lab', gear: 'standard' },
   { id: 'ultralight-juneau', name: 'Ultralight & Juneau', blurb: 'Sun hoody, shorts, a light pack and Juneau the husky.', look: fromLook('Ultralight'), dog: 'husky', gear: 'light' },

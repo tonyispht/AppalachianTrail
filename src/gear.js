@@ -37,6 +37,8 @@ export const PRESETS = {
   light: { name: 'Ultralight', water: 2, list: 'backpack:frameless shelter:tarp bag:quilt pad:foam spoon filter rain warm poles lamp phone' },
   budget: { name: 'Shoestring', water: 3, list: 'backpack:thrift shelter:budget bag:synth pad:foam stove:alcohol pot:big spoon filter:drops rain:poncho warm:fleece clothes:socks poles:stick lamp bear map' },
   comfort: { name: 'All the comforts', water: 4, list: 'backpack:hauler shelter bag pad stove pot spoon knife:fixed filter:pump rain warm hat clothes camp poles lamp aid bear:can trowel map phone power camera notebook luxury' },
+  kitchensink: { name: 'Kitchen sink', water: 5, list: 'backpack:hauler shelter bag pad stove pot:big spoon knife:fixed filter:pump rain warm hat clothes camp poles lamp aid bear:can trowel map phone power camera:mirrorless notebook luxury:chair',
+    custom: [['Cast iron skillet', 96], ['Folding camp table', 64], ['Spare boots', 64], ['Books and board games', 48], ['Tool roll and repair kit', 56], ['Extra tarp and stakes', 40], ['Solar panel and cables', 40], ['Spare water jugs', 40], ['Cooking spices and condiments', 40]] },
   fkt: { name: 'FKT vest', water: 1.5, list: 'backpack:frameless filter:squeeze rain:jacket lamp phone' },
   empty: { name: 'Empty pack', water: 1, list: '' }
 };
@@ -44,6 +46,7 @@ export function preset(S, key) {
   const p = PRESETS[key] || PRESETS.standard, g = {};
   for (const it of ITEMS) g[it.id] = { on: false, v: it.variants[0][0] };
   for (const word of p.list.split(' ').filter(Boolean)) { const [id, v] = word.split(':'); g[id] = { on: true, v: v || BY[id].variants[0][0] }; }
+  S.custom = [...(S.custom || []).filter((c) => !c.sink), ...(p.custom || []).map(([name, oz]) => ({ name, oz, cost: 0, on: true, sink: true }))];
   S.gear = g; S.waterCap = p.water; S.water = Math.min(S.water, p.water);
 }
 // hikes saved before gear could be chosen carried one of three fixed packs

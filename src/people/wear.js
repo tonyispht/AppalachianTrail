@@ -5,7 +5,7 @@ import { fbm3, vnoise3, hash3, smooth, clamp01, rgb, mix3 } from './noise.js';
 import { pattern } from './patterns.js';
 
 // garments that share another garment's cut
-export const BASE_BOTTOM = { runshorts: 'shorts', baggy: 'shorts', capri: 'pants', cargo: 'pants' };
+export const BASE_BOTTOM = { runshorts: 'shorts', baggy: 'shorts', kilt: 'shorts', capri: 'pants', cargo: 'pants' };
 export const baseBottom = (k) => BASE_BOTTOM[k] || k;
 
 const SX = (i) => people().neutral[i * 3], SY = (i) => people().neutral[i * 3 + 1], SZ = (i) => people().neutral[i * 3 + 2];
@@ -45,7 +45,7 @@ export function region(kind, look, M) {
       };
     }
     case 'bottom': {
-      const cuff = { pants: M.ankle + 0.005, cargo: M.ankle + 0.005, convertible: M.ankle + 0.005, leggings: M.ankle - 0.01, shorts: M.knee * 0.62, runshorts: M.knee * 0.4, baggy: M.knee * 0.97, capri: M.knee + (M.ankle - M.knee) * 0.58 }[bot];
+      const cuff = { pants: M.ankle + 0.005, cargo: M.ankle + 0.005, convertible: M.ankle + 0.005, leggings: M.ankle - 0.01, shorts: M.knee * 0.62, runshorts: M.knee * 0.4, baggy: M.knee * 0.97, kilt: M.knee * 0.99, capri: M.knee + (M.ankle - M.knee) * 0.58 }[bot];
       return (x, y, z, c, s) => c >= 4 ? Math.min(cuff - s, M.waistY - y) : c === 0 ? M.waistY - y : -1;
     }
     case 'shoes': {
@@ -308,7 +308,7 @@ export function topPainter(look, M) {
   };
 }
 export function bottomPainter(look, M) {
-  const b = look.bottom || {}, kind0 = b.kind || 'pants', kind = baseBottom(kind0), main = rgb(b.color || '#55583f'), acc = b.pattern && b.pattern !== 'none' ? rgb(b.accent || '#f2c94c') : mix3(main, [20, 20, 20], 0.35), pat = b.pattern && b.pattern !== 'none' ? b.pattern : null, cuffS = { runshorts: M.knee * 0.4, baggy: M.knee * 0.97, capri: M.knee + (M.ankle - M.knee) * 0.58 }[kind0];
+  const b = look.bottom || {}, kind0 = b.kind || 'pants', kind = baseBottom(kind0), main = rgb(b.color || '#55583f'), acc = b.pattern && b.pattern !== 'none' ? rgb(b.accent || '#f2c94c') : mix3(main, [20, 20, 20], 0.35), pat = b.pattern && b.pattern !== 'none' ? b.pattern : null, cuffS = { runshorts: M.knee * 0.4, baggy: M.knee * 0.97, kilt: M.knee * 0.99, capri: M.knee + (M.ankle - M.knee) * 0.58 }[kind0];
   return (i, T, o) => {
     const x = T.x[i], y = T.y[i], z = T.z[i], c = T.ch[i], s = T.s[i], ca = T.ca[i], sa = T.sa[i];
     let col = main;
@@ -320,8 +320,8 @@ export function bottomPainter(look, M) {
     shade(o, o, 0.9 + fbm3(x * 12, y * 12, z * 12, 3) * 0.17);
     if (c >= 4) {
       // outer seam and a cargo pocket on each thigh
-      if (Math.abs(sa - 1) < 0.004 || Math.abs(ca + 1) < 0.003) shade(o, o, 0.75);
-      if (kind0 !== 'runshorts' && kind !== 'leggings' && sa > 0.55 && s > M.knee * 0.33 && s < M.knee * (kind === 'shorts' ? (kind0 === 'baggy' ? 0.8 : 0.6) : 0.78)) {
+      if (kind0 !== 'kilt' && (Math.abs(sa - 1) < 0.004 || Math.abs(ca + 1) < 0.003)) shade(o, o, 0.75);
+      if (kind0 !== 'runshorts' && kind0 !== 'kilt' && kind !== 'leggings' && sa > 0.55 && s > M.knee * 0.33 && s < M.knee * (kind === 'shorts' ? (kind0 === 'baggy' ? 0.8 : 0.6) : 0.78)) {
         const edge = Math.min(sa - 0.55, s - M.knee * 0.33, M.knee * (kind === 'shorts' ? (kind0 === 'baggy' ? 0.8 : 0.6) : 0.78) - s);
         shade(o, o, edge < 0.006 ? 0.72 : 0.96);
         if (Math.abs(s - M.knee * 0.4) < 0.004) shade(o, o, 0.7);
