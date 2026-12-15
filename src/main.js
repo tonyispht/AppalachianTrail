@@ -29,20 +29,22 @@ import B from '../data/blobs.js';
 const $ = (id) => document.getElementById(id);
 const TEST = /[?&#]test/.test(location.href);
 const show = (id, on = true) => $(id).classList.toggle('hidden', !on);
-const PACES = [[1, '1× real walk'], [2, '2× brisk'], [4, '4× fast']];
+const PACES = [[1, '1× watching in real time'], [2, '2× faster viewing'], [4, '4× faster viewing'], [10, '10× fastest viewing']];   // time-lapse only: same hike, quicker to watch
+const HSPEEDS = [[0.7, 'Leisurely (2.2 mph)'], [0.85, 'Easy (2.6 mph)'], [1, 'Normal (3.1 mph)'], [1.2, 'Brisk (3.7 mph)'], [1.4, 'Fast (4.3 mph)']];
 const SHELTERS = D.META.shelters;
 
 /* ---------- saved hike ---------- */
 const fresh = () => ({ s: 0, hiked: 0, walkSec: 0, hikerSec: 0, restSec: 0, up: 0, down: 0, nights: 0, meals: 0, visited: [], done: {}, energy: 100, hour: 7.6, day: 1, wet: 0,
   name: '', route: 'nobo', leg: 1, back: false, retraced: 0, start: J.DEFAULT_START.nobo, mpd: 16, gear: null, custom: [], waterCap: 3, gearFx: true, sick: 0, water: 3, food: 8, blisters: 0, moleskin: 0, kits: 2, zeros: 0, met: {}, past: {}, journal: [], logs: {}, look: null, mode: 'challenge', type: 'hiker', cash: 1500, cash0: 1500, fktStop: 0, fkt: null, bw: 0, bw0: 0, bwT: null, bwFood: 0, bonusKcal: 0, bwShown: 0, bwMark: 0 });
 let S = fresh(), started = false;
-const cfg = { pace: 2, quality: matchMedia('(pointer: coarse)').matches ? 'med' : 'high', weather: 'auto', dayLen: 24, hpd: 8, view: 'third', camDist: 2.7 };
+const cfg = { pace: 1, hs: 1, quality: matchMedia('(pointer: coarse)').matches ? 'med' : 'high', weather: 'auto', dayLen: 24, hpd: 8, view: 'third', camDist: 2.7 };
 try {
   const v = JSON.parse(localStorage.getItem('at-hike-v1'));
   if (v) { S = Object.assign(fresh(), v.S); Object.assign(cfg, v.cfg); }
 } catch {}
 Gear.ensure(S);
-if (!PACES.some((p) => p[0] === cfg.pace)) cfg.pace = cfg.pace > 4 ? 4 : 2;
+if (!PACES.some((p) => p[0] === cfg.pace)) cfg.pace = cfg.pace > 4 ? 10 : 2;
+if (!HSPEEDS.some((p) => p[0] === cfg.hs)) cfg.hs = 1;
 const save = () => { if (TEST) return; try { localStorage.setItem('at-hike-v1', JSON.stringify({ S, cfg })); } catch {} };
 
 /* ---------- renderer and scenes ---------- */
@@ -216,7 +218,7 @@ function advance(dt) {
   const d = dir(), g = clamp(D.gradeAt(S.s) * d, -0.45, 0.45);
   const tired = 1 - Math.max(0, 30 - S.energy) / 100;
   const peace = S.mode === 'peaceful', fk = S.type === 'fkt';
-  const base = tobler(g) * tired * (peace ? 1 : U.speedFactor(S)) * (fk ? 1.9 : 1);
+  const base = tobler(g) * tired * (peace ? 1 : U.speedFactor(S)) * (fk ? 1.9 : 1) * (cfg.hs || 1);
   const runK = running ? clamp(2.5 - Math.max(0, g) * 6 - Math.max(0, -g - 0.15) * 4, 1.35, 2.5) : 1;   // a jog: slower up steep ground and down very steep ground
   curSpeed = base * cfg.pace * runK;
   const before = S.s, p0 = J.progress(S, mile(), D.META.total), y0 = D.eleAt(S.s), ev = trail.next(curSpeed * dt);
@@ -224,7 +226,9 @@ function advance(dt) {
   const moved = Math.abs(S.s - before), dy = D.eleAt(S.s) - y0, miles = moved / D.MI;
   // ground walked twice still takes days: the calendar never runs backwards
   S.retraced = (S.retraced || 0) + Math.max(0, miles - (J.progress(S, mile(), D.META.total) - p0));
-  S.hiked += moved; S.walkSec += dt; S.hikerSec += base > 0 ? moved / (base * runK) : 0;
+  S.hiked += moved; S.walkSec += dt; const hs0 = base > 0 ? moved / (base * runK) : 0; S.hikerSec += hs0;
+  // the clock follows the hiking, so 2×/4×/10× only make the same hike quicker to watch
+  if (hs0 > 0) { const h = S.hour + hs0 / 3600; if (h >= 24) S.day += Math.floor(h / 24); S.hour = h % 24; }
   if (dy > 0) S.up += dy; else S.down -= dy;
   const water = S.water, food = S.food, feet = S.blisters;
   const e0 = S.energy;
@@ -236,7 +240,7 @@ function advance(dt) {
     if (S.energy < 10) { setRunning(false); toast('Out of breath', 'back to a walk', 4); }
   }
   S.energy = Math.max(0, S.energy - U.exposure(S, miles, tempNow, rainA));
-  S.energy = Math.max(0, S.energy - ((base > 0 ? moved / base / 3600 : 0) * 7 + Math.max(0, dy) * 0.022 + (tempNow < 30 ? miles * 1.5 : 0)) * U.drainFactor(S));
+  S.energy = Math.max(0, S.energy - ((base > 0 ? moved / base / 3600 : 0) * 7 + Math.max(0, dy) * 0.022 + (tempNow < 30 ? miles * 1.5 : 0)) * U.drainFactor(S) * Math.pow(cfg.hs || 1, 1.4));
   if (fk) S.energy = Math.min(100, e0 - (e0 - S.energy) * 0.55);                  // a trained runner tires slowly
   if (peace) { S.water = U.cap(S); S.energy = 100; S.blisters = 0; S.sick = 0; S.food = Math.max(S.food, 3); }
   if (water > 0 && S.water <= 0 && !peace) toast('Out of water', 'you slow right down until the next source', 6);
@@ -386,6 +390,7 @@ $('walk').onclick = () => { audio.start(); setWalking(!walking); };
 $('turn').onclick = () => { audio.start(); turnAround(); };
 $('runBtn').onclick = () => { audio.start(); setRunning(!running); if (running && !walking) setWalking(true); };
 $('viewBtn').onclick = () => setView(cfg.view === 'third' ? 'first' : 'third');
+$('hsSel').onchange = (e) => { cfg.hs = +e.target.value; toast('Hiking speed', HSPEEDS.find((p) => p[0] === cfg.hs)?.[1] || '', 3); save(); };
 $('viewSel').onchange = (e) => setView(e.target.value);
 function creator(after) {
   closeAll(); const was = walking; setWalking(false);
@@ -551,7 +556,7 @@ function step(dt) {
   if (mode === 'hike') {
     if (walking) advance(dt);
     else { curSpeed = 0; if (started) S.restSec += dt; }
-    if (cfg.dayLen) { const h = S.hour + dt * 24 / (cfg.dayLen * 60); if (h >= 24) S.day++; S.hour = h % 24; }
+    if (!walking && cfg.dayLen) { const h = S.hour + dt * cfg.pace * 24 / (cfg.dayLen * 60); if (h >= 24) S.day++; S.hour = h % 24; }
   } else if (mode === 'camp') {
     camp.t += dt;
     if (camp.sleeping) {
@@ -734,6 +739,7 @@ async function boot() {
   D.setFrame(S.s); buildPathIndex(S.s); world.setVistas(S.s);
   ensurePlayer(); passers = makePassers({ D, scene, groundH }); $('hud').classList.toggle('mini', !!cfg.mini); setView(cfg.view === 'first' ? 'first' : 'third');
   $('quality').value = cfg.quality; $('weather').value = cfg.weather; $('dayLen').value = cfg.dayLen; $('hpd').value = cfg.hpd;
+  $('hsSel').innerHTML = HSPEEDS.map(([v, n]) => `<option value="${v}">${n}</option>`).join(''); $('hsSel').value = cfg.hs;
   paceLabel(); advance.st = D.stateAt(mile()); heading = dirAt(S.s);
   applyQuality(); warm();
   $('loading').style.display = 'none';
