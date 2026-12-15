@@ -60,7 +60,12 @@ button.primary{background:rgba(108,132,52,.9);font-weight:700}button:disabled{op
 .row b{text-align:right}
 .opt{display:flex;justify-content:space-between;align-items:center;margin:8px 0;gap:10px}
 select,input[type=range]{font:inherit;background:#1c2c20;color:#f3efe2;border:1px solid #586a50;border-radius:8px;padding:5px;max-width:200px}
-#guideList button{display:flex;justify-content:space-between;width:100%;border-radius:9px;margin:3px 0;text-align:left;font-size:12.5px;gap:8px}
+#devBtn{position:fixed;right:max(8px,env(safe-area-inset-right));top:calc(env(safe-area-inset-top) + 150px);pointer-events:auto;padding:7px 11px}
+#dev input[type=number],#devFind{font:inherit;background:#1c2c20;color:#f3efe2;border:1px solid #586a50;border-radius:8px;padding:7px;box-sizing:border-box}
+#devMile{width:110px}#devSlide,#devFind{width:100%;max-width:100%;margin:6px 0}
+#devNudge{display:flex;gap:4px}#devNudge button{flex:1;padding:7px 0;font-size:13px}
+#devList{max-height:34vh;overflow:auto}
+#devList button,#guideList button{display:flex;justify-content:space-between;width:100%;border-radius:9px;margin:3px 0;text-align:left;font-size:12.5px;gap:8px}
 #title{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;background:linear-gradient(rgba(8,16,10,.25),rgba(8,16,10,.75));z-index:8;padding:20px}
 #title h1{font:700 clamp(34px,9vw,70px)/1.02 Georgia,serif;margin:0;letter-spacing:.03em;text-shadow:0 2px 0 #6b4a20,0 4px 0 #4a3214,0 10px 30px #000}
 #title p{max-width:440px;text-shadow:0 1px 6px #000}
@@ -79,6 +84,7 @@ select,input[type=range]{font:inherit;background:#1c2c20;color:#f3efe2;border:1p
     <div id="barLabel"><span>Springer Mtn, GA</span><span id="pct"></span><span>Katahdin, ME</span></div>
     <div id="next"></div>
   </div>
+  <button id="devBtn" class="hidden" title="Developer mode">🛠</button>
   <div id="bottom">
     <div id="chips"></div>
     <canvas id="profile"></canvas>
@@ -109,6 +115,15 @@ select,input[type=range]{font:inherit;background:#1c2c20;color:#f3efe2;border:1p
   </div>
   <p>Drag to look around. Keys: W or Space walk, ← → look, F full screen.</p>
   <p style="opacity:.65">Trail line: National Park Service / ATC. Shelter miles: 2026 A.T. Thru-Hikers' Companion, via tnlandforms.us. Elevation: SRTM and 3DEP via AWS Terrain Tiles (slopes drawn 1.6× taller; the numbers are true). Resupply towns: The Trek. Water: Georgia ATC, National Park Service and shelter sites, with made-up trickles in gaps. Hikers and logbook entries are fictional. A game, not a navigation aid.</p>
+</div>
+<div id="dev" class="modal panel hidden">
+  <h2>Developer mode</h2>
+  <div class="opt"><span>Mile</span><input id="devMile" type="number" min="0" max="2197.9" step="0.1" inputmode="decimal"><button id="devGo">Go</button></div>
+  <input id="devSlide" type="range" min="0" step="0.1" aria-label="Position on the trail">
+  <div id="devNudge"><button data-d="-10">−10</button><button data-d="-1">−1</button><button data-d="-0.1">−0.1</button><button data-d="0.1">+0.1</button><button data-d="1">+1</button><button data-d="10">+10</button></div>
+  <input id="devFind" type="search" placeholder="Find a shelter, town, mountain…" autocomplete="off">
+  <div id="devList"></div>
+  <div class="choices"><button id="devBack">↩ Return to my real hike</button><button id="devKeep">📌 Stay here for good</button><button data-close>Close</button></div>
 </div>
 <div id="guide" class="modal panel hidden"><h2>Shelter guide</h2><p>Jumping ahead is for scouting. It does not add to your miles walked.</p><div id="guideList"></div><div class="choices"><button data-close>Close</button></div></div>
 <div id="title" class="hidden">

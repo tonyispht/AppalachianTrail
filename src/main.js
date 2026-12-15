@@ -14,6 +14,7 @@ import * as U from './supplies.js';
 import * as Gear from './gear.js';
 import { bearCountry } from './culture.js';
 import { createTrail } from './trailui.js';
+import { initDev, forgetHome } from './dev.js';
 import { clamp, lerp, smooth, noise2 } from './util.js';
 import B from '../data/blobs.js';
 
@@ -282,7 +283,7 @@ function finish() {
 
 /* ---------- interface ---------- */
 const clockText = (h) => { const m = Math.floor(h * 60), H = Math.floor(m / 60) % 24; return `${H % 12 || 12}:${String(m % 60).padStart(2, '0')} ${H < 12 ? 'am' : 'pm'}`; };
-function closeAll() { for (const id of ['menu', 'guide', 'statsBox', 'sheet']) show(id, false); if (mode === 'finish') mode = 'hike'; }
+function closeAll() { for (const id of ['menu', 'guide', 'statsBox', 'sheet', 'dev']) show(id, false); if (mode === 'finish') mode = 'hike'; }
 document.addEventListener('click', (e) => { if (e.target.hasAttribute?.('data-close')) closeAll(); });
 $('walk').onclick = () => { audio.start(); setWalking(!walking); };
 const paceLabel = () => { $('pace').textContent = '⏩ ' + (PACES.find((p) => p[0] === cfg.pace) || PACES[1])[0] + '×'; };
@@ -310,7 +311,7 @@ let restartArm = 0;
 $('restart').onclick = () => {
   if (performance.now() - restartArm > 4000) { restartArm = performance.now(); $('restart').textContent = 'Tap again to erase this hike'; return; }
   const kept = { gear: S.gear, custom: S.custom, waterCap: S.waterCap, gearFx: S.gearFx };
-  S = Object.assign(fresh(), kept); setWalking(false); $('restart').textContent = '↺ Start a new thru-hike'; closeAll(); camp = null; mode = 'hike'; show('camp', false); show('arrive', false); $('bottom').style.visibility = ''; rebase(); warm();
+  forgetHome(); S = Object.assign(fresh(), kept); setWalking(false); $('restart').textContent = '↺ Start a new thru-hike'; closeAll(); camp = null; mode = 'hike'; show('camp', false); show('arrive', false); $('bottom').style.visibility = ''; rebase(); warm();
   trail.setup(() => { advance.st = D.stateAt(mile()); heading = dirAt(S.s); rebase(); warm(); drawProfile.dirty = true; save(); });
 };
 $('guideBtn').onclick = () => {
@@ -326,6 +327,22 @@ $('guideList').onclick = (e) => {
   jump(clamp(h.m * D.MI - 45 * dir(), 0, D.TOTAL_M)); closeAll(); toast(h.n, `mile ${h.m.toFixed(1)} · walk on to arrive`, 5);
 };
 function jump(s) { setWalking(false); S.s = s; yawOff = pitchOff = 0; advance.st = D.stateAt(mile()); rebase(); warm(); drawProfile.dirty = true; }
+
+// developer mode: move anywhere without hiking there
+function settle() {                                   // drop whatever stop we were in
+  show('arrive', false); show('camp', false); $('bottom').style.visibility = ''; $('fade').style.opacity = 0; camp = null; mode = 'hike';
+}
+function devGo(mi) {
+  if (camp) { toast('At camp', 'finish up here first', 3); return false; }
+  const was = walking, sh = SHELTERS.find((h) => (h.m - mi) * dir() > -0.01);
+  if (sh) delete S.done[sh.m];
+  settle(); jump(clamp(mi * D.MI, 0, D.TOTAL_M)); setWalking(was); save(); hud(); return true;
+}
+function devRestore(json) {
+  if (camp) { toast('At camp', 'finish up here first', 3); return false; }
+  const settings = { gear: S.gear, custom: S.custom, waterCap: S.waterCap, gearFx: S.gearFx };
+  S = Object.assign(fresh(), JSON.parse(json), settings); settle(); jump(S.s); save(); hud(); return true;
+}
 
 // look around by dragging
 let drag = null;
@@ -538,6 +555,16 @@ async function boot() {
       c.width = w; c.height = Math.round(w * src.height / src.width); c.getContext('2d').drawImage(src, 0, 0, c.width, c.height);
       return c.toDataURL('image/jpeg', 0.7);
     }
+  });
+  initDev({
+    total: D.META.total, mile, dir, toast, close: closeAll, go: devGo, restore: devRestore, snapshot: () => JSON.stringify(S),
+    places: () => [
+      ...SHELTERS.map((h) => [h.m, h.n, '⛺']),
+      ...D.META.landmarks.map(([m, n]) => [m, n, '⛰️']),
+      ...D.META.vistas.filter(([, n]) => n).map(([m, n]) => [m, n, '👁️']),
+      ...D.META.states.map(([m, n]) => [m, `Enter ${n}`, '🚩']),
+      ...trail.points.filter((p) => p.kind === 'town').map((p) => [p.m, p.name, '🏘️'])
+    ]
   });
   D.setFrame(S.s); buildPathIndex(S.s); world.setVistas(S.s);
   $('quality').value = cfg.quality; $('weather').value = cfg.weather; $('dayLen').value = cfg.dayLen; $('hpd').value = cfg.hpd;
