@@ -34,7 +34,7 @@ import { countVisit, ownerChip } from './visits.js';
 const $ = (id) => document.getElementById(id);
 const TEST = /[?&#]test/.test(location.href);
 const show = (id, on = true) => $(id).classList.toggle('hidden', !on);
-const PACES = [[1, '1× watching in real time'], [2, '2× faster viewing'], [4, '4× faster viewing'], [10, '10× faster viewing'], [20, '20× faster viewing'], [40, '40× fastest viewing']];   // time-lapse only: same hike, quicker to watch
+const PACES = [[1, '1× watching in real time'], [2, '2× faster viewing'], [4, '4× faster viewing'], [10, '10× faster viewing'], [20, '20× fastest viewing']];   // time-lapse only: same hike, quicker to watch
 const HSPEEDS = [[0.7, 'Leisurely (2.2 mph)'], [0.85, 'Easy (2.6 mph)'], [1, 'Normal (3.1 mph)'], [1.2, 'Brisk (3.7 mph)'], [1.4, 'Fast (4.3 mph)']];
 const SHELTERS = D.META.shelters;
 
@@ -48,7 +48,7 @@ try {
   if (v) { S = Object.assign(fresh(), v.S); Object.assign(cfg, v.cfg); }
 } catch {}
 Gear.ensure(S);
-if (!PACES.some((p) => p[0] === cfg.pace)) cfg.pace = cfg.pace > 4 ? 10 : 2;
+if (!PACES.some((p) => p[0] === cfg.pace)) cfg.pace = cfg.pace > 20 ? 20 : cfg.pace > 4 ? 10 : 2;
 if (!HSPEEDS.some((p) => p[0] === cfg.hs)) cfg.hs = 1;
 const save = () => { if (TEST) return; try { localStorage.setItem('at-hike-v1', JSON.stringify({ S, cfg })); } catch {} };
 

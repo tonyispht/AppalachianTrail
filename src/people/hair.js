@@ -33,7 +33,9 @@ function collider(P, D, piv, box, skullZ, jawY) {
   const cz = (y) => y > jawY ? skullZ : y < jawY - 0.04 ? piv.neck.z : piv.neck.z + (skullZ - piv.neck.z) * (y - jawY + 0.04) / 0.04;
   for (let i = 0; i < D.NB; i++) {
     const c = F.chain[i]; if (c > 1) continue;
-    const x = P[i * 3], y = P[i * 3 + 1], z = P[i * 3 + 2] - cz(y), r = Math.hypot(x, z), row = Math.floor((y - Y0) / 0.01);
+    const x = P[i * 3], y = P[i * 3 + 1], z = P[i * 3 + 2] - cz(y), row = Math.floor((y - Y0) / 0.01);
+    let r = Math.hypot(x, z);
+    if (c === 1 && y > jawY && Math.abs(x) > 0.07 && Math.abs(z) < 0.05) r = Math.min(r, Math.hypot(0.074, z));   // ears: hair lies over them, not out on their tips
     if (row < 0 || row >= rows) continue;
     const b = ((Math.floor((Math.atan2(x, z) + Math.PI) / (2 * Math.PI) * BIN)) % BIN + BIN) % BIN;
     prof[row * BIN + b] = Math.max(prof[row * BIN + b], r);
@@ -43,7 +45,10 @@ function collider(P, D, piv, box, skullZ, jawY) {
   const radius = (y, a) => { const row = Math.floor((y - Y0) / 0.01); if (row < 0 || row >= rows) return 0; return out[row * BIN + ((Math.floor((a + Math.PI) / (2 * Math.PI) * BIN)) % BIN + BIN) % BIN]; };
   const push = (p, margin) => {
     const c = cz(p.y), a = Math.atan2(p.x, p.z - c), R = radius(p.y, a) + margin, r = Math.hypot(p.x, p.z - c);
-    if (R > margin && r < R) { const k = R / Math.max(r, 1e-4); p.x *= k; p.z = c + (p.z - c) * k; }
+    if (R > margin && r < R) {
+      if (p.y < jawY - 0.05 && Math.abs(p.x) > 0.06) { const sz = p.z - c >= 0 ? 1 : -1; p.z = c + sz * Math.sqrt(Math.max(0, R * R - p.x * p.x)); }   // on the shoulders: slide off to the front or back, not out along them
+      else { const k = R / Math.max(r, 1e-4); p.x *= k; p.z = c + (p.z - c) * k; }
+    }
     if (box && p.x > box.min.x && p.x < box.max.x && p.y > box.min.y && p.y < box.max.y && p.z > box.min.z && p.z < box.max.z) {
       // out through the nearest face, but never between the pack and the back
       const opts = [[p.z - box.min.z, () => { p.z = box.min.z - 0.004; }], [p.x - box.min.x, () => { p.x = box.min.x - 0.004; }], [box.max.x - p.x, () => { p.x = box.max.x + 0.004; }],
@@ -96,24 +101,76 @@ export function buildHair(look, P, piv, box, D) {
   const push = (margin) => (p) => coll(p, margin);
   const local = (g) => { g.translate(-head.x, -head.y, -head.z); return g; };
   const mat = strandMat(look, false);
-  if (style === 'medium' || style === 'long' || style === 'bob') {
-    // a curtain of hair from ear to ear round the back of the head, in two layers
-    const L = style === 'long' ? 0.14 + len * 0.36 : style === 'bob' ? 0.045 + len * 0.05 : 0.05 + len * 0.12, NC = 30, NK = Math.max(6, Math.round(L / 0.02));
-    for (const [lay, inset] of [[0, 0], [1, 0.006]]) {
-      const pos = [], uv = [], idx = [];
+  // ---- draped hair: every strand starts near the crown, lies on the scalp down to the widest part of the head,
+  // then falls under its own weight over the ears, neck, shoulders and pack. Nothing floats off the head.
+  const ry = Math.max(0.07, top.y - skull.y + 0.004), capT = 0.014;
+  const surf = (th, e, m) => {                                                  // a point on the skull at elevation e (0 = skull centre height, pi/2 = crown)
+    const y = skull.y + Math.sin(e) * ry, Rell = Math.max(0.004, Math.cos(e) * headR(th, skull.y));
+    let R = coll.radius(y, th); const k = Math.min(1, Math.max(0, (e - 1.25) / 0.25));             // the measured skull, rounding into an ellipsoid at the crown
+    R = (R < 0.02 ? Rell : R + (Rell - R) * k) + k * 0.006;                                      // the crown is flatter than an ellipsoid: sit a little higher
+    // stand off along the surface normal (not sideways), so the crown gets the same clearance as the sides
+    const a = Math.max(0.05, headR(th, skull.y)), n = new THREE.Vector3(Math.sin(th) * Math.cos(e) / a, Math.sin(e) / ry, Math.cos(th) * Math.cos(e) / a).normalize();
+    return new THREE.Vector3(Math.sin(th) * R, y, skull.z + Math.cos(th) * R).addScaledVector(n, m);
+  };
+  // just above the hat's edge, so the roots hide under it
+  const eHat = (th) => { const qz = Math.cos(th) * 0.09, line = -0.006 + 0.28 * qz + 0.012; return Math.asin(Math.max(-0.9, Math.min(0.9, line / ry))); };
+  const marginAt = (y, m0) => m0 + Math.min(1, Math.max(0, (jawY + 0.01 - y) / 0.07)) * (0.03 - m0);  // close on the skull, clear of the collar below the jaw
+  const grid = (cols, name, material, sway = true) => {                        // cols: arrays of points, all the same length -> one strand sheet
+    const NC = cols.length - 1, NK = cols[0].length - 1, pos = [], uv = [], hw = [], idx = [];
+    cols.forEach((pts, j) => {
+      let tot = 0; const acc = [0]; for (let k = 1; k <= NK; k++) acc.push(tot += pts[k].distanceTo(pts[k - 1]));
+      pts.forEach((p, k) => { pos.push(p.x, p.y, p.z); uv.push(j / NC * (NC / 6), 1 - acc[k] / Math.max(tot, 1e-4) * 0.97); hw.push(pts.sw ? pts.sw[k] : 1 - acc[k] / tot); });
+    });
+    // wind every sheet so its normals face away from the head (mirrored sides would otherwise light up dark)
+    const jm = Math.floor(NC / 2), km = Math.min(NK - 1, 3), P0 = cols[jm][km], Pk = cols[jm][km + 1], Pj = cols[jm + 1][km];
+    const nrm = new THREE.Vector3().crossVectors(Pk.clone().sub(P0), Pj.clone().sub(P0)), outw = P0.clone().sub(new THREE.Vector3(0, skull.y, skull.z));
+    const flip = nrm.dot(outw) < 0;
+    for (let j = 0; j < NC; j++) for (let k = 0; k < NK; k++) { const a = j * (NK + 1) + k; if (flip) idx.push(a, a + NK + 1, a + 1, a + 1, a + NK + 1, a + NK + 2); else idx.push(a, a + 1, a + NK + 1, a + 1, a + NK + 2, a + NK + 1); }
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+    g.setAttribute('hw', new THREE.Float32BufferAttribute(hw, 1)); g.setIndex(idx); g.computeVertexNormals();
+    const m = new THREE.Mesh(local(g), material || mat); m.castShadow = true; m.name = sway ? name : name + '-still'; out.push(m); return m;
+  };
+  // o: th0..th1 round the head (0 = face), NC columns, L(th,u) length below the skull line, e0(th,u) start on the scalp,
+  // wave (cm of wave), tuck (tips curl under), flare (tips spread), stiff
+  const drape = (o) => {
+    for (const lay of [0, 1]) {
+      const inset = lay * 0.005, NC = o.NC || 40, NE = 7, Lmax = o.Lmax, NK = Math.max(6, Math.round(Lmax / 0.018)), cols = [];
       for (let j = 0; j <= NC; j++) {
-        const th = Math.PI / 2 + 0.28 + (j / NC) * (Math.PI - 0.56), y0 = skull.y - 0.005 + (hatted ? -0.012 : 0);
-        const r = headR(th, y0) + 0.008 - inset;
-        const root = new THREE.Vector3(Math.sin(th) * r, y0, skull.z + Math.cos(th) * r);
-        const dir = new THREE.Vector3(Math.sin(th) * 0.15, -1, Math.cos(th) * 0.15);
-        const pts = fall(root, dir, L * (1 - lay * 0.08) * (0.88 + 0.12 * Math.sin(j * 1.7)), push(0.03 - inset), NK, 0.6);
-        pts.forEach((p, k) => { pos.push(p.x, p.y, p.z); uv.push(j / NC * 5 + lay * 0.37, 1 - k / NK * 0.97); });
+        const u = j / NC, th = o.th0 + u * (o.th1 - o.th0) + (lay ? 0.5 / NC * (o.th1 - o.th0) * (j < NC ? 1 : 0) : 0);
+        const e0 = hatted ? Math.min(eHat(th), o.e0 ? o.e0(th, u) : 1.05) : o.e0 ? o.e0(th, u) : 1.05, eEnd = o.eEnd ? o.eEnd(th, u) : 0;
+        const m0 = capT + (o.lift || 0) - inset, pts = [], sw = [];
+        const [thR, eR] = o.root && !hatted ? o.root(u) : [th, e0];
+        for (let k = 0; k <= NE; k++) {
+          const t = k / NE, tt = 1 - (1 - t) * (1 - t);                                              // leave the part quickly sideways, then down
+          const e = eR + (eEnd - eR) * (o.root ? t * t : t), a = thR + (th - thR) * (o.root ? tt : t) + (o.twist || 0) * t;
+          pts.push(surf(a, e, hatted ? 0.006 + (m0 - 0.006) * Math.min(1, t * 2.5) : m0 - (k === 0 ? 0.004 : 0))); sw.push(0);
+        }
+        const L = o.L(th, u, j) * (1 - lay * 0.07) * (0.9 + 0.1 * Math.sin(j * 1.9 + lay * 2.1) * Math.sin(j * 0.7 + 1));
+        const last = pts[NE], dir = new THREE.Vector3(Math.sin(th) * (o.out ?? 0.12), -1, Math.cos(th) * (o.out ?? 0.12) + (o.fwd || 0));
+        const fl = fall(last, dir, Math.max(0.01, L), (p) => coll(p, marginAt(p.y, m0 + 0.002)), NK, o.stiff ?? 0.6);
+        for (let k = 1; k <= NK; k++) {
+          const p = fl[k], t = k / NK;
+          if (o.wave) { p.x += o.wave * Math.sin(k * 0.9 + j * 0.45 + lay) * t * Math.cos(th); p.z -= o.wave * Math.sin(k * 0.9 + j * 0.45 + lay) * t * Math.sin(th); p.y += o.wave * 0.3 * Math.cos(k * 0.8 + j); }
+          if (o.tuck && t > 0.7) { const c = (t - 0.7) / 0.3 * o.tuck; p.x -= Math.sin(th) * c; p.z -= Math.cos(th) * c; p.y += c * 0.4; }
+          if (o.flare) { p.x += Math.sin(th) * o.flare * t * t; p.z += Math.cos(th) * o.flare * t * t; }
+          coll(p, marginAt(p.y, m0 + 0.002) - (o.tuck && t > 0.7 ? 0.006 : 0));
+          pts.push(p); sw.push(Math.pow(t, 1.3) * 0.97);
+        }
+        pts.sw = sw; cols.push(pts);
       }
-      for (let j = 0; j < NC; j++) for (let k = 0; k < NK; k++) { const a = j * (NK + 1) + k; idx.push(a, a + 1, a + NK + 1, a + 1, a + NK + 2, a + NK + 1); }
-      const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(idx); g.computeVertexNormals();
-      const m = new THREE.Mesh(local(g), mat); m.castShadow = true; m.name = 'hair-curtain'; out.push(m);
+      const m = grid(cols, o.name || 'hair-curtain', o.material);
+      m.geometry.setAttribute('hw', new THREE.Float32BufferAttribute(cols.flatMap((c) => c.sw), 1));
     }
-  }
+  };
+  // hair parted down the middle: per side, roots run along the part from above the forehead to the crown, then round the
+  // crown; each strand crosses the scalp to its place round the head (temple -> nape) and falls from there
+  const around = (L, o = {}) => { for (const sd of [-1, 1]) drape({ lift: 0.005, ...o, NC: o.NC || 26, Lmax: L,
+    th0: sd * 0.92, th1: sd * Math.PI,
+    root: (u) => u < 0.4 ? [sd * 0.03, 0.3 + (u / 0.4) * 1.22] : [sd * (0.03 + (u - 0.4) / 0.6 * (Math.PI - 0.03)), 1.52],
+    L: (th, u) => L * (0.88 + 0.12 * Math.sin(u * 13 + sd) * Math.cos(u * 5)) * (o.vee ? 1 + 0.15 * u : 1) }); };
+  if (style === 'medium') around(0.13 + len * 0.13, { tuck: 0.004 });
+  if (style === 'long') around(0.24 + len * 0.3, { vee: true });
+  if (style === 'bob') around(0.075 + len * 0.04, { tuck: 0.012, stiff: 0.7, out: 0.2, lift: 0.008 });
   if (style === 'ponytail') {
     const L = 0.1 + len * 0.3, y0 = hatted ? skull.y - 0.005 : skull.y + 0.025, r0 = headR(Math.PI, y0) + 0.006;
     const root = new THREE.Vector3(0, y0, skull.z - r0);
@@ -167,53 +224,61 @@ export function buildHair(look, P, piv, box, D) {
     }
   }
   if (style === 'dreads') {
-    const bm = strandMat(look, true), N = 26; let sd = 11; const rnd = () => (sd = (sd * 16807) % 2147483647) / 2147483647;
-    for (let i = 0; i < N; i++) {
-      const th = Math.PI / 2 - 0.15 + (i % 13) / 12 * (Math.PI + 0.3), row = i < 13 ? 0 : 1, y0 = skull.y + (row ? 0.045 : -0.005) + (hatted ? -0.012 : 0), r = headR(th, y0) + 0.003;
-      const root = new THREE.Vector3(Math.sin(th) * r, y0, skull.z + Math.cos(th) * r);
-      const L = (0.12 + len * 0.3) * (0.82 + rnd() * 0.3), pts = fall(root, new THREE.Vector3(Math.sin(th) * 0.35, -0.6, Math.cos(th) * 0.35), L, push(0.03), 14, 0.78);
-      const g = tube(pts, (t) => 0.0085 * (1 + 0.18 * Math.sin(t * 40 + i)) * (t > 0.93 ? 0.5 : 1), 8, 2);
-      out.push(Object.assign(new THREE.Mesh(local(g), bm), { name: 'dread', castShadow: true }));
-    }
+    // locs grow from the whole scalp in staggered rows, lie on the head down to its widest part, then hang
+    const bm = strandMat(look, true); let sd = 11; const rnd = () => (sd = (sd * 16807) % 2147483647) / 2147483647, ryD = Math.max(0.07, top.y - skull.y + 0.004);
+    const rows = [[1.15, 7, 0.75], [0.8, 11, 0.9], [0.42, 14, 1.0], [0.08, 13, 1.1]];
+    rows.forEach(([e0, n, front], ri) => {
+      for (let i = 0; i < n; i++) {
+        const th = front + (i + (ri % 2) * 0.5) / n * (2 * Math.PI - 2 * front), pts = [], NE = 6;
+        const eS = hatted ? Math.min(e0, eHat(th)) : e0;
+        for (let k = 0; k <= NE; k++) { const e = eS * (1 - k / NE); pts.push(surf(th, e, capT * 0.5 + 0.006 - (k ? 0 : 0.006))); }
+        const L = (0.1 + len * 0.3) * (0.85 + rnd() * 0.3);
+        const fl = fall(pts[NE], new THREE.Vector3(Math.sin(th) * 0.12, -1, Math.cos(th) * 0.12), L, (p) => coll(p, marginAt(p.y, capT * 0.6 + 0.009)), 12, 0.7);
+        const all = pts.concat(fl.slice(1));
+        const g = tube(all, (t) => 0.0075 * (1 + 0.15 * Math.sin(t * 40 + i * 3)) * (t > 0.95 ? 0.55 : 1), 7, 2);
+        out.push(Object.assign(new THREE.Mesh(local(g), bm), { name: 'dread', castShadow: true }));
+      }
+    });
   }
 
+
   // ---- styles after the hair-pack reference: wavy lengths, face-framing locks, swept bangs, tails with ties, spikes, side braids ----
-  const sheet = (o) => {                                   // a curtain of strands over an arc of the head, in two layers
-    for (const [lay, inset] of [[0, 0], [1, 0.006]]) {
-      const NC = o.NC || 26, NK = Math.max(6, Math.round(o.Lmax / 0.02)), pos = [], uv = [], idx = [];
+  const back = (L, wave, split) => around(L, { wave, vee: !split });
+  // face-framing locks: from the temples, down in front of the ears, then free
+  const framing = (L, wave) => { for (const s of [-1, 1]) drape({ th0: s * 0.78, th1: s * 1.12, NC: 10, Lmax: L, e0: () => 0.75, wave, out: 0.1, fwd: 0.03, stiff: 0.68,
+    L: (th, u) => L * (0.75 + 0.35 * u) }); };
+  // bangs: combed forward from the crown, lying on the forehead and ending above the brows; sweep < 0 / > 0 sweeps them to a side
+  const bangs = (L, sweep) => {
+    const yEnd = eyeY + 0.03 + L * 0.15;
+    for (const lay of [0, 1]) {
+      const NC = 26, cols = [];
       for (let j = 0; j <= NC; j++) {
-        const u = j / NC, th = o.th0 + u * (o.th1 - o.th0), y0 = o.y0(th) + (hatted ? -0.012 : 0), r = headR(th, y0) + 0.008 - inset;
-        const root = new THREE.Vector3(Math.sin(th) * r, y0, skull.z + Math.cos(th) * r);
-        const pts = fall(root, o.dir(th, u), o.L(th, u, j) * (1 - lay * 0.08) * (0.9 + 0.1 * Math.sin(j * 1.9 + lay)), push(0.03 - inset), NK, o.stiff ?? 0.62);
-        pts.forEach((p, k) => {
-          if (o.wave) { const t = k / NK; p.x += o.wave * Math.sin(k * 0.85 + j * 0.55 + lay) * t; p.z += o.wave * 0.5 * Math.cos(k * 0.7 + j * 0.8) * t; push(0.03 - inset)(p); }
-          pos.push(p.x, p.y, p.z); uv.push(u * 5 + lay * 0.37, 1 - k / NK * 0.97);
-        });
+        const u = j / NC, th = -0.82 + u * 1.64 + lay * 0.03, pts = [], sw = [];
+        const yE = yEnd + (sweep * (u - 0.5) * 0.04) + Math.abs(th) * 0.012 + 0.006 * Math.sin(j * 2.7 + lay);
+        const eE = Math.asin(Math.max(-0.5, Math.min(1, (yE - skull.y) / ry))), e0 = 1.5 - Math.abs(th) * 0.3, NE = 12;
+        for (let k = 0; k <= NE; k++) { const t = k / NE; pts.push(surf(Math.max(-1.0, Math.min(1.0, th + sweep * 0.32 * t * t)), e0 + (eE - e0) * t, capT + 0.002 - lay * 0.004 + t * t * 0.006 - (k < 2 ? 0.006 : 0))); sw.push(t * 0.25); }
+        pts.sw = sw; cols.push(pts);
       }
-      for (let j = 0; j < NC; j++) for (let k = 0; k < NK; k++) { const a = j * (NK + 1) + k; idx.push(a, a + 1, a + NK + 1, a + 1, a + NK + 2, a + NK + 1); }
-      const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(idx); g.computeVertexNormals();
-      const m = new THREE.Mesh(local(g), mat); m.castShadow = true; m.name = o.name || 'hair-curtain'; out.push(m);
+      const m = grid(cols, 'hair-fringe'); m.geometry.setAttribute('hw', new THREE.Float32BufferAttribute(cols.flatMap((c) => c.sw), 1));
     }
   };
-  const back = (L, wave, split) => sheet({ th0: Math.PI / 2 + 0.2, th1: 3 * Math.PI / 2 - 0.2, NC: 32, Lmax: L, y0: () => skull.y - 0.005, wave,
-    L: (th, u) => L * (split && Math.abs(u - 0.5) < 0.06 ? 0.9 : 1) * (0.86 + 0.14 * Math.sin(u * 17)), dir: (th) => new THREE.Vector3(Math.sin(th) * 0.15, -1, Math.cos(th) * 0.15) });
-  const framing = (L, wave) => { for (const s of [-1, 1]) sheet({ th0: s * 0.85, th1: s * 1.5, NC: 10, Lmax: L, y0: () => skull.y + 0.03, wave, name: 'hair-curtain', stiff: 0.7,
-    L: (th, u) => L * (0.55 + 0.45 * Math.abs(u - 0.5) * 2 + 0.1), dir: (th) => new THREE.Vector3(Math.sin(th) * 0.35, -0.9, 0.35 + Math.cos(th) * 0.3) }); };
-  const bangs = (L, sweep) => sheet({ th0: -0.95, th1: 0.95, NC: 20, Lmax: L, y0: (th) => skull.y + 0.075 - Math.abs(th) * 0.03, stiff: 0.8, name: 'hair-fringe',
-    L: (th, u) => L * (0.8 + 0.5 * (sweep * (u - 0.5))) * (0.85 + 0.15 * Math.sin(u * 23)), dir: (th, u) => new THREE.Vector3(sweep * 0.9 + th * 0.2, -0.25, 0.9) });
+  // spiky hair: tapered clumps standing out of the scalp on top, swept up and back
   const spikes = (N, Lmin, Lmax, seed, skipFront) => {
-    let sd = seed; const rnd = () => (sd = (sd * 16807) % 2147483647) / 2147483647, pos = [], uv = [], idx = [], ry = Math.max(0.07, top.y - skull.y + 0.004);
+    let sd = seed; const rnd = () => (sd = (sd * 16807) % 2147483647) / 2147483647, pos = [], uv = [], idx = [], S = 6;
     for (let i = 0; i < N; i++) {
-      const th = rnd() * Math.PI * 2 - Math.PI, e = 0.12 + rnd() * 1.4, front = Math.abs(th) < 0.7;
-      if (skipFront && front && e < 0.5) continue;
-      const y = skull.y + Math.sin(e) * ry * (e > 1.3 ? 1 : 0.95), r = Math.max(0.02, headR(th, skull.y) * Math.cos(e) + 0.004);
-      const base = new THREE.Vector3(Math.sin(th) * r, y, skull.z + Math.cos(th) * r), nrm = new THREE.Vector3(Math.sin(th) * Math.cos(e), Math.sin(e) * 1.2, Math.cos(th) * Math.cos(e)).normalize();
-      const L = Lmin + rnd() * (Lmax - Lmin), tip = base.clone().addScaledVector(nrm, L).add(new THREE.Vector3((rnd() - 0.5) * 0.02, -L * 0.15, -L * 0.2));
-      const tan = new THREE.Vector3().crossVectors(nrm, new THREE.Vector3(0, 1, 0)).normalize().multiplyScalar(0.011 + rnd() * 0.006), n2 = nrm.clone().cross(tan).normalize().multiplyScalar(0.01);
-      const o = pos.length / 3;
-      for (const v of [base.clone().sub(tan), base.clone().add(tan), tip, base.clone().sub(n2), base.clone().add(n2)]) { pos.push(v.x, v.y, v.z); }
-      uv.push(0.1, 0.95, 0.4, 0.95, 0.25, 0.05, 0.5, 0.95, 0.8, 0.95);
-      idx.push(o, o + 1, o + 2, o + 3, o + 4, o + 2);
+      const e = 0.45 + Math.sqrt(rnd()) * 1.1, th = (rnd() * 2 - 1) * Math.PI;
+      if (skipFront && Math.abs(th) < 0.8 && e < 0.75) continue;
+      const base = surf(th, e, capT * 0.2), a = Math.max(0.05, headR(th, skull.y));
+      const n = new THREE.Vector3(Math.sin(th) * Math.cos(e) / a, Math.sin(e) / ry, Math.cos(th) * Math.cos(e) / a).normalize();
+      const dir = n.clone().add(new THREE.Vector3((rnd() - 0.5) * 0.4, 0.55, -0.45 + (rnd() - 0.5) * 0.3)).normalize();
+      const L = Lmin + rnd() * (Lmax - Lmin), tip = base.clone().addScaledVector(dir, L), r = 0.007 + rnd() * 0.005;
+      const t1 = new THREE.Vector3().crossVectors(dir, Math.abs(dir.y) > 0.9 ? new THREE.Vector3(1, 0, 0) : new THREE.Vector3(0, 1, 0)).normalize(), t2 = new THREE.Vector3().crossVectors(dir, t1);
+      const o = pos.length / 3, u0 = rnd();
+      for (let k = 0; k <= S; k++) { const q = k / S * Math.PI * 2, b = base.clone().addScaledVector(t1, Math.cos(q) * r).addScaledVector(t2, Math.sin(q) * r).addScaledVector(n, -0.003); pos.push(b.x, b.y, b.z); uv.push(u0 + k / S * 0.15, 0.97); }
+      const mid = base.clone().addScaledVector(dir, L * 0.5);
+      for (let k = 0; k <= S; k++) { const q = k / S * Math.PI * 2, b = mid.clone().addScaledVector(t1, Math.cos(q) * r * 0.55).addScaledVector(t2, Math.sin(q) * r * 0.55); pos.push(b.x, b.y, b.z); uv.push(u0 + k / S * 0.15, 0.5); }
+      pos.push(tip.x, tip.y, tip.z); uv.push(u0 + 0.07, 0.12);
+      for (let k = 0; k < S; k++) { const a0 = o + k, a1 = o + k + 1, b0 = o + S + 1 + k, b1 = b0 + 1, tp = o + 2 * (S + 1); idx.push(a0, b0, a1, a1, b0, b1, b0, tp, b1); }
     }
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(idx); g.computeVertexNormals();
     const m = new THREE.Mesh(local(g), mat); m.castShadow = true; m.name = 'hair-spikes'; out.push(m);
@@ -243,8 +308,8 @@ export function buildHair(look, P, piv, box, D) {
   if (style === 'shag') { back(0.06 + len * 0.16, 0.012, false); framing(0.09 + len * 0.1, 0.01); bangs(0.07, -0.4); }
   if (style === 'hightail') { tail(skull.y + 0.07, 0.5, 0.12 + len * 0.3, 0.022, 0xc9a24a, true); bangs(0.075, 0.5); framing(0.07, 0); }
   if (style === 'lowtail') { tail(skull.y - 0.045, -0.5, 0.12 + len * 0.28, 0.021, 0x8a2a2a, false); bangs(0.07, 0.3); framing(0.1, 0); }
-  if (style === 'spiky') spikes(80, 0.03, 0.065, 17, true);
-  if (style === 'mane') { spikes(110, 0.05, 0.1, 29, false); back(0.18 + len * 0.3, 0.008, false); sideBraids(); }
+  if (style === 'spiky') spikes(190, 0.022, 0.05, 17, true);
+  if (style === 'mane') { around(0.2 + len * 0.3, { wave: 0.016, lift: 0.014, flare: 0.02, vee: true }); sideBraids(); }
   if (style === 'mohawk') {
     // a crest of spikes standing on the scalp from the hairline over to the nape
     const rz = headR(0, skull.y), ry = Math.max(0.07, top.y - skull.y + 0.004), N = 34, H = 0.03 + len * 0.06, hw = 0.021;

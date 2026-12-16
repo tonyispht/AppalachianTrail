@@ -46,11 +46,11 @@ function skinAttrs(geo, D, verts) {
 // a layer laid over part of the skin: offset along the normals, smoothed so it reads as cloth, with a rim at its edges
 function shell(D, P, N, val, thick, o = {}) {
   const NB = D.NB, inside = new Uint8Array(NB);
-  for (let i = 0; i < NB; i++) inside[i] = val[i] > 0 ? 1 : 0;
+  const grow = o.grow || 0; for (let i = 0; i < NB; i++) inside[i] = val[i] > -grow ? 1 : 0;   // grow: keep a ring past the edge, cut by texture alpha
   const Q = new Float32Array(NB * 3), T = new Float32Array(NB);
   // cloth bridges hollows: thicker where the skin curves inward
   const cav = (i) => { let n = 0, x = 0, y = 0, z = 0; for (let k = D.adjStart[i]; k < D.adjStart[i + 1]; k++) { const j = D.adj[k]; for (let q = D.adjStart[j]; q < D.adjStart[j + 1]; q++) { const m = D.adj[q]; x += P[m * 3]; y += P[m * 3 + 1]; z += P[m * 3 + 2]; n++; } } return n ? (x / n - P[i * 3]) * N[i * 3] + (y / n - P[i * 3 + 1]) * N[i * 3 + 1] + (z / n - P[i * 3 + 2]) * N[i * 3 + 2] : 0; };
-  for (let i = 0; i < NB; i++) if (inside[i]) { const t = T[i] = thick(i) + (o.bridge ? Math.min(0.02, Math.max(0, cav(i)) * o.bridge) : 0); for (let k = 0; k < 3; k++) Q[i * 3 + k] = P[i * 3 + k] + N[i * 3 + k] * t; }
+  for (let i = 0; i < NB; i++) if (inside[i]) { const t = T[i] = thick(i, val[i]) + (o.bridge ? Math.min(0.02, Math.max(0, cav(i)) * o.bridge) : 0); for (let k = 0; k < 3; k++) Q[i * 3 + k] = P[i * 3 + k] + N[i * 3 + k] * t; }
   const tmp = new Float32Array(NB * 3), its = (o.smooth ?? 4) * 2;
   for (let it = 0; it < its; it++) {
     const lam = it % 2 ? (it < its * 0.5 ? -0.2 : -0.53) : 0.55;     // early passes shrink a little: cloth bridges hollows instead of following them
@@ -253,12 +253,17 @@ export class Person {
     const strapGeo = buildStraps(D, P, N, M, pack, top, look.sex === 'f' && (look.age ?? 30) >= 18 ? 0.012 + Math.max(0, look.chest || 0) * 0.04 : 0);
     if (strapGeo) addSkinned(strapGeo, mat('standard', { color: new THREE.Color(pack.strap || '#24272b'), roughness: 0.85, normalMap: detailMap('mesh'), normalScale: new THREE.Vector2(0.4, 0.4), polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 }, null, 'straps'), 'straps');
     // hair and beard
-    const hairF = W.region('hair', look, M), style = look.hair?.style || 'short', hl = look.hair?.len ?? 0.5;
+    const style = look.hair?.style || 'short', hl = look.hair?.len ?? 0.5, hatK = look.hat?.kind && look.hat.kind !== 'none' ? look.hat.kind : null;
+    const hair0 = W.region('hair', look, M), hatF0 = hatK && hatK !== 'headband' ? W.region('hat', look, M) : null;
+    const hairF = hatF0 ? (x, y, z, c, s, a) => Math.min(hair0(x, y, z, c, s, a), 0.004 - hatF0(x, y, z, c, s, a)) : hair0;   // no hair inside the hat
+    let hairT = 0;
     const hairMat = mat('standard', { roughness: 0.74, alphaTest: 0.45, alphaToCoverage: true, side: THREE.DoubleSide, normalMap: detailMap('hair'), normalScale: new THREE.Vector2(0.5, 0.5) }, null, 'hair');
     if (style !== 'bald') {
-      const ht = { buzz: 0.0015, short: 0.004 + hl * 0.008, medium: 0.008 + hl * 0.006, long: 0.009, ponytail: 0.006, braids: 0.006, bun: 0.006, bob: 0.008, pigtails: 0.006, dreads: 0.007, topknot: 0.006, afro: 0.034 + hl * 0.026, curly: 0.014 + hl * 0.014, slick: 0.009 + hl * 0.008, mohawk: 0.005 }[style] ?? 0.006;
-      const full = style === 'afro' || style === 'curly';
-      layer('hair', hairF, (i) => ht * (full ? 0.88 + 0.12 * W.smoothTop(NP0[i * 3 + 1] - M.L.skull.y) : 0.6 + 0.4 * W.smoothTop(NP0[i * 3 + 1] - M.L.skull.y)), W.hairPainter(look, M, hairF), hairMat, { smooth: full ? 5 : 2, rim: false, see: true, alpha: true, margin: 0.004, res: Math.min(res, 512) });
+      const ht = { buzz: 0.0015, short: 0.004 + hl * 0.008, medium: 0.011 + hl * 0.004, long: 0.012, ponytail: 0.006, braids: 0.006, bun: 0.006, bob: 0.011, pigtails: 0.006, dreads: 0.007, topknot: 0.006, afro: 0.034 + hl * 0.026, curly: 0.014 + hl * 0.014, slick: 0.009 + hl * 0.008, mohawk: 0.005, waves: 0.012, shag: 0.011, mane: 0.012, sweep: 0.008 }[style] ?? 0.006;
+      const full = style === 'afro' || style === 'curly'; hairT = ht;
+      // the cap reaches one ring of triangles past the hairline and fades to the skin there, so the edge is soft, not stepped
+      const edge = full ? (v) => { const t = Math.min(1, Math.max(0, (v + 0.01) / 0.05)); return Math.max(0.06, t * t * (3 - 2 * t)); } : (v) => Math.min(1, Math.max(0.15, (v + 0.02) / 0.03));
+      layer('hair', hairF, (i, v) => ht * edge(v) * (full ? 0.88 + 0.12 * W.smoothTop(NP0[i * 3 + 1] - M.L.skull.y) : 0.6 + 0.4 * W.smoothTop(NP0[i * 3 + 1] - M.L.skull.y)), W.hairPainter(look, M, hairF), hairMat, { smooth: full ? 5 : 2, rim: false, see: true, alpha: true, grow: 0.02, margin: 0.02, res: Math.min(res, 1024) });
     }
     if (look.beard?.style && look.beard.style !== 'none' && look.beard.style !== 'stubble' && look.sex !== 'f') {
       const bf = W.region('beard', look, M), bl = look.beard.len ?? 0.4;
@@ -269,8 +274,8 @@ export class Person {
     const hat = look.hat?.kind;
     if (hat && hat !== 'none') {
       const hm = fabric(hat === 'beanie' || hat === 'outdoor76' ? 'knit' : 'twill', 0.9, 'hat-' + hat);
-      const hairBulk = style === 'bald' || style === 'buzz' ? 0 : 0.004 + hl * 0.004;
-      layer('hat', W.region('hat', look, M), () => (hat === 'beanie' || hat === 'outdoor76' ? 0.009 : 0.005) + hairBulk * 0.7, W.hatPainter(look, M), hm, { smooth: 3 });
+      const hairBulk = style === 'bald' || style === 'buzz' ? 0 : Math.max(0.004 + hl * 0.004, hairT * 0.9);
+      layer('hat', W.region('hat', look, M), () => (hat === 'beanie' || hat === 'outdoor76' ? 0.009 : 0.005) + hairBulk * (hat === 'headband' ? 1.1 : 0.7), W.hatPainter(look, M), hm, { smooth: 3 });
       const brim = hatBrim(look, M, P, this.piv.head, hm.clone());
       if (brim) this.bones.head.add(brim);
     }

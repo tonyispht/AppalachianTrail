@@ -40,8 +40,8 @@ export class Physics {
     // hanging strands: weight by distance along the strand (the texture v coordinate runs root to tip)
     person.group.traverse((o) => {
       const kind = SWAY_KIND[o.name]; if (!kind || !o.isMesh) return;
-      const pos = o.geometry.attributes.position, uv = o.geometry.attributes.uv, w = new Float32Array(pos.count);
-      for (let i = 0; i < pos.count; i++) w[i] = Math.pow(clamp((1 - uv.getY(i)) / 0.97, 0, 1), 1.5);
+      const pos = o.geometry.attributes.position, uv = o.geometry.attributes.uv, hw = o.geometry.attributes.hw, w = new Float32Array(pos.count);
+      for (let i = 0; i < pos.count; i++) w[i] = hw ? Math.pow(hw.getX(i), 1.5) : Math.pow(clamp((1 - uv.getY(i)) / 0.97, 0, 1), 1.5);   // draped hair: still on the scalp
       this.sway.push({ pos, rest: Float32Array.from(pos.array), w, spring: spring(kind), phase: Math.random() * 6.28, kind });
     });
     this.buildSoft(spring);

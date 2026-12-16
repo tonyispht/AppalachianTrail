@@ -74,12 +74,15 @@ export function region(kind, look, M) {
         if (c !== 1 || bald) return -1;
         const { qx, qy, qz, th } = headQ(x, y, z, M), at = Math.abs(th);
         if (hs === 'mohawk' && Math.abs(qx) > 0.045) return -1;
-        if (Math.abs(qx) > 0.079 && qy < 0.02) return -1;
-        // hairline height round the head: high at the forehead, down to the ears, low at the nape
-        const side = look.sex === 'f' ? 0.095 : 0.075;
-        let line = at < 0.9 ? 0.028 + recede * (1 - at / 0.9) : at < 1.75 ? 0.028 - (at - 0.9) * side : 0.028 - 0.85 * side - (at - 1.75) * 0.06;
-        if (at > 1.35 && at < 2.0) line = Math.max(line, -0.005 + Math.abs(at - 1.67) * 0.05);    // round the ears
-        if (at < 0.9) line += Math.abs(qx) * 0.12;
+        // hairline height round the head as a smooth curve: a rounded forehead line, down past the temples
+        // to the sideburn in front of the ear, up and over the ear, then down behind it to a low nape
+        const ss = (a, b, t) => { const k = Math.min(1, Math.max(0, (t - a) / (b - a))); return k * k * (3 - 2 * k); };
+        const fem = look.sex === 'f' ? 1 : 0;
+        let line = 0.03 - 0.008 * (1 - ss(0, 0.45, at)) + recede * (1 - ss(0.2, 0.9, at)) + 0.01 * ss(0.3, 0.75, at);   // an arched forehead line, higher at the corners
+        line -= (0.058 + fem * 0.01 + (hs === 'afro' || hs === 'curly' ? 0.02 : 0)) * ss(0.75, 1.3, at);                                               // temples down to the sideburn
+        line += 0.05 * ss(1.3, 1.5, at) * (1 - ss(1.85, 2.1, at));                                     // up and round the ear
+        line -= 0.045 * ss(2.0, 2.9, at);                                                               // down to the nape
+        if (at > 1.3 && at < 2.1 && Math.abs(qx) > 0.074 && qy < 0.03) return Math.min(qy - line, 0.074 - Math.abs(qx));   // never over the ear itself
         return qy - line;
       };
     }
@@ -397,20 +400,25 @@ export function hairColor(look) {
   const c = rgb(look.hair?.color || '#3a2a1e'), g = Math.min(1, look.hair?.grey || 0);                       // greying is its own setting, not tied to age
   return mix3(c, [196, 194, 188], g);
 }
+const TIED = { ponytail: 0.35, hightail: 0.9, lowtail: -0.4, bun: 0.5, braids: -0.3, pigtails: 0, topknot: 3, slick: 0.1 };   // where tied hair is pulled to (height of the axis toward the back)
 export function hairPainter(look, M, f) {
   const col = hairColor(look), dark = mix3(col, [0, 0, 0], 0.45), lite = mix3(col, [255, 240, 220], 0.22);
   return (i, T, o) => {
     const x = T.x[i], y = T.y[i], z = T.z[i];
     const v = f(x, y, z, T.ch[i]);
     const { qx, qy, qz } = headQ(x, y, z, M);
-    const ang = Math.atan2(qx, qz), pol = Math.atan2(Math.hypot(qx, qz), qy);
     const hs = look.hair?.style, curl = hs === 'afro' || hs === 'curly';
+    // strands run away from the crown, or for tied-back styles towards the tie at the back of the head
+    const tied = TIED[hs], ax = tied ? [0, tied, -1] : [0, 1, 0.12], al = Math.hypot(...ax);
+    const a0 = ax[0] / al, a1 = ax[1] / al, a2 = ax[2] / al, d = qx * a0 + qy * a1 + qz * a2;
+    const px = qx - a0 * d, py = qy - a1 * d, pz = qz - a2 * d;                                     // off the axis
+    const ang = tied ? Math.atan2(px, py * a2 - pz * a1) : Math.atan2(qx, qz), pol = Math.atan2(Math.hypot(px, py, pz), d);
     const strand = curl ? vnoise3(x * 420, y * 420, z * 420) * 0.6 + vnoise3(x * 1100, y * 1100, z * 1100) * 0.4
       : hs === 'slick' ? vnoise3(qx * 520, qy * 40, qz * 30) * 0.6 + vnoise3(qx * 1400, qy * 80, qz * 60) * 0.4
-      : vnoise3(ang * 70, pol * 4, 0) * 0.6 + vnoise3(ang * 210, pol * 9, 3) * 0.4;
+      : vnoise3(ang * 110, pol * 5, 0) * 0.45 + vnoise3(ang * 330, pol * 12, 3) * 0.35 + 0.2 * vnoise3(x * 60, y * 60, z * 60);
     const k = strand * (0.8 + 0.2 * smooth(-0.002, 0.012, v));                                      // roots a touch darker
     o[0] = dark[0] + (lite[0] - dark[0]) * k; o[1] = dark[1] + (lite[1] - dark[1]) * k; o[2] = dark[2] + (lite[2] - dark[2]) * k;
-    o[3] = 255 * clamp01(smooth(-0.004, 0.006, v) * (curl ? 0.55 + strand * 0.9 : 0.75 + strand * 0.5));
+    o[3] = 255 * clamp01(curl ? smooth(-0.004, 0.006, v) * (0.55 + strand * 0.9) : smooth(-0.01, 0.004, v + (strand - 0.5) * 0.007 + (vnoise3(x * 1400, y * 200, z * 1400) - 0.5) * 0.006) * 1.4);   // a wispy edge, solid inside
   };
 }
 export function beardPainter(look, M, f) {
