@@ -30,6 +30,9 @@ export const ITEMS = [
 const BY = Object.fromEntries(ITEMS.map((i) => [i.id, i]));
 export const BOTTLE = { oz: 1.5, cost: 2 };                    // empty containers, per litre of capacity
 export const CAPS = [0.5, 1, 1.5, 2, 3, 4, 5, 6];
+// Hiking without a backpack: only what fits in pockets and a hip belt comes along, plus one bottle and a few pounds of food.
+export const PACKLESS_OK = new Set(['filter', 'rain', 'warm', 'hat', 'lamp', 'aid', 'map', 'phone', 'power', 'camera', 'notebook', 'poles', 'knife', 'spoon', 'trowel']);
+export const PACKLESS_WATER = 1, PACKLESS_FOOD = 5;
 
 // a preset is a list of items, each optionally with a variant: "id" or "id:variant"
 export const PRESETS = {
@@ -41,6 +44,7 @@ export const PRESETS = {
     custom: [['Cast iron skillet', 96], ['Folding camp table', 64], ['Spare boots', 64], ['Books and board games', 48], ['Tool roll and repair kit', 56], ['Extra tarp and stakes', 40], ['Solar panel and cables', 40], ['Spare water jugs', 40], ['Cooking spices and condiments', 40]] },
   hypno: { name: 'Hypno', water: 3, list: 'backpack shelter bag pad stove pot spoon knife filter rain warm hat clothes camp poles lamp aid bear trowel map phone power notebook',
     custom: [['Swinging pocket watch', 4], ['Steam Deck and charger', 28], ['Phone and mini tripod for filming', 12], ['Solar charger for late-night coding', 16]] },
+  nopack: { name: 'No pack', water: 1, list: 'filter:drops rain:bags phone lamp aid' },
   fkt: { name: 'FKT vest', water: 1.5, list: 'backpack:frameless filter:squeeze rain:jacket lamp phone' },
   empty: { name: 'Empty pack', water: 1, list: '' }
 };
@@ -61,6 +65,7 @@ export const ozOf = (S, id) => S.gear[id]?.oz ?? variant(id, S.gear[id])[2];
 export const costOf = (S, id) => S.gear[id]?.cost ?? variant(id, S.gear[id])[3];
 export const variantName = (S, id) => variant(id, S.gear[id])[1];
 export const has = (S, id) => !!S.gear?.[id]?.on;
+export const packless = (S) => S.gearFx !== false && !has(S, 'backpack');   // hiking with no pack, and the hiker wants that to matter
 export const lacks = (S, id) => S.gearFx !== false && !has(S, id);   // going without only matters if the hiker wants it to
 export const canShoot = (S) => S.gearFx === false || has(S, 'phone') || has(S, 'camera');
 export const canMap = (S) => S.gearFx === false || has(S, 'phone') || has(S, 'map');

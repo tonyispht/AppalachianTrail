@@ -15,6 +15,7 @@ import { fktLook } from './people/looks.js';
 import { makeRoads } from './roads.js';
 import { SNAP, ROADS } from './crossings.js';
 import { DOGS } from './dog.js';
+import { PIECES, atPiece } from './pieces.js';
 import { HIKER_PRESETS, presetById } from './presets.js';
 
 const $ = (id) => document.getElementById(id);
@@ -22,7 +23,7 @@ const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&l
 const row = (a, b) => `<div class="row"><span>${a}</span><b>${b}</b></div>`;
 const LEVEL = ['limited resupply', 'partial resupply', 'full resupply'], FOOD_CAP = [4, 8, 14];
 const SKIP_CALM = new Set(['bear', 'moose', 'fork']);
-const STANDOFF = { town: 11, hiker: 3.2, magic: 3.4, fork: 4.5, bear: 12, moose: 17 };
+const STANDOFF = { town: 11, hiker: 3.2, magic: 3.4, fork: 4.5, bear: 12, moose: 17, piece: 8 };
 
 export function createTrail(G) {
   const { D, scene } = G, MI = D.MI, TOTAL = D.META.total;
@@ -36,7 +37,7 @@ export function createTrail(G) {
     if (src !== 'end') water.push([m, name, src]);
     prev = m;
   }
-  const points = [...towns, ...water.map(([m, name, src]) => ({ kind: 'water', m, name, src })), ...C.encounters(TOTAL)]
+  const points = [...towns, ...water.map(([m, name, src]) => ({ kind: 'water', m, name, src })), ...C.encounters(TOTAL), ...PIECES.map((p) => ({ ...p, pick: 0.2 + 0.6 * (p.m % 1) }))]
     .map((e) => Object.assign(e, { s: (e.kind === 'town' ? SNAP[e.m] ?? e.m : e.m) * MI })).sort((a, b) => a.s - b.s);
   const roadOnly = ROADS.map(([m, name]) => ({ kind: 'road', m, name, s: m * MI }));   // crossings with nothing to do there, but the road is still drawn
   G.world.keepClear(points.filter((e) => STANDOFF[e.kind]).map((e) => e.s));
@@ -185,7 +186,7 @@ export function createTrail(G) {
     const pay = (n) => { if (calmMode || n <= 0) return true; if ((st.cash ?? 0) < n) return false; st.cash -= n; return true; };
     const fmtMin = (m) => (m < 90 ? `${Math.round(m)} min` : `${(m / 60).toFixed(1)} hours`);
     const shuttleFee = Math.round(PRICE.shuttleBase + T.to * PRICE.shuttlePerMi);
-    const foodPrice = [18, 15, 12][e.level], cap = FOOD_CAP[e.level];
+    const foodPrice = [18, 15, 12][e.level], cap = Math.min(FOOD_CAP[e.level], U.foodCap(S()));
     let how = 'trail', ride = 0, scn = null, lk = 'hub';
     const look = (k, label) => scn?.focus?.(k, label);
     note(`Reached the road at ${T.cross}.`);
@@ -345,7 +346,7 @@ export function createTrail(G) {
   }
 
   function atTownBasic(e) {
-    const st = S(), cap = FOOD_CAP[e.level];
+    const st = S(), cap = Math.min(FOOD_CAP[e.level], U.foodCap(S()));
     const redraw = (msg) => {
       ask('🏘️ ' + esc(e.name), `<p>Mile ${e.m} · ${LEVEL[e.level]} · off the trail, by shuttle or thumb.</p>
         <p>Food ${st.food.toFixed(1)} lb · pack ${U.weight(st).toFixed(0)} lb · feet ${Math.round(100 - st.blisters)}% · moleskin ${st.kits}</p>${msg ? `<p class="good">${msg}</p>` : ''}`, [
@@ -427,7 +428,7 @@ export function createTrail(G) {
       }]] : [])
     ]);
   }
-  const HANDLE = { water: atWater, town: atTown, hiker: atHiker, magic: atMagic, fork: atFork, bear: atBear, moose: atMoose };
+  const HANDLE = { water: atWater, town: atTown, hiker: atHiker, magic: atMagic, fork: atFork, bear: atBear, moose: atMoose, piece: (e) => atPiece(e, { S, calm, ask, done, note, G, season, MI }) };
 
   // the first thing within `move` metres of walking: how far to go before stopping for it
   function next(move) {
@@ -470,7 +471,7 @@ export function createTrail(G) {
     roads.tick(dt, roadPts);
     for (const e of roadPts) { const k = key(e); if (S().past[k] && Math.abs(e.s - s) > 26) delete S().past[k]; }   // walk away and come back (or turn round) and the road stops you again
     for (const e of points) {
-      if (!STANDOFF[e.kind] || e.kind === 'town' || (calm() && SKIP_CALM.has(e.kind))) continue;
+      if (!STANDOFF[e.kind] || e.kind === 'town' || e.kind === 'piece' || (calm() && SKIP_CALM.has(e.kind))) continue;
       const ahead = (e.s - s) * d;
       let o = objs.get(e);
       const want = ahead < 90 && ahead > -25 && (!o || o.leaving < (o.g[0]?.o.userData.person ? 25 : 6));
@@ -497,7 +498,7 @@ export function createTrail(G) {
   const turn = () => { for (const o of objs.values()) drop(o); objs.clear(); };
   // where to look while stopped in front of something
   function focus() {
-    for (const [e, o] of objs) if (Math.abs(e.s - S().s) < 20 && !o.leaving && e.kind !== 'fork') { const m = o.g[0].o; return { x: m.position.x, z: m.position.z }; }
+    for (const [e, o] of objs) if (Math.abs(e.s - S().s) < 20 && !o.leaving && e.kind !== 'fork' && e.kind !== 'piece') { const m = o.g[0].o; return { x: m.position.x, z: m.position.z }; }
     return null;
   }
 

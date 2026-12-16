@@ -2,7 +2,8 @@
 import * as G from './gear.js';
 export const FOOD_PER_MILE = 0.14;               // lb: about 2 lb on a 14 mile day
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
-export const cap = (S) => S.waterCap;
+export const cap = (S) => (G.packless(S) ? Math.min(S.waterCap, G.PACKLESS_WATER) : S.waterCap);
+export const foodCap = (S) => (G.packless(S) ? G.PACKLESS_FOOD : 40);   // no pack: a few pounds in the pockets
 export const weight = (S) => G.totals(S).lb + S.food + S.water * 2.2;
 export const speedFactor = (S) => (1 - Math.max(0, weight(S) - 22) * 0.008) * (1 - S.blisters * 0.0038) * (S.water <= 0 ? 0.65 : 1) * (S.sick > 0 ? 0.75 : 1);
 export const lean = (S) => S.bw && S.bw0 ? Math.max(0, 1 - S.bw / S.bw0 - 0.06) : 0;   // underweight: past a 6% loss you tire faster

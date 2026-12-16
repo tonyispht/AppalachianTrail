@@ -5,7 +5,7 @@ import { people, shapePoints, bodyNormals, pivot, point } from './body.js';
 import { Physics } from './physics.js';
 import * as W from './wear.js';
 import { paint, canvasTex, detail } from './paint.js';
-import { buildPack, buildPoles, buildStraps, packLayout } from './pack.js';
+import { buildPack, buildPoles, buildStraps, packLayout, buildHipKit } from './pack.js';
 import { buildHair } from './hair.js';
 import { Gait } from './anim.js';
 import { atmo } from '../sky.js';
@@ -298,11 +298,12 @@ export class Person {
     if (look.glasses?.style && look.glasses.style !== 'none') this.bones.head.add(shades(P, look, this.piv.head));
     if (opts.lamp) { const L = headlampMesh(P, this.piv.head); this.bones.head.add(L.group); this.lampAim = L.aim; this.lampMat = L.lens; }
     // long hair, ponytails, braids and buns hang from the head
-    const lay = this.lay = pack ? packLayout(pack, P, this.piv) : null;
+    const lay = this.lay = pack && pack.kind !== 'none' ? packLayout(pack, P, this.piv) : null;
     const extra = buildHair(look, P, this.piv, lay?.box, D);
     for (const e of extra) { if (e.isSkinnedMesh) { e.bind(skeleton); rig.add(e); meshes.push(e); } else this.bones[e.userData.bone || 'head'].add(e); }
     // pack and poles
-    if (pack) { this.pack = buildPack(pack, lay, this.piv.spine3); this.bones.spine3.add(this.pack); }
+    if (pack && pack.kind !== 'none') { this.pack = buildPack(pack, lay, this.piv.spine3); this.bones.spine3.add(this.pack); }
+    else if (pack?.hip && this.bones.hips) { this.pack = buildHipKit(pack, this.piv); this.bones.hips.add(this.pack); }
     this.poles = buildPoles(pack?.poles, look);
     if (this.poles) this.group.add(...this.poles.meshes);
     // stand on the ground: the lowest point of the soles

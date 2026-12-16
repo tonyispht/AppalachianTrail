@@ -28,6 +28,9 @@ Bodies come from the [MakeHuman](http://www.makehumancommunity.org/) base mesh, 
 - **Shelters:** hang out by the fire with other hikers. Evenings are crowded and tents ring the shelter.
 - **Style:** Peaceful (no challenges, free everything) or Challenge. Hiker type Standard or FKT runner, timed against the records (40d 18h 5m supported, 54d 7h 48m unsupported).
 - **People:** many more clothes and patterns, long beards, and hair, beards and clothing that move.
+- **Famous places with decisions:** the Lemon Squeezer, the Presidentials in bad weather, Mahoosuc Notch, the Kennebec River canoe ferry and the start of the Hundred Mile Wilderness.
+- **Trail legs:** in a Real Hike you get faster and less tired over your first ~350 miles.
+- **No backpack:** untick Backpack in your gear (or pick the No pack preset) to hike with a hip belt, one bottle and a few pounds of food.
 - **Finish:** reaching Katahdin (or Springer on a southbound hike) shows a shareable finish card with your summit view, trail name, days, miles, climb and journal photos. Share it from your phone or save the image.
 - **Loads fast, plays smooth:** a progress screen at start, and Auto graphics that pick a level for your device and lower it if play gets choppy (Menu › Graphics to choose your own).
 - **Challenges:** seasons and daylight that follow your start date, snow, black bears, moose and wrong turns.

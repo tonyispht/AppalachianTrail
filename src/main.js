@@ -47,7 +47,7 @@ const SHELTERS = D.META.shelters;
 
 /* ---------- saved hike ---------- */
 const fresh = () => ({ s: 0, hiked: 0, walkSec: 0, hikerSec: 0, restSec: 0, up: 0, down: 0, nights: 0, meals: 0, visited: [], done: {}, energy: 100, hour: 7.6, day: 1, wet: 0,
-  name: '', route: 'nobo', leg: 1, back: false, retraced: 0, start: J.DEFAULT_START.nobo, mpd: 16, gear: null, custom: [], waterCap: 3, gearFx: true, sick: 0, water: 3, food: 8, blisters: 0, moleskin: 0, kits: 2, zeros: 0, met: {}, past: {}, journal: [], logs: {}, look: null, mode: 'challenge', type: 'hiker', cash: 1500, cash0: 1500, fktStop: 0, fkt: null, bw: 0, bw0: 0, bwT: null, bwFood: 0, bonusKcal: 0, bwShown: 0, bwMark: 0, dog: null, dogOut: false, boxes: {} });
+  name: '', route: 'nobo', leg: 1, back: false, retraced: 0, start: J.DEFAULT_START.nobo, mpd: 16, gear: null, custom: [], waterCap: 3, gearFx: true, sick: 0, water: 3, food: 8, blisters: 0, moleskin: 0, kits: 2, zeros: 0, met: {}, past: {}, journal: [], logs: {}, look: null, mode: 'challenge', type: 'hiker', cash: 1500, cash0: 1500, fktStop: 0, fkt: null, bw: 0, bw0: 0, bwT: null, bwFood: 0, bonusKcal: 0, bwShown: 0, bwMark: 0, dog: null, dogOut: false, boxes: {}, legsMark: 0 });
 let S = fresh(), started = false, townScene = null, townWalk = null;
 const cfg = { pace: 1, hs: 1, autoQ: true, quality: matchMedia('(pointer: coarse)').matches ? 'med' : 'high', weather: 'auto', dayLen: 24, hpd: 8, view: 'third', camDist: 2.7, cine: 1 };
 let hadQuality = false;
@@ -272,11 +272,15 @@ function dogRules() {
   if (z && !S.dogOut) { S.dogOut = true; toast(`No ${W.kind} in ${z[2]}`, `${nm} waits with a friend at ${S.route === 'sobo' ? z[4] : z[3]}. You will meet again on the other side.`, 9); trail.note(`${nm} is not allowed in ${z[2]}; ${W.they} stayed behind until the far end.`); }
   else if (!z && S.dogOut) { S.dogOut = false; toast(`${nm} is back`, W.cat ? `${W.They} trots up with ${W.their} tail held high.` : 'She runs to meet you, tail going.'.replace('She', W.They), 6); dog?.wagTail(6); dog && (dog.placed = false); }
 }
+// trail legs: the body adapts over the first ~350 miles (real hikers say 3 to 4 weeks). Faster, less tired, in a Real Hike only.
+const legsOf = (x) => { const k = clamp(x.hiked / D.MI / 350, 0, 1); return k * k * (3 - 2 * k); };
+const LEG_MSG = [[0.25, 'Trail legs coming in', 'the climbs hurt a little less'], [0.5, 'Halfway to trail legs', 'your feet are toughening up'], [0.75, 'Nearly there', 'you wake up without aching'], [1, 'You have your trail legs', 'faster, steadier, and less tired']];
 function advance(dt) {
+  const legs = S.mode === 'peaceful' || S.type === 'fkt' ? 0 : legsOf(S);
   const d = dir(), g = clamp(D.gradeAt(S.s) * d, -0.45, 0.45);
   const tired = 1 - Math.max(0, 30 - S.energy) / 100;
   const peace = S.mode === 'peaceful', fk = S.type === 'fkt';
-  const base = tobler(g) * tired * (peace ? 1 : U.speedFactor(S)) * (fk ? 1.9 : 1) * (cfg.hs || 1);
+  const base = tobler(g) * tired * (peace ? 1 : U.speedFactor(S)) * (fk ? 1.9 : 1) * (cfg.hs || 1) * (0.94 + 0.12 * legs);
   const runK = running ? clamp(2.5 - Math.max(0, g) * 6 - Math.max(0, -g - 0.15) * 4, 1.35, 2.5) : 1;   // a jog: slower up steep ground and down very steep ground
   curSpeed = base * cfg.pace * runK;
   const before = S.s, p0 = J.progress(S, mile(), D.META.total), y0 = D.eleAt(S.s), ev = trailerOn ? null : trail.next(curSpeed * dt);
@@ -300,9 +304,11 @@ function advance(dt) {
     if (S.energy < 10) { setRunning(false); toast('Out of breath', 'back to a walk', 4); }
   }
   S.energy = Math.max(0, S.energy - U.exposure(S, miles, tempNow, rainA));
-  S.energy = Math.max(0, S.energy - ((base > 0 ? moved / base / 3600 : 0) * 7 + Math.max(0, dy) * 0.022 + (tempNow < 30 ? miles * 1.5 : 0)) * U.drainFactor(S) * Math.pow(cfg.hs || 1, 1.4));
+  S.energy = Math.max(0, S.energy - ((base > 0 ? moved / base / 3600 : 0) * 7 + Math.max(0, dy) * 0.022 + (tempNow < 30 ? miles * 1.5 : 0)) * U.drainFactor(S) * Math.pow(cfg.hs || 1, 1.4) * (1.12 - 0.3 * legs));
   if (fk) S.energy = Math.min(100, e0 - (e0 - S.energy) * 0.55);                  // a trained runner tires slowly
   if (peace) { S.water = U.cap(S); S.energy = 100; S.blisters = 0; S.sick = 0; S.food = Math.max(S.food, 3); }
+  for (let i = LEG_MSG.length - 1; i >= 0; i--) if (legs >= LEG_MSG[i][0] && S.legsMark < LEG_MSG[i][0]) { S.legsMark = LEG_MSG[i][0]; toast(LEG_MSG[i][1], LEG_MSG[i][2], 7); trail.note(`${LEG_MSG[i][1]}.`); break; }
+  if (!peace) { const fc = U.foodCap(S); if (S.food > fc + 0.05) { if (t - (advance.fcT ?? -99) > 25) { toast('Pockets are full', `with no pack you can carry ${fc} lb of food`, 5); advance.fcT = t; } S.food = fc; } }
   if (water > 0 && S.water <= 0 && !peace) toast('Out of water', 'you slow right down until the next source', 6);
   if (food > 0 && S.food <= 0) toast('Food bag is empty', 'resupply in the next town', 6);
   if (feet < 45 && S.blisters >= 45) toast('Blisters', 'treat your feet from the 🎒 pack, or rest', 6);
@@ -1123,7 +1129,8 @@ async function boot() {
       ...D.META.landmarks.map(([m, n]) => [m, n, '⛰️']),
       ...D.META.vistas.filter(([, n]) => n).map(([m, n]) => [m, n, '👁️']),
       ...D.META.states.map(([m, n]) => [m, `Enter ${n}`, '🚩']),
-      ...trail.points.filter((p) => p.kind === 'town').map((p) => [p.m, p.name, '🏘️'])
+      ...trail.points.filter((p) => p.kind === 'town').map((p) => [p.m, p.name, '🏘️']),
+      ...trail.points.filter((p) => p.kind === 'piece').map((p) => [p.m, p.name, '🪨'])
     ]
   });
   D.setFrame(S.s); buildPathIndex(S.s); world.setVistas(S.s);

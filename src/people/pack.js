@@ -9,7 +9,7 @@ import { atmo } from '../sky.js';
 export function packFromGear(S, G) {
   if (!S?.gear) return { kind: 'frame', liters: 50, pad: 'foam', poles: 'alu', bottles: 2 };
   const has = (id) => G.has(S, id), v = (id) => S.gear[id]?.v;
-  if (!has('backpack')) return { kind: 'none', poles: has('poles') ? v('poles') : null };
+  if (!has('backpack')) return { kind: 'none', poles: has('poles') ? v('poles') : null, hip: true, pouch: has('phone') || has('aid') || has('map') };
   const lb = G.totals(S).lb, n = G.totals(S).n;
   const kind = v('backpack');
   // volume follows bulk: the base weight, a few days of food and the number of things carried
@@ -210,6 +210,21 @@ export function buildPack(spec, lay, origin) {
   if (kind === 'hauler' || kind === 'frame') for (const s of [-1, 1]) add(new THREE.BoxGeometry(0.012, 0.012, 0.09), webbing, s * 0.08 * k, top - 0.07, front - 0.02, -0.6);
   g.traverse((o) => { if (o.isMesh) o.castShadow = true; });
   g.position.copy(origin).negate();
+  return g;
+}
+
+/* ---------- no pack: a hip belt with a water bottle holster and a small pouch ---------- */
+export function buildHipKit(spec, piv) {
+  const g = new THREE.Group(); g.name = 'hipkit';
+  const side = Math.sign(piv['thigh.R']?.x || 1) || 1, y = piv.hips.y + 0.08, px = Math.abs(piv['thigh.L']?.x || 0.09);
+  const belt = new THREE.Mesh(new THREE.TorusGeometry(0.13 + px * 0.5, 0.012, 6, 28), flat('#23262a', 0.85)); belt.rotation.x = Math.PI / 2; belt.scale.set(1, 0.78, 1); belt.position.set(0, y, 0); g.add(belt);
+  const hold = new THREE.Group(); hold.position.set(side * (0.17 + px * 0.5), y - 0.07, -0.015); g.add(hold);
+  const bot = new THREE.Mesh(cyl(0.033, 0.2, 14), flat('#3f8fc4', 0.35)); hold.add(bot);
+  const cap = new THREE.Mesh(cyl(0.018, 0.04, 10), flat('#1f2124', 0.5)); cap.position.y = 0.12; hold.add(cap);
+  const sleeve = new THREE.Mesh(cyl(0.039, 0.09, 14), flat('#23262a', 0.85)); sleeve.position.y = -0.04; hold.add(sleeve);
+  if (spec.pouch) { const p = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.1, 0.06), flat('#2f3338', 0.8)); p.position.set(0, y - 0.04, -0.125 - px * 0.2); g.add(p); const z = new THREE.Mesh(new THREE.BoxGeometry(0.15, 0.008, 0.062), flat('#c8462f', 0.6)); z.position.set(0, y - 0.0, -0.125 - px * 0.2); g.add(z); }
+  g.traverse((o) => { if (o.isMesh) o.castShadow = true; });
+  g.position.copy(piv.hips).negate();
   return g;
 }
 
