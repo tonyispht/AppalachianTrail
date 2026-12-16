@@ -86,3 +86,4 @@ hostels, groceries and outfitters is in `src/towns.js` (keyed by the town mile i
 
 ## Visitor counter (owner only)
 - src/visits.js: every visit POSTs to the AI Showcase worker (`/api/visit`, site `appalachian`; worker SITES must include it). Skipped when `adminKey` is in localStorage (same origin as the showcase owner page). Same-origin owner also gets a small "👁 N today 🔔" chip that polls `/api/admin/pulse` every 10s and chimes; regular visitors never see it. The numbers live on the showcase owner page (site filter "Appalachian Trail").
+- Reference-inspired hair styles (from the user's hair_pack_part_1.glb, used as visual reference only, not shipped): sweep, waves, shag, hightail, lowtail, spiky, mane. Built in hair.js with `sheet()` (wavy curtains), `framing()`, `bangs()`, `spikes()`, `tail()`, `sideBraids()`. Pack straps lift over the chest on adult women (`bust` arg of buildStraps).

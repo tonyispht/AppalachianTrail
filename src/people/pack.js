@@ -58,7 +58,7 @@ function ribbon(D, P, N, ids, width, thick, lift, out) {
   }
   for (let k = 0; k < n - 1; k++) for (let e = 0; e < 4; e++) { const a = base + k * 4 + e, b = base + k * 4 + (e + 1) % 4, c = a + 4, d = b + 4; out.idx.push(a, c, b, b, c, d); }
 }
-export function buildStraps(D, P, N, M, spec, top) {
+export function buildStraps(D, P, N, M, spec, top, bust = 0) {
   if (!spec || spec.kind === 'none') return null;
   const pr = probe(D), pt = probeTop(D), L = M.L, out = { pos: [], uv: [], idx: [], b: [] };
   const pad = spec.kind === 'frame' || spec.kind === 'hauler', jacket = top === 'shell' || top === 'fleece' ? 0.032 : top === 'hoody' ? 0.016 : 0.011;
@@ -70,11 +70,11 @@ export function buildStraps(D, P, N, M, spec, top) {
     for (let z = -0.04; z <= 0.06; z += 0.01) { const i = pt(s * 0.072, z); if (i >= 0) ids.push(i); }
     for (let y = yTop; y >= M.chestY - 0.09; y -= 0.012) ids.push(pr(xc(y), y, 1));
     for (let k = 1; k <= 5; k++) ids.push(pr(xc(M.chestY - 0.09) + s * k * 0.014, M.chestY - 0.09 - k * 0.012, 1));
-    ribbon(D, P, N, ids.filter((i, k) => i >= 0 && ids.indexOf(i) === k), pad ? (u) => 0.05 - Math.abs(u - 0.45) * 0.03 : 0.04, pad ? 0.012 : 0.007, () => jacket + 0.014, out);
+    ribbon(D, P, N, ids.filter((i, k) => i >= 0 && ids.indexOf(i) === k), pad ? (u) => 0.05 - Math.abs(u - 0.45) * 0.03 : 0.04, pad ? 0.012 : 0.007, (u) => jacket + 0.014 + bust * Math.min(1, Math.max(0, (u - 0.42) / 0.25)), out);
   }
   // sternum strap
   const st = []; for (let x = -0.08; x <= 0.08; x += 0.01) st.push(pr(x, yS, 1));
-  ribbon(D, P, N, st.filter((i) => i >= 0), 0.016, 0.004, () => jacket + 0.026, out);
+  ribbon(D, P, N, st.filter((i) => i >= 0), 0.016, 0.004, () => jacket + 0.026 + bust, out);
   // hip belt: padded wings round the sides, thin webbing and a buckle at the front
   const hb = []; for (let a = -1.9; a <= 1.9; a += 0.08) { const x = Math.sin(a) * 0.16, i = pr(x, yHip, Math.cos(a) > 0 ? 1 : -1); hb.push(i); }
   ribbon(D, P, N, hb.filter((i, k) => i >= 0 && hb.indexOf(i) === k), (u) => pad ? 0.025 + 0.06 * Math.max(0, Math.abs(u - 0.5) * 2 - 0.35) : 0.025, pad ? 0.012 : 0.004, () => jacket + 0.01, out);
