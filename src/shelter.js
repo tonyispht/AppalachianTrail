@@ -225,7 +225,8 @@ export function buildShelter(scene, W, sh, dir = 1) {   // dir: -1 when hiking s
   const style = styleOf(sh), big = style === 'amchut', wide = big || ['quarry', 'fontana', 'blood', 'cabin', 'smokies'].includes(style);
   const off = (sh.off ? 15 : 9.5) + (big ? 3.5 : wide ? 1 : 0), nx = -fz * side, nz = fx * side;
   const cx = p.x + nx * off, cz = p.z + nz * off, y = p.y + 0.05;
-  pads.push({ x: cx, z: cz, y, r: big ? 10 : wide ? 8 : 6 });
+  const padR = big ? 15 : wide ? 13 : 12;      // room for a ring of tents
+  pads.push({ x: cx, z: cz, y, r: padR });
   W.reset();
 
   const G = new THREE.Group(); G.position.set(cx, y, cz);
@@ -271,7 +272,7 @@ export function buildShelter(scene, W, sh, dir = 1) {   // dir: -1 when hiking s
   const world = (x, yy, z) => G.localToWorld(new THREE.Vector3(x, yy, z));
   G.updateMatrixWorld(true);
   return {
-    data: sh, style, s: sc, G, post, fire, flames, light, hut,
+    data: sh, style, s: sc, G, post, fire, flames, light, hut, dims: { W2, Dp, off, r: padR },
     views: {
       arrive: { at: world(0, 1.4, 0) },
       // enclosed buildings: sit beyond the fire and look back at the lit windows; lean-tos: look out from the bunk

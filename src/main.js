@@ -826,7 +826,7 @@ function step(dt) {
   camera.updateMatrixWorld();
   farCam.position.copy(camera.position); farCam.quaternion.copy(camera.quaternion); farCam.updateMatrixWorld();
 
-  if (active) { active.tick(t, night); active.social?.tick(dt, t, night); }
+  if (active) { active.tick(t, night); active.social?.tick(dt, t, night, S.hour); }
   trail.tick(t, dt);
   for (const o of sites.values()) o.tick(t, night);
   // shadows follow the hiker
@@ -949,6 +949,7 @@ async function boot() {
   };
   if (TEST) {
     window.__game = {
+      get shelter() { return active; },
       world, probe: { nearest: (x, z, r) => { const t = nearest(x, z, r); return t && { x: t.x, z: t.z, s: t.s }; }, path: (s) => D.pathPos(s, {}), ground: groundH },
       force: FORCE, atm: ATM, fx, creeks, wildlife, cine: { get k() { return cineK; }, input() { lastInput = t; }, idle() { lastInput = -99; } },
       get S() { return S; }, cfg, renderer, camera, trail, setup() { trail.setup(() => { rebase(); warm(); mode = 'hike'; show('title', false); show('hud'); }); }, mode: () => mode, start() { $('go').onclick(); },

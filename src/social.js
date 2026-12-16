@@ -37,36 +37,71 @@ export function makeSocial(scene, shelter, hour, groundH, seed = 1) {
   const group = new THREE.Group(); scene.add(group);
   const world = (x, y, z) => G.localToWorld(new THREE.Vector3(x, y, z));
   G.updateMatrixWorld(true);
-  const fireL = shelter.fire.position, yawG = G.rotation.y;
-  const nPeople = eve ? 4 + Math.floor(R() * 5) : Math.floor(R() * 3), nTents = eve ? 4 + Math.floor(R() * 4) : Math.floor(R() * 2);
-  // tents: round the back and sides, never in the middle of the trail side
+  const fireL = shelter.fire.position, yawG = G.rotation.y, dm = shelter.dims || { W2: 6, Dp: 4, off: 10, r: 12 };
+  const nPeople = eve ? 5 + Math.floor(R() * 5) : Math.floor(R() * 3), nTents = eve ? 7 + Math.floor(R() * 6) : Math.floor(R() * 3);
+  // tents all round the shelter: sides and back, plus the open ground between the yard and the trail, never on the trail itself
+  const hw = dm.W2 / 2, hd = dm.Dp / 2, R0 = dm.r + 2;
+  const keep = [[0.3, hd + 2.6, 3.4], [-hw - 1.7, 2.4, 2.6], [hw + 1.6, -2.6, 2.4]];          // fire, table, privy
+  const inShelter = (x, z) => Math.abs(x) < hw + 1.8 && z > -hd - 2.2 && z < hd + 1.2;
   const tents = [], placed = [];
-  for (let k = 0, tries = 0; k < nTents && tries < 40; tries++) {
-    const a = Math.PI * (0.15 + R() * 1.7) + Math.PI / 2, r = 5 + R() * 6, lx = Math.cos(a) * r, lz = -2 - Math.abs(Math.sin(a)) * r * 0.9 + 1;
-    if (placed.some(([x, z]) => Math.hypot(x - lx, z - lz) < 3.2)) continue;
+  for (let k = 0, tries = 0; k < nTents && tries < 400; tries++) {
+    const lx = (R() * 2 - 1) * R0, lz = -R0 + R() * (R0 + dm.off - 5.5);
+    if (Math.hypot(lx, lz) > R0 || lz > dm.off - 5.5 || inShelter(lx, lz)) continue;
+    if (keep.some(([x, z, r]) => Math.hypot(x - lx, z - lz) < r)) continue;
+    if (placed.some(([x, z]) => Math.hypot(x - lx, z - lz) < 3.5)) continue;
+    const w = world(lx, 0, lz), gy = groundH(w.x, w.z);
+    if (Math.abs(gy - G.position.y) > 0.9) continue;                      // not on a slope
     placed.push([lx, lz]);
-    const w = world(lx, 0, lz), t = tent(TENT_COLORS[Math.floor(R() * TENT_COLORS.length)], R);
-    t.position.set(w.x, groundH(w.x, w.z), w.z); t.rotation.y = yawG + R() * 6.28; group.add(t); tents.push(t); k++;
+    const tt = tent(TENT_COLORS[Math.floor(R() * TENT_COLORS.length)], R);
+    tt.position.set(w.x, gy, w.z); tt.rotation.y = yawG + Math.atan2(-lx, -lz) + (R() - 0.5) * 1.4; group.add(tt);
+    tt.userData.door = world(lx + Math.sin(tt.rotation.y - yawG) * 1.6, 0, lz + Math.cos(tt.rotation.y - yawG) * 1.6);
+    tents.push(tt); k++;
   }
-  // people, in a ring round the fire facing it
+  // people, in a ring round the fire facing it; each has a bedtime, goes to their own tent and is gone until morning
   const queue = [];
   for (let i = 0; i < nPeople; i++) {
     const a = (i / nPeople) * Math.PI * 2 + R() * 0.5, r = 1.5 + R() * 0.5, lx = fireL.x + Math.cos(a) * r, lz = fireL.z + Math.sin(a) * r;
-    queue.push({ id: 20 + Math.floor(R() * 40), lx, lz, face: Math.atan2(fireL.x - lx, fireL.z - lz), phase: R() * 6.28 });
+    queue.push({ id: 20 + Math.floor(R() * 40), lx, lz, face: Math.atan2(fireL.x - lx, fireL.z - lz), phase: R() * 6.28, bed: 19.6 + R() * 4.4, wake: 30.2 + R() * 1.3, tent: i < tents.length ? tents[i] : null });
   }
   const people = [];
+  const evOf = (h) => (h >= 12 ? h : h + 24);                               // hours since noon, so midnight is 24
   return {
     group, tents, people, count: nPeople, eve,
-    tick(dt, t, night) {
+    tick(dt, t, night, hour = 20) {
       if (queue.length) {                                                // one new person per frame
         const q = queue.shift();
         try {
           const p = hiker(q.id); if (people.some((x) => x.p === p)) return;
           const w = world(q.lx, 0, q.lz); p.group.position.set(w.x, groundH(w.x, w.z), w.z); p.group.rotation.y = yawG + q.face; group.add(p.group);
-          people.push({ p, ...q });
+          const o = { p, ...q, home: { x: w.x, z: w.z }, state: 'fire' };
+          if (eve && evOf(hour) >= o.bed && evOf(hour) < o.wake) { o.state = 'bed'; p.group.visible = false; }
+          people.push(o);
         } catch (e) { console.warn('shelter hiker', e); }
       }
-      for (const o of people) o.p.update(dt, { speed: 0, talk: Math.sin(t * 0.7 + o.phase) > 0.4 });
+      const ev = evOf(hour);
+      for (const o of people) {
+        const want = eve && ev >= o.bed && ev < o.wake ? 'bed' : 'fire', g = o.p.group;
+        const bedAt = o.tent ? o.tent.userData.door : world(0, 0, 0);
+        if (want === 'bed' && (o.state === 'fire' || o.state === 'toFire')) o.state = 'toBed';
+        if (want === 'fire' && (o.state === 'bed' || o.state === 'toBed')) {
+          if (o.state === 'bed') { g.position.set(bedAt.x, groundH(bedAt.x, bedAt.z), bedAt.z); g.visible = true; }
+          o.state = 'toFire';
+        }
+        if (o.state === 'bed') continue;
+        let v = 0;
+        if (o.state === 'toBed' || o.state === 'toFire') {
+          const tx = o.state === 'toBed' ? bedAt.x : o.home.x, tz = o.state === 'toBed' ? bedAt.z : o.home.z;
+          const dx = tx - g.position.x, dz = tz - g.position.z, d = Math.hypot(dx, dz);
+          if (d < 0.35) {
+            if (o.state === 'toBed') { o.state = 'bed'; g.visible = false; continue; }
+            o.state = 'fire'; g.rotation.y = yawG + o.face;
+          } else {
+            v = 1.35; g.rotation.y = Math.atan2(dx, dz);
+            const st = Math.min(d, v * dt); g.position.x += dx / d * st; g.position.z += dz / d * st; g.position.y = groundH(g.position.x, g.position.z);
+          }
+        }
+        o.p.update(dt, { speed: v, load: v ? 0.3 : 0, talk: !v && Math.sin(t * 0.7 + o.phase) > 0.4 });
+      }
       for (const tt of tents) tt.userData.mat.emissiveIntensity = night * 0.9;
     },
     dispose() {

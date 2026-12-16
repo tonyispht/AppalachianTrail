@@ -91,3 +91,5 @@ hostels, groceries and outfitters is in `src/towns.js` (keyed by the town mile i
 - Removed hair styles sweep, hightail, lowtail, mane (owner asked). `OLD_HAIR` in looks.js maps them for old saves/imports (Person constructor + importBuild).
 - Speed: fastest time-lapse is 20× (40× removed; old saves at 40 become 20).
 - Cats: in `DOGS` (dog.js) with `cat: true` (`george` = Sir George, the owner's grey long-haired cat in a black harness, comes with the Glitch preset; `pumpkin`, `midnight`). `Dog.buildCat()` builds them (tabby canvas texture, 3-joint tail); `petWords(kind)` gives name/pronouns/icon for messages; cats eat 0.015 lb/mi and 0.15 lb per feed. Same no-pets zones as dogs.
+
+- Shelter life (`social.js`): each camper has a bedtime (~7:36pm-midnight), walks to their own tent and is hidden until ~6:12-7:30am, then walks back to the fire. 7-12 tents ring the shelter (pad radius 12-15, never on the trail side). Shelters slide clear of road crossings (`shelter.js`). `__game.shelter` exposes the active shelter for tests.
