@@ -91,7 +91,7 @@ const hypno = mk(fromLook('Trail veteran'), {
 });
 
 export const HIKER_PRESETS = [
-  { id: 'hypno', name: 'Hypno', blurb: 'The developer himself: wavy hair going grey, full beard, cobalt fleece and green trail runners, a hypnotic spiral inked on his left hand, and a pack with a swinging pocket watch and a tiny laptop for late-night coding. Ada walks with him.', look: hypno, dog: 'ada', gear: 'hypno' },
+  { id: 'hypno', name: 'Hypno', blurb: 'The developer himself: wavy hair going grey, full beard, cobalt fleece and green trail runners, a hypnotic spiral inked on his left hand, and a pack with a swinging pocket watch and a tiny laptop for late-night coding. No dog, just him and the trail.', look: hypno, dog: 'none', gear: 'hypno' },
   { id: 'longbeard-ada', name: 'Corey & Ada', blurb: 'Bald, short grey beard, navy fleece, teal tropical shorts, white pack, poles. Ada the white shepherd walks with you.', look: longBeard, dog: 'ada' },
   { id: 'walmart', name: 'Walmart', blurb: 'Long beard with a grey streak, long hair, an Outdoor 76 Appalachian Trail gaiter, a wood-grain sun hoody, khaki pants and green trail runners.', look: walmart, dog: 'none' },
   { id: 'wingit', name: 'Wingit & St Cloud', blurb: 'Teal headband, grey beard, black tee, cream shorts and full tattoo sleeves, with St Cloud the golden retriever.', look: wingit, dog: 'cloud' },
