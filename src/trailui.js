@@ -214,8 +214,12 @@ export function createTrail(G) {
       else if (h === 'hitch') { G.passTime(0.1 + T.to / 40); note(`Hitched into ${name}${ride ? ` after ${Math.round(ride)} minutes of waiting` : ''}.`); }
       else if (h === 'shuttle') { G.passTime(0.1 + T.to / 35); note(`A hostel shuttle took me into ${name}.`); }
       else G.passTime(0.1);
-      scn = roads.depotOf(e); G.townScene?.(scn);
-      hub(h === 'hitch' ? 'A kind driver gave you a lift.' : h === 'shuttle' ? 'The shuttle driver says to call when you are ready.' : '');
+      scn = roads.depotOf(e);
+      const arrive = () => { G.townScene?.(scn); hub(h === 'hitch' ? 'A kind driver gave you a lift.' : h === 'shuttle' ? 'The shuttle driver says to call when you are ready.' : ''); };
+      if (h === 'walk' && scn?.path?.length > 1) {                // you really walk the road to the door
+        $('event').classList.add('hidden'); G.toast('Road walk', `on ${esc(T.cross)} toward ${esc(name)}`, 5);
+        G.townWalk(scn.path, arrive);
+      } else arrive();
     }
 
     /* in town */
@@ -228,7 +232,7 @@ export function createTrail(G) {
         [`🍔 Eat at a restaurant (${usd(PRICE.meal)})`, () => { if (!pay(PRICE.meal)) return hub('Not enough cash for a meal.'); lk = 'meal'; st.energy = 100; st.meals++; st.bonusKcal = (st.bonusKcal || 0) + 1400; G.passTime(1); hub(T.treat === 'half-gallon' ? 'A burger, fries and a slice of pie.' : 'A burger, fries and most of a pie.'); }],
         ['🛏️ Hostel or motel', () => lodging()],
         ...(T.outfit ? [[`🏬 ${esc(T.outfit[0])}`, () => outfitter()]] : []),
-        ['🥾 Back to the trail', leaveTown]
+        ['🥾 Back to the trail', () => leaveTown()]
       ]);
     }
     function grocery(msg) {
@@ -273,8 +277,12 @@ export function createTrail(G) {
         ['⬅️ Back', () => hub()]
       ]);
     }
-    function leaveTown() {
+    function leaveTown(walked) {
       G.townScene?.(null);
+      if (how === 'walk' && !walked && scn?.path?.length > 1) {   // and walk back to the trail
+        $('event').classList.add('hidden'); G.toast('Road walk', `back to the trail`, 5);
+        return G.townWalk([...scn.path].reverse(), () => leaveTown(true));
+      }
       if (how === 'walk') { G.passTime(T.to / 3); if (!calmMode) { U.walk(st, T.to, 0, temp(), 0); st.energy = Math.max(0, st.energy - T.to * 3); } }
       else if (how === 'hitch') G.passTime(0.2 + T.to / 40);
       else if (how === 'shuttle') G.passTime(0.15 + T.to / 35);

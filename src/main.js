@@ -43,7 +43,7 @@ const SHELTERS = D.META.shelters;
 /* ---------- saved hike ---------- */
 const fresh = () => ({ s: 0, hiked: 0, walkSec: 0, hikerSec: 0, restSec: 0, up: 0, down: 0, nights: 0, meals: 0, visited: [], done: {}, energy: 100, hour: 7.6, day: 1, wet: 0,
   name: '', route: 'nobo', leg: 1, back: false, retraced: 0, start: J.DEFAULT_START.nobo, mpd: 16, gear: null, custom: [], waterCap: 3, gearFx: true, sick: 0, water: 3, food: 8, blisters: 0, moleskin: 0, kits: 2, zeros: 0, met: {}, past: {}, journal: [], logs: {}, look: null, mode: 'challenge', type: 'hiker', cash: 1500, cash0: 1500, fktStop: 0, fkt: null, bw: 0, bw0: 0, bwT: null, bwFood: 0, bonusKcal: 0, bwShown: 0, bwMark: 0, dog: null, dogOut: false });
-let S = fresh(), started = false, townScene = null;
+let S = fresh(), started = false, townScene = null, townWalk = null;
 const cfg = { pace: 1, hs: 1, quality: matchMedia('(pointer: coarse)').matches ? 'med' : 'high', weather: 'auto', dayLen: 24, hpd: 8, view: 'third', camDist: 2.7, cine: 1 };
 try {
   const v = JSON.parse(localStorage.getItem('at-hike-v1'));
@@ -786,11 +786,18 @@ function step(dt) {
   // ease the view forward again while walking
   if (walking && !drag && Math.abs(yawOff) < 0.5) { yawOff *= 1 - Math.min(1, dt * 0.8); pitchOff *= 1 - Math.min(1, dt * 0.8); }
   if (townScene && mode === 'hike') townScene = null;
+  if (townWalk) {                                      // walking the road between the trail and a business
+    const w = townWalk; w.d = Math.min(w.len, w.d + dt * 3.4);
+    let i = 1; while (i < w.c.length - 1 && w.c[i] < w.d) i++;
+    const a = w.p[i - 1], b = w.p[i], k = (w.d - w.c[i - 1]) / Math.max(0.001, w.c[i] - w.c[i - 1]), hx = b.x - a.x, hz = b.z - a.z;
+    w.cur = { x: a.x + hx * k, z: a.z + hz * k, y: a.y + (b.y - a.y) * k, yaw: Math.atan2(hx, hz) };
+    if (w.d >= w.len) { townWalk = null; w.cb(); }
+  }
   // you, and the camera behind you
   const third = cfg.view === 'third' && mode !== 'camp' && !!player;
   if (player) {
-    const gy = groundH(P.x, P.z), moving = walking && mode === 'hike';
-    const TS = townScene?.stand;
+    const gy = groundH(P.x, P.z), moving = (walking && mode === 'hike') || !!townWalk;
+    const TS = townWalk ? townWalk.cur : townScene?.stand;
     player.group.position.set(TS ? TS.x : P.x, TS ? TS.y : gy, TS ? TS.z : P.z);
     const face = mode === 'event' && trail.focus();
     const wantYaw = TS ? TS.yaw : face ? Math.atan2(face.x - P.x, face.z - P.z) : heading + Math.PI;
@@ -809,7 +816,7 @@ function step(dt) {
     const reach = clamp((1.9 - Math.abs(yawOff)) / 0.6, 0, 1), fresh = drag || t - lastInput < 6 ? 1 : 0, gwK = mode === 'hike' ? reach * fresh : 0;
     const gwY = clamp(yawOff, -1.3, 1.3) * gwK, gwP = clamp(pitchOff, -0.6, 0.6) * gwK, gk = Math.min(1, dt * 7);
     gazeY += (gwY - gazeY) * gk; gazeP += (gwP - gazeP) * gk;
-    if (third) player.update(dt, { gaze: [gazeY, gazeP], speed: moving ? Math.min(curSpeed, 6) : 0, run: running && moving, grade: D.gradeAt(S.s) * dir(), load: clamp((U.weight(S) - 15) / 30, 0, 1), talk: mode === 'event' });
+    if (third) player.update(dt, { gaze: [gazeY, gazeP], speed: townWalk ? 3.4 : moving ? Math.min(curSpeed, 6) : 0, run: running && moving, grade: D.gradeAt(S.s) * dir(), load: clamp((U.weight(S) - 15) / 30, 0, 1), talk: mode === 'event' && !townWalk });
     if (third) {
       const yaw = heading + yawOff, pitch = clamp(-0.16 + pitchOff * 0.9, -1.15, 0.55), cp = Math.cos(pitch);
       const ty = gy + player.height * 0.86;
@@ -830,9 +837,16 @@ function step(dt) {
   }
   SEE.uSee.value = mode !== 'hike' ? -1 : third && player ? 1 : 0;   // -1 = off (inside a shelter you look around the whole interior)
   SEE.uSeeP.value.set(P.x, groundH(P.x, P.z) + 1.1, P.z);
-  if (townScene && mode !== 'hike') {                 // standing outside a shop: the depot/storefront camera
+  if (townWalk?.cur) {                                  // follow the walker along the road
+    const c = townWalk.cur, f = cfg.view === 'first', sy = Math.sin(c.yaw), cy = Math.cos(c.yaw);
+    if (f) { camera.position.set(c.x, c.y + 1.65, c.z); camera.lookAt(c.x + sy * 12, c.y + 1.5, c.z + cy * 12); }
+    else { camera.position.set(c.x - sy * 4.6 + cy * 1.2, c.y + 2.3, c.z - cy * 4.6 - sy * 1.2); camera.lookAt(c.x + sy * 2, c.y + 1.3, c.z + cy * 2); }
+  } else if (townScene && mode !== 'hike') {                 // standing outside a shop: the depot/storefront camera
     const V = townScene.view, f = cfg.view === 'first';
-    camera.position.copy(f ? V.eye1 : V.eye3); camera.lookAt(f ? V.at1 : V.at3);
+    // drag to look around: orbit the shopfront in third person, turn your head in first
+    const a = f ? V.at1 : V.at3, e = f ? V.eye1 : V.eye3, ox = e.x - a.x, oz = e.z - a.z, cs = Math.cos(yawOff), sn = Math.sin(yawOff);
+    if (f) { const lx = -ox, lz = -oz; camera.position.copy(e); camera.lookAt(e.x + lx * cs - lz * sn, e.y + (a.y - e.y) + pitchOff * 6, e.z + lx * sn + lz * cs); }
+    else { camera.position.set(a.x + ox * cs - oz * sn, Math.max(groundH(a.x + ox * cs - oz * sn, a.z + ox * sn + oz * cs) + 0.6, e.y + pitchOff * 5), a.z + ox * sn + oz * cs); camera.lookAt(a); }
   }
   // cinematic shots: only in third person while walking and after the camera has been left alone for a while
   const cineWant = !!cfg.cine && third && mode === 'hike' && walking && !!player && t - lastInput > 14 && !drag;
@@ -959,7 +973,12 @@ async function boot() {
   flakeMat.map = T.dot; flakeMat.size = 0.075;
   trail = createTrail({
     D, scene, world, toast, setWalking, save, passTime(h) { const x = S.hour + h; if (x >= 24) S.day++; S.hour = x % 24; },
-    get S() { return S; }, townScene(t) { townScene = t; }, setMode(m) { mode = m; }, pace: () => cfg.pace, creator: (after) => creator(after), ensurePlayer: () => ensurePlayer(), rain: () => rainA, fog: () => fogNow, night: () => nightNow,
+    get S() { return S; }, townScene(t) {
+      townScene = t; yawOff = pitchOff = 0; document.body.classList.toggle('town', !!t);
+      let b = $('lookBtn'); if (!b) { b = document.createElement('button'); b.id = 'lookBtn'; document.body.appendChild(b); b.onclick = () => { const p = $('event').classList.toggle('peek'); b.textContent = p ? '🗨️ Menu' : '👀 Look around'; }; }
+      $('event').classList.remove('peek'); b.textContent = '👀 Look around';
+    },
+    townWalk(path, cb) { const c = [0]; for (let i = 1; i < path.length; i++) c.push(c[i - 1] + Math.hypot(path[i].x - path[i - 1].x, path[i].z - path[i - 1].z)); townScene = null; townWalk = { p: path, c, len: c[c.length - 1], d: 0, cb, cur: { ...path[0], yaw: Math.atan2(path[1].x - path[0].x, path[1].z - path[0].z) } }; }, setMode(m) { mode = m; }, pace: () => cfg.pace, creator: (after) => creator(after), ensurePlayer: () => ensurePlayer(), rain: () => rainA, fog: () => fogNow, night: () => nightNow,
     capture() {                                        // draw a frame and shrink it for the journal
       post.render(scene, camera, farScene, farCam, nightNow);
       const src = renderer.domElement, c = document.createElement('canvas'), w = 360;

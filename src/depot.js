@@ -32,7 +32,13 @@ export function buildDepot({ scene, sp, ci, groundH, pads, added }) {
   const fx = C.x + ox * frontD, fz = C.z + oz * frontD;                        // centre of the front wall
   const cx = fx + ox * depth / 2, cz = fz + oz * depth / 2;
   const hx = C.x + ox * 34 + (-oz) * 3, hz = C.z + oz * 34 + ox * 3, hy = C.y + 6.5;
-  for (const q of [{ x: cx + ox * 0, z: cz, y: y0, r: 13 }, { x: C.x + ox * 7.5, z: C.z + oz * 7.5, y: y0, r: 6 }, { x: hx, z: hz, y: hy, r: 7 }, { x: cx, z: cz, y: 0, r: 22, clear: true }, { x: hx, z: hz, y: 0, r: 12, clear: true }]) { added.push(q); }
+  // level lots with banks that spread out as wide as the hillside needs, so no cliff face is cut
+  const soft = (x0, z0, y, r) => ({ x: x0, z: z0, shape(x, z, h) {
+    const q = Math.hypot(x - x0, z - z0); if (q >= r + 40) return h;
+    const wide = Math.min(34, Math.max(6, Math.abs(h - y) * 2.2)), t = Math.min(1, Math.max(0, (q - r) / wide));
+    return y + (h - y) * t * t * (3 - 2 * t);
+  } });
+  for (const q of [soft(cx, cz, y0, 11), soft(hx, hz, hy, 6), { x: cx, z: cz, y: 0, r: 22, clear: true }, { x: hx, z: hz, y: 0, r: 12, clear: true }]) added.push(q);
   const theta = Math.atan2(-ox, -oz);                                          // local +z points from the depot back toward the road
   const G = new THREE.Group(); G.position.set(fx, y0, fz); G.rotation.y = theta;
   const glows = [], mats = [];
@@ -102,7 +108,7 @@ export function buildDepot({ scene, sp, ci, groundH, pads, added }) {
   const hstand = { x: hsx, z: hsz, y: hy + 0.2, yaw: theta + Math.PI };
   const hview = { eye3: new THREE.Vector3(hex, hy + 2.2, hez), at3: new THREE.Vector3(hx, hy + 1.6, hz), eye1: new THREE.Vector3(hsx, hy + 1.9, hsz), at1: new THREE.Vector3(hx, hy + 1.7, hz) };
   const out = {
-    stand, view,
+    at, stand, view,
     focus(kind) { const h = kind === 'lodging'; out.stand = h ? hstand : stand; out.view = h ? hview : view; },
     tick(night) { for (const m of glows) m.emissiveIntensity = night * 2; },
     dispose() { scene.remove(G, H, steps); for (const g of [G, H, steps]) g.traverse((o) => { if (o.geometry) o.geometry.dispose(); }); }
@@ -124,7 +130,8 @@ export function buildShop({ scene, sp, ci, groundH, pads, added, name }) {
   const dl = Math.hypot(B.x - A.x, B.z - A.z) || 1, nx = -(B.z - A.z) / dl, nz = (B.x - A.x) / dl;
   const hi = (s) => groundH(C.x + nx * s * 22, C.z + nz * s * 22), sd = hi(1) >= hi(-1) ? 1 : -1, ox = nx * sd, oz = nz * sd;
   const frontD = 11, depth = 8, y0 = C.y + 0.25, fx = C.x + ox * frontD, fz = C.z + oz * frontD, cx = fx + ox * depth / 2, cz = fz + oz * depth / 2;
-  added.push({ x: cx, z: cz, y: y0, r: 12 }, { x: C.x + ox * 7, z: C.z + oz * 7, y: y0, r: 6 }, { x: cx, z: cz, y: 0, r: 20, clear: true });
+  const soft = (x0, z0, y, r) => ({ x: x0, z: z0, shape(x, z, h) { const q = Math.hypot(x - x0, z - z0); if (q >= r + 40) return h; const wide = Math.min(34, Math.max(6, Math.abs(h - y) * 2.2)), t = Math.min(1, Math.max(0, (q - r) / wide)); return y + (h - y) * t * t * (3 - 2 * t); } });
+  added.push(soft(cx, cz, y0, 10), { x: cx, z: cz, y: 0, r: 20, clear: true });
   const theta = Math.atan2(-ox, -oz), G = new THREE.Group(); G.position.set(fx, y0, fz); G.rotation.y = theta;
   const put = (geo, m, x, y, z, rx = 0, ry = 0, rz = 0, p = G) => { const o = new THREE.Mesh(geo, m); o.position.set(x, y, z); o.rotation.set(rx, ry, rz); o.castShadow = o.receiveShadow = true; p.add(o); return o; };
   const box = (m, w, h, d, x, y, z, rx = 0, ry = 0, rz = 0, p = G) => put(new THREE.BoxGeometry(w, h, d), m, x, y, z, rx, ry, rz, p);
@@ -157,6 +164,7 @@ export function buildShop({ scene, sp, ci, groundH, pads, added, name }) {
   const loc = (lx, lz) => { const c = Math.cos(theta), s = Math.sin(theta); return [fx + lx * c + lz * s, fz - lx * s + lz * c]; };
   const [sx, sz] = loc(0, 3.6), [ex, ez] = loc(1.4, 8.4), [tx, tz] = loc(0, 0);
   const out = {
+    at,
     stand: { x: sx, z: sz, y: y0 - 0.1, yaw: Math.atan2(tx - sx, tz - sz) },
     view: { eye3: new THREE.Vector3(ex, y0 + 2.1, ez), at3: new THREE.Vector3((sx + tx) / 2, y0 + 1.5, (sz + tz) / 2), eye1: new THREE.Vector3(sx, y0 + 1.58, sz), at1: new THREE.Vector3(tx, y0 + 1.8, tz) },
     focus(kind, label) { draw.label = label; draw(kind); },

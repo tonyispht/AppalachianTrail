@@ -737,6 +737,7 @@ export class World {
     for (let k = 0; k < pts.length - 1; k++) {
       const p = pts[k];
       if (p.x < x0 || p.x >= x0 + CH || p.z < z0 || p.z >= z0 + CH) continue;
+      if (onRoad(p.x, p.z)) continue;                              // no log steps, stones or blazes lying on a road
       const q = pts[k + 1], dx = q.x - p.x, dz = q.z - p.z, l = Math.hypot(dx, dz) || 1, fx = dx / l, fz = dz / l, rx = -fz, rz = fx;
       const heading = Math.atan2(-fx, -fz), grade = (q.y - p.y) / 4, u = Math.round(p.s / 4);
       const at = (along, lat) => { const x = p.x + fx * along + rx * lat, z = p.z + fz * along + rz * lat; return [x, groundH(x, z), z]; };
@@ -899,4 +900,5 @@ export class World {
     return Math.max(0, want.length - budget) + (did ? 0 : 0);
   }
 }
+function onRoad(x, z) { for (const p of pads) if (p.road && Math.hypot(x - p.x, z - p.z) < p.r + 0.5) return true; return false; }
 function onPad(x, z, m) { for (const p of pads) if (Math.hypot(x - p.x, z - p.z) < p.r + m) return true; return false; }

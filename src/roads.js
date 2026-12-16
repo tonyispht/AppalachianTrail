@@ -101,9 +101,10 @@ export function makeRoads({ scene, D, groundH, world, getS, getDir, crossText, h
       const wide = Math.min(20, Math.max(3.5, Math.abs(h - by) * 1.5));
       return by + (h - by) * SMOOTH(edge, edge + wide, bd);
     } };
-    const added = [bench, { x: p.x, z: p.z, y: p.y, r: 6 }];
-    for (let i = 0; i < sp.length; i += 2) added.push({ x: sp[i].x, z: sp[i].z, y: sp[i].y, r: 6.5, clear: true });   // no trees on the road
+    const added = [{ x: p.x, z: p.z, y: p.y, r: 6, road: true }, bench];
+    for (let i = 0; i < sp.length; i += 2) added.push({ x: sp[i].x, z: sp[i].z, y: sp[i].y, r: 6.5, clear: true, road: true });   // no trees on the road
     const depot = hasDepot?.(e) === 'depot' ? buildDepot({ scene, sp, ci, groundH, pads, added }) : hasDepot?.(e) ? buildShop({ scene, sp, ci, groundH, pads, added, name: hasDepot(e) }) : null;     // the Troutdale Depot, or a storefront, stands beside this road
+    added.splice(added.indexOf(bench), 1); added.push(bench);           // the road bed is applied last so nothing (depot lot, crossing pad) raises a bump on it
     for (const q of added) pads.push(q);
     world.reset();
     const P = D.pathPos(getS(), {}); world.update(P.x, P.z, getS(), 1); world.update(P.x, P.z, getS(), 25); world.compose(P.x, P.z);
@@ -129,6 +130,11 @@ export function makeRoads({ scene, D, groundH, world, getS, getDir, crossText, h
     const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, 1.9, 6), atmo(new THREE.MeshStandardMaterial({ color: 0x6b6f73, roughness: 0.6 }))); pole.position.y = 0.95; post.add(pole);
     const face = new THREE.Mesh(new THREE.PlaneGeometry(0.9, 0.45), signMat(crossText(e))); face.position.set(0, 1.75, 0.05); post.add(face);
     scene.add(post);
+    if (depot) {                                                  // walk on the shoulder, on the same side as the business, never down the middle
+      const nrm = (i) => { const A = sp[Math.max(0, i - 1)], B = sp[Math.min(sp.length - 1, i + 1)], l = Math.hypot(B.x - A.x, B.z - A.z) || 1; return [-(B.z - A.z) / l, (B.x - A.x) / l]; };
+      const [kx, kz] = nrm(depot.at), side = Math.sign((depot.stand.x - sp[depot.at].x) * kx + (depot.stand.z - sp[depot.at].z) * kz) || 1;
+      depot.path = sp.slice(ci, depot.at + 1).map((q, k) => { const [nx, nz] = nrm(ci + k), o = side * 3.7 * Math.min(1, k / 2.5); return { x: q.x + nx * o, z: q.z + nz * o, y: groundH(q.x + nx * o, q.z + nz * o) + 0.05 }; }).concat([{ x: depot.stand.x, z: depot.stand.z, y: depot.stand.y }]);   // the road walk from the crossing to the door
+    }
     return { mesh, post, added, depot, cars: [], next: 3 + Math.random() * 6, p, curve, len };
   }
   function drop(o) {
