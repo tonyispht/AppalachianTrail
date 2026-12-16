@@ -68,6 +68,17 @@ const wrongWay = mk(fromLook('Trail veteran'), {
   hat: { kind: 'cowboy', color: '#dcc08e' }, glasses: { style: 'sport', lens: '#1f8fe0' }, bandana: null, pack: { color: null, accent: null }, tattoos: []
 });
 
+// Glitch: dark olive bucket hat, dark sunglasses, grey-brown beard, black tank, tattooed arms, dark baggy shorts, olive pack
+const glitch = mk(fromLook('Trail veteran'), {
+  cm: 178, sex: 'm', age: 40, size: 0.4, muscle: 0.55, skin: SKIN[1], eyes: EYES.Brown,
+  hair: { style: 'short', len: 0.3, color: HAIR['Dark brown'], grey: 0.25 }, beard: { style: 'full', len: 0.55 },
+  top: { kind: 'tank', color: '#1c1b20', accent: '#1c1b20' },
+  bottom: { kind: 'baggy', color: '#262b3d' },
+  shoes: { kind: 'boots', color: '#7a5a3a', accent: '#3a2c22' }, socks: '#3a3d40', gaiters: false, gloves: false,
+  hat: { kind: 'bucket', color: '#3d4538' }, glasses: { style: 'sport', lens: '#2f3133' }, bandana: null, pack: { color: '#4f5a3a', accent: '#23262a' },
+  tattoos: [['upperL', 'mountains'], ['forearmL', 'band'], ['upperR', 'compass'], ['forearmR', 'pine']].map(([at, design]) => ({ at, design, ink: '#3f5a78' }))
+});
+
 export const HIKER_PRESETS = [
   { id: 'longbeard-ada', name: 'Corey & Ada', blurb: 'Bald, short grey beard, navy fleece, teal tropical shorts, white pack, poles. Ada the white shepherd walks with you.', look: longBeard, dog: 'ada' },
   { id: 'walmart', name: 'Walmart', blurb: 'Long beard with a grey streak, long hair, an Outdoor 76 Appalachian Trail gaiter, a wood-grain sun hoody, khaki pants and green trail runners.', look: walmart, dog: 'none' },
@@ -75,6 +86,7 @@ export const HIKER_PRESETS = [
   { id: 'greybeard', name: 'Grey Beard', blurb: 'Ninety-one and still hiking: long white beard, tan cap, blue puffy jacket and khaki pants. No dog, just the trail.', look: greyBeard, dog: 'none' },
   { id: 'kitchensink', name: 'K1tch3n Sink', blurb: 'Big grey beard, a loud floral shirt and a kilt, hauling a giant lime-green pack with about 75 lb of everything, kitchen sink included.', look: kitchenSink, dog: 'none', gear: 'kitchensink' },
   { id: 'wrongway', name: 'Wrong Way', blurb: 'Straw cowboy hat, blue mirrored shades, a huge beard and a loud floral shirt.', look: wrongWay, dog: 'none' },
+  { id: 'glitch', name: 'Glitch', blurb: 'Dark olive bucket hat, dark sunglasses, a grey-flecked beard, black tank, tattooed arms and an olive pack.', look: glitch, dog: 'none' },
   // starters built from the creator's ready-made hikers; replace or extend these with your own details
   { id: 'veteran-copper', name: 'Trail veteran & Copper', blurb: 'A steady all-rounder in a rust rain shell, with Copper the yellow Lab.', look: fromLook('Trail veteran'), dog: 'lab', gear: 'standard' },
   { id: 'ultralight-juneau', name: 'Ultralight & Juneau', blurb: 'Sun hoody, shorts, a light pack and Juneau the husky.', look: fromLook('Ultralight'), dog: 'husky', gear: 'light' },
