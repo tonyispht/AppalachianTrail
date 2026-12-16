@@ -6,7 +6,7 @@ import { biomeAt, rockiness, BIOME_NAME } from './biome.js';
 import { makeTextures, loadPhoto } from './textures.js';
 import { buildShelter } from './shelter.js';
 import { makeSocial, isEvening, CHAT } from './social.js';
-import { Dog, DOGS, bannedAt } from './dog.js';
+import { Dog, DOGS, bannedAt, petWords } from './dog.js';
 import { SITES, buildSite } from './landmarks.js';
 import { Post } from './post.js';
 import { makeFx, dress } from './fx.js';
@@ -230,9 +230,9 @@ function ensureDog() {
 }
 function dogRules() {
   if (!S.dog) return;
-  const z = bannedAt(mile()), nm = DOGS[S.dog.kind].name;
-  if (z && !S.dogOut) { S.dogOut = true; toast(`No dogs in ${z[2]}`, `${nm} waits with a friend at ${S.route === 'sobo' ? z[4] : z[3]}. You will meet again on the other side.`, 9); trail.note(`${nm} is not allowed in ${z[2]}; she stayed behind until the far end.`); }
-  else if (!z && S.dogOut) { S.dogOut = false; toast(`${nm} is back`, 'She runs to meet you, tail going.', 6); dog?.wagTail(6); dog && (dog.placed = false); }
+  const z = bannedAt(mile()), W = petWords(S.dog.kind), nm = W.name;
+  if (z && !S.dogOut) { S.dogOut = true; toast(`No ${W.kind} in ${z[2]}`, `${nm} waits with a friend at ${S.route === 'sobo' ? z[4] : z[3]}. You will meet again on the other side.`, 9); trail.note(`${nm} is not allowed in ${z[2]}; ${W.they} stayed behind until the far end.`); }
+  else if (!z && S.dogOut) { S.dogOut = false; toast(`${nm} is back`, W.cat ? `${W.They} trots up with ${W.their} tail held high.` : 'She runs to meet you, tail going.'.replace('She', W.They), 6); dog?.wagTail(6); dog && (dog.placed = false); }
 }
 function advance(dt) {
   const d = dir(), g = clamp(D.gradeAt(S.s) * d, -0.45, 0.45);
@@ -254,7 +254,7 @@ function advance(dt) {
   const e0 = S.energy;
   U.walk(S, miles, g, tempNow, S.wet || 0);
   settleBody(moved, dy);
-  if (S.dog && !S.dogOut && S.mode !== 'peaceful') { const df = Math.min(S.food, miles * 0.05); S.food -= df; if (S.bwFood) S.bwFood = Math.max(0, S.bwFood - df); S.water = Math.max(0, S.water - miles * 0.03); }   // the dog eats and drinks too
+  if (S.dog && !S.dogOut && S.mode !== 'peaceful') { const df = Math.min(S.food, miles * (DOGS[S.dog.kind]?.cat ? 0.015 : 0.05)); S.food -= df; if (S.bwFood) S.bwFood = Math.max(0, S.bwFood - df); S.water = Math.max(0, S.water - miles * 0.03); }   // the dog eats and drinks too
   dogRules();
   if (running) {                                                   // running costs more: water, feet and energy
     S.water = Math.max(0, S.water - (water - S.water) * 0.4); S.blisters = Math.min(100, S.blisters + (S.blisters - feet) * 0.6);
@@ -371,13 +371,13 @@ function kitchen(msg) {
   const order = h < 10 ? ['coffee', 'breakfast', 'snack'] : h < 15 ? ['lunch', 'coffee', 'snack'] : h < 21 ? ['dinner', 'coffee', 'snack', 'lunch'] : ['coffee', 'snack', 'dinner'];
   active.lit = true;
   $('arrive').innerHTML = `<h2>Cooking at ${sh.n}</h2><p>${clockText(S.hour)} · ⚡${Math.round(S.energy)}% · 🥪 ${S.food.toFixed(1)} lb of food${hot ? ' · 🔥 stove' : ' · no stove'}</p>${msg ? `<p>${msg}</p>` : ''}
-    <div class="choices">${order.map((k) => `<button data-act="k:${k}">${MEALS[k].name}</button>`).join('')}${S.dog && !S.dogOut ? `<button data-act="k:feeddog">🐕 Feed ${DOGS[S.dog.kind].name}</button><button data-act="k:petdog">🐾 Pet ${DOGS[S.dog.kind].name}</button>` : ''}<button data-act="back">⬅️ Back to the shelter</button></div>`;
+    <div class="choices">${order.map((k) => `<button data-act="k:${k}">${MEALS[k].name}</button>`).join('')}${S.dog && !S.dogOut ? `<button data-act="k:feeddog">${petWords(S.dog.kind).icon} Feed ${DOGS[S.dog.kind].name}</button><button data-act="k:petdog">🐾 Pet ${DOGS[S.dog.kind].name}</button>` : ''}<button data-act="back">⬅️ Back to the shelter</button></div>`;
 }
 function cookItem(k) {
   if (k === 'feeddog' || k === 'petdog') {
-    const nm = DOGS[S.dog.kind].name;
-    if (k === 'feeddog') { if (S.food < 0.4 && S.mode !== 'peaceful') return kitchen(`Not enough food left to feed ${nm}.`); if (S.mode !== 'peaceful') S.food -= 0.4; if (S.bwFood) S.bwFood = Math.max(0, S.bwFood - 0.4); dog?.wagTail(4); addHours(0.1); return kitchen(`${nm} wolfs down her dinner and licks the bowl clean.`); }
-    dog?.wagTail(5); return kitchen(`${nm} leans against your leg. Best part of the day.`);
+    const W = petWords(S.dog.kind), nm = W.name, lb = W.cat ? 0.15 : 0.4;
+    if (k === 'feeddog') { if (S.food < lb && S.mode !== 'peaceful') return kitchen(`Not enough food left to feed ${nm}.`); if (S.mode !== 'peaceful') S.food -= lb; if (S.bwFood) S.bwFood = Math.max(0, S.bwFood - lb); dog?.wagTail(4); addHours(0.1); return kitchen(W.cat ? `${nm} eats ${W.their} dinner, then sits and washes ${W.their} face.` : `${nm} wolfs down ${W.their} dinner and licks the bowl clean.`); }
+    dog?.wagTail(5); return kitchen(W.cat ? `${nm} climbs into your lap and purrs. Best part of the day.` : `${nm} leans against your leg. Best part of the day.`);
   }
   const m = MEALS[k], hot = Gear.has(S, 'stove');
   if (S.food < m.lb && S.mode !== 'peaceful') return kitchen('Not enough food left in your bag for that.');
