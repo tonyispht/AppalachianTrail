@@ -45,7 +45,8 @@ const CSS = `
 #creator .note{font-size:12.5px;opacity:.78;margin:8px 0}
 #creator .foot{display:flex;gap:8px;padding:10px 14px max(12px,env(safe-area-inset-bottom));border-top:1px solid rgba(240,232,200,.15)}
 #creator .foot button{flex:1}
-@media (max-aspect-ratio:1/1){#creator{grid-template-columns:minmax(0,1fr);grid-template-rows:42% minmax(0,1fr)}#creator .side{border-left:none;border-top:1px solid rgba(240,232,200,.16)}#creator .cams{bottom:8px}#creator .cams button{padding:6px 10px;font-size:12.5px}}
+#creator .more>summary{cursor:pointer;list-style:none;padding:3px 14px 6px;font-size:12.5px;opacity:.8}#creator .more>summary::-webkit-details-marker{display:none}#creator .more>summary::before{content:'▸ '}#creator .more[open]>summary::before{content:'▾ '}
+@media (max-aspect-ratio:1/1){#creator{grid-template-columns:minmax(0,1fr);grid-template-rows:34% minmax(0,1fr)}#creator .head{padding:6px 14px 2px}#creator h2{font-size:19px}#creator .head button{padding:5px 10px;font-size:12.5px}#creator .tabs button{padding:6px 2px;font-size:12.5px}#creator .body{padding:2px 14px 10px}#creator .row{padding:4px 0 0}#creator .lab{margin-bottom:2px}#creator .rng{padding:0}#creator input[type=range]{height:22px}#creator .seg button{padding:5px 10px;font-size:12.5px}#creator .foot{padding:6px 12px max(8px,env(safe-area-inset-bottom))}#creator .foot button{padding:8px 12px}#creator .cams{flex-wrap:nowrap;gap:4px;bottom:5px}#creator .cams button{padding:4px 8px;font-size:11.5px;white-space:nowrap}#creator .tag{top:6px;font-size:11px}#creator .tag b{font-size:15px}#creator .side{border-left:none;border-top:1px solid rgba(240,232,200,.16)}#creator .cams{bottom:8px}#creator .cams button{padding:6px 10px;font-size:12.5px}}
 @media (max-height:520px){#creator h2{font-size:17px}#creator .head{padding:6px 12px 2px}#creator .head button{padding:5px 10px;font-size:12.5px}
   #creator .presets{padding:2px 12px 5px}#creator .presets button{padding:4px 9px;font-size:12px}#creator .tabs button{padding:6px 2px;font-size:12.5px}
   #creator .body{padding:2px 14px 10px}#creator .row{padding:6px 0 2px}#creator .foot{padding:6px 12px max(6px,env(safe-area-inset-bottom))}#creator .foot button{padding:7px 12px}
@@ -65,10 +66,12 @@ export function openCreator({ look, pack, gear, Gear, onDone }) {
   root.innerHTML = `<div class="stage"><canvas></canvas><div class="busy">Tailoring…</div><div class="tag"></div>
       <div class="cams"><button data-cam="body" class="on">Full body</button><button data-cam="face">Face</button><button data-cam="back">Pack</button><button data-anim="walk">▶ Walk</button><button data-anim="run">🏃 Run</button></div></div>
     <div class="side"><div class="head"><h2>Your hiker</h2><button data-act="random" title="Surprise me">🎲 Random</button></div>
+      <details class="more"><summary>Ready-made hikers, import &amp; export</summary>
       <div class="io"><button data-act="export" title="Save this hiker as a file you can share">⬇ Export</button><button data-act="import" title="Load a hiker file">⬆ Import</button><button data-act="paste" title="Load a hiker you copied">📋 Paste</button><input type="file" accept=".json,application/json,text/plain" hidden></div>
       <div class="presets hp" title="Ready-made hikers">${HIKER_PRESETS.map((p) => `<button data-hp="${p.id}">${p.name}</button>`).join('')}</div>
       <label class="io hpdog"><input type="checkbox" class="takedog"> <span>Also take their trail dog</span></label>
       <div class="presets">${K.PRESETS.map((p, i) => `<button data-preset="${i}">${p.name}</button>`).join('')}</div>
+      </details>
       <div class="tabs">${['Body', 'Face', 'Hair', 'Clothes', 'Pack', 'Tattoos'].map((t, i) => `<button data-tab="${t}" class="${i ? '' : 'on'}">${t}</button>`).join('')}</div>
       <div class="body"></div>
       <div class="foot"><button data-act="cancel">Cancel</button><button data-act="done" class="primary">Hit the trail</button></div></div>`;

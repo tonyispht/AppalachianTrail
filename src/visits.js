@@ -24,7 +24,7 @@ export function ownerChip() {
   if (!key) return;
   const auth = { Authorization: `Bearer ${key}` }, chip = document.createElement('button');
   chip.id = 'ownerChip'; chip.type = 'button'; chip.title = 'Visitors to this game today (only you can see this). Tap to turn the chime on or off.';
-  chip.style.cssText = 'position:fixed;left:8px;bottom:calc(env(safe-area-inset-bottom,0px) + 150px);z-index:20;font:600 12px system-ui,sans-serif;color:#e8e2cf;background:rgba(20,24,20,.78);border:1px solid rgba(255,255,255,.18);border-radius:14px;padding:4px 9px;backdrop-filter:blur(4px)';
+  chip.style.cssText = 'position:fixed;left:8px;bottom:calc(env(safe-area-inset-bottom,0px) + 150px);z-index:8;font:600 12px system-ui,sans-serif;color:#e8e2cf;background:rgba(20,24,20,.78);border:1px solid rgba(255,255,255,.18);border-radius:14px;padding:4px 9px;backdrop-filter:blur(4px)';
   document.body.appendChild(chip);
   let chime = get('at-owner-chime') !== '0', seen = null, ctx = null, today = 0;
   const paint = () => { chip.textContent = `👁 ${today} today ${chime ? '🔔' : '🔕'}`; };
