@@ -19,7 +19,7 @@ export const TOWNS = {
   275: T('US 25/70 in Hot Springs', 0, 'trail', ['Dollar General', 'Hot Springs small groceries'], [['Elmer’s Sunnybank Inn', 40], ['Laughing Heart Hostel', 30], ['Blue Ridge Hiking Co. and Bunkhouse', 30]], ['Bluff Mountain Outfitters', 'on the trail']),
   344: T('River Road, Erwin', 0, 'trail', ['Grocery and dollar stores in Erwin (free shuttle with a stay)'], [['Uncle Johnny’s Nolichucky Hostel', 25]], ['Uncle Johnny’s Outfitters', 'at the hostel'], { shuttle: true, name: 'Erwin' }),
   396: T('US 19E, Roan Mountain', 0.4, 'walk', ['hostel resupply (limited)'], [['The Appalachian Station at 19E', 35], ['Mountain Harbour Hiker Hostel', 35]], null),
-  423: T('Dennis Cove Road, Hampton', 1, 'walk', ['Dollar General', 'Brown’s Grocery'], [['Kincora Hiking Hostel', 6], ['Black Bear Resort', 30]], null),
+  423: T('Dennis Cove Road, Hampton', 1, 'walk', ['Dollar General', 'Brown’s Grocery'], [['Boots Off Hostel', 30], ['Kincora Hiking Hostel', 6], ['Black Bear Resort', 30]], null),
   471: T('Main Street, Damascus', 0, 'trail', ['Dollar General', 'Damascus grocers'], [['The Place Hostel', 10], ['Woodchuck Hostel', 25], ['The Broken Fiddle Hostel', 25], ['Lady Di’s B&B', 70]], ['Mount Rogers Outfitters', 'also Sundog Outfitter and Adventure Damascus']),
   520: T('Dickey Gap, VA 603', 2.6, 'hitch', ['Dollar General'], [['Troutdale Church Hostel', 0]], null, { shuttle: true }),
   535: T('VA 16, near Marion', 6, 'hitch', ['Food City', 'Walmart'], [['The Merry Inn Hiker Hostel', 30]], ['Marion Outdoors', 'in town'], { shuttle: true }),

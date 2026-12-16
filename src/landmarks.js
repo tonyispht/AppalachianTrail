@@ -4,6 +4,7 @@ import * as D from './data.js';
 import { atmo } from './sky.js';
 import { groundH, pads } from './world.js';
 import { rng, noise2, smooth } from './util.js';
+import { hiker } from './people/crowd.js';
 
 // mile = position on the published trail scale (checked against each place's map coordinates)
 export const SITES = [
@@ -11,6 +12,7 @@ export const SITES = [
   { m: 200.0, kind: 'kuwohi', name: 'Kuwohi observation tower' },
   { m: 212.0, kind: 'bunion', name: 'Charlies Bunion' },
   { m: 255.4, kind: 'maxpatch', name: 'Max Patch' },
+  { m: 423.0, kind: 'bootsoff', name: 'Boots Off Hostel' },
   { m: 501.6, kind: 'ponies', name: 'Grayson Highlands ponies' },
   { m: 703.6, kind: 'tooth', name: "Dragon's Tooth" },
   { m: 714.42, kind: 'mcafee', name: 'McAfee Knob ledge' },
@@ -167,6 +169,109 @@ const BUILD = {
       box(c.G, plain(0xf4f2ea), 0.06, 0.16, 0.012, x, y + 1.08, z + 0.076);
       box(c.G, plain(0xf4f2ea), 0.06, 0.16, 0.012, x, y + 1.08, z - 0.076);
     }
+  },
+  // Boots Off Hostel, Hampton: brick house with a dark board-and-batten check-in wing, a big deck, a stage in the woods
+  // with stump seating, a gravel yard with picnic tables, a split-rail fence, a canoe on the lawn.
+  bootsoff(c) {
+    const G = c.G, R = c.R, cx = 30, cz = 48;                     // up the trail from the road, on the side that falls away
+    const y0 = c.h(0, cz);
+    c.flat(cx, cz, 18, y0); c.flat(cx + 2, cz - 28, 12, y0); c.clear(cx, cz, 32); c.clear(cx + 2, cz - 28, 18);
+    const lit = () => { const m = atmo(new THREE.MeshStandardMaterial({ color: 0x232a32, emissive: 0xffcf80, emissiveIntensity: 0, roughness: 0.25, vertexColors: true }), 'lmw'); c.glows.push(m); return m; };
+    const brick = (() => {
+      const cv = document.createElement('canvas'); cv.width = cv.height = 128; const g = cv.getContext('2d');
+      g.fillStyle = '#7a3a2f'; g.fillRect(0, 0, 128, 128);
+      for (let r = 0; r < 16; r++) for (let k = 0; k < 4; k++) { const sh = 70 + Math.random() * 40; g.fillStyle = `rgb(${sh + 50},${sh * 0.45},${sh * 0.35})`; g.fillRect(k * 32 + (r % 2) * 16 + 1, r * 8 + 1, 30, 6); }
+      const tx = new THREE.CanvasTexture(cv); tx.colorSpace = THREE.SRGBColorSpace; tx.wrapS = tx.wrapT = THREE.RepeatWrapping; tx.anisotropy = 4;
+      return atmo(new THREE.MeshStandardMaterial({ map: tx, color: 0xb9a79c, roughness: 0.9, vertexColors: true }), 'lmbrick');
+    })();
+    const wood = tinted(c.M.plank, 0x4a2f20), deck = tinted(c.M.plank, 0xb08a5c), logs = tinted(c.M.bark, 0xcdbba0), rail = tinted(c.M.plank, 0x8a6a44);
+    const roof = plain(0x7a5f50, 0.9), green = plain(0x4c7a62, 0.5), white = plain(0xf4f4ef, 0.7), dark = plain(0x1c1c1e, 0.8), gravel = plain(0x827e75, 0.97), grass = plain(0x426c2f, 1);
+    const B = (mat, w, h, d, u, y, v, rz = 0) => box(G, mat, d, h, w, cx - v, y0 + y, cz + u, 0, rz);   // design frame: u = to the right as you face the building, v = toward the trail
+    const gx = (v) => cx - v, gz = (u) => cz + u;
+    // ground: a gravel yard and path down to the trail
+    B(gravel, 44, 0.05, 34, -6, 0.03, 6); B(gravel, 5, 0.05, 28, 1, 0.035, 16);
+    B(grass, 30, 0.05, 34, 30, 0.03, 4);
+    // brick main house: two storeys, big hipped-looking gable roof, white-framed windows
+    B(brick, 16, 6.6, 12.5, 11.5, 3.3, -7.75);
+    for (const u of [6, 10, 14, 18]) { B(white, 1.7, 1.5, 0.14, u, 4.6, -1.45); B(lit(), 1.4, 1.2, 0.06, u, 4.6, -1.38); }
+    for (const u of [8, 15]) { B(white, 1.7, 1.5, 0.14, u, 1.9, -1.45); B(lit(), 1.4, 1.2, 0.06, u, 1.9, -1.38); }
+    const rise = 3.5, ang = Math.atan2(rise, 6.25), L = Math.hypot(6.25, rise) + 0.9;
+    for (const sgn of [1, -1]) {                                   // the two roof slopes (front slope faces the trail)
+      const m = box(G, roof, L, 0.2, 16.8, gx(-7.75) - sgn * 3.15, y0 + 6.6 + rise / 2 + 0.1, gz(11.5), 0, sgn * ang);
+    }
+    const gab = new THREE.Shape(); gab.moveTo(-6.25, 0); gab.lineTo(6.25, 0); gab.lineTo(0, rise); gab.closePath();
+    for (const u of [3.4, 19.6]) { const gm = finish(new THREE.Mesh(paint(new THREE.ExtrudeGeometry(gab, { depth: 0.3, bevelEnabled: false })), brick)); gm.position.set(gx(-7.75), y0 + 6.6, gz(u) - 0.15); G.add(gm); }
+    B(brick, 1.1, 3.4, 1.1, 16.5, 9.2, -9.5);                      // chimney
+    // dark board-and-batten check-in wing, two storeys, with the lit CHECK-IN sign and green awning
+    B(wood, 7.5, 6.2, 8, -0.25, 3.1, -2);
+    B(white, 3.8, 1.6, 0.14, -0.2, 4.5, 2.04); B(lit(), 3.4, 1.3, 0.06, -0.2, 4.5, 2.12);
+    const shield = label(['HAMPTON', 'ALL-AMERICAN', 'CITY'], 0.95, 1.25, '#233a6a', '#f1ecdd'); shield.position.set(gx(2.12), y0 + 3.4, gz(-0.2)); shield.rotation.y = -Math.PI / 2; G.add(shield);
+    B(tinted(c.M.plank, 0x6e8782), 1.9, 2.7, 0.14, -2.7, 1.55, 2.04); B(tinted(c.M.plank, 0x6e8782), 1.5, 2.7, 0.14, 2.6, 1.55, 2.04);
+    B(dark, 2.2, 2.5, 0.16, -0.2, 1.4, 2.04); B(lit(), 1.9, 2.2, 0.06, -0.2, 1.35, 2.12);
+    box(G, green, 2.5, 0.12, 6.6, gx(3.25), y0 + 3.45, gz(-0.15), 0, 0.17);                      // green metal awning
+    const cin = label(['CHECK-IN'], 1.9, 0.5, '#d9b36a', '#3a2410'); cin.position.set(gx(2.2), y0 + 2.95, gz(2.4)); cin.rotation.y = -Math.PI / 2; G.add(cin);
+    box(G, roof, 9.4, 0.18, 8.6, gx(-2.6) , y0 + 6.5, gz(-0.25), 0, 0.15);                     // shallow roof falling to the front
+    // the deck, raised on posts, with a rail round the open sides, stairs, tables, umbrellas and patio heaters
+    const dy = 1.25;
+    B(deck, 14, 0.2, 13, -11.3, dy, -1.5);
+    for (const u of [-17, -11, -5]) for (const v of [-7, -1.5, 4]) cyl(G, logs, 0.14, 0.16, dy, gx(v), y0 + dy / 2, gz(u), 8);
+    const post = (u, v) => cyl(G, rail, 0.07, 0.07, 1.1, gx(v), y0 + dy + 0.6, gz(u), 6);
+    for (let u = -18; u <= -4.5; u += 2.2) { post(u, 5); B(rail, 0.1, 0.08, 0.1, u, dy + 0.5, 5); }
+    for (let v = -8; v <= 5; v += 2.2) post(-18.2, v);
+    B(rail, 13.8, 0.09, 0.1, -11.3, dy + 1.15, 5); B(rail, 13.8, 0.07, 0.07, -11.3, dy + 0.7, 5); B(rail, 0.1, 0.09, 13.2, -18.2, dy + 1.15, -1.5); B(rail, 0.07, 0.07, 13.2, -18.2, dy + 0.7, -1.5);
+    for (let k = 0; k < 5; k++) B(deck, 2.4, 0.14, 0.45, -8.5, dy - 0.17 - k * 0.24, 5.5 + k * 0.45);
+    const table = (u, v, y) => { B(rail, 2.3, 0.08, 1.0, u, y + 0.8, v); for (const dz of [-0.75, 0.75]) B(rail, 2.3, 0.07, 0.3, u, y + 0.46, v + dz); for (const dx of [-0.8, 0.8]) B(rail, 0.1, 0.8, 1.7, u + dx, y + 0.4, v); };
+    const umbrella = (u, v, y) => { cyl(G, dark, 0.04, 0.04, 2.3, gx(v), y0 + y + 1.15, gz(u), 6); cyl(G, plain(0xd8cdb4), 0.05, 1.7, 0.45, gx(v), y0 + y + 2.4, gz(u), 12); };
+    const heater = (u, v, y) => { cyl(G, plain(0x8a8f94, 0.4), 0.05, 0.1, 2.3, gx(v), y0 + y + 1.15, gz(u), 6); cyl(G, plain(0x8a8f94, 0.4), 0.45, 0.25, 0.3, gx(v), y0 + y + 2.35, gz(u), 12); };
+    table(-9, 0, dy); table(-14, 1, dy); table(-13, -4, dy); umbrella(-9, 0, dy); umbrella(-14, 1, dy); heater(-5.5, 3.5, dy); heater(-16.5, 3.5, dy); heater(-16.5, -6, dy);
+    // the stage in the woods: wooden platform, steps, a tarp canopy on poles, speakers and a drum kit
+    const su = -28, sv = -2, sy = 0.85;
+    B(deck, 10, sy, 9, su, sy / 2, sv);
+    for (let k = 0; k < 3; k++) B(deck, 4, 0.16, 0.45, su + 2, 0.17 + k * 0.22, sv + 4.9 + (2 - k) * 0.45);
+    for (const du of [-4.6, 4.6]) for (const dv of [-4, 4]) cyl(G, dark, 0.05, 0.05, 3.4, gx(sv + dv), y0 + sy + 1.7, gz(su + du), 6);
+    B(plain(0x35383c, 0.9), 11, 0.06, 9.6, su, sy + 3.5, sv - 0.4, 0.1);
+    for (const du of [-3.9, 3.9]) B(dark, 0.9, 1.4, 0.7, su + du, sy + 0.7, sv + 3.4);
+    cyl(G, plain(0x2a2a2e), 0.4, 0.4, 0.6, gx(sv - 1.5), y0 + sy + 0.5, gz(su - 0.8), 12); cyl(G, plain(0x2a2a2e), 0.3, 0.3, 0.3, gx(sv - 1.2), y0 + sy + 1.0, gz(su + 0.2), 12);
+    B(dark, 0.06, 1.5, 0.06, su + 2.5, sy + 0.75, sv + 2.4); B(dark, 1.2, 0.8, 0.8, su - 3, sy + 0.4, sv - 2);
+    // seating on stumps and long split logs; stone-edged paths
+    const stump = (u, v) => cyl(G, tinted(c.M.bark, 0xe2d2b4), 0.34, 0.37, 0.45 + R() * 0.12, gx(v), y0 + 0.25, gz(u), 10);
+    for (let i = 0; i < 14; i++) stump(-24 + (i % 7) * 2.1 + R() * 0.5, 9 + Math.floor(i / 7) * 3.6 + R() * 0.6);
+    for (const [u, v] of [[-22, 6.5], [-17, 7.5], [-24, 14.5]]) { B(rail, 5, 0.22, 0.5, u, 0.5, v); for (const dx of [-2, 2]) B(rail, 0.18, 0.4, 0.4, u + dx, 0.2, v); }
+    for (let i = 0; i < 36; i++) {
+      const onPath = i < 20, u = onPath ? (i % 2 ? 3.6 : -1.7) : -26 + (i - 20) * 2.6, v = onPath ? 4 + Math.floor(i / 2) * 2.4 + R() : 8 + R() * 2, s = 0.28 + R() * 0.32;
+      crag(G, c.rock, s * 1.4, s, s * 1.2, gx(v), y0 + s * 0.4, gz(u), i * 5.3, 0.3, R() * 6);
+    }
+    table(2.5, 10, 0); table(-3, 16, 0);
+    // split-rail fence beside the path, the lawn beyond it, an upturned canoe and lawn chairs
+    for (let v = 3; v <= 27; v += 2.4) { cyl(G, logs, 0.1, 0.12, 1.35, gx(v), y0 + 0.65, gz(6.5), 7); B(rail, 0.12, 0.14, 2.45, 6.5, 0.45, v + 1.2); B(rail, 0.12, 0.14, 2.45, 6.5, 0.95, v + 1.2); }
+    const cano = new THREE.Mesh(paint(new THREE.SphereGeometry(1, 18, 8, 0, Math.PI * 2, 0, Math.PI / 2)), plain(0x9aa3a8, 0.3)); cano.scale.set(0.55, 0.5, 2.7); cano.position.set(gx(9), y0 + 0.05, gz(15)); cano.rotation.y = 0.15; cano.castShadow = true; G.add(cano);
+    const cano2 = new THREE.Mesh(paint(new THREE.SphereGeometry(1, 18, 8, 0, Math.PI * 2, 0, Math.PI / 2)), plain(0x2f6e6a, 0.4)); cano2.scale.set(0.55, 0.5, 2.5); cano2.position.set(gx(7), y0 + 0.05, gz(22)); cano2.castShadow = true; G.add(cano2);
+    for (const [u, v] of [[-5, 4.5], [-6.6, 4.2], [11, 12]]) { B(plain(0x2a3550, 0.9), 0.7, 0.08, 0.9, u, 0.4, v, 0.0); B(plain(0x2a3550, 0.9), 0.7, 0.9, 0.08, u, 0.8, v - 0.45); }
+    // a signpost at the trail
+    for (const face of [1, -1]) {
+      const sg = label(['BOOTS OFF', 'HOSTEL', 'Hampton, TN  ·  this way →'], 1.5, 0.95, '#4b321d', '#f0e2bd'); sg.position.set(3.2, y0 + 1.7, cz - 4 + face * 0.06); sg.rotation.y = face > 0 ? 0 : Math.PI; G.add(sg);
+    }
+    cyl(G, logs, 0.07, 0.08, 2.0, 3.2, y0 + 1.0, cz - 4, 7);
+    // string lights glow after dark
+    for (const [u, v] of [[-10, 5.1], [-14, 5.1], [-6, 5.1], [-18, 0]]) { const gl = lit(); gl.color.set(0xffe9b0); box(G, gl, 0.14, 0.14, 0.14, gx(v), y0 + dy + 2.3, gz(u)); }
+    // people on the deck, around the stage and on the stumps
+    const crowd = [], todo = [];
+    const want = [[-8, 0, dy, -24, 2], [-13, 2, dy, -28, 0], [-14.5, -3, dy, -9, 0], [-6.5, 1, dy, -10, 2], [-28, 1, sy, -28, 10], [-30, 0, sy, -30, 10], [-26, -1, sy, -26, 10], [-22.5, 9.6, 0, -28, -2], [-18.2, 10.4, 0, -28, -2], [-24.3, 13, 0, -28, -2], [-13, 7.5, 0, -28, -2], [2.5, 12, 0, -3, 3]];
+    want.forEach((w, i) => todo.push({ id: 80 + i, u: w[0], v: w[1], y: w[2], tu: w[3], tv: w[4], ph: R() * 6.28 }));
+    let last = 0, nextPerson = 0;
+    c.ticks.push((t) => {
+      const dt = Math.min(0.1, Math.max(0, t - last)); last = t;
+      if (todo.length && ++nextPerson % 12 === 0) {
+        const q = todo.shift();
+        try {
+          const p = hiker(q.id); G.updateMatrixWorld(true);
+          const a = G.localToWorld(new THREE.Vector3(gx(q.v), y0 + q.y, gz(q.u))), b = G.localToWorld(new THREE.Vector3(gx(q.tv), y0 + q.y, gz(q.tu)));
+          p.group.position.copy(a); p.group.rotation.y = Math.atan2(b.x - a.x, b.z - a.z); G.parent?.add(p.group); crowd.push({ p, ph: q.ph });
+        } catch (e) { console.warn('hostel hiker', e); }
+      }
+      for (const o of crowd) o.p.update(dt, { speed: 0, talk: Math.sin(t * 0.7 + o.ph) > 0.4 });
+    });
+    c.cleanup.push(() => { for (const o of crowd) o.p.group.removeFromParent(); });
   },
   ponies(c) {
     const coats = [plain(0x6b4226), plain(0x8a5a32), plain(0x2e2119), plain(0xb08a5a)], manes = [plain(0xd8c9a0), plain(0x241a12)];
@@ -385,6 +490,8 @@ export function buildSite(scene, W, site) {
       };
       const pad = { x: p.x, z: p.z, y: 0, r: -999, carve }; pads.push(pad); mine.push(pad);
     },
+    cleanup: [],
+    flat: (x, z, r, y) => { const [wx, wz] = toWorld(x, z); const pad = { x: wx, z: wz, y, r }; pads.push(pad); mine.push(pad); return y; },
     clear: (x, z, r) => { const [wx, wz] = toWorld(x, z); const pad = { x: wx, z: wz, y: 0, r, clear: true }; pads.push(pad); mine.push(pad); }
   };
   BUILD[site.kind](ctx);
@@ -399,6 +506,7 @@ export function buildSite(scene, W, site) {
       for (const f of ctx.ticks) f(t);
     },
     dispose() {
+      for (const f of ctx.cleanup) { try { f(); } catch (e) {} }
       scene.remove(G); G.traverse((o) => { if (o.geometry) o.geometry.dispose(); });
       for (const q of mine) { const i = pads.indexOf(q); if (i >= 0) pads.splice(i, 1); }
     }
