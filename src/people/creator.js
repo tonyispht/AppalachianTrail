@@ -69,7 +69,7 @@ export function openCreator({ look, pack, gear, Gear, onDone }) {
       <details class="more"><summary>Ready-made hikers, import &amp; export</summary>
       <div class="io"><button data-act="export" title="Save this hiker as a file you can share">⬇ Export</button><button data-act="import" title="Load a hiker file">⬆ Import</button><button data-act="paste" title="Load a hiker you copied">📋 Paste</button><input type="file" accept=".json,application/json,text/plain" hidden></div>
       <div class="presets hp" title="Ready-made hikers">${HIKER_PRESETS.map((p) => `<button data-hp="${p.id}">${p.name}</button>`).join('')}</div>
-      <label class="io hpdog"><input type="checkbox" class="takedog"> <span>Also take their trail dog</span></label>
+      <label class="io hpdog"><input type="checkbox" class="takedog"> <span>Also take their trail companion</span></label>
       <div class="presets">${K.PRESETS.map((p, i) => `<button data-preset="${i}">${p.name}</button>`).join('')}</div>
       </details>
       <div class="tabs">${['Body', 'Face', 'Hair', 'Clothes', 'Pack', 'Tattoos'].map((t, i) => `<button data-tab="${t}" class="${i ? '' : 'on'}">${t}</button>`).join('')}</div>
@@ -267,7 +267,7 @@ export function openCreator({ look, pack, gear, Gear, onDone }) {
   });
   root.querySelector('.tabs').addEventListener('click', (e) => { const b = e.target.closest('button'); if (!b) return; tab = b.dataset.tab; root.querySelectorAll('.tabs button').forEach((x) => x.classList.toggle('on', x === b)); draw(); if (tab === 'Face') { view = 'face'; setCamBtn(); frameCam(); } else if (tab === 'Pack') { view = 'back'; setCamBtn(); } else if (view !== 'body') { view = 'body'; setCamBtn(); frameCam(); } });
   let pickedDog;
-  root.querySelector('.hp').addEventListener('click', (e) => { const b = e.target.closest('button'); const pp = b && HIKER_PRESETS.find((x) => x.id === b.dataset.hp); if (!pp) return; L = clone(pp.look); L.pack ||= {}; L.tattoos ||= []; pickedDog = pp.dog || 'none'; draw(); rebuild(); say(pp.name + ' · ' + pp.blurb.slice(0, 60)); });
+  root.querySelector('.hp').addEventListener('click', (e) => { const b = e.target.closest('button'); const pp = b && HIKER_PRESETS.find((x) => x.id === b.dataset.hp); if (!pp) return; L = clone(pp.look); L.pack ||= {}; L.tattoos ||= []; pickedDog = pp.dog || 'none'; root.querySelector('.takedog').checked = pickedDog !== 'none'; draw(); rebuild(); say(pp.name + ' · ' + pp.blurb.slice(0, 60)); });
   root.querySelector('.presets:not(.hp)').addEventListener('click', (e) => { const b = e.target.closest('button'); if (!b) return; L = clone(K.PRESETS[+b.dataset.preset].look); L.pack ||= {}; L.tattoos ||= []; draw(); rebuild(); });
   const busyEl = root.querySelector('.busy');
   let sayT; function say(m) { busyEl.textContent = m; busyEl.classList.add('on'); clearTimeout(sayT); sayT = setTimeout(() => { busyEl.classList.remove('on'); busyEl.textContent = 'Tailoring…'; }, 3500); }

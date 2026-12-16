@@ -86,7 +86,7 @@ export const HIKER_PRESETS = [
   { id: 'greybeard', name: 'Grey Beard', blurb: 'Ninety-one and still hiking: long white beard, tan cap, blue puffy jacket and khaki pants. No dog, just the trail.', look: greyBeard, dog: 'none' },
   { id: 'kitchensink', name: 'K1tch3n Sink', blurb: 'Big grey beard, a loud floral shirt and a kilt, hauling a giant lime-green pack with about 75 lb of everything, kitchen sink included.', look: kitchenSink, dog: 'none', gear: 'kitchensink' },
   { id: 'wrongway', name: 'Wrong Way', blurb: 'Straw cowboy hat, blue mirrored shades, a huge beard and a loud floral shirt.', look: wrongWay, dog: 'none' },
-  { id: 'glitch', name: 'Glitch', blurb: 'Dark olive bucket hat, dark sunglasses, a grey-flecked beard, black tank, tattooed arms and an olive pack.', look: glitch, dog: 'none' },
+  { id: 'glitch', name: 'Glitch', blurb: 'Dark olive bucket hat, dark sunglasses, a grey-flecked beard, black tank, tattooed arms and an olive pack, with Sir George the grey long-haired cat in his harness.', look: glitch, dog: 'george' },
   // starters built from the creator's ready-made hikers; replace or extend these with your own details
   { id: 'veteran-copper', name: 'Trail veteran & Copper', blurb: 'A steady all-rounder in a rust rain shell, with Copper the yellow Lab.', look: fromLook('Trail veteran'), dog: 'lab', gear: 'standard' },
   { id: 'ultralight-juneau', name: 'Ultralight & Juneau', blurb: 'Sun hoody, shorts, a light pack and Juneau the husky.', look: fromLook('Ultralight'), dog: 'husky', gear: 'light' },
