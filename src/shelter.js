@@ -45,7 +45,9 @@ export function styleOf(sh) {
   if (/Chestnut Knob/.test(n)) return 'chestnut';        // enclosed stone fire-warden's cabin
   if (/Roan High Knob/.test(n)) return 'roan';           // enclosed wooden cabin with loft
   if (/Fontana/.test(n)) return 'fontana';               // the big "Fontana Hilton"
-  if (/Bryant Ridge/.test(n)) return 'bryant';           // three-level timber frame
+  if (/Bryant Ridge/.test(n)) return 'bryant';
+  if (/Partnership/.test(n)) return 'partnership';   // dark log cabin: open porch with a picnic table, enclosed bunk room
+  if (/William Penn/.test(n)) return 'penn';          // small tilted-wall log shelter under a big shed roof           // three-level timber frame
   if (/Quarry Gap/.test(n)) return 'quarry';             // two lean-tos under one roof
   if (m > 1755 && /Hut$/.test(n)) return 'amchut';
   if (m > 850 && m < 1000 && /Hut$/.test(n)) return 'shenandoah';   // "huts" here are three-sided stone and log
@@ -115,6 +117,7 @@ function cabin(G, M, R, o) {
   if (chimney) wall(G, M.stonewall, 0.85, H + 2.2, 0.85, W2 / 2 + 0.3, (H + 2.2) / 2, -0.6);
   return { W2, Dp, hut: true, glows };
 }
+const paint = (c, k) => atmo(new THREE.MeshStandardMaterial({ color: c, roughness: 0.75 }), k);
 const STRUCTURES = {
   lean(G, M, R) {
     const W2 = 5, Dp = 3.2, H = 2.5;
@@ -187,20 +190,77 @@ const STRUCTURES = {
     bags(G, R, 1.12, -Dp / 2 + 1.15, [-3, -1, 1.1, 2.9]); bags(G, R, 2.37, -Dp / 2 + 1.15, [-2, 0.5, 2.4]);
     return { W2, Dp, hut: false, glows: [] };
   },
+  // Bryant Ridge: heavy timber frame on concrete piers, open front with braced posts, boarded end, stacked steps
   bryant(G, M, R) {
-    const W2 = 6, Dp = 4, H = 4.3;
-    footings(G, M, R, W2, Dp);
-    wall(G, M.plank, W2, H, 0.16, 0, 0.5 + H / 2, -Dp / 2);
-    for (const sx of [-1, 1]) wall(G, M.plank, 0.16, H, Dp * 0.75, sx * W2 / 2, 0.5 + H / 2, -Dp * 0.125);
-    for (const [y, d] of [[0.48, Dp], [1.9, 2.6], [3.35, 1.9]]) { wall(G, M.plank, W2 - 0.1, 0.12, d, 0, y, -Dp / 2 + d / 2); bags(G, R, y + 0.2, -Dp / 2 + 0.95, [-1.9, 0, 1.8]); }
-    for (const x of [-W2 / 2, 0, W2 / 2]) G.add(box(M.plank, 0.2, H, 0.2, x, 0.5 + H / 2, Dp / 2));
-    wall(G, M.plank, W2 + 0.3, 0.2, 0.22, 0, H + 0.4, Dp / 2);
-    gableRoof(G, M.shingle, M.plank, W2, Dp, H);
+    const W2 = 6.6, Dp = 4.2, H = 3.3, fl = 0.95;
+    for (const x of [-W2 / 2 + 0.4, W2 / 2 - 0.4]) for (const z of [-Dp / 2 + 0.4, Dp / 2 - 0.4]) G.add(box(M.rock, 0.6, fl, 0.6, x, fl / 2, z, 0, R()));
+    wall(G, M.plank, W2, 0.14, Dp, 0, fl, 0);
+    wall(G, M.plank, W2, H, 0.16, 0, fl + H / 2, -Dp / 2);
+    wall(G, M.plank, 0.16, H, Dp, W2 / 2, fl + H / 2, 0);
+    wall(G, M.plank, 0.1, 0.1, Dp, -W2 / 2, fl + 1.0, 0);
+    for (const x of [-W2 / 2, -1.3, 1.5, W2 / 2]) G.add(box(M.plank, 0.3, H, 0.3, x, fl + H / 2, Dp / 2));
+    wall(G, M.plank, W2 / 2 - 1.5, H * 0.8, 0.1, (1.5 + W2 / 2) / 2, fl + H * 0.4, Dp / 2);
+    wall(G, M.plank, W2 + 0.5, 0.36, 0.3, 0, fl + H - 0.2, Dp / 2);
+    for (const x of [-W2 / 2 + 0.5, -1.3 + 0.5]) G.add(box(M.plank, 0.15, 1.1, 0.15, x, fl + H - 0.75, Dp / 2 + 0.04, 0, 0, 0.8));
+    G.add(box(M.plank, W2 + 1.3, 0.14, Dp + 1.8, 0, fl + H + 0.3, 0.35, -0.16));
+    for (const k of [0, 1, 2]) wall(G, M.plank, 1.9, 0.12, 0.4, 2.3, fl - 0.15 - k * 0.28, Dp / 2 + 0.5 + k * 0.4);
+    for (let i = 0; i < 6; i++) G.add(logM(M.bark, 0.9, 0.12, -1.2 + (i % 3) * 0.3, 0.2 + Math.floor(i / 3) * 0.22, Dp / 2 - 0.6, 0, 0, Math.PI / 2));   // firewood under the floor
+    wall(G, M.plank, 2.2, 0.08, 1.8, -1.2, fl + 0.55, 0.2); for (const x of [-2, -0.4]) wall(G, M.plank, 0.1, 0.55, 1.6, x, fl + 0.27, 0.2);   // table
+    bags(G, R, fl + 0.2, -Dp / 2 + 0.9, [-2.2, 2.0]);
     return { W2, Dp, hut: false, glows: [] };
   },
+  // Partnership: dark log cabin, open covered porch with a picnic table, enclosed bunk end with its own small gable
+  partnership(G, M, R) {
+    const W2 = 9, Dp = 5, H = 3.0, glows = [], dark = paint(0x3d2a20, 'darkshingle');
+    footings(G, M, R, W2, Dp); wall(G, M.plank, W2, 0.12, Dp, 0, 0.48, 0);
+    for (let i = 0; i < 11; i++) {
+      const y = 0.66 + i * 0.25;
+      G.add(logM(M.bark, W2 + 0.3, 0.13, 0, y, -Dp / 2, Math.PI / 2));
+      for (const sx of [-1, 1]) G.add(logM(M.bark, Dp + 0.3, 0.13, sx * W2 / 2, y + 0.12, 0, 0, 0, Math.PI / 2));
+      G.add(logM(M.bark, 2.9, 0.13, 3.05, y, Dp / 2, Math.PI / 2));
+    }
+    for (const x of [-W2 / 2 + 0.1, -1.4, 1.6]) G.add(logM(M.bark, H + 0.1, 0.16, x, 0.5 + H / 2, Dp / 2));
+    G.add(logM(M.bark, 6.3, 0.15, -W2 / 2 + 3.2, H + 0.45, Dp / 2, Math.PI / 2));
+    gableRoof(G, dark, M.bark, W2, Dp, H);
+    const gm = atmo(new THREE.MeshStandardMaterial({ color: 0x1f242a, emissive: 0xffb050, emissiveIntensity: 0, roughness: 0.25 }), 'win'); glows.push(gm);
+    wall(G, gm, 0.6, 0.6, 0.05, 3.05, 3.5, Dp / 2 + 0.2);
+    for (const sx of [-1, 1]) G.add(box(dark, 1.7, 0.1, 2.6, 3.05 + sx * 0.72, H + 0.95, Dp / 2 + 0.4, 0, 0, -sx * 0.6));
+    wall(G, M.plank, 3.2, 0.08, 1.6, -1.6, 0.82, -Dp / 2 + 0.9); bags(G, R, 1.02, -Dp / 2 + 0.9, [-2.6, -1.0]);
+    wall(G, M.plank, 1.9, 0.09, 0.95, -2.6, 0.8, 1.0);                                  // picnic table on the porch
+    for (const z of [0.3, 1.7]) wall(G, M.plank, 1.9, 0.08, 0.3, -2.6, 0.46, z);
+    for (const x of [-3.3, -1.9]) wall(G, M.plank, 0.1, 0.78, 1.6, x, 0.39, 1.0);
+    return { W2, Dp, hut: false, glows };
+  },
+  // William Penn: small log shelter under a big shed roof with a deep overhang; open front on the right, high side window
+  penn(G, M, R) {
+    const W2 = 4.4, Dp = 3.6, H = 3.0, glows = [];
+    footings(G, M, R, W2, Dp); wall(G, M.plank, W2, 0.12, Dp, 0, 0.48, 0);
+    wall(G, M.plank, W2, H, 0.16, 0, 0.5 + H / 2, -Dp / 2);
+    wall(G, M.plank, 0.16, H, Dp, W2 / 2, 0.5 + H / 2, 0);
+    wall(G, M.plank, 0.16, H, Dp, -W2 / 2, 0.5 + H / 2, 0);
+    wall(G, M.plank, 1.6, H - 0.3, 0.16, -W2 / 2 + 0.8, 0.5 + (H - 0.3) / 2, Dp / 2);    // closed front panel on the left
+    const gm = atmo(new THREE.MeshStandardMaterial({ color: 0x2a3038, emissive: 0xffb050, emissiveIntensity: 0, roughness: 0.25 }), 'win'); glows.push(gm);
+    wall(G, gm, 0.05, 0.5, 0.5, W2 / 2 + 0.1, 2.9, 0.3);
+    for (const k of [0, 1, 2]) wall(G, M.plank, 1.5, 0.1, 0.4, 0.7, 0.34 + k * 0.1 - 0.1, Dp / 2 + 0.3 + (2 - k) * 0.35);
+    G.add(box(M.plank, W2 + 1.6, 0.14, Dp + 1.8, 0, H + 0.75, 0.35, -0.2));                // big shed roof, deep overhang to the front
+    for (const x of [-1.4, 0, 1.4]) G.add(box(M.plank, 0.2, 0.2, 1.4, x, H + 0.35, Dp / 2 + 0.15));   // roof beams poking out
+    wall(G, M.plank, W2 - 0.5, 0.08, 1.8, 0, 0.82, -Dp / 2 + 1.0); bags(G, R, 1.02, -Dp / 2 + 1.0, [-0.9, 0.9]);
+    return { W2, Dp, hut: false, glows };
+  },
   blood: (G, M, R) => cabin(G, M, R, { W2: 8, Dp: 4.6, H: 2.5, mat: M.stonewall, roof: M.shingle, windows: [-2.4, 2.4] }),
-  chestnut: (G, M, R) => cabin(G, M, R, { W2: 5.6, Dp: 4.4, H: 2.6, mat: M.stonewall, roof: M.metal, windows: [-1.7, 1.7], lean: 0.8 }),
-  roan: (G, M, R) => cabin(G, M, R, { W2: 4.6, Dp: 3.8, H: 3.3, mat: M.plank, roof: M.shingle, windows: [-1.45, 1.45], rows: [1.6, 2.95], chimney: false }),
+  chestnut(G, M, R) {
+    const r = cabin(G, M, R, { W2: 6.8, Dp: 3.8, H: 2.5, mat: M.stonewall, roof: M.metal, windows: [-2.1, 2.1], chimney: false }), red = paint(0xb5482a, 'redtrim');
+    for (const sz of [-1, 1]) G.add(box(red, 7.7, 0.2, 0.12, 0, 3.02, sz * 2.37, sz * 0.3));      // red fascia boards along both eaves
+    for (const sx of [-1, 1]) G.add(box(red, 0.14, 0.14, 4.6, sx * 3.85, 3.36, 0, 0.0));            // and the gable edges
+    return r;
+  },
+  roan(G, M, R) {
+    const r = cabin(G, M, R, { W2: 4.8, Dp: 3.8, H: 2.8, mat: M.bark, roof: paint(0x93573d, 'rustroof'), windows: [-1.5, 1.5], chimney: false });
+    for (const sx of [-1, 1]) { G.add(logM(M.bark, 2.55, 0.14, sx * 2.1, 1.77, 3.4)); G.add(logM(M.bark, 1.0, 0.07, sx * 2.1, 2.5, 2.9, 0, 0, 0.8)); }
+    G.add(box(paint(0x93573d, 'rustroof'), 5.4, 0.1, 2.1, 0, 3.1, 2.8, 0.12));
+    wall(G, M.plank, 2.2, 0.07, 0.7, 1.0, 1.0, 2.7);                                                    // bench on the porch
+    return r;
+  },
   cabin: (G, M, R) => cabin(G, M, R, { W2: 7, Dp: 5, H: 2.6, mat: M.plank, roof: M.shingle, windows: [-2.1, 2.1] }),
   amchut: (G, M, R) => cabin(G, M, R, { W2: 13, Dp: 6, H: 3.4, mat: M.shingle, roof: M.metal, windows: [-5.2, -3.8, -2.4, 2.4, 3.8, 5.2], rows: [1.6, 2.9] })
 };
@@ -210,7 +270,7 @@ export function buildShelter(scene, W, sh, dir = 1) {   // dir: -1 when hiking s
   let sc = Math.min(Math.max(s, 6), D.TOTAL_M - 6);
   // a road crossing runs 9 m wide across the trail: slide the shelter along the trail until it clears the road and its own yard
   {
-    const st = styleOf(sh), clear = st === 'amchut' ? 28 : ['quarry', 'fontana', 'blood', 'cabin', 'smokies'].includes(st) ? 24 : 20;
+    const st = styleOf(sh), clear = st === 'amchut' ? 28 : ['quarry', 'fontana', 'blood', 'cabin', 'smokies', 'partnership'].includes(st) ? 24 : 20;
     for (let pass = 0; pass < 3; pass++) for (const [tm] of LOG.towns) {
       const ts = tm * D.MI;
       if (Math.abs(sc - ts) < clear) sc = ts + (sc >= ts ? clear : -clear);
@@ -222,7 +282,7 @@ export function buildShelter(scene, W, sh, dir = 1) {   // dir: -1 when hiking s
   // put it on the flatter side of the trail
   const flat = (side) => { const x = p.x - fz * side * 12, z = p.z + fx * side * 12; return Math.abs(D.demNear(D.latOf(z), D.lonOf(x)) - p.y); };
   const side = flat(1) <= flat(-1) ? 1 : -1;
-  const style = styleOf(sh), big = style === 'amchut', wide = big || ['quarry', 'fontana', 'blood', 'cabin', 'smokies'].includes(style);
+  const style = styleOf(sh), big = style === 'amchut', wide = big || ['quarry', 'fontana', 'blood', 'cabin', 'smokies', 'partnership'].includes(style);
   const off = (sh.off ? 15 : 9.5) + (big ? 3.5 : wide ? 1 : 0), nx = -fz * side, nz = fx * side;
   const cx = p.x + nx * off, cz = p.z + nz * off, y = p.y + 0.05;
   const padR = big ? 15 : wide ? 13 : 12;      // room for a ring of tents
@@ -264,7 +324,7 @@ export function buildShelter(scene, W, sh, dir = 1) {   // dir: -1 when hiking s
   post.position.set(sx, groundH(sx, sz), sz);
   post.rotation.y = Math.atan2(-fx * dir, -fz * dir) - side * dir * 0.35;
   post.add(logM(wood, 1.7, 0.08, 0, 0.7, 0));
-  const face = new THREE.Mesh(new THREE.PlaneGeometry(1.25, 0.62), atmo(new THREE.MeshStandardMaterial({ map: sign([[sh.n, 46, 86], [`Mile ${sh.m.toFixed(1)}  ·  ${sh.e.toLocaleString()} ft`, 34, 150], [sh.off ? 'side trail →' : 'Appalachian Trail', 30, 206]]), roughness: 0.8 }), 'sign'));
+  const face = new THREE.Mesh(new THREE.PlaneGeometry(1.25, 0.62), atmo(new THREE.MeshStandardMaterial({ map: sign([[sh.n, 46, 86], [`Mile ${sh.m.toFixed(1)}  ·  ${sh.e.toLocaleString()} ft`, 34, 150], [sh.off ? 'side trail →' : /^Partnership/.test(sh.n) ? 'Pizza delivery · call ahead' : 'Appalachian Trail', 30, 206]]), roughness: 0.8 }), 'sign'));
   face.position.set(0, 1.45, 0.1); post.add(face);
   post.add(box(wood, 1.3, 0.66, 0.06, 0, 1.45, 0.06));
   scene.add(post);

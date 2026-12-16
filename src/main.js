@@ -18,6 +18,7 @@ import * as J from './journey.js';
 import * as U from './supplies.js';
 import * as Gear from './gear.js';
 import { bearCountry } from './culture.js';
+import { PRICE } from './towns.js';
 import { zoneAt } from './places.js';
 import { createTrail } from './trailui.js';
 import { initDev, forgetHome } from './dev.js';
@@ -314,6 +315,21 @@ function arrive() {
   active.hung = false;
   arrivePanel(); show('arrive');
 }
+// Partnership Shelter has a pizza menu on the wall and a phone: a place in Marion delivers to the door
+const pizzaPlace = () => active?.data.n === 'Partnership Shelter' && S.type !== 'fkt';
+const pizzaBtn = () => pizzaPlace() ? `<button data-act="pizza">🍕 Order a pizza${S.mode === 'peaceful' ? '' : ` ($${PRICE.pizza})`}</button>` : '';
+function orderPizza() {
+  const free = S.mode === 'peaceful', h = S.hour;
+  const say = (m) => { arrivePanel(); toast('Pizza', m, 5); };
+  if (h < 11 || h >= 21) return say('The pizza place is closed. They deliver 11 am to 9 pm.');
+  if (!free) { if ((S.cash ?? 0) < PRICE.pizza) return say(`A large pizza is $${PRICE.pizza}. You do not have enough cash.`); S.cash -= PRICE.pizza; }
+  addHours(0.9);
+  S.energy = Math.min(100, S.energy + 35); S.bonusKcal = (S.bonusKcal || 0) + 1800; S.meals++;
+  if (S.dog && !S.dogOut) dog?.wagTail(4);
+  const n = active.social?.count || 0;
+  trail.note(`Had a pizza delivered to ${active.data.n}.`); save();
+  say(`A car crunches up the gravel and a hot pizza arrives${n ? `, and ${n > 1 ? 'the whole shelter wants a slice' : 'you share a slice with a hiker'}` : ''}. ${clockText(S.hour)}.`);
+}
 function arrivePanel() {
   const sh = active.data, d = dir();
   const nx = d > 0 ? SHELTERS.find((h) => h.m > sh.m + 0.05) : [...SHELTERS].reverse().find((h) => h.m < sh.m - 0.05);
@@ -321,7 +337,7 @@ function arrivePanel() {
   $('arrive').innerHTML = `<h2>${sh.n}</h2><p>Mile ${sh.m.toFixed(1)} · ${sh.e.toLocaleString()} ft · ${D.stateAt(sh.m)}${sh.off ? ' · off the A.T. on a side trail' : ''}</p>
     <p>${nx ? `Next: <b>${nx.n}</b>, ${gap.toFixed(1)} miles on${e ? ` (about ${fmtHours(gap / e.mph)} of hiking)` : ''}.` : 'The last shelter on your hike.'}</p>
     <p>⚡${Math.round(S.energy)}% · 💧${S.water.toFixed(1)} L · 🥪${S.food.toFixed(1)} lb · ${clockText(S.hour)} · ${Math.round(tempNow)}°F</p>
-    <div class="choices">${S.type === 'fkt' ? '<button data-act="fnap">😴 Power nap (90 min)</button><button data-act="fsleep">🛌 Sleep 3 hours</button><button data-act="eat">🥪 Eat and continue</button>' : '<button data-act="sleep">🏕️ Stay the night</button><button data-act="cook">🍳 Eat, cook or make coffee</button>'}${S.type !== 'fkt' ? '<button data-act="fire">🔥 Hang out by the fire</button>' : ''}
+    <div class="choices">${S.type === 'fkt' ? '<button data-act="fnap">😴 Power nap (90 min)</button><button data-act="fsleep">🛌 Sleep 3 hours</button><button data-act="eat">🥪 Eat and continue</button>' : '<button data-act="sleep">🏕️ Stay the night</button><button data-act="cook">🍳 Eat, cook or make coffee</button>'}${S.type !== 'fkt' ? '<button data-act="fire">🔥 Hang out by the fire</button>' : ''}${pizzaBtn()}
     <div class="pair"><button data-act="book">📖 Logbook</button><button data-act="fill">💧 Fill water</button>${bearCountry(sh.m) && (S.gearFx === false || (Gear.has(S, 'bear') && S.gear.bear.v === 'hang')) ? `<button data-act="hang">${active.hung ? '✅ Food hung' : '🐻 Hang food'}</button>` : ''}</div>
     <button data-act="pass">🥾 ${S.water >= U.cap(S) - 0.05 ? 'Pass it by' : 'Walk on'}</button></div>`;
 }
@@ -333,6 +349,7 @@ $('arrive').addEventListener('click', (ev) => {
   if (act === 'fnap' || act === 'fsleep') { const h = act === 'fnap' ? 1.5 : 3; S.fktStop = (S.fktStop || 0) + h; S.hour = (S.hour + h) % 24; S.energy = Math.min(100, S.energy + (act === 'fnap' ? 22 : 55)); U.eat(S, 0.3, 0); toast(act === 'fnap' ? 'Power nap' : 'Three hours of sleep', fktLine(), 5); arrivePanel(); return; }
   if (act === 'fire') { fireChat(); return; }
   if (act === 'cook') { kitchen(); return; }
+  if (act === 'pizza') { orderPizza(); return; }
   if (act.startsWith('k:')) { cookItem(act.slice(2)); return; }
   if (act === 'back') { active.lit = false; arrivePanel(); return; }
   S.done[active.data.m] = 1; show('arrive', false); $('bottom').style.visibility = '';
@@ -823,6 +840,7 @@ function step(dt) {
     dog.tick(dt, { x: P.x, z: P.z, hx, hz, moving: walking && mode === 'hike', speed: curSpeed }, anchor, mode !== 'title' && !S.dogOut);
   }
   if (passers && mode !== 'title' && mode !== 'camp') passers.tick(dt, { s: S.s, d: dir(), pace: cfg.pace, busy: mode !== 'hike' }, () => { if (toastT <= 0) toast(GREETINGS[Math.floor(Math.random() * GREETINGS.length)], 'a hiker passes', 3); });
+  if (window.__shot && active) { const sv = window.__shot; camera.position.copy(active.G.localToWorld(new THREE.Vector3(...sv.eye))); camera.lookAt(active.G.localToWorld(new THREE.Vector3(...sv.at))); }   // test-only camera
   camera.updateMatrixWorld();
   farCam.position.copy(camera.position); farCam.quaternion.copy(camera.quaternion); farCam.updateMatrixWorld();
 

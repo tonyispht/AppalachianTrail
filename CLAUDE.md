@@ -93,3 +93,5 @@ hostels, groceries and outfitters is in `src/towns.js` (keyed by the town mile i
 - Cats: in `DOGS` (dog.js) with `cat: true` (`george` = Sir George, the owner's grey long-haired cat in a black harness, comes with the Glitch preset; `pumpkin`, `midnight`). `Dog.buildCat()` builds them (tabby canvas texture, 3-joint tail); `petWords(kind)` gives name/pronouns/icon for messages; cats eat 0.015 lb/mi and 0.15 lb per feed. Same no-pets zones as dogs.
 
 - Shelter life (`social.js`): each camper has a bedtime (~7:36pm-midnight), walks to their own tent and is hidden until ~6:12-7:30am, then walks back to the fire. 7-12 tents ring the shelter (pad radius 12-15, never on the trail side). Shelters slide clear of road crossings (`shelter.js`). `__game.shelter` exposes the active shelter for tests.
+
+- Named shelters (`shelter.js` STRUCTURES): partnership, penn, bryant, chestnut, roan are modeled on photos the user gave. Partnership Shelter has a "Order a pizza" button in the arrive panel (`orderPizza` in main.js, $18, 11am-9pm). `window.__shot = {eye:[x,y,z], at:[x,y,z]}` (shelter-local) is a test-only camera override.
