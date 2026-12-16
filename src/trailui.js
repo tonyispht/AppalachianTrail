@@ -110,7 +110,7 @@ export function createTrail(G) {
       <label class="opt"><span>Direction</span><select id="su_route">${Object.entries(J.ROUTES).map(([k, v]) => `<option value="${k}">${v}</option>`).join('')}</select></label>
       <label class="opt"><span>Start date</span><input id="su_date" type="date" value="${J.DEFAULT_START.nobo}"></label>
       <label class="opt"><span>Hiker type</span><select id="su_kind"><option value="hiker">Thru-hiker: the whole trail at your own pace</option><option value="fkt">FKT runner: Fastest Known Time, the whole trail as fast as you can</option></select></label>
-      <label class="opt"><span>Trail companion</span><select id="su_dog"><option value="none">None</option>${Object.entries(DOGS).map(([k, d]) => `<option value="${k}"${k === 'ada' ? ' selected' : ''}>${d.name}, ${/^[aeiou]/i.test(d.desc) ? 'an' : 'a'} ${d.desc.toLowerCase()}</option>`).join('')}</select></label>
+      <label class="opt"><span>Trail companion</span><select id="su_dog"><option value="none">None</option>${Object.entries(DOGS).map(([k, d]) => `<option value="${k}">${d.name}, ${/^[aeiou]/i.test(d.desc) ? 'an' : 'a'} ${d.desc.toLowerCase()}</option>`).join('')}</select></label>
       <label class="opt${lockMode ? ' hidden' : ''}"><span>Style of hike</span><select id="su_mode"><option value="peaceful">Peaceful: no eating, drinking, blisters or bears. Just walk.</option><option value="challenge">Challenge: food, water, feet, weather and wildlife all matter</option></select></label>
       <label class="opt" id="su_cashrow"><span>Spending money</span><select id="su_cash">${[500, 1000, 1500, 2500, 4000].map((n) => `<option value="${n}">$${n.toLocaleString()}</option>`).join('')}</select></label>
       <label class="opt" id="su_mpdrow"><span>Calendar pace</span><select id="su_mpd">${[6, 8, 10, 12, 14, 16, 18, 20].map((n) => `<option value="${n}"${n === 16 ? ' selected' : ''}>${n} miles a day</option>`).join('')}</select></label>
@@ -126,7 +126,7 @@ export function createTrail(G) {
     $('su_route').onchange = () => { $('su_date').value = J.DEFAULT_START[$('su_route').value]; check(); };
     $('su_date').onchange = $('su_mpd').onchange = check;
     $('su_kind').onchange = $('su_mode').onchange = () => { kindUi(); check(); };
-    $('su_dog').value = f.dog || 'ada'; $('su_pre').value = f.preset || ''; { const pp = presetById(f.preset); if (pp) { $('su_preNote').textContent = pp.blurb; $('su_preNote').classList.remove('hidden'); } }
+    $('su_dog').value = f.dog || 'none'; $('su_pre').value = f.preset || ''; { const pp = presetById(f.preset); if (pp) { $('su_preNote').textContent = pp.blurb; $('su_preNote').classList.remove('hidden'); } }
     $('su_pre').onchange = () => {
       const pp = presetById($('su_pre').value); if (!pp) return;
       st.look = JSON.parse(JSON.stringify(pp.look)); st.look.pack ||= {}; st.look.tattoos ||= [];
