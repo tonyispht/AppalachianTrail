@@ -43,6 +43,8 @@ function ribbon(D, P, N, ids, width, thick, lift, out) {
   const n = ids.length, pts = [], nor = [];
   for (const i of ids) { pts.push(new THREE.Vector3(P[i * 3], P[i * 3 + 1], P[i * 3 + 2])); nor.push(new THREE.Vector3(N[i * 3], N[i * 3 + 1], N[i * 3 + 2])); }
   for (let it = 0; it < 4; it++) for (let k = 1; k < n - 1; k++) { pts[k].lerp(pts[k - 1].clone().add(pts[k + 1]).multiplyScalar(0.5), 0.5); nor[k].lerp(nor[k - 1].clone().add(nor[k + 1]).multiplyScalar(0.5), 0.5).normalize(); }
+  // lift off the skin first (over the clothes), then pull tight, so the strap spans from the bust straight down to the ribs
+  for (let k = 0; k < n; k++) pts[k].addScaledVector(nor[k], lift(k / (n - 1)));
   // a strap is pulled tight: it spans hollows (between and under breasts, above the collarbone) instead of following them in
   const mid = new THREE.Vector3();
   for (let it = 0; it < 120; it++) for (let k = 1; k < n - 1; k++) {
@@ -53,7 +55,7 @@ function ribbon(D, P, N, ids, width, thick, lift, out) {
   for (let k = 0; k < n; k++) {
     t.subVectors(pts[Math.min(n - 1, k + 1)], pts[Math.max(0, k - 1)]).normalize();
     side.crossVectors(t, nor[k]).normalize();
-    const w = (typeof width === 'function' ? width(k / (n - 1)) : width) / 2, c = pts[k].clone().addScaledVector(nor[k], lift(k / (n - 1)));
+    const w = (typeof width === 'function' ? width(k / (n - 1)) : width) / 2, c = pts[k].clone();
     for (const [sw, sn] of [[-1, 0], [1, 0], [1, -1], [-1, -1]]) { const p = c.clone().addScaledVector(side, sw * w).addScaledVector(nor[k], sn * thick); out.pos.push(p.x, p.y, p.z); out.uv.push((sw + 1) / 2, k / (n - 1) * 6); out.b.push(ids[k]); }
   }
   for (let k = 0; k < n - 1; k++) for (let e = 0; e < 4; e++) { const a = base + k * 4 + e, b = base + k * 4 + (e + 1) % 4, c = a + 4, d = b + 4; out.idx.push(a, c, b, b, c, d); }
@@ -70,7 +72,7 @@ export function buildStraps(D, P, N, M, spec, top, bust = 0) {
     for (let z = -0.04; z <= 0.06; z += 0.01) { const i = pt(s * 0.072, z); if (i >= 0) ids.push(i); }
     for (let y = yTop; y >= M.chestY - 0.09; y -= 0.012) ids.push(pr(xc(y), y, 1));
     for (let k = 1; k <= 5; k++) ids.push(pr(xc(M.chestY - 0.09) + s * k * 0.014, M.chestY - 0.09 - k * 0.012, 1));
-    ribbon(D, P, N, ids.filter((i, k) => i >= 0 && ids.indexOf(i) === k), pad ? (u) => 0.05 - Math.abs(u - 0.45) * 0.03 : 0.04, pad ? 0.012 : 0.007, (u) => jacket + 0.014 + bust * Math.min(1, Math.max(0, (u - 0.42) / 0.25)), out);
+    ribbon(D, P, N, ids.filter((i, k) => i >= 0 && ids.indexOf(i) === k), pad ? (u) => 0.05 - Math.abs(u - 0.45) * 0.03 : 0.04, pad ? 0.012 : 0.007, (u) => jacket + 0.014 + bust * Math.min(1, Math.max(0, (u - 0.42) / 0.16), Math.max(0, (0.9 - u) / 0.14)), out);   // over the bust only; below it the strap comes back in
   }
   // sternum strap
   const st = []; for (let x = -0.08; x <= 0.08; x += 0.01) st.push(pr(x, yS, 1));
