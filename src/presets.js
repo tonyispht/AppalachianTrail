@@ -90,8 +90,20 @@ const hypno = mk(fromLook('Trail veteran'), {
   glasses: { style: 'none', lens: '#1f8fe0' }, bicep: 0.39, tattoos: []
 });
 
+// Trash Panda (from the photos): bald, short grey beard, black buff headband, tinted shades, olive sun shirt and shorts, blue pack, tan boots, tattooed forearms, yellow bandana
+const trashPanda = mk(fromLook('Trail veteran'), {
+  cm: 180, sex: 'm', age: 50, size: 0.45, muscle: 0.55, skin: SKIN[1], eyes: EYES.Hazel,
+  hair: { style: 'bald', len: 0.3, color: HAIR.Grey, grey: 1 }, beard: { style: 'short', len: 0.45 },
+  top: { kind: 'buttonup', color: '#7d7b5a', accent: '#5f5d44' },
+  bottom: { kind: 'shorts', color: '#6f6e50', accent: '#4f4e38' },
+  shoes: { kind: 'boots', color: '#b88a52', accent: '#3f7f8f' }, socks: '#3a3d40', gaiters: false, gloves: false,
+  hat: { kind: 'headband', color: '#26282a' }, glasses: { style: 'sport', lens: '#7a4a52' }, bandana: '#e8c230', pack: { color: '#2f6fb3', accent: '#e08a3a' },
+  tattoos: [['forearmR', 'pine'], ['forearmL', 'feather'], ['upperR', 'wave']].map(([at, design]) => ({ at, design, ink: '#2a3138' }))
+});
+
 export const HIKER_PRESETS = [
   { id: 'hypno', name: 'Hypno', blurb: 'The developer himself: wavy brown hair, full beard, cobalt fleece and green trail runners, and a pack with a swinging pocket watch and a Steam Deck for coding by headlamp. He signs every logbook with a spiral. No dog, just him and the trail.', look: hypno, dog: 'none', gear: 'hypno' },
+  { id: 'trashpanda', name: 'Trash Panda', blurb: 'Bald with a short grey beard, black buff headband and tinted shades, an olive sun shirt and shorts, a blue pack, tan boots, tattooed forearms and a yellow bandana.', look: trashPanda, dog: 'none' },
   { id: 'longbeard-ada', name: 'Corey & Ada', blurb: 'Bald, short grey beard, navy fleece, teal tropical shorts, white pack, poles. Ada the white shepherd walks with you.', look: longBeard, dog: 'ada' },
   { id: 'walmart', name: 'Walmart', blurb: 'Long beard with a grey streak, long hair, an Outdoor 76 Appalachian Trail gaiter, a wood-grain sun hoody, khaki pants and green trail runners.', look: walmart, dog: 'none' },
   { id: 'wingit', name: 'Wingit & St Cloud', blurb: 'Teal headband, grey beard, black tee, cream shorts and full tattoo sleeves, with St Cloud the golden retriever.', look: wingit, dog: 'cloud' },
