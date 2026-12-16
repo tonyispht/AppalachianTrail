@@ -569,6 +569,9 @@ $('view').addEventListener('pointerup', (e) => {
   const td = tapDown; tapDown = null;
   if (!td || td.n > 1 || mode !== 'hike' || !active?.post || !started || performance.now() - td.t > 450 || Math.hypot(e.clientX - td.x, e.clientY - td.y) > 10) return;
   const r = $('view').getBoundingClientRect();
+  { const v = active.post.position.clone(); v.y += 1.3; v.project(camera);   // generous: a sign is small on a phone screen
+    const px = (v.x + 1) / 2 * r.width + r.left, py = (1 - v.y) / 2 * r.height + r.top;
+    if (v.z < 1 && v.z > -1 && Math.hypot(e.clientX - px, e.clientY - py) < Math.max(44, r.height * 0.07) && camera.position.distanceTo(active.post.position) < 80) return arrive(); }
   ray.setFromCamera(new THREE.Vector2(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1), camera);
   active.post.updateMatrixWorld(true);
   if (ray.intersectObject(active.post, true).length) arrive();
