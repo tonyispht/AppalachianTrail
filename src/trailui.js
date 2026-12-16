@@ -13,6 +13,7 @@ import { clamp } from './util.js';
 import { TOWNS, PRICE } from './towns.js';
 import { fktLook } from './people/looks.js';
 import { makeRoads } from './roads.js';
+import { SNAP, ROADS } from './crossings.js';
 import { DOGS } from './dog.js';
 import { HIKER_PRESETS, presetById } from './presets.js';
 
@@ -36,7 +37,8 @@ export function createTrail(G) {
     prev = m;
   }
   const points = [...towns, ...water.map(([m, name, src]) => ({ kind: 'water', m, name, src })), ...C.encounters(TOTAL)]
-    .map((e) => Object.assign(e, { s: e.m * MI })).sort((a, b) => a.s - b.s);
+    .map((e) => Object.assign(e, { s: (e.kind === 'town' ? SNAP[e.m] ?? e.m : e.m) * MI })).sort((a, b) => a.s - b.s);
+  const roadOnly = ROADS.map(([m, name]) => ({ kind: 'road', m, name, s: m * MI }));   // crossings with nothing to do there, but the road is still drawn
   G.world.keepClear(points.filter((e) => STANDOFF[e.kind]).map((e) => e.s));
 
   const S = () => G.S;
@@ -244,7 +246,46 @@ export function createTrail(G) {
         [`🩹 Moleskin and tape (${usd(PRICE.moleskin)})`, () => { if (!pay(PRICE.moleskin)) return grocery('Not enough cash.'); st.kits = Math.min(6, st.kits + 3); grocery('Three patches in the hip belt.'); }],
         ...(T.treat === 'half-gallon' ? [[`🍦 Half-gallon ice cream challenge (${usd(PRICE.ice * 3)})`, () => { if (!pay(PRICE.ice * 3)) return grocery('Not enough cash.'); st.bonusKcal = (st.bonusKcal || 0) + 4000; st.energy = Math.min(100, st.energy + 35); G.passTime(0.5); note('Finished the half-gallon ice cream challenge at Pine Grove Furnace.'); grocery('A half-gallon of ice cream, a wooden spoon and a long sit on the porch. Done.'); }]] : []),
         ...(T.depot ? [[`🍩 Big bag of powdered donuts (${usd(PRICE.ice)})`, () => { if (!pay(PRICE.ice)) return grocery('Not enough cash.'); st.bonusKcal = (st.bonusKcal || 0) + 1500; st.energy = Math.min(100, st.energy + 12); G.passTime(0.2); grocery('A big bag of powdered donuts, eaten on the Depot porch. Sugar on your beard, a grin on your face.'); }]] : []),
+        ['📦 Hiker box (free)', () => hikerBox(() => grocery())],
         ['⬅️ Back', () => hub()]
+      ]);
+    }
+    // the hiker box: free leftovers and strange gear that hikers leave behind. Restocked every few days, different in every town.
+    const BOX = [
+      ['🍫 A couple of candy bars', 0.2, (z) => { z.bonusKcal = (z.bonusKcal || 0) + 600; return 'Two slightly melted candy bars. Perfect.'; }],
+      ['🍜 Ramen packets', 0.4, () => 'Four ramen packets, one flavour missing.'],
+      ['🥜 Half a jar of peanut butter', 0.8, () => 'Someone left half a jar of peanut butter. Pure gold.'],
+      ['🥓 Jerky, unopened', 0.5, () => 'A big bag of jerky, sealed.'],
+      ['🥣 Instant oatmeal', 0.4, () => 'A handful of oatmeal packets, maple and brown sugar.'],
+      ['🍬 Gummy worms', 0.2, (z) => { z.energy = Math.min(100, z.energy + 5); return 'Gummy worms. A tiny, happy sugar rush.'; }],
+      ['🧦 A pair of wool socks', 0, (z) => { U.rest(z, 12); return 'Clean wool socks, hardly worn. Your feet are grateful.'; }],
+      ['🩹 Moleskin and blister pads', 0, (z) => { z.kits = Math.min(6, z.kits + 1); return 'A strip of moleskin and a few blister pads.'; }],
+      ['🍵 Tea bags and hot chocolate', 0.1, (z) => { z.energy = Math.min(100, z.energy + 4); return 'Tea bags and hot chocolate. Cozy.'; }],
+      ['🔥 A part-full fuel canister', 0.1, () => 'A part-full fuel canister. Enough for a few dinners.'],
+      ['🧴 Sunscreen and bug spray', 0, () => 'Sunscreen and half a can of bug spray.'],
+      ['🧢 A trail-town ball cap', 0, () => 'A faded ball cap from some other town. It fits.'],
+      ['📖 A battered paperback', 0, () => 'A paperback with a coffee ring on the cover. For the next rainy shelter.'],
+      ['🩴 One flip-flop', 0, () => 'Exactly one flip-flop. Nobody knows where the other went.'],
+      ['🦶 Foot powder', 0, (z) => { z.blisters = Math.max(0, z.blisters - 6); return 'Foot powder. The hot spots cool right off.'; }],
+      ['🍝 Instant mashed potatoes', 0.5, () => 'Two pouches of instant mashed potatoes.']
+    ];
+    function hikerBox(back, msg) {
+      look('hub');
+      const b = (st.boxes = st.boxes || {}), id = `${e.m}`, wk = Math.floor((st.day || 1) / 3);
+      if (!b[id] || b[id].wk !== wk) {                      // restock with a random handful
+        let h = (e.m * 2654435761 + wk * 40503 + 7) >>> 0; const rnd = () => ((h = (h * 1664525 + 1013904223) >>> 0) / 4294967296);
+        const idx = BOX.map((_, i) => i).sort(() => rnd() - 0.5).slice(0, 4 + Math.floor(rnd() * 3));
+        b[id] = { wk, items: idx };
+      }
+      const left = b[id].items;
+      ask('📦 Hiker box', `<p>A plastic bin by the door: free stuff left by other hikers. Take what you need, leave what you don't.</p>${stats()}${msg ? `<p class="good">${msg}</p>` : ''}${left.length ? '' : '<p><small>Picked clean. Check back in a few days.</small></p>'}`, [
+        ...left.map((i) => [`Take: ${BOX[i][0]}`, () => {
+          const [, lb, fx] = BOX[i];
+          if (lb && st.food + lb > cap + 0.01) return hikerBox(back, 'Your food bag is too full to take that.');
+          st.food = Math.min(cap, st.food + lb); b[id].items = left.filter((x) => x !== i); G.save?.();
+          hikerBox(back, fx(st));
+        }]),
+        ['⬅️ Back', () => back()]
       ]);
     }
     function lodging(msg) {
@@ -252,6 +293,7 @@ export function createTrail(G) {
       ask('🛏️ Where to sleep', `<p>${T.hostels.length ? 'Real places hikers stay here. Check before a real hike: hostels change hands often.' : 'Nothing to rent here. You can camp behind the store.'}</p>${stats()}${msg ? `<p class="good">${msg}</p>` : ''}`, [
         ...T.hostels.map(([n, price]) => [`${esc(n)} · ${usd(price)}`, () => stay(n, price)]),
         ...(T.hostels.length ? [] : [['⛺ Camp by the road (free, a light rest)', () => { st.nights++; st.energy = Math.min(100, st.energy + 55); G.passTime(8); st.day++; st.hour = 7.2; note(`Camped by the road near ${name}.`); hub('A quiet night. Not much rest, but it was free.'); }]]),
+        ['📦 Hiker box (free)', () => hikerBox(() => lodging())],
         ['⬅️ Back', () => hub()]
       ]);
     }
@@ -274,6 +316,7 @@ export function createTrail(G) {
       ask('🏬 ' + esc(shop), `<p>${esc(blurb)}.</p>${stats()}${msg ? `<p class="good">${msg}</p>` : ''}`, [
         ...s,
         ...(e.m === 31 ? [['🎒 Free pack shakedown', () => { packSheet('The staff pulls out the things you will never use. Change what you carry.'); }]] : []),
+        ['📦 Hiker box (free)', () => hikerBox(() => outfitter())],
         ['⬅️ Back', () => hub()]
       ]);
     }
@@ -401,7 +444,7 @@ export function createTrail(G) {
     return best;
   }
   const roads = makeRoads({ scene, D, groundH, world: G.world, getS: () => S().s, getDir: () => dir(), crossText: (e) => (TOWNS[e.m]?.cross || e.name).replace(/\s*·.*/, ''), hasDepot: (e) => (TOWNS[e.m] ? (TOWNS[e.m].depot ? 'depot' : (TOWNS[e.m].name || e.name)) : null) });
-  const roadPts = points.filter((e) => e.kind === 'town');
+  const roadPts = [...points.filter((e) => e.kind === 'town'), ...roadOnly].sort((a, b) => a.s - b.s);
   const tapTown = (ray) => roads.hit(ray), openTown = (e) => { delete S().past[key(e)]; G.setWalking(false); HANDLE.town(e); };
   function fire(e) { if (STANDOFF[e.kind]) S().past[key(e)] = 1; HANDLE[e.kind](e); }
 
