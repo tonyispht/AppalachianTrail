@@ -172,7 +172,7 @@ function dirAt(s) {
   return Math.atan2(-(Bp.x - A.x), -(Bp.z - A.z));
 }
 function rebase() {
-  if (active) { active.dispose(); active = null; }
+  if (active) { active.social?.dispose(); active.dispose(); active = null; }     // (the campers and tents too, or they hang in the air over the new ground)
   for (const o of sites.values()) o.dispose();
   sites.clear();
   trail.reset();
@@ -841,10 +841,13 @@ function step(dt) {
   }
   SEE.uSee.value = mode !== 'hike' ? -1 : third && player ? 1 : 0;   // -1 = off (inside a shelter you look around the whole interior)
   SEE.uSeeP.value.set(P.x, groundH(P.x, P.z) + 1.1, P.z);
-  if (townWalk?.cur) {                                  // follow the walker along the road
-    const c = townWalk.cur, f = cfg.view === 'first', sy = Math.sin(c.yaw), cy = Math.cos(c.yaw);
-    if (f) { camera.position.set(c.x, c.y + 1.65, c.z); camera.lookAt(c.x + sy * 12, c.y + 1.5, c.z + cy * 12); }
-    else { camera.position.set(c.x - sy * 4.6 + cy * 1.2, c.y + 2.3, c.z - cy * 4.6 - sy * 1.2); camera.lookAt(c.x + sy * 2, c.y + 1.3, c.z + cy * 2); }
+  if (townWalk?.cur) {                                  // follow the walker along the road; drag to look around
+    const c = townWalk.cur, f = cfg.view === 'first', ya = c.yaw + yawOff, sy = Math.sin(ya), cy = Math.cos(ya);
+    if (f) { camera.position.set(c.x, c.y + 1.65, c.z); camera.lookAt(c.x + sy * 12, c.y + 1.5 + pitchOff * 8, c.z + cy * 12); }
+    else {
+      const dd = cfg.camDist > 1.4 ? Math.max(3, cfg.camDist * 1.2) : 4.6, ex = c.x - sy * dd, ez = c.z - cy * dd;
+      camera.position.set(ex, Math.max(groundH(ex, ez) + 0.7, c.y + 2.1 + pitchOff * 4 + Math.abs(yawOff) * 0.3), ez); camera.lookAt(c.x, c.y + 1.3, c.z);
+    }
   } else if (townScene && mode !== 'hike') {                 // standing outside a shop: the depot/storefront camera
     const V = townScene.view, f = cfg.view === 'first';
     // drag to look around: orbit the shopfront in third person, turn your head in first
@@ -982,7 +985,7 @@ async function boot() {
       let b = $('lookBtn'); if (!b) { b = document.createElement('button'); b.id = 'lookBtn'; document.body.appendChild(b); b.onclick = () => { const p = $('event').classList.toggle('peek'); b.textContent = p ? '🗨️ Menu' : '👀 Look around'; }; }
       $('event').classList.remove('peek'); b.textContent = '👀 Look around';
     },
-    townWalk(path, cb) { const c = [0]; for (let i = 1; i < path.length; i++) c.push(c[i - 1] + Math.hypot(path[i].x - path[i - 1].x, path[i].z - path[i - 1].z)); townScene = null; townWalk = { p: path, c, len: c[c.length - 1], d: 0, cb, cur: { ...path[0], yaw: Math.atan2(path[1].x - path[0].x, path[1].z - path[0].z) } }; }, setMode(m) { mode = m; }, pace: () => cfg.pace, creator: (after) => creator(after), ensurePlayer: () => ensurePlayer(), rain: () => rainA, fog: () => fogNow, night: () => nightNow,
+    townWalk(path, cb) { const c = [0]; for (let i = 1; i < path.length; i++) c.push(c[i - 1] + Math.hypot(path[i].x - path[i - 1].x, path[i].z - path[i - 1].z)); townScene = null; yawOff = pitchOff = 0; townWalk = { p: path, c, len: c[c.length - 1], d: 0, cb, cur: { ...path[0], yaw: Math.atan2(path[1].x - path[0].x, path[1].z - path[0].z) } }; }, setMode(m) { mode = m; }, pace: () => cfg.pace, creator: (after) => creator(after), ensurePlayer: () => ensurePlayer(), rain: () => rainA, fog: () => fogNow, night: () => nightNow,
     capture() {                                        // draw a frame and shrink it for the journal
       post.render(scene, camera, farScene, farCam, nightNow);
       const src = renderer.domElement, c = document.createElement('canvas'), w = 360;
