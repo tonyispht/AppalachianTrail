@@ -57,10 +57,14 @@ vec3 atmosphere(vec3 col, vec3 wp, vec3 cam){
 }`;
 
 // patch a built-in material: replace three's fog with our atmosphere
+// see-through foliage: anything between the camera and the hiker, or hugging the lens, is dithered away
+export const SEE = { uSeeP: { value: new THREE.Vector3() }, uSee: { value: 0 } };
 export function atmo(mat, key, extra) {
   mat.fog = false;
+  const seeThru = /^(leaf|solid)/.test(key);
   mat.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, ATM);
+    if (seeThru) Object.assign(sh.uniforms, SEE);
     sh.vertexShader = 'varying vec3 vW;\n' + sh.vertexShader.replace('#include <project_vertex>', `#include <project_vertex>
       { vec4 wp = vec4(transformed,1.0);
         #ifdef USE_INSTANCING
@@ -68,6 +72,15 @@ export function atmo(mat, key, extra) {
         #endif
         vW = (modelMatrix*wp).xyz; }`);
     sh.fragmentShader = 'varying vec3 vW;\n' + SKY_GLSL + '\n' + sh.fragmentShader.replace('#include <fog_fragment>', 'gl_FragColor.rgb = atmosphere(gl_FragColor.rgb, vW, cameraPosition);');
+    if (seeThru) sh.fragmentShader = 'uniform vec3 uSeeP; uniform float uSee;\n' + sh.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
+      { vec3 ab = uSeeP - cameraPosition; float L = length(ab); vec3 dn = ab/max(L,0.001);
+        float t = dot(vW - cameraPosition, dn);
+        float a = 0.85*(1.0 - smoothstep(0.35, 1.7, t));
+        if (uSee > 0.5 && L > 1.5 && t > 0.3 && t < L - 0.5) {
+          float dist = length(vW - (cameraPosition + dn*t));
+          a = max(a, 0.8*(1.0 - smoothstep(0.35, 1.25, dist)));
+        }
+        if (a > 0.01 && fract(52.9829189*fract(dot(gl_FragCoord.xy, vec2(0.06711056,0.00583715)))) < a) discard; }`);
     sh.fragmentShader = sh.fragmentShader
       .replace('#include <color_fragment>', '#include <color_fragment>\n diffuseColor.rgb *= 1.0 - 0.3*uWet;')     // wet things are darker
       .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n roughnessFactor *= 1.0 - 0.42*uWet;');   // and glossier
