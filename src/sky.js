@@ -80,6 +80,7 @@ export function atmo(mat, key, extra) {
           float dist = length(vW - (cameraPosition + dn*t));
           a = max(a, 0.8*(1.0 - smoothstep(0.35, 1.25, dist)));
         }
+        if (uSee < -0.5) a = 0.0;
         if (a > 0.01 && fract(52.9829189*fract(dot(gl_FragCoord.xy, vec2(0.06711056,0.00583715)))) < a) discard; }`);
     sh.fragmentShader = sh.fragmentShader
       .replace('#include <color_fragment>', '#include <color_fragment>\n diffuseColor.rgb *= 1.0 - 0.3*uWet;')     // wet things are darker

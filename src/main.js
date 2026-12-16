@@ -803,7 +803,7 @@ function step(dt) {
       else camera.rotation.set(pitch, yaw, 0, 'YXZ');
     }
   }
-  SEE.uSee.value = third && mode === 'hike' && player ? 1 : 0; SEE.uSeeP.value.set(P.x, groundH(P.x, P.z) + 1.1, P.z);
+  SEE.uSee.value = mode !== 'hike' ? -1 : third && player ? 1 : 0;   // -1 = off (inside a shelter you look around the whole interior) SEE.uSeeP.value.set(P.x, groundH(P.x, P.z) + 1.1, P.z);
   // cinematic shots: only in third person while walking and after the camera has been left alone for a while
   const cineWant = !!cfg.cine && third && mode === 'hike' && walking && !!player && t - lastInput > 14 && !drag;
   if (cineK === 0 && cineWant) { cinePos.copy(camera.position); cineLook.set(P.x, groundH(P.x, P.z) + player.height * 0.6, P.z); cineShot = -1; cineT = 99; cineFov = camera.fov; }
