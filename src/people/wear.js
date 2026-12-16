@@ -35,7 +35,7 @@ export function region(kind, look, M) {
       return (x, y, z, c, s, a) => {
         if (c === 0 || c >= 4) {
           let f = y - hem;
-          if (top === 'tank' && y > M.chestY - 0.03) f = Math.min(f, 0.085 - Math.abs(x) + (y - M.chestY) * -0.4 + (z > 0 ? 0 : 0.015));
+          if (top === 'tank' && y > M.chestY - 0.03) f = Math.min(f, 0.1 - Math.abs(x) + (y - M.chestY) * -0.4 + (z > 0 ? 0 : 0.015));
           if ((top === 'tee' || top === 'tank' || top === 'crop' || top === 'longsleeve') && z > 0) f = Math.min(f, (M.neckY - 0.06 - y) + Math.abs(x) * 0.6);
           return c >= 4 ? Math.min(f, 0.25 - s) : f;
         }

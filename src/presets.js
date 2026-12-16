@@ -72,10 +72,10 @@ const wrongWay = mk(fromLook('Trail veteran'), {
 const glitch = mk(fromLook('Trail veteran'), {
   cm: 178, sex: 'm', age: 40, size: 0.4, muscle: 0.55, skin: SKIN[1], eyes: EYES.Brown,
   hair: { style: 'short', len: 0.3, color: HAIR['Dark brown'], grey: 0.25 }, beard: { style: 'full', len: 0.55 },
-  top: { kind: 'tank', color: '#1c1b20', accent: '#1c1b20' },
+  top: { kind: 'tank', color: '#2b2c33', accent: '#2b2c33' },
   bottom: { kind: 'baggy', color: '#262b3d' },
   shoes: { kind: 'boots', color: '#7a5a3a', accent: '#3a2c22' }, socks: '#3a3d40', gaiters: false, gloves: false,
-  hat: { kind: 'bucket', color: '#3d4538' }, glasses: { style: 'sport', lens: '#2f3133' }, bandana: null, pack: { color: '#4f5a3a', accent: '#23262a' },
+  hat: { kind: 'bucket', color: '#3d4538' }, glasses: { style: 'sport', lens: '#2f3133' }, bandana: null, pack: { color: '#4f5a3a', accent: '#6b7a48' },
   tattoos: [['upperL', 'mountains'], ['forearmL', 'band'], ['upperR', 'compass'], ['forearmR', 'pine']].map(([at, design]) => ({ at, design, ink: '#3f5a78' }))
 });
 

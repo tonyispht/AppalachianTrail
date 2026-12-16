@@ -763,7 +763,9 @@ function step(dt) {
     } else if (headlamp.parent !== camera) { camera.add(headlamp, headlamp.target); headlamp.position.set(0.1, 0.12, 0); headlamp.target.position.set(0, -0.35, -4); }
     if (player.lampMat) player.lampMat.emissiveIntensity = headlamp.intensity > 0.5 ? 6 : 0;
     // the head follows where you look, up to a limit (about 75° sideways, 35° up or down)
-    const gwY = mode === 'hike' ? clamp(yawOff, -1.3, 1.3) : 0, gwP = mode === 'hike' ? clamp(pitchOff, -0.6, 0.6) : 0, gk = Math.min(1, dt * 7);
+    // only while the view is within the head's reach and was moved recently: orbit round to see your face, or leave the view alone, and the head comes back to centre
+    const reach = clamp((1.9 - Math.abs(yawOff)) / 0.6, 0, 1), fresh = drag || t - lastInput < 6 ? 1 : 0, gwK = mode === 'hike' ? reach * fresh : 0;
+    const gwY = clamp(yawOff, -1.3, 1.3) * gwK, gwP = clamp(pitchOff, -0.6, 0.6) * gwK, gk = Math.min(1, dt * 7);
     gazeY += (gwY - gazeY) * gk; gazeP += (gwP - gazeP) * gk;
     if (third) player.update(dt, { gaze: [gazeY, gazeP], speed: moving ? Math.min(curSpeed, 6) : 0, run: running && moving, grade: D.gradeAt(S.s) * dir(), load: clamp((U.weight(S) - 15) / 30, 0, 1), talk: mode === 'event' });
     if (third) {
