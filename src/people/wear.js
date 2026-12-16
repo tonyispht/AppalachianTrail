@@ -400,7 +400,7 @@ export function hairColor(look) {
   const c = rgb(look.hair?.color || '#3a2a1e'), g = Math.min(1, look.hair?.grey || 0);                       // greying is its own setting, not tied to age
   return mix3(c, [196, 194, 188], g);
 }
-const TIED = { ponytail: 0.35, hightail: 0.9, lowtail: -0.4, bun: 0.5, braids: -0.3, pigtails: 0, topknot: 3, slick: 0.1 };   // where tied hair is pulled to (height of the axis toward the back)
+const TIED = { ponytail: 0.35, bun: 0.5, braids: -0.3, pigtails: 0, topknot: 3, slick: 0.1 };   // where tied hair is pulled to (height of the axis toward the back)
 export function hairPainter(look, M, f) {
   const col = hairColor(look), dark = mix3(col, [0, 0, 0], 0.45), lite = mix3(col, [255, 240, 220], 0.22);
   return (i, T, o) => {

@@ -7,7 +7,9 @@ export const EYES = { Brown: '#5b3b22', 'Dark brown': '#3a2516', Hazel: '#7a6a3a
 export const HAIR = { Black: '#1d1a18', 'Dark brown': '#3a2a1e', Brown: '#6a4a30', Auburn: '#7a3a22', Blonde: '#c8a46a', 'Light blonde': '#e0c896', Red: '#a0461e', Grey: '#9a9894', White: '#e8e6e0' };
 export const VIVID = ['#e63946', '#ff6f91', '#ff9f1c', '#ffd23f', '#7bd389', '#06d6a0', '#00b4d8', '#3a86ff', '#7b2cbf', '#d00070', '#9bf6ff', '#f8f9fa'];
 export const CLOTH = ['#b8572e', '#d0782e', '#c9a227', '#6f7f3a', '#3f5a45', '#2f7f86', '#2a62b8', '#2b3a52', '#4f6577', '#5a5f66', '#2f3133', '#7a4560', '#8a2f2f', '#8a7d5a', '#55583f', '#a8b0a8', '#d9d9d2', '#e8e6df', ...VIVID];
-export const HAIR_STYLES = { bald: 'Shaved', buzz: 'Buzz cut', short: 'Short', medium: 'Shoulder length', long: 'Long', ponytail: 'Ponytail', braids: 'Braids', bob: 'Bob', pigtails: 'Pigtails', dreads: 'Dreadlocks', topknot: 'Top knot', afro: 'Afro', curly: 'Curly', slick: 'Slicked back', mohawk: 'Mohawk', sweep: 'Side-swept', waves: 'Long wavy', shag: 'Layered shag', hightail: 'High tail & bangs', lowtail: 'Low tail & bangs', spiky: 'Spiky', mane: 'Wild mane & braids', bun: 'Bun' };
+// styles that were removed, and what a saved hiker wearing one gets instead
+export const OLD_HAIR = { sweep: 'short', hightail: 'ponytail', lowtail: 'ponytail', mane: 'waves' };
+export const HAIR_STYLES = { bald: 'Shaved', buzz: 'Buzz cut', short: 'Short', medium: 'Shoulder length', long: 'Long', ponytail: 'Ponytail', braids: 'Braids', bob: 'Bob', pigtails: 'Pigtails', dreads: 'Dreadlocks', topknot: 'Top knot', afro: 'Afro', curly: 'Curly', slick: 'Slicked back', mohawk: 'Mohawk', waves: 'Long wavy', shag: 'Layered shag', spiky: 'Spiky', bun: 'Bun' };
 export const BEARDS = { none: 'Clean shaven', stubble: 'Stubble', short: 'Short beard', full: 'Full beard', mustache: 'Mustache', long: 'Long beard (to the chest)', wizard: 'Wizard beard (to the belly)' };
 export const TOPS = { shell: 'Rain shell', fleece: 'Fleece', hoody: 'Sun hoody', buttonup: 'Sun shirt', longsleeve: 'Long sleeve', tee: 'T-shirt', crop: 'Short tee', tank: 'Tank top' };
 export const BOTTOMS = { pants: 'Hiking pants', cargo: 'Cargo pants', convertible: 'Zip-off pants', capri: 'Capris', baggy: 'Baggy shorts', kilt: 'Kilt', shorts: 'Shorts', runshorts: 'Running shorts', leggings: 'Leggings' };
@@ -100,7 +102,7 @@ export function importBuild(text) {
   const out = {
     ...b, v: 1, sex: src.sex === 'f' ? 'f' : 'm', age: num(src.age, 4, 95, b.age), cm: num(src.cm, 90, 215, b.cm), size: num(src.size, 0, 1, b.size), muscle: num(src.muscle, 0, 1, b.muscle),
     face: Math.round(num(src.face, 0, 7, 0)), skin: hex(src.skin, b.skin), freckles: num(src.freckles, 0, 1, 0), eyes: hex(src.eyes, b.eyes),
-    hair: { style: key(h.style, HAIR_STYLES, 'short'), len: num(h.len, 0, 1, 0.5), color: hex(h.color, '#3a2a1e'), grey: num(h.grey, 0, 1, 0) },
+    hair: { style: key(OLD_HAIR[h.style] || h.style, HAIR_STYLES, 'short'), len: num(h.len, 0, 1, 0.5), color: hex(h.color, '#3a2a1e'), grey: num(h.grey, 0, 1, 0) },
     beard: { style: key(be.style, BEARDS, 'none'), len: num(be.len, 0, 1, 0.4), streak: num(be.streak, 0, 1, 0) },
     top: { kind: key(t.kind, TOPS, 'shell'), color: hex(t.color, '#b8572e'), accent: hex(t.accent, '#4f6577'), pattern: key(t.pattern, PAT, 'none') },
     bottom: { kind: key(bo.kind, BOTTOMS, 'pants'), color: hex(bo.color, '#55583f'), accent: hex(bo.accent, '#f2c94c'), pattern: key(bo.pattern, PAT, 'none') },

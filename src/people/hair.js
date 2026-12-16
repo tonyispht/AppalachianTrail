@@ -92,7 +92,7 @@ function tube(pts, radius, seg, uvRepeat = 2) {
 export function buildHair(look, P, piv, box, D) {
   const style = look.hair?.style || 'short', len = look.hair?.len ?? 0.5, out = [];
   const longBeard = ['long', 'wizard'].includes(look.beard?.style) && look.sex !== 'f';
-  if (!['medium', 'long', 'ponytail', 'braids', 'bun', 'bob', 'pigtails', 'dreads', 'topknot', 'mohawk', 'sweep', 'waves', 'shag', 'hightail', 'lowtail', 'spiky', 'mane'].includes(style) && !longBeard) return out;
+  if (!['medium', 'long', 'ponytail', 'braids', 'bun', 'bob', 'pigtails', 'dreads', 'topknot', 'mohawk', 'waves', 'shag', 'spiky'].includes(style) && !longBeard) return out;
   const eL = point(P, 'eye.L', new THREE.Vector3()), eR = point(P, 'eye.R', new THREE.Vector3()), top = point(P, 'top', new THREE.Vector3());
   const eyeY = (eL.y + eR.y) / 2, skull = new THREE.Vector3(0, eyeY + 0.025, eL.z - 0.075);
   const head = piv.head, hatted = look.hat?.kind && look.hat.kind !== 'none';
@@ -283,33 +283,11 @@ export function buildHair(look, P, piv, box, D) {
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(idx); g.computeVertexNormals();
     const m = new THREE.Mesh(local(g), mat); m.castShadow = true; m.name = 'hair-spikes'; out.push(m);
   };
-  const tail = (y0, up, L, thick, tie, spread) => {
-    const r0 = headR(Math.PI, y0) + 0.006, root = new THREE.Vector3(0, y0, skull.z - r0);
-    for (let i = 0; i < (spread ? 3 : 1); i++) {
-      const sx = spread ? (i - 1) * 0.012 : 0, pts = fall(root.clone().add(new THREE.Vector3(sx, 0, 0)), new THREE.Vector3(sx * 4, up, -1), L * (1 - Math.abs(i - 1) * 0.1), push(0.034), 16, 0.7);
-      const g = tube(pts, (t) => thick * (1 - t * 0.5) * (t < 0.1 ? 0.65 + t * 3.5 : 1) + 0.004, 12, 3);
-      out.push(Object.assign(new THREE.Mesh(local(g), mat), { name: 'ponytail', castShadow: true }));
-      if (i === 1 || !spread) { const band = new THREE.Mesh(new THREE.TorusGeometry(thick * 0.7, 0.004, 6, 12), atmo(new THREE.MeshStandardMaterial({ color: tie, roughness: 0.55 }), 'band')); band.position.copy(pts[1]).sub(head); band.lookAt(pts[2].clone().sub(head)); out.push(band); }
-    }
-  };
-  const sideBraids = () => {
-    const L = 0.12 + len * 0.3, bm = strandMat(look, true);
-    for (const s of [-1, 1]) {
-      const th = s * (Math.PI / 2 + 0.55), y0 = skull.y - 0.045, r = headR(th, y0) + 0.002, root = new THREE.Vector3(Math.sin(th) * r, y0, skull.z + Math.cos(th) * r);
-      const pts = fall(root, new THREE.Vector3(s * 0.08, -1, 0.12), L, push(0.034), 16, 0.7);
-      const g = tube(pts, (t) => (0.0165 * (1 - t * 0.35)) * (1 + 0.2 * Math.abs(Math.sin(t * L / 0.024 * Math.PI))) * (t > 0.93 ? 0.6 : 1), 10, 2);
-      out.push(Object.assign(new THREE.Mesh(local(g), bm), { name: 'braid', castShadow: true }));
-      const tie = new THREE.Mesh(new THREE.SphereGeometry(0.008, 8, 6), atmo(new THREE.MeshStandardMaterial({ color: 0xc9a24a, roughness: 0.5 }), 'band'));
-      tie.position.copy(pts[Math.floor(pts.length * 0.9)]).sub(head); out.push(tie);
-    }
-  };
-  if (style === 'sweep') { bangs(0.085, 1); framing(0.05, 0); }
+
+
   if (style === 'waves') { back(0.16 + len * 0.4, 0.014, true); framing(0.14 + len * 0.3, 0.012); }
   if (style === 'shag') { back(0.06 + len * 0.16, 0.012, false); framing(0.09 + len * 0.1, 0.01); bangs(0.07, -0.4); }
-  if (style === 'hightail') { tail(skull.y + 0.07, 0.5, 0.12 + len * 0.3, 0.022, 0xc9a24a, true); bangs(0.075, 0.5); framing(0.07, 0); }
-  if (style === 'lowtail') { tail(skull.y - 0.045, -0.5, 0.12 + len * 0.28, 0.021, 0x8a2a2a, false); bangs(0.07, 0.3); framing(0.1, 0); }
   if (style === 'spiky') spikes(190, 0.022, 0.05, 17, true);
-  if (style === 'mane') { around(0.2 + len * 0.3, { wave: 0.016, lift: 0.014, flare: 0.02, vee: true }); sideBraids(); }
   if (style === 'mohawk') {
     // a crest of spikes standing on the scalp from the hairline over to the nape
     const rz = headR(0, skull.y), ry = Math.max(0.07, top.y - skull.y + 0.004), N = 34, H = 0.03 + len * 0.06, hw = 0.021;

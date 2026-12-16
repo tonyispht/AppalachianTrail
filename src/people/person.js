@@ -9,6 +9,7 @@ import { buildPack, buildPoles, buildStraps, packLayout } from './pack.js';
 import { buildHair } from './hair.js';
 import { Gait } from './anim.js';
 import { atmo } from '../sky.js';
+import { OLD_HAIR } from './looks.js';
 
 export const FACES = [[0.06, 0.04, 0.9], [0.1, 0.55, 0.35], [0.8, 0.05, 0.15], [0.33, 0.33, 0.34], [0.2, 0.1, 0.7], [0.05, 0.85, 0.1], [0.92, 0.04, 0.04], [0.45, 0.1, 0.45]];
 export function shapeOf(look) {
@@ -174,6 +175,7 @@ function smoothChest(D, P) {
 /* ---------- the person ---------- */
 export class Person {
   constructor(look, opts = {}) {
+    if (look.hair && OLD_HAIR[look.hair.style]) look.hair.style = OLD_HAIR[look.hair.style];   // a removed style
     this.look = look; this.opts = opts;
     this.group = new THREE.Group(); this.group.name = 'person';
     this.build();
