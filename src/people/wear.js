@@ -73,7 +73,7 @@ export function region(kind, look, M) {
       return (x, y, z, c) => {
         if (c !== 1 || bald) return -1;
         const { qx, qy, qz, th } = headQ(x, y, z, M), at = Math.abs(th);
-        if (hs === 'mohawk' && Math.abs(qx) > 0.03) return -1;
+        if (hs === 'mohawk' && Math.abs(qx) > 0.045) return -1;
         if (Math.abs(qx) > 0.079 && qy < 0.02) return -1;
         // hairline height round the head: high at the forehead, down to the ears, low at the nape
         const side = look.sex === 'f' ? 0.095 : 0.075;

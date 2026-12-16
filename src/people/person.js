@@ -256,8 +256,8 @@ export class Person {
     const hairF = W.region('hair', look, M), style = look.hair?.style || 'short', hl = look.hair?.len ?? 0.5;
     const hairMat = mat('standard', { roughness: 0.74, alphaTest: 0.45, alphaToCoverage: true, side: THREE.DoubleSide, normalMap: detailMap('hair'), normalScale: new THREE.Vector2(0.5, 0.5) }, null, 'hair');
     if (style !== 'bald') {
-      const ht = { buzz: 0.0015, short: 0.004 + hl * 0.008, medium: 0.008 + hl * 0.006, long: 0.009, ponytail: 0.006, braids: 0.006, bun: 0.006, bob: 0.008, pigtails: 0.006, dreads: 0.007, topknot: 0.006, afro: 0.034 + hl * 0.026, curly: 0.014 + hl * 0.014, slick: 0.009 + hl * 0.008, mohawk: 0.03 + hl * 0.04 }[style] ?? 0.006;
-      const full = style === 'afro' || style === 'curly' || style === 'mohawk';
+      const ht = { buzz: 0.0015, short: 0.004 + hl * 0.008, medium: 0.008 + hl * 0.006, long: 0.009, ponytail: 0.006, braids: 0.006, bun: 0.006, bob: 0.008, pigtails: 0.006, dreads: 0.007, topknot: 0.006, afro: 0.034 + hl * 0.026, curly: 0.014 + hl * 0.014, slick: 0.009 + hl * 0.008, mohawk: 0.005 }[style] ?? 0.006;
+      const full = style === 'afro' || style === 'curly';
       layer('hair', hairF, (i) => ht * (full ? 0.88 + 0.12 * W.smoothTop(NP0[i * 3 + 1] - M.L.skull.y) : 0.6 + 0.4 * W.smoothTop(NP0[i * 3 + 1] - M.L.skull.y)), W.hairPainter(look, M, hairF), hairMat, { smooth: full ? 5 : 2, rim: false, see: true, alpha: true, margin: 0.004, res: Math.min(res, 512) });
     }
     if (look.beard?.style && look.beard.style !== 'none' && look.beard.style !== 'stubble' && look.sex !== 'f') {

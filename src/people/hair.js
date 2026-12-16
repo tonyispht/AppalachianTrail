@@ -87,7 +87,7 @@ function tube(pts, radius, seg, uvRepeat = 2) {
 export function buildHair(look, P, piv, box, D) {
   const style = look.hair?.style || 'short', len = look.hair?.len ?? 0.5, out = [];
   const longBeard = ['long', 'wizard'].includes(look.beard?.style) && look.sex !== 'f';
-  if (!['medium', 'long', 'ponytail', 'braids', 'bun', 'bob', 'pigtails', 'dreads', 'topknot'].includes(style) && !longBeard) return out;
+  if (!['medium', 'long', 'ponytail', 'braids', 'bun', 'bob', 'pigtails', 'dreads', 'topknot', 'mohawk'].includes(style) && !longBeard) return out;
   const eL = point(P, 'eye.L', new THREE.Vector3()), eR = point(P, 'eye.R', new THREE.Vector3()), top = point(P, 'top', new THREE.Vector3());
   const eyeY = (eL.y + eR.y) / 2, skull = new THREE.Vector3(0, eyeY + 0.025, eL.z - 0.075);
   const head = piv.head, hatted = look.hat?.kind && look.hat.kind !== 'none';
@@ -175,6 +175,23 @@ export function buildHair(look, P, piv, box, D) {
       const g = tube(pts, (t) => 0.0085 * (1 + 0.18 * Math.sin(t * 40 + i)) * (t > 0.93 ? 0.5 : 1), 8, 2);
       out.push(Object.assign(new THREE.Mesh(local(g), bm), { name: 'dread', castShadow: true }));
     }
+  }
+  if (style === 'mohawk') {
+    // a crest of spikes standing on the scalp from the hairline over to the nape
+    const rz = headR(0, skull.y), ry = Math.max(0.07, top.y - skull.y + 0.004), N = 34, H = 0.03 + len * 0.06, hw = 0.021;
+    let sd = 5; const rnd = () => (sd = (sd * 16807) % 2147483647) / 2147483647;
+    const pos = [], uv = [], idx = [];
+    for (let i = 0; i < N; i++) {
+      const t = i / (N - 1), ph = 0.55 + t * 2.3, sy = Math.sin(ph), cz = Math.cos(ph);
+      const bx = new THREE.Vector3(0, skull.y + sy * ry, skull.z + cz * rz), nrm = new THREE.Vector3(0, sy / ry, cz / rz).normalize();
+      const prof = Math.min(1, Math.sin(t * Math.PI) * 1.5 + 0.18), h = H * prof * (0.8 + rnd() * 0.4) * (i % 2 ? 1 : 0.82);
+      const tip = bx.clone().addScaledVector(nrm, h).addScaledVector(new THREE.Vector3(0, 0, -1), 0.012 * prof);
+      const w = hw * (0.75 + 0.25 * prof);
+      for (const v of [[-w, bx.y - 0.004, bx.z - nrm.z * 0.004, 0.95], [w, bx.y - 0.004, bx.z - nrm.z * 0.004, 0.95], [0, tip.y, tip.z, 0.08]]) { pos.push(v[0], v[1], v[2]); uv.push(i % 2 ? 0.1 + (v[0] > 0 ? 0.45 : 0) : 0.55 + (v[0] > 0 ? 0.4 : 0), v[3] + (v[3] > 0.5 ? 0.05 : 0)); }
+      if (i) { const a = (i - 1) * 3, b = i * 3; idx.push(a, b, b + 2, a, b + 2, a + 2, a + 1, a + 2, b + 2, a + 1, b + 2, b + 1, a, a + 1, b + 1, a, b + 1, b); }
+    }
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(idx); g.computeVertexNormals();
+    const m = new THREE.Mesh(local(g), mat); m.castShadow = true; m.name = 'mohawk'; out.push(m);
   }
   if (style === 'topknot') {
     const y0 = skull.y + 0.082, g = new THREE.SphereGeometry(1, 18, 14); g.scale(0.034 + len * 0.012, 0.04 + len * 0.012, 0.034 + len * 0.012);
