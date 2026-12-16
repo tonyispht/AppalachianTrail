@@ -21,7 +21,7 @@ const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&l
 const row = (a, b) => `<div class="row"><span>${a}</span><b>${b}</b></div>`;
 const LEVEL = ['limited resupply', 'partial resupply', 'full resupply'], FOOD_CAP = [4, 8, 14];
 const SKIP_CALM = new Set(['bear', 'moose', 'fork']);
-const STANDOFF = { town: 9, hiker: 3.2, magic: 3.4, fork: 4.5, bear: 12, moose: 17 };
+const STANDOFF = { town: 11, hiker: 3.2, magic: 3.4, fork: 4.5, bear: 12, moose: 17 };
 
 export function createTrail(G) {
   const { D, scene } = G, MI = D.MI, TOTAL = D.META.total;
@@ -402,6 +402,7 @@ export function createTrail(G) {
   }
   const roads = makeRoads({ scene, D, groundH, world: G.world, getS: () => S().s, getDir: () => dir(), crossText: (e) => (TOWNS[e.m]?.cross || e.name).replace(/\s*·.*/, ''), hasDepot: (e) => (TOWNS[e.m] ? (TOWNS[e.m].depot ? 'depot' : (TOWNS[e.m].name || e.name)) : null) });
   const roadPts = points.filter((e) => e.kind === 'town');
+  const tapTown = (ray) => roads.hit(ray), openTown = (e) => { delete S().past[key(e)]; G.setWalking(false); HANDLE.town(e); };
   function fire(e) { if (STANDOFF[e.kind]) S().past[key(e)] = 1; HANDLE[e.kind](e); }
 
   /* ---------- things standing beside the trail ---------- */
@@ -424,6 +425,7 @@ export function createTrail(G) {
   function tick(t, dt) {
     const s = S().s, d = dir();
     roads.tick(dt, roadPts);
+    for (const e of roadPts) { const k = key(e); if (S().past[k] && Math.abs(e.s - s) > 90) delete S().past[k]; }   // walk away and come back (or turn round) and the road stops you again
     for (const e of points) {
       if (!STANDOFF[e.kind] || e.kind === 'town' || (calm() && SKIP_CALM.has(e.kind))) continue;
       const ahead = (e.s - s) * d;
@@ -523,5 +525,5 @@ export function createTrail(G) {
     sacts = { csv: () => download('AT itinerary.csv', 'text/csv', toCSV(days)), close: closeSheet };
   }
 
-  return { next, fire, tick, refresh, reset, turn, focus, setup, packSheet, logbook, journal, planner, snapshot, note, ahead: ahead2, day, date, temp, season, sun, prog, dir, points, water, ask, done };
+  return { tapTown, openTown, next, fire, tick, refresh, reset, turn, focus, setup, packSheet, logbook, journal, planner, snapshot, note, ahead: ahead2, day, date, temp, season, sun, prog, dir, points, water, ask, done };
 }

@@ -108,7 +108,7 @@ export function buildDepot({ scene, sp, ci, groundH, pads, added }) {
   const hstand = { x: hsx, z: hsz, y: hy + 0.2, yaw: theta + Math.PI };
   const hview = { eye3: new THREE.Vector3(hex, hy + 2.2, hez), at3: new THREE.Vector3(hx, hy + 1.6, hz), eye1: new THREE.Vector3(hsx, hy + 1.9, hsz), at1: new THREE.Vector3(hx, hy + 1.7, hz) };
   const out = {
-    at, stand, view,
+    roots: [G, H], at, stand, view,
     focus(kind) { const h = kind === 'lodging'; out.stand = h ? hstand : stand; out.view = h ? hview : view; },
     tick(night) { for (const m of glows) m.emissiveIntensity = night * 2; },
     dispose() { scene.remove(G, H, steps); for (const g of [G, H, steps]) g.traverse((o) => { if (o.geometry) o.geometry.dispose(); }); }
@@ -164,7 +164,7 @@ export function buildShop({ scene, sp, ci, groundH, pads, added, name }) {
   const loc = (lx, lz) => { const c = Math.cos(theta), s = Math.sin(theta); return [fx + lx * c + lz * s, fz - lx * s + lz * c]; };
   const [sx, sz] = loc(0, 3.6), [ex, ez] = loc(1.4, 8.4), [tx, tz] = loc(0, 0);
   const out = {
-    at,
+    roots: [G], at,
     stand: { x: sx, z: sz, y: y0 - 0.1, yaw: Math.atan2(tx - sx, tz - sz) },
     view: { eye3: new THREE.Vector3(ex, y0 + 2.1, ez), at3: new THREE.Vector3((sx + tx) / 2, y0 + 1.5, (sz + tz) / 2), eye1: new THREE.Vector3(sx, y0 + 1.58, sz), at1: new THREE.Vector3(tx, y0 + 1.8, tz) },
     focus(kind, label) { draw.label = label; draw(kind); },

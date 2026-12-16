@@ -11,6 +11,7 @@ import { SITES, buildSite } from './landmarks.js';
 import { Post } from './post.js';
 import { makeFx, dress } from './fx.js';
 import { makeCreeks } from './creeks.js';
+import { makeLakes } from './lakes.js';
 import { makeWildlife } from './wildlife.js';
 import { makeAudio } from './audio.js';
 import { statsHTML, estimates, fmtHours } from './stats.js';
@@ -71,7 +72,7 @@ headlamp.position.set(0.1, 0.12, 0); camera.add(headlamp, headlamp.target); head
 scene.add(camera);
 const post = new Post(renderer);
 const audio = makeAudio();
-let world, trail, fx, creeks, wildlife, nightNow = 0, sunNow = { rise: 6.1, set: 20.4, high: 0.92 }, tempNow = 60, seasonNow = { bare: 0, fresh: 0, autumn: 0, snow: 0 };
+let world, trail, fx, creeks, lakes, wildlife, nightNow = 0, sunNow = { rise: 6.1, set: 20.4, high: 0.92 }, tempNow = 60, seasonNow = { bare: 0, fresh: 0, autumn: 0, snow: 0 };
 
 // drifting motes by day, fireflies by night
 const MOTES = 220, moteGeo = new THREE.BufferGeometry(), motePos = new Float32Array(MOTES * 3);
@@ -178,7 +179,7 @@ function rebase() {
   pads.length = 0;
   D.setFrame(S.s); world.reset(); buildPathIndex(S.s); world.setVistas(S.s);
   heading = dirAt(S.s);
-  passers?.reset(); creeks?.reset(); fx?.clear(); wildlife?.clear();
+  passers?.reset(); creeks?.reset(); lakes?.reset(); fx?.clear(); wildlife?.clear();
 }
 const sites = new Map();
 function ensureSites() {
@@ -576,8 +577,11 @@ $('view').addEventListener('pointerup', (e) => {
   touches.delete(e.pointerId); drag = null;
   // a quick tap on the shelter sign opens the shelter menu (sleep, cook, logbook...)
   const td = tapDown; tapDown = null;
-  if (!td || td.n > 1 || mode !== 'hike' || !active?.post || !started || performance.now() - td.t > 450 || Math.hypot(e.clientX - td.x, e.clientY - td.y) > 10) return;
+  if (!td || td.n > 1 || mode !== 'hike' || !started || performance.now() - td.t > 450 || Math.hypot(e.clientX - td.x, e.clientY - td.y) > 10) return;
   const r = $('view').getBoundingClientRect();
+  ray.setFromCamera(new THREE.Vector2(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1), camera);
+  { const te = trail.tapTown(ray); if (te) return trail.openTown(te); }          // tap a shop or the depot to open its menus
+  if (!active?.post) return;
   { const v = active.post.position.clone(); v.y += 1.3; v.project(camera);   // generous: a sign is small on a phone screen
     const px = (v.x + 1) / 2 * r.width + r.left, py = (1 - v.y) / 2 * r.height + r.top;
     if (v.z < 1 && v.z > -1 && Math.hypot(e.clientX - px, e.clientY - py) < Math.max(44, r.height * 0.07) && camera.position.distanceTo(active.post.position) < 80) return arrive(); }
@@ -927,7 +931,7 @@ function step(dt) {
   sweatNow = lerp(sweatNow, moving ? clamp(0.2 + Math.max(0, D.gradeAt(S.s) * dir()) * 3.5 + (running ? 0.4 : 0), 0, 1) * clamp((tempNow - 40) / 30, 0.3, 1) : 0, Math.min(1, dt * 0.04));
   if ((dressT -= dt) <= 0) { dressT = 0.4; if (player) dress(player, S.wet || 0, sweatNow); }
   fx.update(dt, t, { rainA, night, wet: S.wet || 0, tempF: tempNow, fog: fogNow, season: seasonNow, walking: moving, speed: curSpeed, headPos: headV, headDir: headD, third, S, heading: yawF, sunUp, open, bio: lastBio });
-  creeks.tick(dt, t, tempNow < 29 && seasonNow.snow > 0.3);
+  creeks.tick(dt, t, tempNow < 29 && seasonNow.snow > 0.3); if (started && mode !== 'title') lakes?.tick(S.s);
   wildlife.update(dt, t, { heading: yawF, night, rainA, open, season: seasonNow, bio: lastBio, walking: moving, hour: S.hour });
   const cr = creeks.nearest(camera.position.x, camera.position.z);
 
@@ -987,6 +991,7 @@ async function boot() {
     }
   });
   fx = makeFx({ scene, camera, groundH, audio, dotTex: T.dot });
+  lakes = makeLakes({ scene, D, groundH });
   creeks = makeCreeks({ scene, D, groundH, world, getS: () => S.s, getDir: () => dir(), points: trail.points.filter((e) => e.kind === 'water' && e.src === 'stream'), falls: D.META.vistas.filter(([, n]) => /falls|cascade/i.test(n || '')), dotTex: T.dot });
   wildlife = makeWildlife({ scene, camera, groundH });
   initDev({
@@ -1009,16 +1014,16 @@ async function boot() {
   if (S.hiked > 1) { $('go').textContent = `Continue at mile ${mile().toFixed(1)} (${S.mode === 'peaceful' ? 'peaceful walk' : 'real hike'})`; $('go').classList.remove('hidden'); $('goPeace').querySelector('b').textContent = '🌿 New Peaceful Walk'; $('goReal').querySelector('b').textContent = '🥾 New Real Hike'; }
   show('title');
   const begin = () => {
-    started = true; mode = 'hike'; show('title', false); show('hud'); advance.st = D.stateAt(mile()); heading = dirAt(S.s); warm(); drawProfile.dirty = true; hudT = 0; save();
+    goFull(); started = true; mode = 'hike'; show('title', false); show('hud'); advance.st = D.stateAt(mile()); heading = dirAt(S.s); warm(); drawProfile.dirty = true; hudT = 0; save();
     toast(S.hiked > 1 ? 'Back on the trail' : S.route === 'sobo' ? 'Mount Katahdin, Maine' : S.route === 'flip' ? 'Harpers Ferry, West Virginia' : 'Springer Mountain, Georgia', 'Tap Walk. Drag to look around, pinch or scroll to zoom.', 6);
   };
-  const kickoff = () => { audio.start(); if (matchMedia('(pointer: coarse)').matches && !document.fullscreenElement) toggleFull(); };
+  const kickoff = () => { audio.start(); };     // (full screen is asked for when the hike starts: asking on the title tap resized the page and ate the tap)
+  const goFull = () => { if (!TEST && matchMedia('(pointer: coarse)').matches && !document.fullscreenElement) toggleFull(); };
   $('go').onclick = () => { kickoff(); if (!TEST && !S.name && S.hiked < 1) trail.setup(() => { rebase(); begin(); }, { lockMode: null }); else begin(); };
   const fresh0 = (m) => {
     kickoff();
-    if (S.hiked > 1 && !TEST && !confirm('Start a new hike? Your saved hike will be replaced.')) return;
     if (S.hiked > 1) { const kept = { gear: S.gear, custom: S.custom, waterCap: S.waterCap, gearFx: S.gearFx, look: S.look }; forgetHome(); S = Object.assign(fresh(), kept); }
-    S.mode = m;
+    S.mode = m; $('go').classList.add('hidden');       // one tap: the plan sheet opens; the saved hike is only replaced when you press Start there
     if (TEST) { begin(); return; }
     trail.setup(() => { rebase(); begin(); }, { lockMode: m, mode: m });
   };
@@ -1027,7 +1032,7 @@ async function boot() {
     window.__game = {
       get shelter() { return active; }, get sites() { return sites; },
       world, probe: { nearest: (x, z, r) => { const t = nearest(x, z, r); return t && { x: t.x, z: t.z, s: t.s }; }, path: (s) => D.pathPos(s, {}), ground: groundH },
-      force: FORCE, atm: ATM, fx, creeks, wildlife, cine: { get k() { return cineK; }, input() { lastInput = t; }, idle() { lastInput = -99; } },
+      force: FORCE, atm: ATM, fx, creeks, get lakes() { return lakes; }, wildlife, cine: { get k() { return cineK; }, input() { lastInput = t; }, idle() { lastInput = -99; } },
       get S() { return S; }, cfg, renderer, camera, trail, setup() { trail.setup(() => { rebase(); warm(); mode = 'hike'; show('title', false); show('hud'); }); }, mode: () => mode, start() { $('go').onclick(); },
       at(mi, o = {}) {
         jump(mi * D.MI); S.hour = o.hour ?? 10; cfg.weather = o.weather ?? 'clear'; yawOff = o.yaw ?? 0; pitchOff = o.pitch ?? 0; fogNow = o.weather === 'fog' ? 0.85 : 0; rainA = o.weather === 'rain' ? 1 : 0; S.wet = o.weather === 'rain' || o.weather === 'wet' ? 1 : 0; mode = 'hike';
