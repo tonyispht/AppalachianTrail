@@ -3,7 +3,7 @@ import { zoneAt } from './places.js';
 import { noise2 } from './util.js';
 
 // open grassy summits and meadows, by published mile
-export const BALDS = [[0, 0.06], [112.9, 113.7], [186, 187.3], [254.2, 256.8], [327.2, 329.2], [383.5, 393.5], [400, 401.5],
+export const BALDS = [[112.9, 113.7], [186, 187.3], [254.2, 256.8], [327.2, 329.2], [383.5, 393.5], [400, 401.5],
   [495, 506], [569, 571], [714.1, 714.7], [818, 820.2], [1002.5, 1003], [1593, 1593.5], [1982, 1984.5]];
 export function isBald(mi) { for (const [a, b] of BALDS) if (mi >= a && mi <= b) return true; return false; }
 
