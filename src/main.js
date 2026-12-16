@@ -561,7 +561,18 @@ $('view').addEventListener('pointermove', (e) => {
   lastInput = t; yawOff -= (e.clientX - drag[0]) * 0.0048; pitchOff = clamp(pitchOff - (e.clientY - drag[1]) * 0.0035, -0.9, 0.9);
   drag = [e.clientX, e.clientY];
 });
-$('view').addEventListener('pointerup', (e) => { touches.delete(e.pointerId); drag = null; });
+let tapDown = null; const ray = new THREE.Raycaster();
+$('view').addEventListener('pointerdown', (e) => { tapDown = { x: e.clientX, y: e.clientY, t: performance.now(), n: touches.size }; });
+$('view').addEventListener('pointerup', (e) => {
+  touches.delete(e.pointerId); drag = null;
+  // a quick tap on the shelter sign opens the shelter menu (sleep, cook, logbook...)
+  const td = tapDown; tapDown = null;
+  if (!td || td.n > 1 || mode !== 'hike' || !active?.post || !started || performance.now() - td.t > 450 || Math.hypot(e.clientX - td.x, e.clientY - td.y) > 10) return;
+  const r = $('view').getBoundingClientRect();
+  ray.setFromCamera(new THREE.Vector2(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1), camera);
+  active.post.updateMatrixWorld(true);
+  if (ray.intersectObject(active.post, true).length) arrive();
+});
 $('view').addEventListener('pointercancel', (e) => { touches.delete(e.pointerId); drag = null; });
 $('view').addEventListener('dblclick', () => { yawOff = pitchOff = 0; });
 const keys = {};
