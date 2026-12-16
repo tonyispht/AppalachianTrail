@@ -43,7 +43,7 @@ const SHELTERS = D.META.shelters;
 /* ---------- saved hike ---------- */
 const fresh = () => ({ s: 0, hiked: 0, walkSec: 0, hikerSec: 0, restSec: 0, up: 0, down: 0, nights: 0, meals: 0, visited: [], done: {}, energy: 100, hour: 7.6, day: 1, wet: 0,
   name: '', route: 'nobo', leg: 1, back: false, retraced: 0, start: J.DEFAULT_START.nobo, mpd: 16, gear: null, custom: [], waterCap: 3, gearFx: true, sick: 0, water: 3, food: 8, blisters: 0, moleskin: 0, kits: 2, zeros: 0, met: {}, past: {}, journal: [], logs: {}, look: null, mode: 'challenge', type: 'hiker', cash: 1500, cash0: 1500, fktStop: 0, fkt: null, bw: 0, bw0: 0, bwT: null, bwFood: 0, bonusKcal: 0, bwShown: 0, bwMark: 0, dog: null, dogOut: false });
-let S = fresh(), started = false;
+let S = fresh(), started = false, townScene = null;
 const cfg = { pace: 1, hs: 1, quality: matchMedia('(pointer: coarse)').matches ? 'med' : 'high', weather: 'auto', dayLen: 24, hpd: 8, view: 'third', camDist: 2.7, cine: 1 };
 try {
   const v = JSON.parse(localStorage.getItem('at-hike-v1'));
@@ -785,13 +785,15 @@ function step(dt) {
   }
   // ease the view forward again while walking
   if (walking && !drag && Math.abs(yawOff) < 0.5) { yawOff *= 1 - Math.min(1, dt * 0.8); pitchOff *= 1 - Math.min(1, dt * 0.8); }
+  if (townScene && mode === 'hike') townScene = null;
   // you, and the camera behind you
   const third = cfg.view === 'third' && mode !== 'camp' && !!player;
   if (player) {
     const gy = groundH(P.x, P.z), moving = walking && mode === 'hike';
-    player.group.position.set(P.x, gy, P.z);
+    const TS = townScene?.stand;
+    player.group.position.set(TS ? TS.x : P.x, TS ? TS.y : gy, TS ? TS.z : P.z);
     const face = mode === 'event' && trail.focus();
-    const wantYaw = face ? Math.atan2(face.x - P.x, face.z - P.z) : heading + Math.PI;
+    const wantYaw = TS ? TS.yaw : face ? Math.atan2(face.x - P.x, face.z - P.z) : heading + Math.PI;
     playerYaw = playerYaw === null ? wantYaw : playerYaw + Math.atan2(Math.sin(wantYaw - playerYaw), Math.cos(wantYaw - playerYaw)) * Math.min(1, dt * 4);
     player.group.rotation.y = playerYaw;
     player.group.visible = third;
@@ -826,7 +828,12 @@ function step(dt) {
       else camera.rotation.set(pitch, yaw, 0, 'YXZ');
     }
   }
-  SEE.uSee.value = mode !== 'hike' ? -1 : third && player ? 1 : 0;   // -1 = off (inside a shelter you look around the whole interior) SEE.uSeeP.value.set(P.x, groundH(P.x, P.z) + 1.1, P.z);
+  SEE.uSee.value = mode !== 'hike' ? -1 : third && player ? 1 : 0;   // -1 = off (inside a shelter you look around the whole interior)
+  SEE.uSeeP.value.set(P.x, groundH(P.x, P.z) + 1.1, P.z);
+  if (townScene && mode !== 'hike') {                 // standing outside a shop: the depot/storefront camera
+    const V = townScene.view, f = cfg.view === 'first';
+    camera.position.copy(f ? V.eye1 : V.eye3); camera.lookAt(f ? V.at1 : V.at3);
+  }
   // cinematic shots: only in third person while walking and after the camera has been left alone for a while
   const cineWant = !!cfg.cine && third && mode === 'hike' && walking && !!player && t - lastInput > 14 && !drag;
   if (cineK === 0 && cineWant) { cinePos.copy(camera.position); cineLook.set(P.x, groundH(P.x, P.z) + player.height * 0.6, P.z); cineShot = -1; cineT = 99; cineFov = camera.fov; }
@@ -952,7 +959,7 @@ async function boot() {
   flakeMat.map = T.dot; flakeMat.size = 0.075;
   trail = createTrail({
     D, scene, world, toast, setWalking, save, passTime(h) { const x = S.hour + h; if (x >= 24) S.day++; S.hour = x % 24; },
-    get S() { return S; }, setMode(m) { mode = m; }, pace: () => cfg.pace, creator: (after) => creator(after), ensurePlayer: () => ensurePlayer(), rain: () => rainA, fog: () => fogNow, night: () => nightNow,
+    get S() { return S; }, townScene(t) { townScene = t; }, setMode(m) { mode = m; }, pace: () => cfg.pace, creator: (after) => creator(after), ensurePlayer: () => ensurePlayer(), rain: () => rainA, fog: () => fogNow, night: () => nightNow,
     capture() {                                        // draw a frame and shrink it for the journal
       post.render(scene, camera, farScene, farCam, nightNow);
       const src = renderer.domElement, c = document.createElement('canvas'), w = 360;

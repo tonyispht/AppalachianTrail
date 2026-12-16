@@ -21,7 +21,7 @@ export const TOWNS = {
   396: T('US 19E, Roan Mountain', 0.4, 'walk', ['hostel resupply (limited)'], [['The Appalachian Station at 19E', 35], ['Mountain Harbour Hiker Hostel', 35]], null),
   423: T('Dennis Cove Road, Hampton', 3.7, 'hitch', ['Dollar General', 'Brown’s Grocery'], [['Boots Off Hostel', 30], ['Kincora Hiking Hostel', 6], ['Black Bear Resort', 30]], null, { shuttle: true, name: 'Hampton' }),
   471: T('Main Street, Damascus', 0, 'trail', ['Dollar General', 'Damascus grocers'], [['The Place Hostel', 10], ['Woodchuck Hostel', 25], ['The Broken Fiddle Hostel', 25], ['Lady Di’s B&B', 70]], ['Mount Rogers Outfitters', 'also Sundog Outfitter and Adventure Damascus']),
-  520: T('Dickey Gap, VA 603', 2.6, 'hitch', ['Dollar General'], [['Troutdale Church Hostel', 0]], null, { shuttle: true }),
+  520: T('Dickey Gap, VA 603', 2.6, 'hitch', ['Troutdale Depot (resupply store)', 'Dollar General'], [['Troutdale Depot hostel, on the hill above the store', 25], ['Troutdale Church Hostel', 0]], null, { shuttle: true, name: 'Troutdale', depot: true }),
   535: T('VA 16, near Marion', 6, 'hitch', ['Food City', 'Walmart'], [['The Merry Inn Hiker Hostel', 30]], ['Marion Outdoors', 'in town'], { shuttle: true }),
   556: T('VA 610, Ceres', 0.3, 'walk', ['Quarter Way Inn resupply (full)'], [['Quarter Way Inn', 35]], null),
   592: T('VA 42, Bland', 3, 'hitch', ['Supermarket', 'Dollar General'], [['Big Walker Motel', 70]], null),

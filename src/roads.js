@@ -1,8 +1,9 @@
 // Real roads at trail crossings: a paved road with gravel shoulders and painted lines that runs across the trail,
 // a sign beside the trail, and the odd car going by. Built when you are about 250 m away, removed after you cross.
 import * as THREE from 'three';
-import { atmo } from './sky.js';
+import { atmo, ATM } from './sky.js';
 import { pads } from './world.js';
+import { buildDepot, buildShop } from './depot.js';
 
 let roadTex, signCache = new Map();
 function roadTexture() {
@@ -42,7 +43,7 @@ function car(color) {
   return g;
 }
 
-export function makeRoads({ scene, D, groundH, world, getS, getDir, crossText }) {
+export function makeRoads({ scene, D, groundH, world, getS, getDir, crossText, hasDepot }) {
   const live = new Map(), W = 9, STEP = 9, NSTEP = 20;      // each way: 20 steps of 9 m = 180 m of road
   const SMOOTH = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
   // Follow the hillside like a real mountain road: at each step choose the heading that keeps the road level
@@ -102,6 +103,7 @@ export function makeRoads({ scene, D, groundH, world, getS, getDir, crossText })
     } };
     const added = [bench, { x: p.x, z: p.z, y: p.y, r: 6 }];
     for (let i = 0; i < sp.length; i += 2) added.push({ x: sp[i].x, z: sp[i].z, y: sp[i].y, r: 6.5, clear: true });   // no trees on the road
+    const depot = hasDepot?.(e) === 'depot' ? buildDepot({ scene, sp, ci, groundH, pads, added }) : hasDepot?.(e) ? buildShop({ scene, sp, ci, groundH, pads, added, name: hasDepot(e) }) : null;     // the Troutdale Depot, or a storefront, stands beside this road
     for (const q of added) pads.push(q);
     world.reset();
     const P = D.pathPos(getS(), {}); world.update(P.x, P.z, getS(), 1); world.update(P.x, P.z, getS(), 25); world.compose(P.x, P.z);
@@ -127,14 +129,16 @@ export function makeRoads({ scene, D, groundH, world, getS, getDir, crossText })
     const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, 1.9, 6), atmo(new THREE.MeshStandardMaterial({ color: 0x6b6f73, roughness: 0.6 }))); pole.position.y = 0.95; post.add(pole);
     const face = new THREE.Mesh(new THREE.PlaneGeometry(0.9, 0.45), signMat(crossText(e))); face.position.set(0, 1.75, 0.05); post.add(face);
     scene.add(post);
-    return { mesh, post, added, cars: [], next: 3 + Math.random() * 6, p, curve, len };
+    return { mesh, post, added, depot, cars: [], next: 3 + Math.random() * 6, p, curve, len };
   }
   function drop(o) {
+    o.depot?.dispose();
     scene.remove(o.mesh, o.post); o.mesh.geometry.dispose();
     for (const c of o.cars) scene.remove(c.g);
     for (const q of o.added) { const i = pads.indexOf(q); if (i >= 0) pads.splice(i, 1); }
   }
   return {
+    depotOf: (e) => live.get(e)?.depot || null,
     tick(dt, points) {
       const s = getS(), d = getDir();
       for (const e of points) {
@@ -144,6 +148,7 @@ export function makeRoads({ scene, D, groundH, world, getS, getDir, crossText })
       }
       for (const [e, o] of live) {
         const near = Math.abs((e.s - s) * d) < 14;
+        o.depot?.tick(ATM.uNight.value);
         o.next -= dt;
         if (o.next <= 0 && !near && o.cars.length < 3) {
           const dirn = Math.random() < 0.5 ? 1 : -1, c = car(CAR[Math.floor(Math.random() * CAR.length)]);

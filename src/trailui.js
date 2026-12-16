@@ -184,7 +184,8 @@ export function createTrail(G) {
     const fmtMin = (m) => (m < 90 ? `${Math.round(m)} min` : `${(m / 60).toFixed(1)} hours`);
     const shuttleFee = Math.round(PRICE.shuttleBase + T.to * PRICE.shuttlePerMi);
     const foodPrice = [18, 15, 12][e.level], cap = FOOD_CAP[e.level];
-    let how = 'trail', ride = 0;
+    let how = 'trail', ride = 0, scn = null, lk = 'hub';
+    const look = (k, label) => scn?.focus?.(k, label);
     note(`Reached the road at ${T.cross}.`);
 
     /* getting to town */
@@ -213,6 +214,7 @@ export function createTrail(G) {
       else if (h === 'hitch') { G.passTime(0.1 + T.to / 40); note(`Hitched into ${name}${ride ? ` after ${Math.round(ride)} minutes of waiting` : ''}.`); }
       else if (h === 'shuttle') { G.passTime(0.1 + T.to / 35); note(`A hostel shuttle took me into ${name}.`); }
       else G.passTime(0.1);
+      scn = roads.depotOf(e); G.townScene?.(scn);
       hub(h === 'hitch' ? 'A kind driver gave you a lift.' : h === 'shuttle' ? 'The shuttle driver says to call when you are ready.' : '');
     }
 
@@ -220,25 +222,29 @@ export function createTrail(G) {
     const cashLine = () => (calmMode ? '' : ` · 💵 $${Math.round(st.cash ?? 0)}`);
     const stats = () => `<p>🥪 ${st.food.toFixed(1)} lb of ${cap} · 🎒 ${U.weight(st).toFixed(0)} lb · 🦶 ${Math.round(100 - st.blisters)}% · ⚡ ${Math.round(st.energy)}%${cashLine()}</p>`;
     function hub(msg) {
+      look(lk); lk = 'hub';
       ask('🏘️ ' + esc(name), `<p>${esc(T.cross)} · ${LEVEL[e.level]}.</p>${stats()}${msg ? `<p class="good">${msg}</p>` : ''}`, [
         ['🛒 Grocery store', () => grocery()],
-        [`🍔 Eat at a restaurant (${usd(PRICE.meal)})`, () => { if (!pay(PRICE.meal)) return hub('Not enough cash for a meal.'); st.energy = 100; st.meals++; st.bonusKcal = (st.bonusKcal || 0) + 1400; G.passTime(1); hub(T.treat === 'half-gallon' ? 'A burger, fries and a slice of pie.' : 'A burger, fries and most of a pie.'); }],
+        [`🍔 Eat at a restaurant (${usd(PRICE.meal)})`, () => { if (!pay(PRICE.meal)) return hub('Not enough cash for a meal.'); lk = 'meal'; st.energy = 100; st.meals++; st.bonusKcal = (st.bonusKcal || 0) + 1400; G.passTime(1); hub(T.treat === 'half-gallon' ? 'A burger, fries and a slice of pie.' : 'A burger, fries and most of a pie.'); }],
         ['🛏️ Hostel or motel', () => lodging()],
         ...(T.outfit ? [[`🏬 ${esc(T.outfit[0])}`, () => outfitter()]] : []),
         ['🥾 Back to the trail', leaveTown]
       ]);
     }
     function grocery(msg) {
+      look('grocery', T.groc[0]);
       const room = cap - st.food, days = [2, 4, 6].filter((d) => d * 2 <= room + 0.01);
       ask('🛒 ' + esc(T.groc[0]), `<p>${esc(T.groc.join(' · '))}</p>${e.level < 2 ? '<p><small>The shelves here are thin.</small></p>' : ''}${stats()}${msg ? `<p class="good">${msg}</p>` : ''}`, [
         ...days.map((d) => [`Buy ${d} days of food (${d * 2} lb, ${usd(d * foodPrice)})`, () => { if (!pay(d * foodPrice)) return grocery('Not enough cash for that much.'); st.food = Math.min(cap, st.food + d * 2); grocery(`${d} days of food in the bag.`); }]),
         ...(room < 1.9 ? [['Your food bag is full', () => grocery()]] : []),
         [`🩹 Moleskin and tape (${usd(PRICE.moleskin)})`, () => { if (!pay(PRICE.moleskin)) return grocery('Not enough cash.'); st.kits = Math.min(6, st.kits + 3); grocery('Three patches in the hip belt.'); }],
         ...(T.treat === 'half-gallon' ? [[`🍦 Half-gallon ice cream challenge (${usd(PRICE.ice * 3)})`, () => { if (!pay(PRICE.ice * 3)) return grocery('Not enough cash.'); st.bonusKcal = (st.bonusKcal || 0) + 4000; st.energy = Math.min(100, st.energy + 35); G.passTime(0.5); note('Finished the half-gallon ice cream challenge at Pine Grove Furnace.'); grocery('A half-gallon of ice cream, a wooden spoon and a long sit on the porch. Done.'); }]] : []),
+        ...(T.depot ? [[`🍩 Big bag of powdered donuts (${usd(PRICE.ice)})`, () => { if (!pay(PRICE.ice)) return grocery('Not enough cash.'); st.bonusKcal = (st.bonusKcal || 0) + 1500; st.energy = Math.min(100, st.energy + 12); G.passTime(0.2); grocery('A big bag of powdered donuts, eaten on the Depot porch. Sugar on your beard, a grin on your face.'); }]] : []),
         ['⬅️ Back', () => hub()]
       ]);
     }
     function lodging(msg) {
+      look('lodging', T.hostels[0]?.[0]);
       ask('🛏️ Where to sleep', `<p>${T.hostels.length ? 'Real places hikers stay here. Check before a real hike: hostels change hands often.' : 'Nothing to rent here. You can camp behind the store.'}</p>${stats()}${msg ? `<p class="good">${msg}</p>` : ''}`, [
         ...T.hostels.map(([n, price]) => [`${esc(n)} · ${usd(price)}`, () => stay(n, price)]),
         ...(T.hostels.length ? [] : [['⛺ Camp by the road (free, a light rest)', () => { st.nights++; st.energy = Math.min(100, st.energy + 55); G.passTime(8); st.day++; st.hour = 7.2; note(`Camped by the road near ${name}.`); hub('A quiet night. Not much rest, but it was free.'); }]]),
@@ -252,6 +258,7 @@ export function createTrail(G) {
       hub('Showered, laundry done, slept like a log. You feel almost human.');
     }
     function outfitter(msg) {
+      look('outfit', T.outfit?.[0]);
       const [shop, blurb] = T.outfit, s = [];
       const buy = (label, cost, fn, ok = true) => s.push([`${label} (${usd(cost)})`, () => { if (!ok) return outfitter('You already have that.'); if (!pay(cost)) return outfitter('Not enough cash.'); fn(); }]);
       buy('🩹 Moleskin and tape', 8, () => { st.kits = Math.min(6, st.kits + 3); outfitter('Three patches in the hip belt.'); });
@@ -267,6 +274,7 @@ export function createTrail(G) {
       ]);
     }
     function leaveTown() {
+      G.townScene?.(null);
       if (how === 'walk') { G.passTime(T.to / 3); if (!calmMode) { U.walk(st, T.to, 0, temp(), 0); st.energy = Math.max(0, st.energy - T.to * 3); } }
       else if (how === 'hitch') G.passTime(0.2 + T.to / 40);
       else if (how === 'shuttle') G.passTime(0.15 + T.to / 35);
@@ -384,7 +392,7 @@ export function createTrail(G) {
     }
     return best;
   }
-  const roads = makeRoads({ scene, D, groundH, world: G.world, getS: () => S().s, getDir: () => dir(), crossText: (e) => (TOWNS[e.m]?.cross || e.name).replace(/\s*·.*/, '') });
+  const roads = makeRoads({ scene, D, groundH, world: G.world, getS: () => S().s, getDir: () => dir(), crossText: (e) => (TOWNS[e.m]?.cross || e.name).replace(/\s*·.*/, ''), hasDepot: (e) => (TOWNS[e.m] ? (TOWNS[e.m].depot ? 'depot' : (TOWNS[e.m].name || e.name)) : null) });
   const roadPts = points.filter((e) => e.kind === 'town');
   function fire(e) { if (STANDOFF[e.kind]) S().past[key(e)] = 1; HANDLE[e.kind](e); }
 
