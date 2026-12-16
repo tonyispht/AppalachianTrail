@@ -254,10 +254,11 @@ export class Person {
     if (strapGeo) addSkinned(strapGeo, mat('standard', { color: new THREE.Color(pack.strap || '#24272b'), roughness: 0.85, normalMap: detailMap('mesh'), normalScale: new THREE.Vector2(0.4, 0.4), polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 }, null, 'straps'), 'straps');
     // hair and beard
     const hairF = W.region('hair', look, M), style = look.hair?.style || 'short', hl = look.hair?.len ?? 0.5;
-    const hairMat = mat('standard', { roughness: 0.55, alphaTest: 0.45, alphaToCoverage: true, side: THREE.DoubleSide, normalMap: detailMap('hair'), normalScale: new THREE.Vector2(0.5, 0.5) }, null, 'hair');
+    const hairMat = mat('standard', { roughness: 0.74, alphaTest: 0.45, alphaToCoverage: true, side: THREE.DoubleSide, normalMap: detailMap('hair'), normalScale: new THREE.Vector2(0.5, 0.5) }, null, 'hair');
     if (style !== 'bald') {
-      const ht = { buzz: 0.0015, short: 0.004 + hl * 0.008, medium: 0.008 + hl * 0.006, long: 0.009, ponytail: 0.006, braids: 0.006, bun: 0.006 }[style] ?? 0.006;
-      layer('hair', hairF, (i) => ht * (0.6 + 0.4 * W.smoothTop(NP0[i * 3 + 1] - M.L.skull.y)), W.hairPainter(look, M, hairF), hairMat, { smooth: 2, rim: false, see: true, alpha: true, margin: 0.004, res: Math.min(res, 512) });
+      const ht = { buzz: 0.0015, short: 0.004 + hl * 0.008, medium: 0.008 + hl * 0.006, long: 0.009, ponytail: 0.006, braids: 0.006, bun: 0.006, bob: 0.008, pigtails: 0.006, dreads: 0.007, topknot: 0.006, afro: 0.034 + hl * 0.026, curly: 0.014 + hl * 0.014, slick: 0.009 + hl * 0.008, mohawk: 0.03 + hl * 0.04 }[style] ?? 0.006;
+      const full = style === 'afro' || style === 'curly' || style === 'mohawk';
+      layer('hair', hairF, (i) => ht * (full ? 0.88 + 0.12 * W.smoothTop(NP0[i * 3 + 1] - M.L.skull.y) : 0.6 + 0.4 * W.smoothTop(NP0[i * 3 + 1] - M.L.skull.y)), W.hairPainter(look, M, hairF), hairMat, { smooth: full ? 5 : 2, rim: false, see: true, alpha: true, margin: 0.004, res: Math.min(res, 512) });
     }
     if (look.beard?.style && look.beard.style !== 'none' && look.beard.style !== 'stubble' && look.sex !== 'f') {
       const bf = W.region('beard', look, M), bl = look.beard.len ?? 0.4;
@@ -278,7 +279,7 @@ export class Person {
     // skin
     const tattoos = W.tattooPainters(look, M);
     const skinTex = canvasTex(paint(skinRes, W.skinPainter(look, M, tattoos)));
-    const skinMat = mat('physical', { map: skinTex, roughness: 0.5, normalMap: detailMap('skin'), normalScale: new THREE.Vector2(0.28, 0.28), sheen: 0.35, sheenRoughness: 0.45, sheenColor: new THREE.Color(0.55, 0.22, 0.16), specularIntensity: 0.45 }, skinShader, 'skin');
+    const skinMat = mat('physical', { map: skinTex, roughness: 0.66, normalMap: detailMap('skin'), normalScale: new THREE.Vector2(0.36, 0.36), sheen: 0.22, sheenRoughness: 0.6, sheenColor: new THREE.Color(0.5, 0.22, 0.16), specularIntensity: 0.22 }, skinShader, 'skin');
     const bg = new THREE.BufferGeometry(), NR = D.NR, bpos = new Float32Array(NR * 3), bnor = new Float32Array(NR * 3), bh = new Float32Array(NR), verts = Array.from(D.map);
     for (let r = 0; r < NR; r++) { const b = D.map[r]; for (let c = 0; c < 3; c++) { bpos[r * 3 + c] = P[b * 3 + c]; bnor[r * 3 + c] = N[b * 3 + c]; } bh[r] = hide[b]; }
     bg.setAttribute('position', new THREE.BufferAttribute(bpos, 3)); bg.setAttribute('normal', new THREE.BufferAttribute(bnor, 3));
@@ -288,6 +289,7 @@ export class Person {
     // eyes
     this.bones.head.add(eyes(D, P, look, this.piv.head));
     if (look.glasses?.style && look.glasses.style !== 'none') this.bones.head.add(shades(P, look, this.piv.head));
+    if (opts.lamp) { const L = headlampMesh(P, this.piv.head); this.bones.head.add(L.group); this.lampAim = L.aim; this.lampMat = L.lens; }
     // long hair, ponytails, braids and buns hang from the head
     const lay = this.lay = pack ? packLayout(pack, P, this.piv) : null;
     const extra = buildHair(look, P, this.piv, lay?.box, D);
@@ -341,6 +343,20 @@ function eyes(D, P, look, head) {
   const m = new THREE.Mesh(g, mat('physical', { map: eyeTexture(look.eyes || '#5b3b22'), alphaTest: 0.5, roughness: 0.25, clearcoat: 1, clearcoatRoughness: 0.05 }, null, 'eye'));
   m.name = 'eyes'; m.castShadow = false;
   return m;
+}
+
+/* ---------- headlamp: an elastic strap round the forehead with the lamp on the front ---------- */
+function headlampMesh(P, head) {
+  const eL = point(P, 'eye.L', new THREE.Vector3()), eR = point(P, 'eye.R', new THREE.Vector3()), grp = new THREE.Group();
+  const y = (eL.y + eR.y) / 2 + 0.055 - head.y, cz = eL.z - 0.075 - head.z;
+  const strapM = mat('standard', { color: 0x23262a, roughness: 0.9 }, null, 'lampstrap'), bodyM = mat('standard', { color: 0x30343a, roughness: 0.55 }, null, 'lampbody');
+  const lens = mat('standard', { color: 0xfff4d6, emissive: new THREE.Color(0xfff0c0), emissiveIntensity: 0, roughness: 0.3 }, null, 'lamplens');
+  const strap = new THREE.Mesh(new THREE.TorusGeometry(1, 0.1, 6, 36), strapM); strap.rotation.x = Math.PI / 2; strap.scale.set(0.1, 0.112, 0.1); strap.position.set(0, y, cz); grp.add(strap);
+  const lamp = new THREE.Group(); lamp.position.set(0, y, cz + 0.116); lamp.rotation.x = 0.12; grp.add(lamp);
+  const body = new THREE.Mesh(new THREE.BoxGeometry(0.046, 0.03, 0.026), bodyM); lamp.add(body);
+  const lensM = new THREE.Mesh(new THREE.CylinderGeometry(0.0115, 0.0115, 0.004, 16), lens); lensM.rotation.x = Math.PI / 2; lensM.position.z = 0.0135; lamp.add(lensM);
+  const aim = new THREE.Object3D(); aim.position.set(0, 0, 0.02); lamp.add(aim);
+  return { group: grp, aim, lens };
 }
 
 /* ---------- kilt: a pleated skirt that hangs from the waist to the knee, over bare legs ---------- */

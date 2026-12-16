@@ -69,10 +69,11 @@ export function region(kind, look, M) {
       };
     }
     case 'hair': {
-      const recede = look.sex === 'm' ? smooth(35, 75, look.age) * 0.02 : 0, bald = look.hair?.style === 'bald';
+      const hs = look.hair?.style, recede = look.sex === 'm' && hs !== 'afro' ? smooth(35, 75, look.age) * 0.02 : 0, bald = hs === 'bald';
       return (x, y, z, c) => {
         if (c !== 1 || bald) return -1;
         const { qx, qy, qz, th } = headQ(x, y, z, M), at = Math.abs(th);
+        if (hs === 'mohawk' && Math.abs(qx) > 0.03) return -1;
         if (Math.abs(qx) > 0.079 && qy < 0.02) return -1;
         // hairline height round the head: high at the forehead, down to the ears, low at the nape
         const side = look.sex === 'f' ? 0.095 : 0.075;
@@ -120,6 +121,8 @@ export function skinPainter(look, M, tattoos) {
     const n1 = fbm3(x * 9, y * 9, z * 9, 3), n2 = vnoise3(x * 60, y * 60, z * 60);
     const k = 0.93 + (n1 - 0.5) * 0.16 + (n2 - 0.5) * 0.05;
     o[0] *= k; o[1] *= k; o[2] *= k * 0.99;
+    if (c <= 3 && hash3(x * 1400, y * 1400, z * 1400) > 0.86) shade(o, o, 0.94);                       // pores
+    if (c <= 3) { const m = vnoise3(x * 25, y * 25, z * 25); o[0] *= 0.97 + m * 0.06; o[1] *= 1.01 - m * 0.04; }   // faint mottling
     // blood close to the surface
     let flush = 0;
     if (c === 1) {
@@ -151,10 +154,12 @@ export function skinPainter(look, M, tattoos) {
         if (front > -0.012) {
           if (r < 0.0175 && y > e.y - 0.004) shade(o, o, 0.86 - (1 - smooth(0.0125, 0.0165, r)) * (y > e.y + 0.001 ? 0.45 : 0.1));
           if (y < e.y - 0.006 && r < 0.022) shade(o, o, 0.95 - old * 0.06);
+          if (r < 0.0195 && r > 0.0152 && y > e.y - 0.002) shade(o, o, 0.62);                    // lash line
         }
         // crow's feet and a softer under-eye with age
         if (old > 0 && dx > 0.016 && dx < 0.03 && Math.abs(y - e.y) < 0.012) shade(o, o, 1 - old * 0.12 * Math.max(0, Math.sin((y - e.y + dx * 0.4) * 1400)));
       }
+      for (const sx of [-1, 1]) { const nd = Math.hypot(x - sx * 0.0085, (y - (L.nose.y - 0.0075)) * 1.3, (z - L.nose.z - 0.004) * 1.2); if (nd < 0.0042) shade(o, o, 0.5 + nd * 90); }   // nostrils
       // forehead lines, smile lines
       if (old > 0 && y > M.eyeY + 0.032 && y < M.eyeY + 0.06 && Math.abs(x) < 0.04 && z > L.skull.z + 0.05) shade(o, o, 1 - old * 0.1 * Math.max(0, Math.sin(y * 1100 + vnoise3(x * 40, 0, 0) * 3)) ** 4);
       const nl = Math.abs(Math.abs(x) - (0.02 + (L.nose.y - y) * 0.45));
@@ -399,10 +404,13 @@ export function hairPainter(look, M, f) {
     const v = f(x, y, z, T.ch[i]);
     const { qx, qy, qz } = headQ(x, y, z, M);
     const ang = Math.atan2(qx, qz), pol = Math.atan2(Math.hypot(qx, qz), qy);
-    const strand = vnoise3(ang * 70, pol * 4, 0) * 0.6 + vnoise3(ang * 210, pol * 9, 3) * 0.4;
-    const k = strand;
+    const hs = look.hair?.style, curl = hs === 'afro' || hs === 'curly';
+    const strand = curl ? vnoise3(x * 420, y * 420, z * 420) * 0.6 + vnoise3(x * 1100, y * 1100, z * 1100) * 0.4
+      : hs === 'slick' ? vnoise3(qx * 520, qy * 40, qz * 30) * 0.6 + vnoise3(qx * 1400, qy * 80, qz * 60) * 0.4
+      : vnoise3(ang * 70, pol * 4, 0) * 0.6 + vnoise3(ang * 210, pol * 9, 3) * 0.4;
+    const k = strand * (0.8 + 0.2 * smooth(-0.002, 0.012, v));                                      // roots a touch darker
     o[0] = dark[0] + (lite[0] - dark[0]) * k; o[1] = dark[1] + (lite[1] - dark[1]) * k; o[2] = dark[2] + (lite[2] - dark[2]) * k;
-    o[3] = 255 * clamp01(smooth(-0.004, 0.006, v) * (0.75 + strand * 0.5));
+    o[3] = 255 * clamp01(smooth(-0.004, 0.006, v) * (curl ? 0.55 + strand * 0.9 : 0.75 + strand * 0.5));
   };
 }
 export function beardPainter(look, M, f) {

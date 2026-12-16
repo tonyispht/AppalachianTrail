@@ -9,20 +9,21 @@ const strandCache = new Map();
 function strandMat(look, braid) {
   const col = hairColor(look), key = col.map(Math.round).join() + braid;
   if (strandCache.has(key)) return strandCache.get(key);
-  const W = 128, H = 256, c = document.createElement('canvas'); c.width = W; c.height = H;
+  const W = 256, H = 512, c = document.createElement('canvas'); c.width = W; c.height = H;
   const g = c.getContext('2d'), img = g.createImageData(W, H), d = img.data;
   let seed = 7; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
-  const lum = Array.from({ length: W }, () => 0.55 + rnd() * 0.6), tip = Array.from({ length: W }, () => 0.72 + rnd() * 0.28);
-  for (let x = 1; x < W - 1; x++) lum[x] = (lum[x - 1] + lum[x] * 2 + lum[x + 1]) / 4;
+  const lum = Array.from({ length: W }, () => 0.45 + rnd() * 0.75), tip = Array.from({ length: W }, () => 0.7 + rnd() * 0.3), ph = Array.from({ length: W }, () => rnd() * 6.28), hi = Array.from({ length: W }, () => (rnd() > 0.9 ? 1 : 0));
+  for (let x = 1; x < W - 1; x++) lum[x] = (lum[x - 1] + lum[x] * 2 + lum[x + 1]) / 4 * 0.5 + lum[x] * 0.5;
   for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
-    const k = (y * W + x) * 4, v = y / H, l = lum[x] * (0.85 + 0.15 * Math.sin(v * 40 + x));
+    const k = (y * W + x) * 4, v = y / H, root = 0.6 + 0.4 * Math.min(1, v * 6), l = lum[x] * root * (0.85 + 0.15 * Math.sin(v * 38 + ph[x])) * (1 + hi[x] * 0.35 * Math.sin(v * 9 + ph[x]) ** 2);
     const b = braid ? 0.75 + 0.25 * Math.abs(Math.sin((v * 22 + (x / W) * 2) * Math.PI)) : 1;
     d[k] = Math.min(255, col[0] * l * b); d[k + 1] = Math.min(255, col[1] * l * b); d[k + 2] = Math.min(255, col[2] * l * b);
-    d[k + 3] = v > tip[x] ? 0 : v > tip[x] - 0.08 ? 255 * (tip[x] - v) / 0.08 : 255;
+    const edge = x % 3 === 0 ? 0.6 : 1;                                                           // fine gaps between strands
+    d[k + 3] = (v > tip[x] ? 0 : v > tip[x] - 0.1 ? 255 * (tip[x] - v) / 0.1 : 255) * edge;
   }
   g.putImageData(img, 0, 0);
-  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = THREE.RepeatWrapping;
-  const m = atmo(new THREE.MeshStandardMaterial({ map: t, roughness: 0.5, alphaTest: 0.45, alphaToCoverage: true, side: THREE.DoubleSide }), 'strands');
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = THREE.RepeatWrapping; t.anisotropy = 4;
+  const m = atmo(new THREE.MeshPhysicalMaterial({ map: t, roughness: 0.74, sheen: 0.5, sheenRoughness: 0.55, sheenColor: new THREE.Color(`rgb(${col.map((x) => Math.min(255, Math.round(x * 0.5 + 90))).join(',')})`), alphaTest: 0.45, alphaToCoverage: true, side: THREE.DoubleSide }), 'strands');
   strandCache.set(key, m); return m;
 }
 
@@ -86,7 +87,7 @@ function tube(pts, radius, seg, uvRepeat = 2) {
 export function buildHair(look, P, piv, box, D) {
   const style = look.hair?.style || 'short', len = look.hair?.len ?? 0.5, out = [];
   const longBeard = ['long', 'wizard'].includes(look.beard?.style) && look.sex !== 'f';
-  if (!['medium', 'long', 'ponytail', 'braids', 'bun'].includes(style) && !longBeard) return out;
+  if (!['medium', 'long', 'ponytail', 'braids', 'bun', 'bob', 'pigtails', 'dreads', 'topknot'].includes(style) && !longBeard) return out;
   const eL = point(P, 'eye.L', new THREE.Vector3()), eR = point(P, 'eye.R', new THREE.Vector3()), top = point(P, 'top', new THREE.Vector3());
   const eyeY = (eL.y + eR.y) / 2, skull = new THREE.Vector3(0, eyeY + 0.025, eL.z - 0.075);
   const head = piv.head, hatted = look.hat?.kind && look.hat.kind !== 'none';
@@ -95,9 +96,9 @@ export function buildHair(look, P, piv, box, D) {
   const push = (margin) => (p) => coll(p, margin);
   const local = (g) => { g.translate(-head.x, -head.y, -head.z); return g; };
   const mat = strandMat(look, false);
-  if (style === 'medium' || style === 'long') {
+  if (style === 'medium' || style === 'long' || style === 'bob') {
     // a curtain of hair from ear to ear round the back of the head, in two layers
-    const L = style === 'long' ? 0.14 + len * 0.36 : 0.05 + len * 0.12, NC = 30, NK = Math.max(6, Math.round(L / 0.02));
+    const L = style === 'long' ? 0.14 + len * 0.36 : style === 'bob' ? 0.045 + len * 0.05 : 0.05 + len * 0.12, NC = 30, NK = Math.max(6, Math.round(L / 0.02));
     for (const [lay, inset] of [[0, 0], [1, 0.006]]) {
       const pos = [], uv = [], idx = [];
       for (let j = 0; j <= NC; j++) {
@@ -154,6 +155,30 @@ export function buildHair(look, P, piv, box, D) {
       const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(idx); g.computeVertexNormals();
       const m = new THREE.Mesh(local(g), bmat); m.castShadow = true; m.name = 'beard-hang'; out.push(m);
     }
+  }
+  if (style === 'pigtails') {
+    const L = 0.08 + len * 0.22, bandM = atmo(new THREE.MeshStandardMaterial({ color: 0xc23b6a, roughness: 0.6 }), 'band');
+    for (const sd of [-1, 1]) {
+      const th = sd * 1.42, y0 = skull.y + 0.03, r = headR(th, y0) + 0.002, root = new THREE.Vector3(Math.sin(th) * r, y0, skull.z + Math.cos(th) * r);
+      const pts = fall(root, new THREE.Vector3(sd * 0.7, -0.5, -0.15), L, push(0.034), 14, 0.7);
+      const g = tube(pts, (t) => 0.02 * (1 - t * 0.5) * (t < 0.1 ? 0.65 + t * 3.5 : 1) + 0.004, 12, 3);
+      out.push(Object.assign(new THREE.Mesh(local(g), mat), { name: 'pigtail', castShadow: true }));
+      const band = new THREE.Mesh(new THREE.TorusGeometry(0.014, 0.004, 6, 12), bandM); band.position.copy(pts[1]).sub(head); band.lookAt(pts[2].clone().sub(head)); out.push(band);
+    }
+  }
+  if (style === 'dreads') {
+    const bm = strandMat(look, true), N = 26; let sd = 11; const rnd = () => (sd = (sd * 16807) % 2147483647) / 2147483647;
+    for (let i = 0; i < N; i++) {
+      const th = Math.PI / 2 - 0.15 + (i % 13) / 12 * (Math.PI + 0.3), row = i < 13 ? 0 : 1, y0 = skull.y + (row ? 0.045 : -0.005) + (hatted ? -0.012 : 0), r = headR(th, y0) + 0.003;
+      const root = new THREE.Vector3(Math.sin(th) * r, y0, skull.z + Math.cos(th) * r);
+      const L = (0.12 + len * 0.3) * (0.82 + rnd() * 0.3), pts = fall(root, new THREE.Vector3(Math.sin(th) * 0.35, -0.6, Math.cos(th) * 0.35), L, push(0.03), 14, 0.78);
+      const g = tube(pts, (t) => 0.0085 * (1 + 0.18 * Math.sin(t * 40 + i)) * (t > 0.93 ? 0.5 : 1), 8, 2);
+      out.push(Object.assign(new THREE.Mesh(local(g), bm), { name: 'dread', castShadow: true }));
+    }
+  }
+  if (style === 'topknot') {
+    const y0 = skull.y + 0.082, g = new THREE.SphereGeometry(1, 18, 14); g.scale(0.034 + len * 0.012, 0.04 + len * 0.012, 0.034 + len * 0.012);
+    g.translate(0, y0 + 0.02, skull.z + 0.005); const m = new THREE.Mesh(local(g), strandMat(look, true)); m.castShadow = true; m.name = 'topknot'; out.push(m);
   }
   if (style === 'bun') {
     const y0 = hatted ? skull.y : skull.y + 0.05, r0 = headR(Math.PI, y0);

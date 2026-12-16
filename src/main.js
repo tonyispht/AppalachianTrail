@@ -62,6 +62,7 @@ const camera = new THREE.PerspectiveCamera(68, 1, 0.12, 3200), farCam = new THRE
 const lights = makeLights(scene), farLights = makeLights(farScene);
 farLights.sun.castShadow = false;
 farScene.add(makeSky());
+const lampP = new THREE.Vector3(), lampD = new THREE.Vector3();
 const headlamp = new THREE.SpotLight(0xfff0d0, 0, 34, 0.55, 0.55, 1.2);
 headlamp.position.set(0.1, 0.12, 0); camera.add(headlamp, headlamp.target); headlamp.target.position.set(0, -0.35, -4);
 scene.add(camera);
@@ -145,11 +146,11 @@ let player = null, playerKey = '', running = false, passers = null, camY = null,
 const playerSpec = () => { const pk = packFromGear(S, Gear), c = S.look?.pack || {}; return { ...pk, color: c.color || undefined, accent: c.accent || undefined }; };
 function ensurePlayer(force) {
   if (!S.look) S.look = defaultLook();
-  const spec = playerSpec(), key = JSON.stringify([S.look, spec, cfg.quality === 'low']);
+  const spec = playerSpec(), lamp = !Gear.lacks(S, 'lamp'), key = JSON.stringify([S.look, spec, cfg.quality === 'low', lamp]);
   if (!force && player && key === playerKey) return;
   playerKey = key;
   const old = player, low = cfg.quality === 'low';
-  player = new Person(S.look, { pack: spec, res: low ? 256 : 512, skinRes: low ? 512 : 1024 });
+  player = new Person(S.look, { pack: spec, lamp, res: low ? 256 : 512, skinRes: low ? 512 : 1024 });
   player.group.visible = false; scene.add(player.group);
   if (old) old.dispose();
 }
@@ -752,6 +753,13 @@ function step(dt) {
     playerYaw = playerYaw === null ? wantYaw : playerYaw + Math.atan2(Math.sin(wantYaw - playerYaw), Math.cos(wantYaw - playerYaw)) * Math.min(1, dt * 4);
     player.group.rotation.y = playerYaw;
     player.group.visible = third;
+    // the headlamp: on your forehead when you can see yourself, on the camera in first person
+    if (third && player.lampAim) {
+      if (headlamp.parent !== scene) scene.add(headlamp, headlamp.target);
+      player.group.updateMatrixWorld(true); player.lampAim.getWorldPosition(lampP); player.lampAim.getWorldDirection(lampD);
+      headlamp.position.copy(lampP); headlamp.target.position.copy(lampP).addScaledVector(lampD, 4);
+    } else if (headlamp.parent !== camera) { camera.add(headlamp, headlamp.target); headlamp.position.set(0.1, 0.12, 0); headlamp.target.position.set(0, -0.35, -4); }
+    if (player.lampMat) player.lampMat.emissiveIntensity = headlamp.intensity > 0.5 ? 6 : 0;
     if (third) player.update(dt, { speed: moving ? Math.min(curSpeed, 6) : 0, run: running && moving, grade: D.gradeAt(S.s) * dir(), load: clamp((U.weight(S) - 15) / 30, 0, 1), talk: mode === 'event' });
     if (third) {
       const yaw = heading + yawOff, pitch = clamp(-0.16 + pitchOff * 0.9, -1.15, 0.55), cp = Math.cos(pitch);

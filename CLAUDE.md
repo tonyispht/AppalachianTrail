@@ -77,3 +77,8 @@ hostels, groceries and outfitters is in `src/towns.js` (keyed by the town mile i
 
 - Hiker builds: creator has Export (downloads `hiker-build.json`, also copies it), Import (file) and Paste. `looks.js` `exportBuild`/`importBuild` validate every field against the creator lists. New hat `outdoor76` (AT gaiter) and pattern `grain`; beard `streak` adds a grey chin streak. Presets "Wrong Way" (hat `cowboy`, `look.glasses` shades), "K1tch3n Sink" (kilt bottom, `kitchensink` gear preset ~75 lb with `sink` custom items), "Grey Beard", "Walmart" and "Wingit & St Cloud" (new dog `cloud`, hat `headband`) in `presets.js`.
 - The in-game creator (🙂 button) also has the ready-made hikers row (`HIKER_PRESETS`) with an "Also take their trail dog" checkbox, so presets can be picked mid-hike (look only; gear and hike are untouched).
+
+## Hair, skin & headlamp (latest)
+- New hair styles: bob, pigtails, dreads, topknot, afro, curly, slick, mohawk (looks.js HAIR_STYLES; region/painter in wear.js, thickness in person.js, hanging geometry in hair.js).
+- Skin material is matte (low specular/sheen) to avoid the plastic night look; strands use a physical sheen material.
+- Headlamp: a strap+lamp model on the head (Person opts.lamp, lampAim/lampMat). In third person the SpotLight lives in the scene at the lamp; in first person it is re-parented to the camera.
