@@ -83,3 +83,6 @@ hostels, groceries and outfitters is in `src/towns.js` (keyed by the town mile i
 - Skin material is matte (low specular/sheen) to avoid the plastic night look; strands use a physical sheen material.
 - Headlamp: a strap+lamp model on the head (Person opts.lamp, lampAim/lampMat). In third person the SpotLight lives in the scene at the lamp; in first person it is re-parented to the camera.
 - Head gaze: main.js passes `gaze: [yaw, pitch]` (eased from yawOff/pitchOff, clamped ±1.3 rad / ±0.6 rad, hike mode only) to Person.update; anim.js splits it between neck and head, so the head-mounted headlamp points where the player looks.
+
+## Visitor counter (owner only)
+- src/visits.js: every visit POSTs to the AI Showcase worker (`/api/visit`, site `appalachian`; worker SITES must include it). Skipped when `adminKey` is in localStorage (same origin as the showcase owner page). Same-origin owner also gets a small "👁 N today 🔔" chip that polls `/api/admin/pulse` every 10s and chimes; regular visitors never see it. The numbers live on the showcase owner page (site filter "Appalachian Trail").

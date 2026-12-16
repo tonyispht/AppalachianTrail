@@ -29,6 +29,7 @@ import { defaultLook } from './people/looks.js';
 import { makePassers, GREETINGS } from './people/crowd.js';
 import { openCreator } from './people/creator.js';
 import B from '../data/blobs.js';
+import { countVisit, ownerChip } from './visits.js';
 
 const $ = (id) => document.getElementById(id);
 const TEST = /[?&#]test/.test(location.href);
@@ -896,6 +897,7 @@ function warm() {
 }
 
 async function boot() {
+  if (!TEST) { countVisit(); ownerChip(); }
   await D.loadData(B);
   await loadPeople(B.people);
   const T = makeTextures(await loadPhoto());
