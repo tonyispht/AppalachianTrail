@@ -792,9 +792,10 @@ function step(dt) {
   if (townScene && mode === 'hike') townScene = null;
   if (townWalk) {                                      // walking the road between the trail and a business
     const w = townWalk; w.d = Math.min(w.len, w.d + dt * 3.4);
-    let i = 1; while (i < w.c.length - 1 && w.c[i] < w.d) i++;
-    const a = w.p[i - 1], b = w.p[i], k = (w.d - w.c[i - 1]) / Math.max(0.001, w.c[i] - w.c[i - 1]), hx = b.x - a.x, hz = b.z - a.z;
-    w.cur = { x: a.x + hx * k, z: a.z + hz * k, y: a.y + (b.y - a.y) * k, yaw: Math.atan2(hx, hz) };
+    const at = (dd) => { let i = 1; while (i < w.c.length - 1 && w.c[i] < dd) i++; const a = w.p[i - 1], b = w.p[i], k = Math.min(1, Math.max(0, (dd - w.c[i - 1]) / Math.max(0.001, w.c[i] - w.c[i - 1]))); return { x: a.x + (b.x - a.x) * k, z: a.z + (b.z - a.z) * k, y: a.y + (b.y - a.y) * k }; };
+    const p0 = at(w.d), p1 = at(Math.min(w.len, w.d + 5)), want = Math.hypot(p1.x - p0.x, p1.z - p0.z) > 0.3 ? Math.atan2(p1.x - p0.x, p1.z - p0.z) : (w.yaw ?? 0);
+    w.yaw = w.yaw === undefined ? want : w.yaw + Math.atan2(Math.sin(want - w.yaw), Math.cos(want - w.yaw)) * Math.min(1, dt * 2.2);   // turn gently round the bends, never snap
+    w.cur = { x: p0.x, z: p0.z, y: p0.y, yaw: w.yaw };
     if (w.d >= w.len) { townWalk = null; w.cb(); }
   }
   // you, and the camera behind you

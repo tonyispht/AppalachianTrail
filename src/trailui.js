@@ -425,7 +425,7 @@ export function createTrail(G) {
   function tick(t, dt) {
     const s = S().s, d = dir();
     roads.tick(dt, roadPts);
-    for (const e of roadPts) { const k = key(e); if (S().past[k] && Math.abs(e.s - s) > 90) delete S().past[k]; }   // walk away and come back (or turn round) and the road stops you again
+    for (const e of roadPts) { const k = key(e); if (S().past[k] && Math.abs(e.s - s) > 26) delete S().past[k]; }   // walk away and come back (or turn round) and the road stops you again
     for (const e of points) {
       if (!STANDOFF[e.kind] || e.kind === 'town' || (calm() && SKIP_CALM.has(e.kind))) continue;
       const ahead = (e.s - s) * d;
