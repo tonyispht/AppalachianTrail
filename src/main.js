@@ -22,6 +22,7 @@ import { PRICE } from './towns.js';
 import { zoneAt } from './places.js';
 import { createTrail } from './trailui.js';
 import { initDev, forgetHome } from './dev.js';
+import { drawTrailMap } from './trailmap.js';
 import { clamp, lerp, smooth, noise2 } from './util.js';
 import { loadPeople } from './people/body.js';
 import { Person } from './people/person.js';
@@ -470,7 +471,7 @@ function finish() {
 
 /* ---------- interface ---------- */
 const clockText = (h) => { const m = Math.floor(h * 60), H = Math.floor(m / 60) % 24; return `${H % 12 || 12}:${String(m % 60).padStart(2, '0')} ${H < 12 ? 'am' : 'pm'}`; };
-function closeAll() { for (const id of ['menu', 'guide', 'statsBox', 'sheet', 'dev']) show(id, false); if (mode === 'finish') mode = 'hike'; }
+function closeAll() { for (const id of ['menu', 'guide', 'statsBox', 'mapBox', 'sheet', 'dev']) show(id, false); if (mode === 'finish') mode = 'hike'; }
 document.addEventListener('click', (e) => { if (e.target.hasAttribute?.('data-close')) closeAll(); });
 $('walk').onclick = () => { audio.start(); setWalking(!walking); };
 $('turn').onclick = () => { audio.start(); turnAround(); };
@@ -488,7 +489,15 @@ $('mile').onclick = () => { cfg.mini = !cfg.mini; $('hud').classList.toggle('min
 const paceLabel = () => { $('pace').textContent = (PACES.find((p) => p[0] === cfg.pace) || PACES[1])[0] + '×'; };
 $('pace').onclick = () => { const i = PACES.findIndex((p) => p[0] === cfg.pace); cfg.pace = PACES[(i + 1) % PACES.length][0]; paceLabel(); toast(PACES.find((p) => p[0] === cfg.pace)[1], 'walking speed', 2); save(); };
 const openStats = () => { $('statsBox').innerHTML = '<h2>Trail stats</h2>' + statsHTML(S, mile(), cfg.hpd, SHELTERS.length, trail.prog()) + '<div class="choices"><button data-close>Close</button></div>'; show('statsBox'); };
-$('statsBtn').onclick = () => { closeAll(); openStats(); };
+const openMap = () => {
+  closeAll();
+  const km = (D.META.total * D.MI - S.s) / D.MI, pct = (S.s / D.MI) / D.META.total * 100;
+  $('mapBox').innerHTML = `<h2>Trail map</h2><canvas id="mapCv"></canvas><p>Mile <b>${mile().toFixed(1)}</b> of ${D.META.total.toFixed(1)} · ${D.stateAt(mile())} · ${pct.toFixed(1)}% of the way${S.route === 'sobo' ? '' : ''}</p><p class="note">🟢 your walked route · 🔵 towns · 🔶 famous summits</p><div class="choices"><button id="mapStats">📊 Trail stats</button><button data-close>Close</button></div>`;
+  show('mapBox');
+  drawTrailMap($('mapCv'), { s: S.s, startS: J.startMile(S.route, D.META.total) * D.MI, shelters: SHELTERS, towns: trail.points.filter((p) => p.kind === 'town').map((p) => ({ m: p.m, name: p.name })), landmarks: D.META.landmarks, states: D.META.states });
+  $('mapStats').onclick = () => { closeAll(); openStats(); };
+};
+$('statsBtn').onclick = openMap;
 $('menuBtn').onclick = () => { closeAll(); $('time').value = S.hour; $('clockLabel').textContent = clockText(S.hour); show('menu'); };
 $('quality').onchange = (e) => { cfg.quality = e.target.value; applyQuality(); save(); };
 $('weather').onchange = (e) => { cfg.weather = e.target.value; save(); };
