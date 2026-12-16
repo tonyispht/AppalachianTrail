@@ -28,6 +28,8 @@ Bodies come from the [MakeHuman](http://www.makehumancommunity.org/) base mesh, 
 - **Shelters:** hang out by the fire with other hikers. Evenings are crowded and tents ring the shelter.
 - **Style:** Peaceful (no challenges, free everything) or Challenge. Hiker type Standard or FKT runner, timed against the records (40d 18h 5m supported, 54d 7h 48m unsupported).
 - **People:** many more clothes and patterns, long beards, and hair, beards and clothing that move.
+- **Finish:** reaching Katahdin (or Springer on a southbound hike) shows a shareable finish card with your summit view, trail name, days, miles, climb and journal photos. Share it from your phone or save the image.
+- **Loads fast, plays smooth:** a progress screen at start, and Auto graphics that pick a level for your device and lower it if play gets choppy (Menu › Graphics to choose your own).
 - **Challenges:** seasons and daylight that follow your start date, snow, black bears, moose and wrong turns.
 
 Town miles come from The Trek's resupply list. Water points come from the Georgia Appalachian Trail Club, the National Park Service (Shenandoah and A.T. bridges) and shelter sites. Where no public data exists for more than 9 miles, the game adds a trickle and labels it as not mapped. Hikers, logbook entries and encounter locations are invented. The scene is drawn 1.6 times taller than life so slopes read as they feel; on-screen elevation, grade and climb are true.

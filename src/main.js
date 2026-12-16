@@ -49,10 +49,11 @@ const SHELTERS = D.META.shelters;
 const fresh = () => ({ s: 0, hiked: 0, walkSec: 0, hikerSec: 0, restSec: 0, up: 0, down: 0, nights: 0, meals: 0, visited: [], done: {}, energy: 100, hour: 7.6, day: 1, wet: 0,
   name: '', route: 'nobo', leg: 1, back: false, retraced: 0, start: J.DEFAULT_START.nobo, mpd: 16, gear: null, custom: [], waterCap: 3, gearFx: true, sick: 0, water: 3, food: 8, blisters: 0, moleskin: 0, kits: 2, zeros: 0, met: {}, past: {}, journal: [], logs: {}, look: null, mode: 'challenge', type: 'hiker', cash: 1500, cash0: 1500, fktStop: 0, fkt: null, bw: 0, bw0: 0, bwT: null, bwFood: 0, bonusKcal: 0, bwShown: 0, bwMark: 0, dog: null, dogOut: false, boxes: {} });
 let S = fresh(), started = false, townScene = null, townWalk = null;
-const cfg = { pace: 1, hs: 1, quality: matchMedia('(pointer: coarse)').matches ? 'med' : 'high', weather: 'auto', dayLen: 24, hpd: 8, view: 'third', camDist: 2.7, cine: 1 };
+const cfg = { pace: 1, hs: 1, autoQ: true, quality: matchMedia('(pointer: coarse)').matches ? 'med' : 'high', weather: 'auto', dayLen: 24, hpd: 8, view: 'third', camDist: 2.7, cine: 1 };
+let hadQuality = false;
 try {
   const v = JSON.parse(localStorage.getItem('at-hike-v1'));
-  if (v) { S = Object.assign(fresh(), v.S); Object.assign(cfg, v.cfg); }
+  if (v) { S = Object.assign(fresh(), v.S); Object.assign(cfg, v.cfg); hadQuality = !!v.cfg?.quality; }
 } catch {}
 Gear.ensure(S);
 if (!PACES.some((p) => p[0] === cfg.pace)) cfg.pace = cfg.pace > 20 ? 20 : cfg.pace > 4 ? 10 : 2;
@@ -61,6 +62,36 @@ const save = () => { if (TEST || TRAILER) return; try { localStorage.setItem('at
 
 /* ---------- renderer and scenes ---------- */
 const renderer = new THREE.WebGLRenderer({ canvas: $('view'), antialias: false, powerPreference: 'high-performance', preserveDrawingBuffer: TEST });
+
+// First visit: pick graphics from what the device is (GPU name, cores, memory, touch). The frame loop then lowers it if play is choppy.
+function guessQuality() {
+  try {
+    const gl = renderer.getContext(), ext = gl.getExtension('WEBGL_debug_renderer_info'), gpu = ext ? String(gl.getParameter(ext.UNMASKED_RENDERER_WEBGL)) : '';
+    const coarse = matchMedia('(pointer: coarse)').matches, cores = navigator.hardwareConcurrency || 4, mem = navigator.deviceMemory || 4;
+    if (/swiftshader|llvmpipe|software|mali-(t\d+|g[2-5]\d\b|[2-4]\d\d\b)|adreno \(tm\) [1-5]\d\d|powervr|videocore/i.test(gpu)) return 'low';
+    if (cores <= 4 && mem <= 2) return 'low';
+    if (coarse) return cores >= 8 && mem >= 4 ? 'med' : cores <= 4 ? 'low' : 'med';
+    if (/intel.*(hd|uhd|iris)|radeon.*(vega|graphics)/i.test(gpu) && !/arc|iris xe max/i.test(gpu)) return 'med';
+    return cores <= 4 ? 'med' : 'high';
+  } catch { return cfg.quality; }
+}
+if (!hadQuality && !TEST && !TRAILER) cfg.quality = guessQuality();
+const QORDER = ['high', 'med', 'low'], perf = { n: 0, sum: 0, grace: 3, since: 99, slow: 0 };
+// watch real frame times while hiking; two slow windows in a row step the graphics down one level
+function watchPerf(dt) {
+  perf.since += dt;
+  if (TEST || TRAILER || !cfg.autoQ || !started || mode !== 'hike' || document.hidden || cfg.quality === 'low') { perf.n = perf.sum = 0; return; }
+  if (perf.grace > 0) { perf.grace -= dt; perf.n = perf.sum = 0; return; }
+  perf.n++; perf.sum += dt;
+  if (perf.sum < 4 && perf.n < 150) return;                 // a window is 4 real seconds (or 150 frames on a fast screen)
+  const fps = perf.n / perf.sum; perf.n = perf.sum = 0;
+  if (fps >= 27) { perf.slow = 0; return; }
+  if (++perf.slow < 2 || perf.since < 12) return;
+  perf.slow = 0; perf.since = 0; perf.grace = 3;
+  cfg.quality = QORDER[Math.min(2, QORDER.indexOf(cfg.quality) + 1)];
+  applyQuality(); save();
+  toast('Graphics lowered for smoother play', `now ${cfg.quality === 'low' ? 'Low' : 'Medium'} · change under Menu › Graphics`, 5);
+}
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFShadowMap;
 renderer.shadowMap.autoUpdate = false;
@@ -470,9 +501,82 @@ function finish() {
   const where = dir() > 0 ? 'Katahdin' : 'Springer Mountain';
   trail.note(`${S.name || 'I'} reached ${where}. 2,197.9 miles.`);
   const fktBlock = S.type === 'fkt' ? (() => { const h = fktHours(), d = h / 24; return `<p><b>FKT time: ${fmtDH(h)}</b>${S.mode === 'peaceful' ? ' (peaceful mode)' : ''}</p><p>${d < REC_SUP ? 'That beats the supported record of 40d 18h 5m (Tara Dower, 2024).' : d < REC_UNS ? 'The supported record is 40d 18h 5m (Tara Dower, 2024). You beat the unsupported record of 54d 7h 48m (Heather Anderson, 2015).' : 'The records are 40d 18h 5m supported and 54d 7h 48m unsupported.'}</p>`; })() : '';
-  $('statsBox').innerHTML = `<h2>${where}. You made it, ${S.name || 'hiker'}.</h2><p>2,197.9 miles, day ${trail.day()} on the trail.</p>` + fktBlock + statsHTML(S, mile(), cfg.hpd, SHELTERS.length, trail.prog()) + '<div class="choices"><a class="coffee" href="https://buymeacoffee.com/Tonyispht" target="_blank" rel="noopener">☕ Buy me a coffee</a><button data-close>Take in the view</button></div>';
+  $('statsBox').innerHTML = `<h2>🏔️ ${where}. You made it, ${S.name || 'hiker'}.</h2><p>2,197.9 miles, day ${trail.day()} on the trail.</p><img id="finCard" alt="Your finish card" style="min-height:120px"><div class="choices"><button data-card="share">📤 Share my finish card</button><button data-card="save">⬇️ Save the image</button></div>` + fktBlock + statsHTML(S, mile(), cfg.hpd, SHELTERS.length, trail.prog()) + '<div class="choices"><a class="coffee" href="https://buymeacoffee.com/Tonyispht" target="_blank" rel="noopener">☕ Buy me a coffee</a><button data-close>Take in the view</button></div>';
   show('statsBox');
+  finishCard(where).then((c) => { finCardCanvas = c; const im = $('finCard'); if (im) im.src = c.toDataURL('image/jpeg', 0.88); }).catch((e) => { const im = $('finCard'); if (im) im.remove(); document.querySelectorAll('[data-card]').forEach((b) => b.remove()); console.warn('finish card', e); });
 }
+/* ---------- finish card: a picture of the summit plus the numbers, to share ---------- */
+let finCardCanvas = null;
+const GAME_URL = 'https://tonyispht.github.io/AppalachianTrail/';
+function loadImg(src) { return new Promise((res) => { const i = new Image(); i.onload = () => res(i); i.onerror = () => res(null); i.src = src; }); }
+async function finishCard(where) {
+  const W = 1080, H = 1350, c = document.createElement('canvas'); c.width = W; c.height = H; const g = c.getContext('2d');
+  const rr = (x, y, w, h, r) => { g.beginPath(); g.roundRect ? g.roundRect(x, y, w, h, r) : g.rect(x, y, w, h); };
+  const bg = g.createLinearGradient(0, 0, 0, H); bg.addColorStop(0, '#1d3325'); bg.addColorStop(1, '#0b130e'); g.fillStyle = bg; g.fillRect(0, 0, W, H);
+  const HERO = 700;
+  try {                                                     // the view from the summit, as the game draws it right now
+    post.render(scene, camera, farScene, farCam, nightNow);
+    const src = renderer.domElement, k = Math.max(W / src.width, HERO / src.height), dw = src.width * k, dh = src.height * k;
+    g.save(); g.beginPath(); g.rect(0, 0, W, HERO); g.clip(); g.drawImage(src, (W - dw) / 2, (HERO - dh) / 2, dw, dh); g.restore();
+  } catch {}
+  const sh = g.createLinearGradient(0, HERO - 340, 0, HERO); sh.addColorStop(0, 'rgba(8,14,10,0)'); sh.addColorStop(1, 'rgba(8,14,10,.92)'); g.fillStyle = sh; g.fillRect(0, HERO - 340, W, 340);
+  g.textAlign = 'center'; g.shadowColor = 'rgba(0,0,0,.7)'; g.shadowBlur = 18;
+  const name = S.name || 'A hiker', route = S.route === 'sobo' ? 'Southbound' : S.route === 'flip' ? 'Flip-flop' : 'Northbound';
+  g.fillStyle = '#f4efdc'; g.font = '700 70px Georgia, serif'; g.fillText('I hiked the Appalachian Trail', W / 2, HERO - 120);
+  g.fillStyle = '#e0a560'; g.font = '600 38px Georgia, serif'; g.fillText(`${name} · ${route} · finished at ${where}`, W / 2, HERO - 56);
+  g.shadowBlur = 0;
+  const fkt = S.type === 'fkt', miles = S.hiked / D.MI;
+  const pet = S.dog ? petWords(S.dog.kind) : null;
+  const cells = [
+    [fkt ? fmtDH(fktHours()) : String(trail.day()), fkt ? 'FKT time' : 'days on trail'],
+    [miles.toFixed(0), 'miles walked'],
+    [Math.round(S.up * 3.28084).toLocaleString(), 'feet climbed'],
+    [String(S.nights), 'nights out'],
+    [`${S.visited.length}`, 'shelters reached'],
+    [fmtHours(S.walkSec / 3600).replace(' min', 'm').replace(' h ', 'h '), 'time walking']
+  ];
+  const cw = (W - 120) / 3, y0 = HERO + 40;
+  cells.forEach(([v, l], i) => {
+    const x = 60 + (i % 3) * cw, y = y0 + Math.floor(i / 3) * 128;
+    g.fillStyle = 'rgba(240,232,200,.07)'; rr(x + 8, y, cw - 16, 112, 18); g.fill();
+    g.fillStyle = '#f4efdc'; g.font = '700 50px Georgia, serif'; g.fillText(v, x + cw / 2, y + 62);
+    g.fillStyle = 'rgba(240,232,200,.65)'; g.font = '24px Georgia, serif'; g.fillText(l, x + cw / 2, y + 96);
+  });
+  // up to three of your own journal photos, or a line about the trail when there are none
+  let pics = [];
+  try {
+    const store = JSON.parse(localStorage.getItem('at-hike-photos')) || {}, have = S.journal.filter((e) => e.photo && store[e.photo]);
+    const pick = have.length <= 3 ? have : [have[0], have[Math.floor(have.length / 2)], have[have.length - 1]];
+    pics = (await Promise.all(pick.map((e) => loadImg(store[e.photo])))).filter(Boolean);
+  } catch {}
+  const py = y0 + 2 * 128 + 24, ph = 230;
+  if (pics.length) {
+    const pw = (W - 120 - (pics.length - 1) * 16) / pics.length;
+    pics.forEach((im, i) => {
+      const x = 60 + i * (pw + 16), k = Math.max(pw / im.width, ph / im.height);
+      g.save(); rr(x, py, pw, ph, 16); g.clip(); g.drawImage(im, x + (pw - im.width * k) / 2, py + (ph - im.height * k) / 2, im.width * k, im.height * k); g.restore();
+    });
+  } else {
+    g.fillStyle = 'rgba(240,232,200,.8)'; g.font = 'italic 34px Georgia, serif';
+    g.fillText('Springer Mountain to Katahdin', W / 2, py + 90); g.fillText('2,197.9 miles on foot', W / 2, py + 140);
+  }
+  g.fillStyle = 'rgba(240,232,200,.8)'; g.font = '27px Georgia, serif';
+  g.fillText(`${S.mode === 'peaceful' ? 'Peaceful Walk' : 'Real Hike'}${pet ? ` · with ${DOGS[S.dog.kind].name}` : ''}`, W / 2, H - 76);
+  g.fillStyle = '#8fcf8a'; g.font = '600 30px Georgia, serif'; g.fillText('Play it free: ' + GAME_URL.replace('https://', ''), W / 2, H - 32);
+  return c;
+}
+async function shareCard(how) {
+  if (!finCardCanvas) return;
+  const blob = await new Promise((r) => finCardCanvas.toBlob(r, 'image/png')); if (!blob) return;
+  const fname = `${(S.name || 'Hiker').replace(/[^\p{L}\p{N} ._-]/gu, '').trim() || 'Hiker'} AT finish.png`, file = new File([blob], fname, { type: 'image/png' });
+  if (how === 'share' && navigator.canShare?.({ files: [file] })) {
+    try { await navigator.share({ files: [file], title: 'I hiked the Appalachian Trail', text: `I walked the whole Appalachian Trail in this game. Play it free: ${GAME_URL}`, url: GAME_URL }); return; }
+    catch (e) { if (e.name === 'AbortError') return; }
+  }
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = fname; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+  if (how === 'share') toast('Saved to your downloads', 'this device cannot open the share sheet, so post the image yourself', 5);
+}
+document.addEventListener('click', (e) => { const b = e.target.closest?.('[data-card]'); if (b) shareCard(b.dataset.card); });
 
 /* ---------- interface ---------- */
 const clockText = (h) => { const m = Math.floor(h * 60), H = Math.floor(m / 60) % 24; return `${H % 12 || 12}:${String(m % 60).padStart(2, '0')} ${H < 12 ? 'am' : 'pm'}`; };
@@ -504,7 +608,7 @@ const openMap = () => {
 };
 $('statsBtn').onclick = openMap;
 $('menuBtn').onclick = () => { closeAll(); $('time').value = S.hour; $('clockLabel').textContent = clockText(S.hour); show('menu'); };
-$('quality').onchange = (e) => { cfg.quality = e.target.value; applyQuality(); save(); };
+$('quality').onchange = (e) => { const v = e.target.value; cfg.autoQ = v === 'auto'; cfg.quality = cfg.autoQ ? guessQuality() : v; perf.n = perf.sum = 0; perf.grace = 3; applyQuality(); save(); };
 $('weather').onchange = (e) => { cfg.weather = e.target.value; save(); };
 $('dayLen').onchange = (e) => { cfg.dayLen = +e.target.value; save(); };
 $('hpd').onchange = (e) => { cfg.hpd = +e.target.value; save(); };
@@ -696,8 +800,9 @@ let noRender = false;
 let t = 0, last = performance.now(), fogNow = 0;
 function frame(now) {
   if (!TEST) requestAnimationFrame(frame);
-  const dt = Math.min(0.06, Math.max(0, (now - last) / 1000)); last = now; t += dt;
+  const raw = Math.min(0.5, Math.max(0, (now - last) / 1000)), dt = Math.min(0.06, raw); last = now; t += dt;
   trailer?.tick();
+  watchPerf(raw);
   step(dt);
 }
 function step(dt) {
@@ -977,11 +1082,16 @@ function warm() {
   shadowT = 0;
 }
 
+const lp = async (pct, msg) => { $('loadBar').style.width = pct + '%'; $('loadMsg').textContent = msg; await new Promise((r) => setTimeout(r, 16)); };   // paint the bar between the heavy steps
 async function boot() {
   if (!TEST && !TRAILER) { countVisit(); ownerChip(); }
+  await lp(4, 'Reading the trail…');
   await D.loadData(B);
+  await lp(22, 'Meeting your fellow hikers…');
   await loadPeople(B.people);
+  await lp(40, 'Painting bark, rock and moss…');
   const T = makeTextures(await loadPhoto());
+  await lp(60, 'Growing the forest…');
   world = new World(scene, farScene, T);
   world.dot = T.dot;
   moteMat.map = T.dot; moteMat.needsUpdate = true;
@@ -1001,6 +1111,7 @@ async function boot() {
       return c.toDataURL('image/jpeg', 0.7);
     }
   });
+  await lp(78, 'Filling the shelters…');
   fx = makeFx({ scene, camera, groundH, audio, dotTex: T.dot });
   lakes = makeLakes({ scene, D, groundH });
   creeks = makeCreeks({ scene, D, groundH, world, getS: () => S.s, getDir: () => dir(), points: trail.points.filter((e) => e.kind === 'water' && e.src === 'stream'), falls: D.META.vistas.filter(([, n]) => /falls|cascade/i.test(n || '')), dotTex: T.dot });
@@ -1018,11 +1129,13 @@ async function boot() {
   D.setFrame(S.s); buildPathIndex(S.s); world.setVistas(S.s);
   if (TRAILER) { S = Object.assign(fresh(), { mode: 'peaceful', name: 'Hypno', look: JSON.parse(JSON.stringify(presetById('hypno').look)) }); Gear.preset(S, 'hypno'); cfg.cine = 0; cfg.view = 'third'; cfg.weather = 'clear'; }
   ensurePlayer(); passers = makePassers({ D, scene, groundH }); $('hud').classList.toggle('mini', !!cfg.mini); setView(cfg.view === 'first' ? 'first' : 'third');
-  $('quality').value = cfg.quality; $('cineSel').value = String(cfg.cine ? 1 : 0); $('weather').value = cfg.weather; $('dayLen').value = cfg.dayLen; $('hpd').value = cfg.hpd;
+  $('quality').value = cfg.autoQ ? 'auto' : cfg.quality; $('cineSel').value = String(cfg.cine ? 1 : 0); $('weather').value = cfg.weather; $('dayLen').value = cfg.dayLen; $('hpd').value = cfg.hpd;
   $('hsSel').innerHTML = HSPEEDS.map(([v, n]) => `<option value="${v}">${n}</option>`).join(''); $('hsSel').value = cfg.hs;
   paceLabel(); advance.st = D.stateAt(mile()); heading = dirAt(S.s);
+  await lp(92, 'Warming up the sun…');
   applyQuality(); warm();
-  $('loading').style.display = 'none';
+  await lp(100, 'Ready');
+  $('loading').classList.add('out'); setTimeout(() => { $('loading').style.display = 'none'; }, 650);
   if (S.hiked > 1) { $('go').textContent = `Continue at mile ${mile().toFixed(1)} (${S.mode === 'peaceful' ? 'peaceful walk' : 'real hike'})`; $('go').classList.remove('hidden'); $('goPeace').querySelector('b').textContent = '🌿 New Peaceful Walk'; $('goReal').querySelector('b').textContent = '🥾 New Real Hike'; }
   show('title');
   const begin = () => {
@@ -1067,7 +1180,7 @@ async function boot() {
       get trailer() { return trailer; },
       tscene(i) { trailer.setup(i); trailer.pose(i, 0); for (let k = 0; k < 6; k++) { t += 0.2; step(0.05); } shadowT = 0; step(0.0001); },
       tframe(i, ts, sim = 0.1) { trailer.pose(i, ts); noRender = true; t += sim; step(sim); noRender = false; shadowT = 0; step(0.0001); },
-      get dog() { return dog; }, walk(v) { setWalking(v); }, turn: turnAround, setRun: setRunning, view: setView, get player() { return player; }, get passers() { return passers; }, creator, ensurePlayer
+      get dog() { return dog; }, finish, finishCard, walk(v) { setWalking(v); }, turn: turnAround, setRun: setRunning, view: setView, get player() { return player; }, get passers() { return passers; }, creator, ensurePlayer
     };
     window.__booted = true;
     window.__ready = true;
