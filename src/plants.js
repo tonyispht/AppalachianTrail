@@ -148,6 +148,9 @@ export function makeSpecies() {
   conifer('fir', 8, 0.13, 1.8, 0.2);
   conifer('tallspruce', 17, 0.27, 2.2, 0.55);
   conifer('krumm', 1.8, 0.1, 1.2, 0.02);
+  conifer('hemlock', 13, 0.22, 2.1, 0.16);
+  conifer('whitepine', 21, 0.3, 2.7, 0.5);
+  conifer('pitchpine', 8.5, 0.2, 1.9, 0.28);
 
   // tall bare-trunked stand pole with dead twigs
   {

@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import * as D from './data.js';
 import { atmo, ATM } from './sky.js';
 import { biomeAt, isBald, rockiness } from './biome.js';
+import { sectionAt } from './sections.js';
 import { makeSpecies } from './plants.js';
 import { rng, hash2, noise2, clamp, lerp, smooth } from './util.js';
 
@@ -393,10 +394,12 @@ export function regionRock(mi) {
 /* ---------- the world ---------- */
 const CAP = { oak: 640, beech: 540, maple: 390, sapling: 1500, spruce: 620, fir: 620, tallspruce: 360, krumm: 260, pole: 520, rhodo: 420,
   laurel: 3000, azalea: 260, bush: 1600, greenrhodo: 2600, galax: 2600, evfern: 1800, fern: 4600, grass: 7600, herb: 4200, rock: 1600, mossrock: 420, stone: 1500,
-  log: 90, step: 260, root: 200, stick: 1400, blaze: 40, post: 30, trunk: 30, snag: 200, drygrass: 13000, birch: 420, slab: 900, bogboard: 500 };
+  log: 90, hemlock: 520, whitepine: 300, pitchpine: 360, step: 260, root: 200, stick: 1400, blaze: 40, post: 30, trunk: 30, snag: 200, drygrass: 13000, birch: 420, slab: 900, bogboard: 500 };
+const SPTINT = { hemlock: [0.6, 0.78, 0.62], whitepine: [0.8, 0.95, 0.92], pitchpine: [1.05, 1.0, 0.68] };
+const FOREST = new Set(['hardwood', 'laurel', 'rhodo', 'pine']);
 const SHADOWLESS = new Set(['grass', 'herb', 'drygrass', 'blaze', 'stick', 'galax']);
 export const CLEAR = { half: 1.1, low: 0.85, high: 2.9 };   // metres the walker needs free of branches
-const TALL = ['oak', 'beech', 'maple', 'birch', 'sapling', 'spruce', 'fir', 'tallspruce', 'krumm', 'rhodo', 'laurel', 'azalea', 'bush', 'greenrhodo', 'pole', 'snag'];
+const TALL = ['oak', 'beech', 'maple', 'birch', 'sapling', 'spruce', 'fir', 'tallspruce', 'krumm', 'rhodo', 'laurel', 'azalea', 'bush', 'greenrhodo', 'pole', 'snag', 'hemlock', 'whitepine', 'pitchpine'];
 const V3 = new THREE.Vector3(), M4 = new THREE.Matrix4(), Q = new THREE.Quaternion(), E = new THREE.Euler(), P3 = new THREE.Vector3(), S3 = new THREE.Vector3();
 
 export class World {
@@ -504,7 +507,7 @@ export class World {
     const gi = nearest(x0 + CH / 2, z0 + CH / 2, 170);
     const mid = gi ? gi.s / D.MI : this.playerMile;
     const lat = D.latOf(z0), y0 = groundH(x0 + CH / 2, z0 + CH / 2);
-    const bio = biomeAt(mid, D.trueY(gi ? gi.y : y0), lat), rk = rockiness(mid, bio);
+    const bio = biomeAt(mid, D.trueY(gi ? gi.y : y0), lat), sec0 = sectionAt(mid), rk = Math.min(1.5, rockiness(mid, bio) + (sec0.rock || 0));
     for (let j = 0; j < VN; j++) for (let i = 0; i < VN; i++) {
       const k = j * VN + i, x = x0 + i * step, z = z0 + j * step, h = groundH(x, z, info);
       P[k * 3] = x; P[k * 3 + 1] = h; P[k * 3 + 2] = z;
@@ -513,6 +516,7 @@ export class World {
       const slope = Math.hypot(hx, hz) / 1.5, n = noise2(x * 0.05, z * 0.05);
       let moss = bio === 'sprucefir' ? 0.74 : bio === 'rhodo' ? 0.34 : bio === 'pine' ? 0.5 : 0.08 + n * 0.4;
       let rock = smooth(0.75, 1.3, slope) * 0.8 + rk * 0.18, grass = 0;
+      moss = Math.max(0, Math.min(0.95, moss + (sec0.moss || 0)));
       if (bio === 'bald') { grass = 0.95; moss = 0.6; }
       if (bio === 'alpine') { rock = 0.55 + noise2(x * 0.11, z * 0.11) * 0.45; grass = 0.45; moss = 0.3; }
       if (info.d < 1.2) rock = rk * 0.6;
@@ -554,6 +558,7 @@ export class World {
       let a = items[name]; if (!a) a = items[name] = { m: [], c: [] };
       M4.compose(P3.set(x, y, z), Q.setFromEuler(E.set(rx, yaw, rz, 'YXZ')), S3.set(s, sy, s));
       for (let i = 0; i < 16; i++) a.m.push(M4.elements[i]);
+      if (!tint && SPTINT[name]) { const t = SPTINT[name], j = 0.9 + R() * 0.2; tint = [t[0] * j, t[1] * j, t[2] * j]; }
       if (tint) a.c.push(tint[0], tint[1], tint[2]);
       else { const h = R(); a.c.push(0.82 + h * 0.34, 0.86 + R() * 0.26, 0.8 + R() * 0.24); }
     };
@@ -619,6 +624,8 @@ export class World {
       TREES.hardwood = [['birch', 0.34], ['maple', 0.24], ['beech', 0.2], ['sapling', 0.18]];
       TREES.sprucefir = [['spruce', 0.3], ['fir', 0.34], ['tallspruce', 0.1], ['pole', 0.1], ['birch', 0.1]];
     }
+    const sec = sectionAt(mid);
+    if (sec.trees && FOREST.has(bio)) TREES[bio] = sec.trees;
     if (zone?.id === 'kuwohi') TREES.sprucefir = [['spruce', 0.3], ['fir', 0.36], ['snag', 0.24]];
     scatter(bio === 'pine' || bio === 'sprucefir' ? 3.4 : bio === 'ledge' ? 2.8 : open ? 6 : 4.2, (x, h, z, d, side, ps) => {
       if (d < 1.9 || R() > dens + 0.1) return;
@@ -639,12 +646,13 @@ export class World {
 
     // evergreens carry the winter woods: thickest in the south
     const lat = D.latOf(z0), south = lat < 38.5, middle = lat < 42;
-    if (bio === 'hardwood' && south) TREES.hardwood = [['spruce', 0.12], ...TREES.hardwood];
+    if (bio === 'hardwood' && south && !sec.trees) TREES.hardwood = [['spruce', 0.12], ...TREES.hardwood];
     const SHRUBS = {
       hardwood: south ? [['laurel', 0.34], ['greenrhodo', 0.3], ['bush', 0.12], ['sapling', 0.18]] : middle ? [['laurel', 0.26], ['bush', 0.28], ['sapling', 0.2]] : [['fir', 0.1], ['bush', 0.3], ['sapling', 0.2]], laurel: [['laurel', 0.58], ['bush', 0.2], ['sapling', 0.08]], rhodo: [['greenrhodo', 0.46], ['bush', 0.16], ['sapling', 0.1]],
       sprucefir: [['fir', 0.18], ['bush', 0.12]], pine: [['fir', 0.1], ['bush', 0.14]], bald: [['azalea', 0.26], ['bush', 0.12]], alpine: [['krumm', 0.07], ['bush', 0.04]],
       ledge: [['krumm', 0.16], ['bush', 0.03]], snow: []
     };
+    if (sec.shrubs && FOREST.has(bio)) SHRUBS[bio] = sec.shrubs;
     scatter(2.55, (x, h, z, d, side, ps) => {
       if (d < 1.5 || onPad(x, z, 1) || R() > dens || this.hidden(ps, d)) return;
       if (bio === 'bald' && noise2(x * 0.06, z * 0.06) < (d < 9 ? 0.4 : 0.6)) return;
@@ -675,6 +683,7 @@ export class World {
       bald: [['grass', 0.72], ['herb', 0.2]], alpine: [['grass', 0.16]],
       ledge: [['drygrass', 0.1]], snow: [['drygrass', 0.14]]
     };
+    if (sec.cover && FOREST.has(bio)) COVER[bio] = sec.cover;
     scatter(0.98, (x, h, z, d, side) => {
       if (d < 0.75 || onPad(x, z, 0)) return;
       const patch = noise2(x * 0.11 + 40, z * 0.11), r = R();
@@ -687,7 +696,7 @@ export class World {
       let n = pick(COVER[bio]); if (!n) return;
       if (d < 2.6 && (bio === 'hardwood' || bio === 'laurel') && R() < 0.5) n = 'grass';
       const s = (0.5 + R() * 0.75) * (d < 1.4 ? 0.55 : 1) * (open ? 0.62 : 1);
-      add(n, x, h - 0.02, z, R() * 7, n === 'drygrass' ? s * 1.3 : n === 'galax' || n === 'evfern' ? s * 1.5 : s, n === 'drygrass' ? s * 0.45 : n === 'galax' || n === 'evfern' ? s * 1.3 : s, 0, 0, n === 'drygrass' ? (bio === 'snow' ? [0.62, 0.55, 0.46] : [0.55, 0.52, 0.45]) : undefined);
+      add(n, x, h - 0.02, z, R() * 7, n === 'drygrass' ? s * 1.3 : n === 'galax' || n === 'evfern' ? s * 1.5 : s, n === 'drygrass' ? s * 0.45 : n === 'galax' || n === 'evfern' ? s * 1.3 : s, 0, 0, n === 'drygrass' ? (bio === 'snow' ? [0.62, 0.55, 0.46] : [0.55, 0.52, 0.45]) : n === 'herb' && sec.bloom && R() < 0.45 ? sec.bloom : undefined);
       if (n === 'fern' && d > 1.8 && d < 16) for (let i = 0; i < 1; i++) {
         const fx = x + (R() - 0.5) * 1.1, fz = z + (R() - 0.5) * 1.1, k = s * (0.45 + R() * 0.45);
         add('fern', fx, groundH(fx, fz) - 0.03, fz, R() * 7, k, k * (0.8 + R() * 0.4), (R() - 0.5) * 0.3, (R() - 0.5) * 0.3, [0.62 + R() * 0.3, 0.72 + R() * 0.2, 0.6]);

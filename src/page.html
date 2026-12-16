@@ -73,6 +73,11 @@ select,input[type=range]{font:inherit;background:#1c2c20;color:#f3efe2;border:1p
 #title h1{font:700 clamp(34px,9vw,70px)/1.02 Georgia,serif;margin:0;letter-spacing:.03em;text-shadow:0 2px 0 #6b4a20,0 4px 0 #4a3214,0 10px 30px #000}
 #title p{max-width:440px;text-shadow:0 1px 6px #000}
 #title .choices{width:min(280px,80vw)}
+#title .modes{display:flex;gap:10px;width:min(560px,94vw);margin:6px 0 10px}
+#title .modecard{flex:1;display:flex;flex-direction:column;gap:6px;text-align:left;padding:12px;border-radius:14px;min-height:150px;background:rgba(14,26,18,.78);border:2px solid rgba(240,232,200,.3);color:#f4efdc;font:inherit}
+#title .modecard b{font-size:17px}#title .modecard span{font-size:12.5px;line-height:1.35;opacity:.9}
+#title .modecard.peace{border-color:#8fcf8a}#title .modecard.real{border-color:#e0a560}
+@media (max-width:420px){#title .modes{flex-direction:column}#title .modecard{min-height:0}}
 #go{font-size:17px;font-weight:700;background:rgba(108,132,52,.9)}
 #loading{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;background:#14201a;z-index:10;text-align:center;padding:20px;font:18px Georgia,serif}
 #fade{position:fixed;inset:0;background:#050807;opacity:0;pointer-events:none;transition:opacity .9s;z-index:3}
@@ -91,6 +96,7 @@ select,input[type=range]{font:inherit;background:#1c2c20;color:#f3efe2;border:1p
 #ctrl button{padding:5px 8px;font-size:13px;min-width:0;background:rgba(14,26,18,.5)}
 #ctrl #walk{min-width:66px;padding:5px 10px}
 #devBtn{padding:3px 7px;font-size:12px;top:calc(env(safe-area-inset-top) + 92px);opacity:.7}
+#barLabel span:first-child,#barLabel span:last-child{display:none}#barLabel{justify-content:center;margin-bottom:0}#next{font-size:10.5px}
 #hud.mini #right,#hud.mini #next,#hud.mini #barLabel,#hud.mini #chips,#hud.mini #profile{display:none}
 #hud.mini #mile{font-size:17px}
 @media (max-width:420px){#ctrl{gap:3px}#ctrl button{padding:5px 6px;font-size:12.5px}#ctrl #walk{min-width:58px;padding:5px 8px}#chips span{font-size:10.5px;padding:1px 4px}}
@@ -167,7 +173,11 @@ select,input[type=range]{font:inherit;background:#1c2c20;color:#f3efe2;border:1p
 <div id="title" class="hidden">
   <h1>APPALACHIAN<br>TRAIL</h1>
   <p>2,197.9 miles from Springer Mountain, Georgia to Mount Katahdin, Maine. Real climbs, real shelters, real distances.</p>
-  <div class="choices"><button id="go">Start hiking</button></div>
+  <div class="modes">
+    <button id="goPeace" class="modecard peace"><b>🌿 Peaceful Walk</b><span>Just take in the trail. Nothing to manage: no hunger, thirst, blisters, bears or money worries. Visit shelters, towns, kitchens and campfires whenever you like, and skip them whenever you like.</span></button>
+    <button id="goReal" class="modecard real"><b>🥾 Real Hike</b><span>A true thru-hike. Carry food and water, look after your feet, budget your cash, and deal with weather, wildlife and long days on the trail.</span></button>
+  </div>
+  <div class="choices"><button id="go" class="hidden">Continue</button></div>
   <small class="ver">%VERSION%</small>
 </div>
 <div id="devTag">In development · %VERSION%</div>
