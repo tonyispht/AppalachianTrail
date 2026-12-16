@@ -4,6 +4,7 @@ import * as D from './data.js';
 import { atmo } from './sky.js';
 import { groundH, pads } from './world.js';
 import { rng } from './util.js';
+import * as LOG from '../data/logistics.json';
 
 export const isHut = (n) => /(Hut|Lodge|Cabin|Center|Hostel|Byrds Nest|Gray Knob|Crag Camp|The Place|State Park)/i.test(n);
 
@@ -205,7 +206,17 @@ const STRUCTURES = {
 };
 
 export function buildShelter(scene, W, sh, dir = 1) {   // dir: -1 when hiking southbound
-  const M = W.M, s = sh.m * D.MI, sc = Math.min(Math.max(s, 6), D.TOTAL_M - 6);
+  const M = W.M, s = sh.m * D.MI;
+  let sc = Math.min(Math.max(s, 6), D.TOTAL_M - 6);
+  // a road crossing runs 9 m wide across the trail: slide the shelter along the trail until it clears the road and its own yard
+  {
+    const st = styleOf(sh), clear = st === 'amchut' ? 28 : ['quarry', 'fontana', 'blood', 'cabin', 'smokies'].includes(st) ? 24 : 20;
+    for (let pass = 0; pass < 3; pass++) for (const [tm] of LOG.towns) {
+      const ts = tm * D.MI;
+      if (Math.abs(sc - ts) < clear) sc = ts + (sc >= ts ? clear : -clear);
+    }
+    sc = Math.min(Math.max(sc, 6), D.TOTAL_M - 6);
+  }
   const p = D.pathPos(sc, {}), a = D.pathPos(sc - 5, {}), b = D.pathPos(sc + 5, {});
   const L = Math.hypot(b.x - a.x, b.z - a.z) || 1, fx = (b.x - a.x) / L, fz = (b.z - a.z) / L;
   // put it on the flatter side of the trail
