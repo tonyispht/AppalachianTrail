@@ -142,6 +142,7 @@ const dir = () => J.dirOf(S);
 const shelterAhead = (back) => dir() > 0 ? SHELTERS.find((h) => h.m * D.MI > S.s - back) : [...SHELTERS].reverse().find((h) => h.m * D.MI < S.s + back);
 
 /* ---------- you, seen from behind ---------- */
+let gazeY = 0, gazeP = 0;
 let player = null, playerKey = '', running = false, passers = null, camY = null, shoulder = 0, playerYaw = null;
 const playerSpec = () => { const pk = packFromGear(S, Gear), c = S.look?.pack || {}; return { ...pk, color: c.color || undefined, accent: c.accent || undefined }; };
 function ensurePlayer(force) {
@@ -760,7 +761,10 @@ function step(dt) {
       headlamp.position.copy(lampP); headlamp.target.position.copy(lampP).addScaledVector(lampD, 4);
     } else if (headlamp.parent !== camera) { camera.add(headlamp, headlamp.target); headlamp.position.set(0.1, 0.12, 0); headlamp.target.position.set(0, -0.35, -4); }
     if (player.lampMat) player.lampMat.emissiveIntensity = headlamp.intensity > 0.5 ? 6 : 0;
-    if (third) player.update(dt, { speed: moving ? Math.min(curSpeed, 6) : 0, run: running && moving, grade: D.gradeAt(S.s) * dir(), load: clamp((U.weight(S) - 15) / 30, 0, 1), talk: mode === 'event' });
+    // the head follows where you look, up to a limit (about 75° sideways, 35° up or down)
+    const gwY = mode === 'hike' ? clamp(yawOff, -1.3, 1.3) : 0, gwP = mode === 'hike' ? clamp(pitchOff, -0.6, 0.6) : 0, gk = Math.min(1, dt * 7);
+    gazeY += (gwY - gazeY) * gk; gazeP += (gwP - gazeP) * gk;
+    if (third) player.update(dt, { gaze: [gazeY, gazeP], speed: moving ? Math.min(curSpeed, 6) : 0, run: running && moving, grade: D.gradeAt(S.s) * dir(), load: clamp((U.weight(S) - 15) / 30, 0, 1), talk: mode === 'event' });
     if (third) {
       const yaw = heading + yawOff, pitch = clamp(-0.16 + pitchOff * 0.9, -1.15, 0.55), cp = Math.cos(pitch);
       const ty = gy + player.height * 0.86;

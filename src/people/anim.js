@@ -100,8 +100,9 @@ export class Gait {
     B.chest.quaternion.setFromEuler(new THREE.Euler(idleB * 0.01, 2 * R * c2 * wM, 0, 'YXZ'));
     // the head stays level and looks about now and then
     this.look += ((st.lookAt ?? (Math.sin(this.t * 0.23) * 0.5 + Math.sin(this.t * 0.61)) * (1 - wM) * 0.45) - this.look) * Math.min(1, dt * 2);
-    B.neck.quaternion.setFromEuler(new THREE.Euler(-lean * 0.45, this.look * 0.4, 0, 'YXZ'));
-    B.head.quaternion.setFromEuler(new THREE.Euler(-lean * 0.45 + (st.talk ? Math.sin(this.t * 3.1) * 0.04 : 0), this.look * 0.6 - 4 * R * c2 * wM, 0, 'YXZ'));
+    const gy = st.gaze ? st.gaze[0] : 0, gp = st.gaze ? st.gaze[1] : 0;     // where the player is looking: yaw, pitch (up +)
+    B.neck.quaternion.setFromEuler(new THREE.Euler(-lean * 0.45 - gp * 0.4, this.look * 0.4 + gy * 0.45, 0, 'YXZ'));
+    B.head.quaternion.setFromEuler(new THREE.Euler(-lean * 0.45 + (st.talk ? Math.sin(this.t * 3.1) * 0.04 : 0) - gp * 0.6, this.look * 0.6 + gy * 0.55 - 4 * R * c2 * wM, 0, 'YXZ'));
     // arms swing against the legs; poles add a deliberate reach
     const poles = this.poles, swingAmp = (poles ? 0.75 : 0.6) * (1 - wR) + 1.0 * wR;
     for (const [s, off] of [['L', 0.5], ['R', 0]]) {

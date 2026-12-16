@@ -82,3 +82,4 @@ hostels, groceries and outfitters is in `src/towns.js` (keyed by the town mile i
 - New hair styles: bob, pigtails, dreads, topknot, afro, curly, slick, mohawk (looks.js HAIR_STYLES; region/painter in wear.js, thickness in person.js, hanging geometry in hair.js).
 - Skin material is matte (low specular/sheen) to avoid the plastic night look; strands use a physical sheen material.
 - Headlamp: a strap+lamp model on the head (Person opts.lamp, lampAim/lampMat). In third person the SpotLight lives in the scene at the lamp; in first person it is re-parented to the camera.
+- Head gaze: main.js passes `gaze: [yaw, pitch]` (eased from yawOff/pitchOff, clamped ±1.3 rad / ±0.6 rad, hike mode only) to Person.update; anim.js splits it between neck and head, so the head-mounted headlamp points where the player looks.
