@@ -101,6 +101,7 @@ export function importBuild(text) {
   const b = JSON.parse(JSON.stringify(base)), h = obj(src.hair), be = obj(src.beard), t = obj(src.top), bo = obj(src.bottom), sh = obj(src.shoes), ha = obj(src.hat), pk = obj(src.pack);
   const out = {
     ...b, v: 1, sex: src.sex === 'f' ? 'f' : 'm', age: num(src.age, 4, 95, b.age), cm: num(src.cm, 90, 215, b.cm), size: num(src.size, 0, 1, b.size), muscle: num(src.muscle, 0, 1, b.muscle),
+    bicep: num(src.bicep, -1, 1, 0), legs: num(src.legs, -1, 1, 0), chest: num(src.chest, -1, 1, 0), butt: num(src.butt, -1, 1, 0),
     face: Math.round(num(src.face, 0, 7, 0)), skin: hex(src.skin, b.skin), freckles: num(src.freckles, 0, 1, 0), eyes: hex(src.eyes, b.eyes),
     hair: { style: key(OLD_HAIR[h.style] || h.style, HAIR_STYLES, 'short'), len: num(h.len, 0, 1, 0.5), color: hex(h.color, '#3a2a1e'), grey: num(h.grey, 0, 1, 0) },
     beard: { style: key(be.style, BEARDS, 'none'), len: num(be.len, 0, 1, 0.4), streak: num(be.streak, 0, 1, 0) },

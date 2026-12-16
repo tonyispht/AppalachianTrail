@@ -191,7 +191,7 @@ export const TATTOO_SPOTS = {
   handL: { label: 'Back of left hand', c: 2, s: [0.1, 0.62], a: 0, w: 1.6 }, handR: { label: 'Back of right hand', c: 3, s: [0.1, 0.62], a: 0, w: 1.6 },
   neck: { label: 'Side of neck', c: 1, neck: true }
 };
-export const TATTOOS = { mountains: 'Mountains', compass: 'Compass', pine: 'Pine tree', paw: 'Bear paw', wave: 'Wave', moon: 'Moon and stars', rose: 'Rose', feather: 'Feather', band: 'Arm band', script: 'Wander' };
+export const TATTOOS = { mountains: 'Mountains', compass: 'Compass', pine: 'Pine tree', paw: 'Bear paw', wave: 'Wave', moon: 'Moon and stars', rose: 'Rose', feather: 'Feather', band: 'Arm band', script: 'Wander', spiral: 'Hypno spiral' };
 const inks = new Map();
 function inkMask(design) {
   if (inks.has(design)) return inks.get(design);
@@ -208,6 +208,7 @@ function inkMask(design) {
     case 'rose': g.lineWidth = 4; for (let k = 0; k < 4; k++) { g.beginPath(); g.arc(64, 46, 10 + k * 8, k, k + 4.2); g.stroke(); } P([[64, 82], [62, 124]]); g.stroke(); g.beginPath(); g.ellipse(46, 100, 14, 6, -0.5, 0, 7); g.fill(); g.beginPath(); g.ellipse(80, 108, 13, 6, 0.5, 0, 7); g.fill(); break;
     case 'feather': g.beginPath(); g.ellipse(64, 60, 20, 54, 0.3, 0, 7); g.fill(); g.globalCompositeOperation = 'destination-out'; g.lineWidth = 2; for (let k = 0; k < 9; k++) { P([[64 - 30, 20 + k * 11], [64 + 2 - k * 1.5, 30 + k * 10]]); g.stroke(); } g.globalCompositeOperation = 'source-over'; g.lineWidth = 3; P([[78, 8], [46, 124]]); g.stroke(); break;
     case 'band': g.fillRect(0, 44, R, 10); g.fillRect(0, 74, R, 10); for (let x = 0; x < R; x += 16) { P([[x, 56], [x + 8, 72], [x + 16, 56]]); g.stroke(); } break;
+    case 'spiral': g.lineWidth = 5; g.beginPath(); for (let k = 0; k <= 280; k++) { const t = (k / 280) * 6.5 * Math.PI, r = 3 + t * 2.75; k ? g.lineTo(64 + Math.cos(t) * r, 64 + Math.sin(t) * r) : g.moveTo(64 + Math.cos(t) * r, 64 + Math.sin(t) * r); } g.stroke(); break;
     case 'script': g.font = 'italic bold 34px Georgia, serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('Wander', 64, 64); break;
   }
   const d = g.getImageData(0, 0, R, R).data, a = new Uint8Array(R * R); for (let k = 0; k < R * R; k++) a[k] = d[k * 4 + 3];

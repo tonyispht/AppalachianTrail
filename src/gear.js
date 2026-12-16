@@ -39,6 +39,8 @@ export const PRESETS = {
   comfort: { name: 'All the comforts', water: 4, list: 'backpack:hauler shelter bag pad stove pot spoon knife:fixed filter:pump rain warm hat clothes camp poles lamp aid bear:can trowel map phone power camera notebook luxury' },
   kitchensink: { name: 'Kitchen sink', water: 5, list: 'backpack:hauler shelter bag pad stove pot:big spoon knife:fixed filter:pump rain warm hat clothes camp poles lamp aid bear:can trowel map phone power camera:mirrorless notebook luxury:chair',
     custom: [['Cast iron skillet', 96], ['Folding camp table', 64], ['Spare boots', 64], ['Books and board games', 48], ['Tool roll and repair kit', 56], ['Extra tarp and stakes', 40], ['Solar panel and cables', 40], ['Spare water jugs', 40], ['Cooking spices and condiments', 40]] },
+  hypno: { name: 'Hypno', water: 3, list: 'backpack shelter bag pad stove pot spoon knife filter rain warm hat clothes camp poles lamp aid bear trowel map phone power notebook',
+    custom: [['Swinging pocket watch', 4], ['Tiny laptop and charger', 40], ['Phone and mini tripod for filming', 12], ['Solar charger for late-night coding', 16]] },
   fkt: { name: 'FKT vest', water: 1.5, list: 'backpack:frameless filter:squeeze rain:jacket lamp phone' },
   empty: { name: 'Empty pack', water: 1, list: '' }
 };
