@@ -12,7 +12,7 @@ export const SITES = [
   { m: 200.0, kind: 'kuwohi', name: 'Kuwohi observation tower' },
   { m: 212.0, kind: 'bunion', name: 'Charlies Bunion' },
   { m: 255.4, kind: 'maxpatch', name: 'Max Patch' },
-  { m: 423.0, kind: 'bootsoff', name: 'Boots Off Hostel' },
+  // (the Boots Off Hostel model, kind 'bootsoff', is not placed on the trail: it is in town and you ride there)
   { m: 501.6, kind: 'ponies', name: 'Grayson Highlands ponies' },
   { m: 703.6, kind: 'tooth', name: "Dragon's Tooth" },
   { m: 714.42, kind: 'mcafee', name: 'McAfee Knob ledge' },
