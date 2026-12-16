@@ -79,19 +79,19 @@ const glitch = mk(fromLook('Trail veteran'), {
   tattoos: [['upperL', 'mountains'], ['forearmL', 'band'], ['upperR', 'compass'], ['forearmR', 'pine']].map(([at, design]) => ({ at, design, ink: '#3f5a78' }))
 });
 
-// Hypno: the game's developer. Wavy brown hair going grey, full beard, cobalt fleece, navy pants, green trail runners and pack, a hypnotic spiral tattooed on his left hand
+// Hypno: the game developer. Wavy brown hair, full beard, cobalt fleece, navy pants, green trail runners and pack
 const hypno = mk(fromLook('Trail veteran'), {
   cm: 183, sex: 'm', age: 45, size: 0.4, muscle: 1, face: 3, skin: '#d9a07c', freckles: 0, eyes: '#4f7a4a',
-  hair: { style: 'waves', len: 0.35, color: '#6a4a30', grey: 0.14 }, beard: { style: 'full', len: 0.54 },
+  hair: { style: 'waves', len: 0.35, color: '#6a4a30', grey: 0 }, beard: { style: 'full', len: 0.54 },
   top: { kind: 'fleece', color: '#2a50c0', accent: '#2340a0', pattern: 'none' },
   bottom: { kind: 'pants', color: '#2b3a52' },
   shoes: { kind: 'runners', color: '#3f5a45', accent: '#3a2c22' }, socks: '#2f3133', gaiters: false, gloves: false,
   hat: { kind: 'none', color: '#d8c9a0' }, bandana: null, pack: { color: '#3f5a45', accent: '#55583f' },
-  glasses: { style: 'none', lens: '#1f8fe0' }, bicep: 0.39, tattoos: [{ at: 'handL', design: 'spiral', ink: '#2b3f66' }]
+  glasses: { style: 'none', lens: '#1f8fe0' }, bicep: 0.39, tattoos: []
 });
 
 export const HIKER_PRESETS = [
-  { id: 'hypno', name: 'Hypno', blurb: 'The developer himself: wavy hair going grey, full beard, cobalt fleece and green trail runners, a hypnotic spiral inked on his left hand, and a pack with a swinging pocket watch and a tiny laptop for late-night coding. No dog, just him and the trail.', look: hypno, dog: 'none', gear: 'hypno' },
+  { id: 'hypno', name: 'Hypno', blurb: 'The developer himself: wavy brown hair, full beard, cobalt fleece and green trail runners, and a pack with a swinging pocket watch and a Steam Deck for coding by headlamp. He signs every logbook with a spiral. No dog, just him and the trail.', look: hypno, dog: 'none', gear: 'hypno' },
   { id: 'longbeard-ada', name: 'Corey & Ada', blurb: 'Bald, short grey beard, navy fleece, teal tropical shorts, white pack, poles. Ada the white shepherd walks with you.', look: longBeard, dog: 'ada' },
   { id: 'walmart', name: 'Walmart', blurb: 'Long beard with a grey streak, long hair, an Outdoor 76 Appalachian Trail gaiter, a wood-grain sun hoody, khaki pants and green trail runners.', look: walmart, dog: 'none' },
   { id: 'wingit', name: 'Wingit & St Cloud', blurb: 'Teal headband, grey beard, black tee, cream shorts and full tattoo sleeves, with St Cloud the golden retriever.', look: wingit, dog: 'cloud' },

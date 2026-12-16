@@ -31,11 +31,15 @@ const NOTES = ['Mice 1, my granola 0.', 'Water source is running well. Bless it.
   'Sunset from up the hill is worth the extra steps.', 'Day hikers gave me strawberries. I may cry.', 'Knees have filed a formal complaint.', 'Heard an owl all night. It had a lot to say.', 'Left half a fuel canister in the corner. Take it.',
   'Zero day tomorrow. Do not try to stop me.', 'Saw a bear down by the spring. Hang your food.', 'This shelter has the best picnic table in the state. I will not be taking questions.', 'Feet: bad. Views: good. Net: good.'];
 const AUTHORS = ['Sassafras', 'Old Boots', 'Hummingbird', 'Dr. Socks', 'Meander', 'Pickles', 'Snail Mail', 'Copperhead', 'Sweet Tea', 'Mountain Goat'];
+// the game developer signs every register with a spiral
+const HYPNO = ['You are doing better than you think. Keep walking.', 'Look into the spiral... you feel an overwhelming urge to drink some water.', 'Whoever reads this: you have excellent socks.', 'Every mile is a free trance. Breathe out slowly.', 'Warning: this shelter makes you sleep like a log. Side effects include pancakes.', 'Proud of you for being out here. Seriously.', 'When you read this, your pack gets 2 lb lighter. Results may vary.', 'The trail believes in you. So do I.', 'Coded half a game on a Steam Deck up here. Highly recommend.'];
 export function logbook(mile) {
   const k = Math.round(mile * 10), out = [];
   for (let i = 0; i < 3; i++) out.push({ n: AUTHORS[Math.floor(hash(k, i + 1) * AUTHORS.length)], t: NOTES[Math.floor(hash(k, i + 11) * NOTES.length)] });
   if (hash(k, 40) < 0.4) { const h = HIKERS[Math.floor(hash(k, 41) * HIKERS.length)]; out.push({ n: h.name, t: h.lines[Math.floor(hash(k, 42) * h.lines.length)] }); }
-  return out.filter((e, i) => out.findIndex((o) => o.t === e.t) === i);
+  const res = out.filter((e, i) => out.findIndex((o) => o.t === e.t) === i);
+  res.push({ n: 'Hypno 🌀', t: HYPNO[Math.floor(hash(k, 50) * HYPNO.length)] });
+  return res;
 }
 
 // encounters are tied to places, so each stretch of trail holds the same surprises on every visit
