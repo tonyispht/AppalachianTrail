@@ -20,7 +20,7 @@ a.coffee{display:block;text-align:center;text-decoration:none;color:#201a05;back
 #barLabel{display:flex;justify-content:space-between;font-size:11.5px;opacity:.92}
 #next{font-size:12.5px;margin-top:3px}
 #toast{z-index:11;position:fixed;left:50%;top:23%;transform:translateX(-50%);text-align:center;font:italic 21px Georgia,serif;text-shadow:0 2px 10px #000;pointer-events:none;transition:opacity 1s;width:90%}
-#whiteout{position:fixed;inset:0;z-index:2;pointer-events:none;opacity:0;background:radial-gradient(ellipse at center,rgba(232,240,250,.18) 0%,rgba(226,234,246,.62) 62%,rgba(236,243,252,.9) 100%)}
+#whiteout{position:fixed;inset:0;pointer-events:none;opacity:0;background:radial-gradient(ellipse at center,rgba(232,240,250,.18) 0%,rgba(226,234,246,.62) 62%,rgba(236,243,252,.9) 100%)}
 #toast small{display:block;font:13px system-ui,sans-serif;opacity:.85}
 #bottom{position:fixed;left:max(8px,env(safe-area-inset-left));right:max(8px,env(safe-area-inset-right));bottom:max(8px,env(safe-area-inset-bottom));display:flex;flex-direction:column;gap:7px;align-items:stretch;pointer-events:none}
 #bottom>*{pointer-events:auto}
@@ -133,6 +133,7 @@ select,input[type=range]{font:inherit;background:#1c2c20;color:#f3efe2;border:1p
 #finCard{width:100%;max-width:340px;border-radius:12px;display:block;margin:8px auto;box-shadow:0 6px 24px #0008}
 </style></head><body>
 <canvas id="view" aria-label="Hiking the Appalachian Trail"></canvas>
+<div id="whiteout"></div>
 <div id="fade"></div>
 <div id="hud" class="hidden">
   <div id="top">
@@ -148,7 +149,6 @@ select,input[type=range]{font:inherit;background:#1c2c20;color:#f3efe2;border:1p
     <div id="ctrl"><button id="walk">▶ Walk</button><button id="turn" title="Turn around" aria-label="Turn around">🔄</button><button id="runBtn" title="Run (R)" aria-label="Run">🏃</button><button id="pace"></button><button id="packBtn" title="Pack">🎒</button><button id="photoBtn" title="Take a photo">📷</button><button id="statsBtn" title="Map and stats" aria-label="Map">🗺️</button><button id="viewBtn" title="Camera (V)" aria-label="Switch camera">🎥</button><button id="menuBtn" title="Menu">☰</button></div>
   </div>
 </div>
-<div id="whiteout"></div>
 <div id="toast" style="opacity:0"></div>
 <div id="arrive" class="panel hidden"></div>
 <div id="camp" class="panel hidden"></div>
