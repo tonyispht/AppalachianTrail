@@ -162,7 +162,7 @@ export function buildPack(spec, lay, origin) {
   if (!spec || spec.kind === 'none') return g;
   const { w, h, d, front, bottom, k } = lay, kind = spec.kind;
   const [c0, c1] = PACK_COLORS[kind] || PACK_COLORS.frame, col = spec.color || c0, acc = spec.accent || c1;
-  const add = (geo, m, x, y, z, rx = 0, ry = 0, rz = 0) => { const o = new THREE.Mesh(geo, m); o.position.set(x, y, z); o.rotation.set(rx, ry, rz); o.castShadow = o.receiveShadow = true; for (const mm of [].concat(m)) if (mm.side !== THREE.DoubleSide) mm.shadowSide = THREE.BackSide; g.add(o); return o; };
+  const add = (geo, m, x, y, z, rx = 0, ry = 0, rz = 0) => { const o = new THREE.Mesh(geo, m); o.position.set(x, y, z); o.rotation.set(rx, ry, rz); o.castShadow = true; o.receiveShadow = false; for (const mm of [].concat(m)) if (mm.side !== THREE.DoubleSide) mm.shadowSide = THREE.BackSide; g.add(o); return o; };
   const M = packMat(col, acc, kind), dark = flat(acc, 0.9), webbing = flat('#1d1f22', 0.95);
   add(bagGeo(w, h, d, front, bottom, { taper: kind === 'frameless' ? 0.05 : 0.08 }), M, 0, 0, 0);
   const top = bottom + h, cz = front - d / 2;

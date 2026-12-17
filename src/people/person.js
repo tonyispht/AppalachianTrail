@@ -215,7 +215,7 @@ export class Person {
     const skeleton = this.skeleton = new THREE.Skeleton(bones);
     const meshes = this.meshes = [];
     const addSkinned = (geo, material, name, shadow = true) => {
-      const m = new THREE.SkinnedMesh(geo, material); m.name = name; m.bind(skeleton); m.castShadow = shadow; m.receiveShadow = true; m.frustumCulled = false;
+      const m = new THREE.SkinnedMesh(geo, material); m.name = name; m.bind(skeleton); m.castShadow = shadow; m.receiveShadow = false; m.frustumCulled = false;
       rig.add(m); meshes.push(m); return m;
     };
     // neutral features for each body vertex
@@ -313,7 +313,7 @@ export class Person {
     this.gait = new Gait(this);
     try { this.phys = new Physics(this, look); } catch (e) { console.warn('physics off', e); }
     tick('done');
-    this.group.traverse((o) => { if (o.isMesh) { o.castShadow = o.castShadow !== false; o.receiveShadow = true; for (const m of [].concat(o.material || [])) if (m.side !== THREE.DoubleSide) m.shadowSide = THREE.BackSide; } });
+    this.group.traverse((o) => { if (o.isMesh) { o.castShadow = o.castShadow !== false; o.receiveShadow = false; for (const m of [].concat(o.material || [])) if (m.side !== THREE.DoubleSide) m.shadowSide = THREE.BackSide; } });
   }
   update(dt, st) { this.gait.update(dt, st); if (this.phys) this.phys.update(dt, st || {}); }
   dispose() {
