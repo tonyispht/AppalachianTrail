@@ -119,10 +119,12 @@ const plain = new Map();
 const flat = (color, rough = 0.8, metal = 0) => { const k = color + ':' + rough + ':' + metal; if (!plain.has(k)) plain.set(k, atmo(new THREE.MeshStandardMaterial({ color, roughness: rough, metalness: metal }), 'gear')); return plain.get(k); };
 let meshMat = null;
 function netMat(color) {
+  // opaque: a dark base with the mesh lines drawn on it. (It used to be see-through alpha-tested thin lines, which aliased and flickered light/dark on every step.)
   const c = document.createElement('canvas'); c.width = c.height = 64; const g = c.getContext('2d');
-  g.strokeStyle = color; g.lineWidth = 1.6; for (let i = -64; i < 128; i += 8) { g.beginPath(); g.moveTo(i, 0); g.lineTo(i + 64, 64); g.stroke(); g.beginPath(); g.moveTo(i + 64, 0); g.lineTo(i, 64); g.stroke(); }
+  g.fillStyle = '#2a3033'; g.fillRect(0, 0, 64, 64);
+  g.strokeStyle = color; g.lineWidth = 2.6; for (let i = -64; i < 128; i += 8) { g.beginPath(); g.moveTo(i, 0); g.lineTo(i + 64, 64); g.stroke(); g.beginPath(); g.moveTo(i + 64, 0); g.lineTo(i, 64); g.stroke(); }
   const t = canvasTex(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(5, 6);
-  return atmo(new THREE.MeshStandardMaterial({ map: t, alphaTest: 0.4, side: THREE.DoubleSide, roughness: 0.8 }), 'net');
+  return atmo(new THREE.MeshStandardMaterial({ map: t, side: THREE.DoubleSide, roughness: 0.85 }), 'net');
 }
 
 // a soft, slightly bulging bag: rings of rounded rectangles stacked up the back
