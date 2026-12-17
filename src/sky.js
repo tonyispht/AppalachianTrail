@@ -11,12 +11,13 @@ export const ATM = {
   uFall: { value: 0 }, uFresh: { value: 0 }, uBare: { value: 0 }, uSnow: { value: 0 }, uBloom: { value: 0 }, uCloud: { value: 1 },
   // wind (strength 0..1, direction on the ground plane), lightning flash, rainbow, cloud shadows, valley cloud sea, leaf-gap light
   uWind: { value: 0.3 }, uWindDir: { value: new THREE.Vector2(0.8, 0.6) }, uFlash: { value: 0 }, uRainbow: { value: 0 },
-  uCloudSh: { value: 0 }, uInv: { value: 0 }, uInvY: { value: -9999 }, uDapple: { value: 0 }
+  uCloudSh: { value: 0 }, uInv: { value: 0 }, uInvY: { value: -9999 }, uDapple: { value: 0 },
+  uUltra: { value: 0 }       // 1 on the Ultra graphics setting: richer leaf light, sharper detail
 };
 
 export const SKY_GLSL = `
 uniform vec3 uSunDir, uSunCol, uHorizon, uZenith, uAir; uniform float uHaze, uMist, uMistY, uNight, uTime, uWet, uPool, uRain, uFall, uFresh, uBare, uSnow, uBloom, uCloud;
-uniform float uWind, uFlash, uRainbow, uCloudSh, uInv, uInvY, uDapple; uniform vec2 uWindDir;
+uniform float uWind, uFlash, uRainbow, uCloudSh, uInv, uInvY, uDapple, uUltra; uniform vec2 uWindDir;
 float cs_h(vec2 p){ return fract(sin(dot(p,vec2(127.1,311.7)))*43758.55); }
 float cs_n(vec2 p){ vec2 i=floor(p),f=fract(p); f=f*f*(3.-2.*f); return mix(mix(cs_h(i),cs_h(i+vec2(1,0)),f.x),mix(cs_h(i+vec2(0,1)),cs_h(i+vec2(1,1)),f.x),f.y); }
 float cloudField(vec2 p){ return cs_n(p)*0.62 + cs_n(p*2.3+7.1)*0.38; }
@@ -177,6 +178,14 @@ export function makeLights(scene) {
   sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.05; sun.shadow.radius = 2.2;
   scene.add(hemi, sun, sun.target);
   return { hemi, sun };
+}
+
+// sun shadow box + filtering per graphics level (Ultra: a wider box with a 4K map = finer texels, softer clean edges)
+export function tuneShadow(L, q) {
+  const sh = L.sun.shadow, e = q.shadowExt || 32;
+  Object.assign(sh.camera, { left: -e, right: e, top: e, bottom: -e });
+  sh.camera.updateProjectionMatrix();
+  sh.radius = q.ultra ? 1.7 : 2.2; sh.normalBias = q.ultra ? 0.032 : 0.05; sh.bias = q.ultra ? -0.0002 : -0.0004;
 }
 
 // hour 0..24, weather 0 (clear) .. 1 (fog)

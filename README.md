@@ -32,6 +32,7 @@ Bodies come from the [MakeHuman](http://www.makehumancommunity.org/) base mesh, 
 - **Trail legs:** in a Real Hike you get faster and less tired over your first ~350 miles.
 - **No backpack:** untick Backpack in your gear (or pick the No pack preset) to hike with a hip belt, one bottle and a few pounds of food.
 - **Finish:** reaching Katahdin (or Springer on a southbound hike) shows a shareable finish card with your summit view, trail name, days, miles, climb and journal photos. Share it from your phone or save the image.
+- **Ultra graphics** (Menu › Graphics › Ultra, for flagship phones and gaming PCs): volumetric fog with real light shafts between the trees, 4K sun shadows, denser lusher woods, finer terrain, sharper ambient occlusion and soft focus, a sun flare and warm light glowing through the leaves.
 - **Loads fast, plays smooth:** a progress screen at start, and Auto graphics that pick a level for your device and lower it if play gets choppy (Menu › Graphics to choose your own).
 - **Challenges:** seasons and daylight that follow your start date, snow, black bears, moose and wrong turns.
 

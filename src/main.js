@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import * as D from './data.js';
-import { ATM, SEE, makeSky, makeLights, applyTime } from './sky.js';
+import { ATM, SEE, makeSky, makeLights, applyTime, tuneShadow } from './sky.js';
 import { World, buildPathIndex, groundH, nearest, pads, QUALITY, uOpen } from './world.js';
 import { biomeAt, rockiness, BIOME_NAME } from './biome.js';
 import { makeTextures, loadPhoto } from './textures.js';
@@ -76,21 +76,34 @@ function guessQuality() {
   } catch { return cfg.quality; }
 }
 if (!hadQuality && !TEST && !TRAILER) cfg.quality = guessQuality();
-const QORDER = ['high', 'med', 'low'], perf = { n: 0, sum: 0, grace: 3, since: 99, slow: 0 };
-// watch real frame times while hiking; two slow windows in a row step the graphics down one level
+{ const qp = (location.href.match(/[?&#]q=(low|med|high|ultra)\b/) || [])[1]; if (qp) { cfg.quality = qp; cfg.autoQ = false; } }   // ?q=ultra forces a level (never saved over a menu choice until you change it)
+if (!QUALITY[cfg.quality]) cfg.quality = 'high';
+const QORDER = ['ultra', 'high', 'med', 'low'], QNAME = { ultra: 'Ultra', high: 'High', med: 'Medium', low: 'Low' }, perf = { n: 0, sum: 0, grace: 3, since: 99, slow: 0, fast: 0, warned: false };
+const tipSeen = () => { try { return !!localStorage.getItem('at-ultra-tip'); } catch { return true; } };
+// watch real frame times while hiking. Auto: two slow windows in a row step the graphics down one level, and a long run at full speed on High
+// earns a one-time hint about Ultra. A fixed Ultra choice is never changed behind your back: it only suggests High if it is choppy.
 function watchPerf(dt) {
   perf.since += dt;
-  if (TEST || TRAILER || !cfg.autoQ || !started || mode !== 'hike' || document.hidden || cfg.quality === 'low') { perf.n = perf.sum = 0; return; }
+  const ultraFixed = cfg.quality === 'ultra' && !cfg.autoQ, auto = cfg.autoQ && cfg.quality !== 'low', tip = cfg.autoQ && cfg.quality === 'high' && !tipSeen();
+  if (TEST || TRAILER || !started || mode !== 'hike' || document.hidden || !(auto || ultraFixed)) { perf.n = perf.sum = 0; return; }
   if (perf.grace > 0) { perf.grace -= dt; perf.n = perf.sum = 0; return; }
   perf.n++; perf.sum += dt;
   if (perf.sum < 4 && perf.n < 150) return;                 // a window is 4 real seconds (or 150 frames on a fast screen)
   const fps = perf.n / perf.sum; perf.n = perf.sum = 0;
+  if (tip) {
+    perf.fast = fps >= 57 ? perf.fast + 1 : 0;
+    if (perf.fast >= 5) { try { localStorage.setItem('at-ultra-tip', '1'); } catch {} perf.fast = 0; toast('Your device is running High at full speed', 'want it even prettier? Menu › Graphics › Ultra', 8); }
+  }
+  if (ultraFixed) {
+    if (fps < 24) { if (++perf.slow >= 2 && !perf.warned) { perf.warned = true; toast('Ultra is heavy for this device', 'for smoother play: Menu › Graphics › High', 7); } } else perf.slow = 0;
+    return;
+  }
   if (fps >= 27) { perf.slow = 0; return; }
   if (++perf.slow < 2 || perf.since < 12) return;
   perf.slow = 0; perf.since = 0; perf.grace = 3;
-  cfg.quality = QORDER[Math.min(2, QORDER.indexOf(cfg.quality) + 1)];
+  cfg.quality = QORDER[Math.min(3, QORDER.indexOf(cfg.quality) + 1)];
   applyQuality(); save();
-  toast('Graphics lowered for smoother play', `now ${cfg.quality === 'low' ? 'Low' : 'Medium'} · change under Menu › Graphics`, 5);
+  toast('Graphics lowered for smoother play', `now ${QNAME[cfg.quality]} · change under Menu › Graphics`, 5);
 }
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFShadowMap;
@@ -110,11 +123,12 @@ const audio = makeAudio();
 let world, trail, fx, creeks, lakes, wildlife, nightNow = 0, sunNow = { rise: 6.1, set: 20.4, high: 0.92 }, tempNow = 60, seasonNow = { bare: 0, fresh: 0, autumn: 0, snow: 0 };
 
 // drifting motes by day, fireflies by night
-const MOTES = 220, moteGeo = new THREE.BufferGeometry(), motePos = new Float32Array(MOTES * 3);
+const MOTES = 640, moteGeo = new THREE.BufferGeometry(), motePos = new Float32Array(MOTES * 3);
 for (let i = 0; i < MOTES * 3; i++) motePos[i] = Math.random() * 24 - 12;
 moteGeo.setAttribute('position', new THREE.BufferAttribute(motePos, 3));
 const moteMat = new THREE.PointsMaterial({ size: 0.035, color: 0xfff4c8, transparent: true, opacity: 0.6, depthWrite: false, blending: THREE.AdditiveBlending });
 const motes = new THREE.Points(moteGeo, moteMat); motes.frustumCulled = false; scene.add(motes);
+let moteN = 220; moteGeo.setDrawRange(0, moteN);   // Ultra shows 640 drifting motes (dust and pollen glinting in the light shafts)
 
 // rain streaks in a box that travels with the hiker
 const DROPS = 1500, rainPos = new Float32Array(DROPS * 6), drops = Array.from({ length: DROPS }, () => [Math.random() * 18 - 9, Math.random() * 11, Math.random() * 18 - 9, 8 + Math.random() * 3]);
@@ -153,9 +167,11 @@ const boggy = (m) => (m > 1353 && m < 1356) || (m > 1600 && m < 1750 && noise2(m
 let rainA = 0;
 
 function resize() {
-  const q = QUALITY[cfg.quality], pr = Math.min(window.devicePixelRatio || 1, q.pr), w = innerWidth, h = innerHeight;
+  const q = QUALITY[cfg.quality], w = innerWidth, h = innerHeight;
+  let pr = Math.min(window.devicePixelRatio || 1, q.pr);
+  if (q.ultra) pr = Math.max(1, Math.min(pr, Math.sqrt(4.6e6 / (w * h))));      // Ultra never draws more than ~4.6 megapixels (but never below native)
   renderer.setPixelRatio(pr); renderer.setSize(w, h, false);
-  post.setSize(Math.round(w * pr), Math.round(h * pr), q.msaa, cfg.quality !== 'low');
+  post.setSize(Math.round(w * pr), Math.round(h * pr), q.msaa, cfg.quality !== 'low', !!q.ultra);
   camera.aspect = farCam.aspect = w / h;
   camera.fov = farCam.fov = w < h ? 76 : 62;
   camera.updateProjectionMatrix(); farCam.updateProjectionMatrix();
@@ -167,6 +183,8 @@ function applyQuality() {
   const q = QUALITY[cfg.quality];
   lights.sun.shadow.mapSize.set(q.shadow, q.shadow);
   lights.sun.shadow.map?.dispose(); lights.sun.shadow.map = null;
+  tuneShadow(lights, q); ATM.uUltra.value = q.ultra ? 1 : 0; post.shadow = lights.sun.shadow;
+  moteN = q.ultra ? MOTES : 220; moteGeo.setDrawRange(0, moteN);
   world.setQuality(cfg.quality);
   resize();
 }
@@ -614,7 +632,7 @@ const openMap = () => {
 };
 $('statsBtn').onclick = openMap;
 $('menuBtn').onclick = () => { closeAll(); $('time').value = S.hour; $('clockLabel').textContent = clockText(S.hour); show('menu'); };
-$('quality').onchange = (e) => { const v = e.target.value; cfg.autoQ = v === 'auto'; cfg.quality = cfg.autoQ ? guessQuality() : v; perf.n = perf.sum = 0; perf.grace = 3; applyQuality(); save(); };
+$('quality').onchange = (e) => { const v = e.target.value; cfg.autoQ = v === 'auto'; cfg.quality = cfg.autoQ ? guessQuality() : v; perf.n = perf.sum = perf.slow = 0; perf.grace = 3; perf.warned = false; applyQuality(); save(); if (cfg.quality === 'ultra') toast('Ultra graphics', 'volumetric fog, light shafts, 4K shadows, denser woods · needs a powerful device', 6); };
 $('weather').onchange = (e) => { cfg.weather = e.target.value; save(); };
 $('dayLen').onchange = (e) => { cfg.dayLen = +e.target.value; save(); };
 $('hpd').onchange = (e) => { cfg.hpd = +e.target.value; save(); };
@@ -835,7 +853,7 @@ function step(dt) {
   ensureShelter(); ensureSites();
   const ele = P.y, lat = D.latAt(S.s), m = mile();
   lastBio = biomeAt(m, D.eleAt(S.s), lat);
-  world.update(P.x, P.z, S.s, 2);
+  world.update(P.x, P.z, S.s, QUALITY[cfg.quality].ultra ? 1 : 2);     // Ultra's chunks are bigger: stream one per frame so walking stays smooth
 
   // weather, season and light
   sunNow = trail.sun(); seasonNow = FORCE.season || trail.season(); tempNow = trail.temp(rainA);
@@ -1033,7 +1051,7 @@ function step(dt) {
   farLights.sun.position.copy(farLights.dir);
 
   // motes
-  for (let i = 0; i < MOTES; i++) {
+  for (let i = 0; i < moteN; i++) {
     const k = i * 3;
     motePos[k] += Math.sin(t * 0.7 + i) * dt * 0.25; motePos[k + 1] += Math.cos(t * 0.9 + i * 1.3) * dt * 0.18; motePos[k + 2] += Math.cos(t * 0.5 + i) * dt * 0.25;
     for (let a = 0; a < 3; a++) { const c = a === 0 ? camera.position.x : a === 1 ? camera.position.y : camera.position.z, r = a === 1 ? 3 : 12; let d = motePos[k + a] - c; if (d > r) motePos[k + a] -= r * 2; else if (d < -r) motePos[k + a] += r * 2; }
@@ -1059,7 +1077,7 @@ function step(dt) {
 
   // screen effects: glow, soft focus, lens drops, regional grade
   const PU = post.mat.uniforms;
-  PU.bloomAmt.value = cfg.quality === 'low' ? 0 : 0.3 + 0.3 * (1 - smooth(0.05, 0.3, sunUp)) * (1 - night) + night * 0.25 + (S.wet || 0) * 0.08;
+  PU.bloomAmt.value = (cfg.quality === 'low' ? 0 : 0.3 + 0.3 * (1 - smooth(0.05, 0.3, sunUp)) * (1 - night) + night * 0.25 + (S.wet || 0) * 0.08) * (QUALITY[cfg.quality].ultra ? 1.18 : 1);
   PU.flash.value = ATM.uFlash.value;
   gradeAt(m, gradeNow); PU.tint.value.set(gradeNow[0], gradeNow[1], gradeNow[2]); PU.sat.value = gradeNow[3]; PU.contrast.value = gradeNow[4];
   PU.clock.value = t;
@@ -1072,6 +1090,16 @@ function step(dt) {
   lensNow += (Math.min(1, lensT) - lensNow) * Math.min(1, dt * (lensT > lensNow ? 1.2 : 0.12)); PU.lens.value = lensNow;
 
   audio.tick(dt, { night, open: ['bald', 'alpine', 'ledge', 'snow'].includes(lastBio) ? 1 : 0, fire: !!active?.lit, t, rain: freezing ? 0 : rainA, gustA, windA, water: cr.level, fall: cr.cas ? 1 : 0 });
+  post.volOn = !!QUALITY[cfg.quality].ultra;
+  if (post.volOn) {                                               // Ultra: volumetric fog. Thin by day, thick and golden when the sun is low, thick in mist, calmer in the open and at night.
+    const V = post.volMat.uniforms, golden = 1 - smooth(0.04, 0.4, sunUp), woods = lastBio === 'sprucefir' || lastBio === 'rhodo' || lastBio === 'hardwood' || lastBio === 'laurel';
+    V.dens.value = (0.0032 + 0.0046 * golden * (1 - night) + fogNow * 0.012 + rainA * 0.003) * (1 - night * 0.55) * (open ? 0.6 : 1) * (woods ? 1.15 : 1);
+    V.baseY.value = groundH(P.x, P.z) - 1; V.hScale.value = 34 + fogNow * 40 + golden * 20; V.clock.value = t; V.wind.value.copy(ATM.uWindDir.value);
+    V.sunDir.value.copy(lights.dir);
+    const lc = lights.sun.color, hc = ATM.uHorizon.value, ak = 0.42 * (1 - night * 0.8) * (1 - rainA * 0.3);
+    V.sunCol.value.set(lc.r, lc.g, lc.b).multiplyScalar(lights.sun.intensity * 0.3 * (1 - fogNow * 0.5));
+    V.ambCol.value.set(hc.r, hc.g, hc.b).multiplyScalar(ak);
+  }
   if (!noRender) post.render(scene, camera, farScene, farCam, night);
 
   if ((toastT -= dt) <= 0) $('toast').style.opacity = 0;

@@ -8,11 +8,14 @@ import { sectionAt } from './sections.js';
 import { makeSpecies } from './plants.js';
 import { rng, hash2, noise2, clamp, lerp, smooth } from './util.js';
 
-const CH = 24, VN = 17, HALF_B = 1200, CELL_B = 12;
+const CH = 24, VN0 = 17, HALF_B = 1200, CELL_B = 12;
 export const QUALITY = {
   low: { r: 62, ground: 26, density: 0.6, imp: 0.45, shadow: 1024, pr: 0.85, msaa: 0 },
   med: { r: 84, ground: 40, density: 0.85, imp: 0.8, shadow: 2048, pr: 1.15, msaa: 4 },
-  high: { r: 108, ground: 56, density: 1, imp: 1, shadow: 2048, pr: 1.7, msaa: 4 }
+  high: { r: 108, ground: 56, density: 1, imp: 1, shadow: 2048, pr: 1.7, msaa: 4 },
+  // Ultra: for flagship phones and gaming PCs. Wider and denser woods (pack < 1 packs the scatter grids tighter), finer terrain mesh (vn),
+  // 4K sun shadows over a wider box, volumetric fog and light shafts, sharper AO and soft focus (see post.js), sun flare, richer leaf light.
+  ultra: { r: 132, ground: 84, density: 1.3, imp: 1.3, shadow: 4096, pr: 2.2, msaa: 4, ultra: true, vn: 25, pack: 0.86, shadowExt: 42 }
 };
 
 /* ---------- where is the trail? ---------- */
@@ -140,7 +143,10 @@ export function makeMaterials(T) {
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
         { vec3 sv = normalize((viewMatrix*vec4(uSunDir,0.0)).xyz);
           float back = pow(max(dot(-normalize(vViewPosition), sv),0.0),3.0);
-          totalEmissiveRadiance += diffuseColor.rgb*uSunCol*(1.0-uNight)*(0.04+back*0.6)*${glow.toFixed(2)}; }`);
+          totalEmissiveRadiance += diffuseColor.rgb*uSunCol*(1.0-uNight)*(0.04+back*0.6*(1.0+0.4*uUltra))*${glow.toFixed(2)};
+          // Ultra: sun through a leaf comes out warmer and greener (subsurface glow), with a soft fill from the bright sky
+          totalEmissiveRadiance += uUltra*diffuseColor.rgb*vec3(0.5,0.85,0.12)*uSunCol*(1.0-uNight)*back*0.34*${glow.toFixed(2)};
+          totalEmissiveRadiance += uUltra*diffuseColor.rgb*uHorizon*0.035*(1.0-uNight); }`);
   });
   const solid = (t, rough, ns, extra) => atmo(new THREE.MeshStandardMaterial({
     map: t.map, normalMap: t.normal, normalScale: new THREE.Vector2(ns, ns), roughness: rough, vertexColors: true
@@ -395,6 +401,7 @@ export function regionRock(mi) {
 const CAP = { oak: 640, beech: 540, maple: 390, sapling: 1500, spruce: 620, fir: 620, tallspruce: 360, krumm: 260, pole: 520, rhodo: 420,
   laurel: 3000, azalea: 260, bush: 1600, greenrhodo: 2600, galax: 2600, evfern: 1800, fern: 4600, grass: 7600, herb: 4200, rock: 1600, mossrock: 420, stone: 1500,
   log: 90, hemlock: 520, whitepine: 300, pitchpine: 360, step: 260, root: 200, stick: 1400, blaze: 40, post: 30, trunk: 30, snag: 200, drygrass: 13000, birch: 420, slab: 900, bogboard: 500 };
+for (const k of Object.keys(CAP)) CAP[k] = Math.round(CAP[k] * 1.5);   // room for Ultra's denser planting; draw cost follows `count`, not CAP
 const SPTINT = { hemlock: [0.6, 0.78, 0.62], whitepine: [0.8, 0.95, 0.92], pitchpine: [1.05, 1.0, 0.68] };
 const FOREST = new Set(['hardwood', 'laurel', 'rhodo', 'pine']);
 const SHADOWLESS = new Set(['grass', 'herb', 'drygrass', 'blaze', 'stick', 'galax']);
@@ -501,7 +508,7 @@ export class World {
   }
 
   buildChunk(cx, cz) {
-    const x0 = cx * CH, z0 = cz * CH, step = CH / (VN - 1);
+    const VN = this.q.vn || VN0, x0 = cx * CH, z0 = cz * CH, step = CH / (VN - 1);
     const g = gridGeo(VN), P = g.attributes.position.array, col = g.attributes.color.array;
     const trail = new Float32Array(VN * VN), mix = new Float32Array(VN * VN * 3), fx = new Float32Array(VN * VN * 4), info = {};
     const gi = nearest(x0 + CH / 2, z0 + CH / 2, 170);
@@ -551,7 +558,7 @@ export class World {
   }
 
   plant(c, bio, rk, mid) {
-    const x0 = c.cx * CH, z0 = c.cz * CH, dens = this.q.density;
+    const x0 = c.cx * CH, z0 = c.cz * CH, dens = this.q.density, pk = this.q.pack || 1, lush = pk < 1;
     const R = rng((Math.imul(Math.round(D.latOf(z0) * 4000), 73856093) ^ Math.imul(Math.round(D.lonOf(x0) * 4000), 19349663)) >>> 0);
     const info = {}, items = c.items;
     const add = (name, x, y, z, yaw, s, sy = s, rx = 0, rz = 0, tint) => {
@@ -627,7 +634,7 @@ export class World {
     const sec = sectionAt(mid);
     if (sec.trees && FOREST.has(bio)) TREES[bio] = sec.trees;
     if (zone?.id === 'kuwohi') TREES.sprucefir = [['spruce', 0.3], ['fir', 0.36], ['snag', 0.24]];
-    scatter(bio === 'pine' || bio === 'sprucefir' ? 3.4 : bio === 'ledge' ? 2.8 : open ? 6 : 4.2, (x, h, z, d, side, ps) => {
+    scatter((bio === 'pine' || bio === 'sprucefir' ? 3.4 : bio === 'ledge' ? 2.8 : open ? 6 : 4.2) * (open ? 1 : 0.92 + 0.08 * pk), (x, h, z, d, side, ps) => {
       if (d < 1.9 || R() > dens + 0.1) return;
       if ((zone?.id !== 'kuwohi' && this.openedByVista(x, z, d)) || onPad(x, z, 6)) return;
       const w = open ? 0 : windowed(ps, side);
@@ -653,7 +660,7 @@ export class World {
       ledge: [['krumm', 0.16], ['bush', 0.03]], snow: []
     };
     if (sec.shrubs && FOREST.has(bio)) SHRUBS[bio] = sec.shrubs;
-    scatter(2.55, (x, h, z, d, side, ps) => {
+    scatter(2.55 * pk, (x, h, z, d, side, ps) => {
       if (d < 1.5 || onPad(x, z, 1) || R() > dens || this.hidden(ps, d)) return;
       if (bio === 'bald' && noise2(x * 0.06, z * 0.06) < (d < 9 ? 0.4 : 0.6)) return;
       const w = windowed(ps, side);
@@ -684,7 +691,7 @@ export class World {
       ledge: [['drygrass', 0.1]], snow: [['drygrass', 0.14]]
     };
     if (sec.cover && FOREST.has(bio)) COVER[bio] = sec.cover;
-    scatter(0.98, (x, h, z, d, side) => {
+    scatter(0.98 * (lush ? 0.88 : 1), (x, h, z, d, side) => {
       if (d < 0.75 || onPad(x, z, 0)) return;
       const patch = noise2(x * 0.11 + 40, z * 0.11), r = R();
       if (straw) {                                              // waist-high dry grass, thick to the path edge
@@ -697,7 +704,7 @@ export class World {
       if (d < 2.6 && (bio === 'hardwood' || bio === 'laurel') && R() < 0.5) n = 'grass';
       const s = (0.5 + R() * 0.75) * (d < 1.4 ? 0.55 : 1) * (open ? 0.62 : 1);
       add(n, x, h - 0.02, z, R() * 7, n === 'drygrass' ? s * 1.3 : n === 'galax' || n === 'evfern' ? s * 1.5 : s, n === 'drygrass' ? s * 0.45 : n === 'galax' || n === 'evfern' ? s * 1.3 : s, 0, 0, n === 'drygrass' ? (bio === 'snow' ? [0.62, 0.55, 0.46] : [0.55, 0.52, 0.45]) : n === 'herb' && sec.bloom && R() < 0.45 ? sec.bloom : undefined);
-      if (n === 'fern' && d > 1.8 && d < 16) for (let i = 0; i < 1; i++) {
+      if (n === 'fern' && d > 1.8 && d < 16) for (let i = 0; i < (lush ? 2 : 1); i++) {
         const fx = x + (R() - 0.5) * 1.1, fz = z + (R() - 0.5) * 1.1, k = s * (0.45 + R() * 0.45);
         add('fern', fx, groundH(fx, fz) - 0.03, fz, R() * 7, k, k * (0.8 + R() * 0.4), (R() - 0.5) * 0.3, (R() - 0.5) * 0.3, [0.62 + R() * 0.3, 0.72 + R() * 0.2, 0.6]);
       }
