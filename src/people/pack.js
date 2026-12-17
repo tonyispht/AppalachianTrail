@@ -111,8 +111,8 @@ function packMat(col, acc, kind) {
   for (let i = 0; i < 2500; i++) { g.fillStyle = `rgba(${Math.random() < 0.5 ? '0,0,0' : '255,255,255'},${Math.random() * 0.05})`; g.fillRect(Math.random() * 256, Math.random() * 256, 3, 3); }
   if (kind === 'frameless') { g.strokeStyle = 'rgba(0,0,0,.12)'; g.lineWidth = 1; for (let i = 0; i < 256; i += 10) { g.beginPath(); g.moveTo(i, 0); g.lineTo(i, 256); g.stroke(); g.beginPath(); g.moveTo(0, i); g.lineTo(256, i); g.stroke(); } }
   g.fillStyle = 'rgba(240,236,224,.8)'; g.fillRect(118, 40, 20, 8);              // a small logo patch
-  const nm = detail('ripstop').clone(); nm.repeat.set(6, 6); nm.needsUpdate = true;
-  const m = atmo(new THREE.MeshStandardMaterial({ map: canvasTex(c), roughness: kind === 'frameless' ? 0.55 : 0.78, normalMap: nm, normalScale: new THREE.Vector2(0.5, 0.5) }), 'pack');
+  // no ripstop normal map and a high roughness: a fine normal map under the hard sun sparkled and shimmered on the moving pack
+  const m = atmo(new THREE.MeshStandardMaterial({ map: canvasTex(c), roughness: 0.92, envMapIntensity: 0.5 }), 'pack');
   packMats.set(key, m); return m;
 }
 const plain = new Map();
@@ -122,7 +122,7 @@ function netMat(color) {
   // opaque: a dark base with the mesh lines drawn on it. (It used to be see-through alpha-tested thin lines, which aliased and flickered light/dark on every step.)
   const c = document.createElement('canvas'); c.width = c.height = 64; const g = c.getContext('2d');
   g.fillStyle = '#2a3033'; g.fillRect(0, 0, 64, 64);
-  g.strokeStyle = color; g.lineWidth = 2.6; for (let i = -64; i < 128; i += 8) { g.beginPath(); g.moveTo(i, 0); g.lineTo(i + 64, 64); g.stroke(); g.beginPath(); g.moveTo(i + 64, 0); g.lineTo(i, 64); g.stroke(); }
+  g.globalAlpha = 0.35; g.strokeStyle = color; g.lineWidth = 3.2; for (let i = -64; i < 128; i += 8) { g.beginPath(); g.moveTo(i, 0); g.lineTo(i + 64, 64); g.stroke(); g.beginPath(); g.moveTo(i + 64, 0); g.lineTo(i, 64); g.stroke(); }
   const t = canvasTex(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(5, 6);
   return atmo(new THREE.MeshStandardMaterial({ map: t, side: THREE.DoubleSide, roughness: 0.85 }), 'net');
 }

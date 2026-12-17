@@ -122,3 +122,4 @@ hostels, groceries and outfitters is in `src/towns.js` (keyed by the town mile i
 
 - Pack mesh pockets (`netMat` in `src/people/pack.js`) are opaque, not alpha-tested. The old thin alpha-tested net lines aliased and flickered light/dark on every step while walking (the "character flashes" bug). Don't bring back `alphaTest` on thin repeating textures on the player.
 - Player materials use `shadowSide = BackSide` (set in `person.js` and `pack.js`) so the character doesn't self-shadow-acne (flicker) on sunlit surfaces while moving. Double-sided cards (hair etc.) are left alone.
+- Pack material (`packMat`) has no normal map and roughness 0.92, and the net pocket's lines are low-contrast: fine high-contrast detail on the pack sparkled under the hard sun while walking. Keep fine detail on the player low-contrast.
