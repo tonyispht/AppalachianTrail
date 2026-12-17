@@ -93,6 +93,23 @@ function rawPoints(sh) {
     const ck = c[k] * bs[k]; if (Math.abs(ck) < 1e-7) continue;
     const b = D.basis[k]; for (let i = 0; i < N; i++) out[i] += ck * b[i];
   }
+  // Final silhouette pass: a restrained sex-specific tailoring pass on the MakeHuman
+  // macro mesh. It refines shoulder/waist/hip transitions while keeping the source
+  // skeleton, landmark points, clothing fit and all user body sliders in sync.
+  const topY = out[(D.NB + D.pointIndex.top) * 3 + 1] || 1.7;
+  const female = 1 - sh.sex;
+  const gauss = (t, c, w) => Math.exp(-0.5 * ((t - c) / w) ** 2);
+  for (let i = 0; i < out.length; i += 3) {
+    const x = out[i], y = out[i + 1], z = out[i + 2];
+    if (Math.abs(x) > 0.34 || y < 0.48 || y > topY * 0.89) continue;
+    const t = y / topY;
+    const shoulder = gauss(t, 0.825, 0.065), waist = gauss(t, 0.615, 0.075), hip = gauss(t, 0.525, 0.065);
+    const delta = (1 - female) * (0.024 * shoulder + 0.008 * waist - 0.009 * hip)
+      + female * (-0.012 * shoulder - 0.027 * waist + 0.024 * hip);
+    const edge = Math.max(0, 1 - Math.pow(Math.abs(x) / 0.34, 4));
+    out[i] = x * (1 + delta * edge);
+    out[i + 2] = z * (1 + delta * 0.32 * edge);
+  }
   // detail sliders: bicep, legs, chest, buttocks (-1 smaller .. +1 bigger)
   for (const [k, v] of Object.entries(sh.detail || {})) {
     if (!v) continue;

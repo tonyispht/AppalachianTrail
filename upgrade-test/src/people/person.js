@@ -261,7 +261,7 @@ export class Person {
     let hairT = 0;
     const hairMat = mat('standard', { roughness: 0.74, alphaTest: 0.45, alphaToCoverage: true, side: THREE.DoubleSide, normalMap: detailMap('hair'), normalScale: new THREE.Vector2(0.5, 0.5) }, null, 'hair');
     if (style !== 'bald') {
-      const ht = { buzz: 0.0015, short: 0.004 + hl * 0.008, medium: 0.011 + hl * 0.004, long: 0.012, ponytail: 0.006, braids: 0.006, bun: 0.006, bob: 0.011, pigtails: 0.006, dreads: 0.007, topknot: 0.006, afro: 0.034 + hl * 0.026, curly: 0.014 + hl * 0.014, slick: 0.009 + hl * 0.008, mohawk: 0.005, waves: 0.012, shag: 0.011, mane: 0.012, sweep: 0.008 }[style] ?? 0.006;
+      const ht = { buzz: 0.0015, short: 0.004 + hl * 0.008, pixie: 0.006, crop: 0.008, sidepart: 0.009, undercut: 0.008, medium: 0.011 + hl * 0.004, long: 0.012, ponytail: 0.006, highpony: 0.006, braids: 0.006, frenchbraid: 0.006, bun: 0.006, lowbun: 0.006, bob: 0.011, pigtails: 0.006, dreads: 0.007, topknot: 0.006, afro: 0.034 + hl * 0.026, curly: 0.014 + hl * 0.014, slick: 0.009 + hl * 0.008, mohawk: 0.005, waves: 0.012, curtain: 0.012, shag: 0.011, mane: 0.012, sweep: 0.008 }[style] ?? 0.006;
       const full = style === 'afro' || style === 'curly'; hairT = ht;
       // the cap reaches one ring of triangles past the hairline and fades to the skin there, so the edge is soft, not stepped
       const edge = full ? (v) => { const t = Math.min(1, Math.max(0, (v + 0.01) / 0.05)); return Math.max(0.06, t * t * (3 - 2 * t)); } : (v) => Math.min(1, Math.max(0.15, (v + 0.02) / 0.03));
