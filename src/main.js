@@ -147,24 +147,32 @@ function fallRain(dt, amt) {
   rainGeo.attributes.position.needsUpdate = true;
 }
 // below freezing the same showers fall as snow
-const FLAKES = 1400, flakePos = new Float32Array(FLAKES * 3), flakeGeo = new THREE.BufferGeometry();
+const FLAKES = 6400, flakePos = new Float32Array(FLAKES * 3), flakeGeo = new THREE.BufferGeometry();
+const flk = Array.from({ length: FLAKES }, () => [Math.random() * 18 - 9, Math.random() * 11, Math.random() * 18 - 9, 8 + Math.random() * 3]);
 flakeGeo.setAttribute('position', new THREE.BufferAttribute(flakePos, 3));
 const flakeMat = new THREE.PointsMaterial({ size: 0.045, color: 0xffffff, transparent: true, opacity: 0.85, depthWrite: false });
 const flakes = new THREE.Points(flakeGeo, flakeMat); flakes.frustumCulled = false; flakes.visible = false; scene.add(flakes);
-function fallSnow(t, amt) {
+// `amt` 0..1 = how hard it snows, `biz` 0..1 = blizzard: more flakes, blown sideways by the wind, bigger and wilder
+function fallSnow(t, amt, biz = 0) {
   flakes.visible = amt > 0.02; if (!flakes.visible) return;
-  const c = camera.position, wrap = (v) => ((v + 9) % 18 + 18) % 18 - 9;
-  for (let i = 0; i < FLAKES * amt; i++) {
-    const d = drops[i], k = i * 3, y = ((d[1] - t * d[3] * 0.11) % 11 + 11) % 11;
-    flakePos[k] = c.x + wrap(d[0] + Math.sin(t * 0.8 + i) * 0.4 - c.x); flakePos[k + 1] = c.y - 4 + y; flakePos[k + 2] = c.z + wrap(d[2] + Math.cos(t * 0.6 + i) * 0.4 - c.z);
+  const c = camera.position, wrap = (v) => ((v + 9) % 18 + 18) % 18 - 9, n = Math.min(FLAKES, Math.floor(1400 * amt + 5000 * biz));
+  const wd = ATM.uWindDir.value, drift = t * (0.35 * amt + 9 * biz), sway = 0.4 + 1.1 * biz, fast = 1 + 0.9 * biz;
+  for (let i = 0; i < n; i++) {
+    const d = flk[i], k = i * 3, y = ((d[1] - t * d[3] * 0.11 * fast) % 11 + 11) % 11;
+    flakePos[k] = c.x + wrap(d[0] + wd.x * drift + Math.sin(t * (0.8 + biz) + i) * sway - c.x);
+    flakePos[k + 1] = c.y - 4 + y;
+    flakePos[k + 2] = c.z + wrap(d[2] + wd.y * drift + Math.cos(t * (0.6 + biz) + i) * sway - c.z);
   }
-  flakeGeo.setDrawRange(0, Math.floor(FLAKES * amt)); flakeGeo.attributes.position.needsUpdate = true;
+  flakeMat.size = 0.075 + 0.07 * biz; flakeMat.opacity = 0.85 + 0.1 * biz;
+  flakeGeo.setDrawRange(0, n); flakeGeo.attributes.position.needsUpdate = true;
 }
 // showers come and go with the trail clock
 const rainNow = () => cfg.weather === 'rain' ? 1 : cfg.weather === 'auto' ? clamp((noise2((S.day * 24 + S.hour + 2) / 4.5, 17.3) - 0.62) * 8, 0, 1) : 0;
 // boggy ground that holds water whatever the weather: Vermont mud, Maine flats, NJ and Mahoosuc boardwalks
 const boggy = (m) => (m > 1353 && m < 1356) || (m > 1600 && m < 1750 && noise2(m * 2.3, 41) > 0.62) || (m > 1933.75 && m < 1933.98) || (m > 2000 && noise2(m * 1.7, 9) > 0.6) ? 0.75 : 0;
-let rainA = 0;
+let whiteoutK = 0;
+let rainA = 0, snowA = 0, blizA = 0, snowCover = 0;     // snowing / blizzard strength 0..1, and how deep the new snow lies
+const snowNow = () => cfg.weather === 'snow' ? 0.8 : cfg.weather === 'blizzard' ? 1 : 0;
 
 function resize() {
   const q = QUALITY[cfg.quality], w = innerWidth, h = innerHeight;
@@ -301,7 +309,7 @@ function advance(dt) {
   const d = dir(), g = clamp(D.gradeAt(S.s) * d, -0.45, 0.45);
   const tired = 1 - Math.max(0, 30 - S.energy) / 100;
   const peace = S.mode === 'peaceful', fk = S.type === 'fkt';
-  const base = tobler(g) * tired * (peace ? 1 : U.speedFactor(S)) * (fk ? 1.9 : 1) * (cfg.hs || 1) * (0.94 + 0.12 * legs);
+  const base = tobler(g) * tired * (peace ? 1 : U.speedFactor(S)) * (fk ? 1.9 : 1) * (cfg.hs || 1) * (0.94 + 0.12 * legs) * (peace ? 1 : 1 - 0.1 * snowA - 0.3 * blizA);    // wading through new snow
   const runK = running ? clamp(2.5 - Math.max(0, g) * 6 - Math.max(0, -g - 0.15) * 4, 1.35, 2.5) : 1;   // a jog: slower up steep ground and down very steep ground
   curSpeed = base * cfg.pace * runK;
   const before = S.s, p0 = J.progress(S, mile(), D.META.total), y0 = D.eleAt(S.s), ev = trailerOn ? null : trail.next(curSpeed * dt);
@@ -324,7 +332,7 @@ function advance(dt) {
     S.energy = Math.max(0, S.energy - (moved / (base * runK)) / 3600 * 26 * U.drainFactor(S));
     if (S.energy < 10) { setRunning(false); toast('Out of breath', 'back to a walk', 4); }
   }
-  S.energy = Math.max(0, S.energy - U.exposure(S, miles, tempNow, rainA));
+  S.energy = Math.max(0, S.energy - U.exposure(S, miles, tempNow, Math.max(rainA, snowA * 0.5, blizA)));
   S.energy = Math.max(0, S.energy - ((base > 0 ? moved / base / 3600 : 0) * 7 + Math.max(0, dy) * 0.022 + (tempNow < 30 ? miles * 1.5 : 0)) * U.drainFactor(S) * Math.pow(cfg.hs || 1, 1.4) * (1.12 - 0.3 * legs));
   if (fk) S.energy = Math.min(100, e0 - (e0 - S.energy) * 0.55);                  // a trained runner tires slowly
   if (peace) { S.water = U.cap(S); S.energy = 100; S.blisters = 0; S.sick = 0; S.food = Math.max(S.food, 3); }
@@ -636,7 +644,7 @@ const openMap = () => {
 $('statsBtn').onclick = openMap;
 $('menuBtn').onclick = () => { closeAll(); $('time').value = S.hour; $('clockLabel').textContent = clockText(S.hour); show('menu'); };
 $('quality').onchange = (e) => { const v = e.target.value; cfg.autoQ = v === 'auto'; cfg.quality = cfg.autoQ ? guessQuality() : v; perf.n = perf.sum = perf.slow = 0; perf.grace = 3; perf.warned = false; applyQuality(); save(); if (cfg.quality === 'ultra') toast('Ultra graphics', 'volumetric fog, light shafts, 4K shadows, denser woods · needs a powerful device', 6); };
-$('weather').onchange = (e) => { cfg.weather = e.target.value; save(); };
+$('weather').onchange = (e) => { cfg.weather = e.target.value; save(); if (cfg.weather === 'blizzard') toast('Blizzard', S.mode === 'peaceful' ? 'a whiteout: you can hardly see, but nothing costs you' : 'a whiteout: slow, bitter cold, and it drains you without warm layers', 6); else if (cfg.weather === 'snow') toast('Snowing', 'new snow settles on the trail', 4); };
 $('dayLen').onchange = (e) => { cfg.dayLen = +e.target.value; save(); };
 $('hpd').onchange = (e) => { cfg.hpd = +e.target.value; save(); };
 $('time').oninput = (e) => { S.hour = +e.target.value; $('clockLabel').textContent = clockText(S.hour); };
@@ -860,12 +868,18 @@ function step(dt) {
 
   // weather, season and light
   sunNow = trail.sun(); seasonNow = FORCE.season || trail.season(); tempNow = trail.temp(rainA);
-  ATM.uFall.value = seasonNow.autumn; ATM.uFresh.value = seasonNow.fresh; ATM.uBare.value = seasonNow.bare; ATM.uSnow.value = seasonNow.snow; ATM.uBloom.value = seasonNow.bloom;
+  if (mode !== 'title') { snowA = lerp(snowA, snowNow(), Math.min(1, dt * 0.5)); blizA = lerp(blizA, cfg.weather === 'blizzard' ? 1 : 0, Math.min(1, dt * 0.35)); }
+  if (snowA > 0.02) tempNow = Math.min(tempNow, lerp(tempNow, 26 - 18 * blizA, snowA));        // snow means cold: about 26 F, and 8 F in a blizzard
+  ATM.uFall.value = seasonNow.autumn; ATM.uFresh.value = seasonNow.fresh; ATM.uBare.value = seasonNow.bare; ATM.uBloom.value = seasonNow.bloom;
   world.setBare(seasonNow.bare);
   const freezing = tempNow < 33;
+  { const falling = Math.max(snowA, freezing ? rainA : 0);                                   // new snow settles on the ground and slowly melts when it stops
+    if (mode !== 'title') snowCover = clamp(snowCover + dt * (falling > 0.3 ? falling * (0.02 + 0.035 * blizA) : -(tempNow > 36 ? 0.004 : 0.0008)), 0, 1);
+    ATM.uSnow.value = Math.max(seasonNow.snow, snowCover); }
   const dawn = Math.exp(-((S.hour - sunNow.rise - 0.7) ** 2) / 3);
   let fog = cfg.weather === 'clear' || cfg.weather === 'wet' ? 0 : cfg.weather === 'rain' ? 0.3 : cfg.weather === 'fog' ? 0.85 : clamp((noise2(m * 0.22, S.day * 3.7) - 0.55) * 3.2, 0, 1) * (lastBio === 'sprucefir' ? 1 : 0.7);
   if (cfg.weather === 'auto') fog = Math.max(fog, dawn * 0.45);
+  if (cfg.weather === 'snow') fog = 0.4; else if (cfg.weather === 'blizzard') fog = 0.95;
   fogNow = lerp(fogNow, fog, Math.min(1, dt * 0.6));
   if (mode !== 'title') {
     rainA = lerp(rainA, rainNow(), Math.min(1, dt * 0.5));
@@ -876,7 +890,8 @@ function step(dt) {
   ATM.uRain.value = freezing ? rainA * 0.4 : rainA; ATM.uWet.value = S.wet || 0;
   ATM.uPool.value = lastBio === 'snow' ? 0 : Math.max(S.wet || 0, boggy(m));
   uOpen.value = ['bald', 'alpine', 'ledge'].includes(lastBio) ? 0.95 : 0.5;
-  const { night, sunUp } = applyTime(S.hour, fogNow, lights, farLights, rainA, sunNow);
+  const storm = Math.max(rainA, snowA * 0.7, blizA * 0.95);                                  // how foul the sky is: dims and greys the light
+  const { night, sunUp } = applyTime(S.hour, fogNow, lights, farLights, storm, sunNow);
   nightNow = night;
   ATM.uCloud.value = zoneAt(m)?.hunt ? 0.2 : 1;
   if (zoneAt(m)?.hunt) {                                        // thin, clean air: a deeper blue overhead
@@ -884,24 +899,24 @@ function step(dt) {
     ATM.uZenith.value.r *= 1 - 0.8 * k; ATM.uZenith.value.g *= 1 - 0.55 * k; ATM.uHorizon.value.r *= 1 - 0.3 * k; ATM.uHorizon.value.g *= 1 - 0.12 * k;
   }
   ATM.uTime.value = t;
-  ATM.uMist.value = 0.00006 + fogNow * fogNow * 0.02 + rainA * 0.0022;
+  ATM.uMist.value = 0.00006 + fogNow * fogNow * 0.02 + rainA * 0.0022 + snowA * 0.0018 + blizA * blizA * 0.02;
   ATM.uMistY.value = ele;
   headlamp.intensity = night * (mode === 'camp' || Gear.lacks(S, 'lamp') ? 0 : 34);
 
   // wind, leaf-gap light, cloud shadows, valley cloud seas
   const open = ['bald', 'alpine', 'ledge'].includes(lastBio);
   const gustA = 0.5 + 0.5 * Math.sin(t * 0.17) * Math.sin(t * 0.071 + 2);
-  const windA = FORCE.wind ?? clamp(0.2 + 0.2 * noise2(t * 0.025, 4.1) + 0.5 * rainA + (open ? 0.3 : 0) - fogNow * 0.12, 0.08, 1);
+  const windA = FORCE.wind ?? clamp(0.2 + 0.2 * noise2(t * 0.025, 4.1) + 0.5 * rainA + 0.25 * snowA + 0.6 * blizA + (open ? 0.3 : 0) - fogNow * 0.12 * (1 - blizA), 0.08, 1);
   ATM.uWind.value = windA;
   const wa = 0.9 + 0.55 * Math.sin(S.day * 0.7 + 1.3) + 0.25 * Math.sin(t * 0.02);
   ATM.uWindDir.value.set(Math.cos(wa), Math.sin(wa));
-  const sunK = clamp(sunUp * 2.5, 0, 1) * (1 - night) * (1 - rainA) * (1 - fogNow * 0.8);
+  const sunK = clamp(sunUp * 2.5, 0, 1) * (1 - night) * (1 - storm) * (1 - fogNow * 0.8);
   ATM.uDapple.value = open || lastBio === 'snow' ? 0 : sunK * 0.85;
   ATM.uCloudSh.value = sunK * (zoneAt(m)?.hunt ? 0.25 : 1) * (cfg.weather === 'clear' ? 0.8 : 1);
   ridgeT -= dt;
   if (ridgeT <= 0) { ridgeT = 0.7; let mn = 1e9; for (const [ax, az] of [[260, 0], [-260, 0], [0, 260], [0, -260], [190, 190], [-190, -190]]) mn = Math.min(mn, groundH(P.x + ax, P.z + az)); ridgeDrop = ele - mn; }
   const morn = clamp(1 - Math.abs(S.hour - (sunNow.rise + 1.4)) / 2.6, 0, 1), chance = smooth(0.35, 0.6, noise2(S.day * 1.9, 8.3));
-  const invK = FORCE.inv ?? (cfg.weather === 'rain' || cfg.weather === 'fog' || rainA > 0.2 ? 0 : morn * chance * clamp((ridgeDrop - 70) / 110, 0, 1));
+  const invK = FORCE.inv ?? (cfg.weather === 'rain' || cfg.weather === 'fog' || rainA > 0.2 || snowA > 0.2 ? 0 : morn * chance * clamp((ridgeDrop - 70) / 110, 0, 1));
   invNow = lerp(invNow, invK, Math.min(1, dt * 0.4));
   ATM.uInv.value = invNow; ATM.uInvY.value = ele - clamp(ridgeDrop * 0.35, 40, 110);
   if (ATM.uFlash.value > 0.01) { lights.hemi.intensity += ATM.uFlash.value * 1.2; farLights.hemi.intensity += ATM.uFlash.value * 1.2; }
@@ -1066,9 +1081,10 @@ function step(dt) {
     for (let a = 0; a < 3; a++) { const c = a === 0 ? camera.position.x : a === 1 ? camera.position.y : camera.position.z, r = a === 1 ? 3 : 12; let d = motePos[k + a] - c; if (d > r) motePos[k + a] -= r * 2; else if (d < -r) motePos[k + a] += r * 2; }
   }
   moteGeo.attributes.position.needsUpdate = true;
-  motes.visible = rainA < 0.15 && seasonNow.snow < 0.3;
+  motes.visible = rainA < 0.15 && snowA < 0.1 && seasonNow.snow < 0.3;
   fallRain(dt, freezing ? 0 : rainA);
-  fallSnow(t, freezing ? rainA : 0);
+  fallSnow(t, Math.max(freezing ? rainA : 0, snowA), blizA);
+  { const wo = blizA * 0.85 + snowA * 0.06; if (Math.abs(wo - whiteoutK) > 0.01) { whiteoutK = wo; $('whiteout').style.opacity = wo.toFixed(2); } }
   moteMat.color.set(night > 0.5 ? 0xc8ff60 : 0xfff0c0);
   moteMat.size = night > 0.5 ? 0.12 : 0.035;
   moteMat.opacity = night > 0.5 ? 0.55 + 0.4 * Math.sin(t * 2.2) : 0.45 * (1 - fogNow);
@@ -1102,7 +1118,7 @@ function step(dt) {
   post.volOn = !!QUALITY[cfg.quality].ultra;
   if (post.volOn) {                                               // Ultra: volumetric fog. Thin by day, thick and golden when the sun is low, thick in mist, calmer in the open and at night.
     const V = post.volMat.uniforms, golden = 1 - smooth(0.04, 0.4, sunUp), woods = lastBio === 'sprucefir' || lastBio === 'rhodo' || lastBio === 'hardwood' || lastBio === 'laurel';
-    V.dens.value = (0.0032 + 0.0046 * golden * (1 - night) + fogNow * 0.012 + rainA * 0.003) * (1 - night * 0.55) * (open ? 0.6 : 1) * (woods ? 1.15 : 1);
+    V.dens.value = (0.0032 + 0.0046 * golden * (1 - night) + fogNow * 0.012 + rainA * 0.003 + snowA * 0.002 + blizA * 0.008) * (1 - night * 0.55) * (open ? 0.6 : 1) * (woods ? 1.15 : 1);
     V.baseY.value = groundH(P.x, P.z) - 1; V.hScale.value = 34 + fogNow * 40 + golden * 20; V.clock.value = t; V.wind.value.copy(ATM.uWindDir.value);
     V.sunDir.value.copy(lights.dir);
     const lc = lights.sun.color, hc = ATM.uHorizon.value, ak = 0.42 * (1 - night * 0.8) * (1 - rainA * 0.3);
@@ -1193,7 +1209,7 @@ async function boot() {
     D, S: () => S, cfg, trail,
     jump: (mi) => jump(mi * D.MI), walk: (v) => setWalking(v), look: (y, p) => { yawOff = y; pitchOff = p; }, dist: (d) => { cfg.camDist = d; }, fov: (f) => { trailerFov = f; },
     hour: (h) => { S.hour = ((h % 24) + 24) % 24; }, on: (b) => { trailerOn = b; if (b) cfg.cine = 0; },
-    weather: (w) => { cfg.weather = w; fogNow = w === 'fog' ? 0.85 : 0; rainA = w === 'rain' ? 1 : 0; S.wet = w === 'rain' ? 1 : 0; },
+    weather: (w) => { cfg.weather = w; fogNow = w === 'fog' ? 0.85 : 0; rainA = w === 'rain' ? 1 : 0; snowA = snowNow(); blizA = w === 'blizzard' ? 1 : 0; S.wet = w === 'rain' ? 1 : 0; },
     fire: (on) => { if (active) active.lit = on; }, freecam: (eye, at) => { trailerCam = eye ? { eye, at } : null; },
     fullscreen: () => { if (!document.fullscreenElement) toggleFull(); }, audioStart: () => audio.start()
   };
@@ -1217,7 +1233,7 @@ async function boot() {
       force: FORCE, atm: ATM, fx, creeks, get lakes() { return lakes; }, wildlife, cine: { get k() { return cineK; }, input() { lastInput = t; }, idle() { lastInput = -99; } },
       get S() { return S; }, cfg, renderer, camera, trail, setup() { trail.setup(() => { rebase(); warm(); mode = 'hike'; show('title', false); show('hud'); }); }, mode: () => mode, start() { $('go').onclick(); },
       at(mi, o = {}) {
-        jump(mi * D.MI); S.hour = o.hour ?? 10; cfg.weather = o.weather ?? 'clear'; yawOff = o.yaw ?? 0; pitchOff = o.pitch ?? 0; fogNow = o.weather === 'fog' ? 0.85 : 0; rainA = o.weather === 'rain' ? 1 : 0; S.wet = o.weather === 'rain' || o.weather === 'wet' ? 1 : 0; mode = 'hike';
+        jump(mi * D.MI); S.hour = o.hour ?? 10; cfg.weather = o.weather ?? 'clear'; yawOff = o.yaw ?? 0; pitchOff = o.pitch ?? 0; fogNow = o.weather === 'fog' ? 0.85 : o.weather === 'blizzard' ? 0.95 : 0; rainA = o.weather === 'rain' ? 1 : 0; snowA = snowNow(); blizA = o.weather === 'blizzard' ? 1 : 0; snowCover = o.weather === 'snow' || o.weather === 'blizzard' ? 0.9 : snowCover; S.wet = o.weather === 'rain' || o.weather === 'wet' ? 1 : 0; mode = 'hike';
         for (let i = 0; i < 4; i++) { t += 0.2; step(0.05); }
         toastT = 0; $('toast').style.opacity = 0; shadowT = 0; step(0.0001); hud();
         return { bio: lastBio, ele: D.eleAt(S.s), calls: renderer.info.render.calls, tris: renderer.info.render.triangles };
