@@ -123,8 +123,27 @@ const KINDS = {
   outfit: { wall: 0x6e5a44, awn: 0xd9741f, sign: '#2f2a24', ink: '#f2d9a8', icon: 'OUTFITTERS' },
   meal: { wall: 0xa8442f, awn: 0xb3262b, sign: '#fff6e0', ink: '#8c1d1d', icon: 'RESTAURANT' },
   lodging: { wall: 0xe9e4d4, awn: 0x35624a, sign: '#4a2f20', ink: '#f0e3c0', icon: 'HIKER LODGING' },
+  janet: { wall: 0xe6d6a6, awn: 0xb23a2e, sign: '#fff4d6', ink: '#7a1f1a', icon: 'TRAIL ANGEL' },
   hub: { wall: 0xc9bfa6, awn: 0x4a6fa5, sign: '#f1ece0', ink: '#34302a', icon: 'MAIN STREET' }
 };
+
+// the bumper stickers on Miss Janet's van: a patchwork of little colour rectangles (seeded, so it looks the same every time)
+let stickerTex = null;
+function stickers() {
+  if (stickerTex) return stickerTex;
+  const c = document.createElement('canvas'); c.width = 512; c.height = 192; const g = c.getContext('2d');
+  let h = 1234567; const r = () => ((h = (h * 1664525 + 1013904223) >>> 0) / 4294967296);
+  const cols = ['#d94a3a', '#f2b632', '#2f7ab0', '#4f9a4a', '#8a4fa8', '#f0f0e6', '#e87a2a', '#1f1f24', '#39b6b0', '#e86aa0'];
+  for (let i = 0; i < 150; i++) {
+    const w = 22 + r() * 54, hh = 14 + r() * 34, x = r() * (512 - w), y = r() * (192 - hh), rr = r() < 0.4;
+    g.fillStyle = cols[Math.floor(r() * cols.length)]; g.globalAlpha = 0.92;
+    if (rr) { g.beginPath(); g.ellipse(x + w / 2, y + hh / 2, w / 2, hh / 2, 0, 0, Math.PI * 2); g.fill(); } else g.fillRect(x, y, w, hh);
+    g.globalAlpha = 0.5; g.fillStyle = r() < 0.5 ? '#ffffff' : '#000000'; g.fillRect(x + 4, y + hh * 0.4, w - 8, 3);        // a line of "text"
+  }
+  g.globalAlpha = 1;
+  stickerTex = new THREE.CanvasTexture(c); stickerTex.colorSpace = THREE.SRGBColorSpace; stickerTex.anisotropy = 4;
+  return stickerTex;
+}
 export function buildShop({ scene, sp, ci, groundH, pads, added, name }) {
   const n = sp.length, at = Math.min(n - 3, ci + 8), A = sp[Math.max(0, at - 1)], B = sp[Math.min(n - 1, at + 1)], C = sp[at];
   const dl = Math.hypot(B.x - A.x, B.z - A.z) || 1, nx = -(B.z - A.z) / dl, nz = (B.x - A.x) / dl;
@@ -151,6 +170,32 @@ export function buildShop({ scene, sp, ci, groundH, pads, added, name }) {
   { const g = group('outfit'); for (let i = 0; i < 3; i++) box(mat([0xd9741f, 0x2f7ab0, 0xc23a3a][i], 0.4), 0.5, 3.4, 0.5, -5.6 + i * 0.7, 1.6, 0.9, -0.12, 0, 0.02, g); box(mat(0x384a2e, 0.85), 0.9, 1.2, 0.6, 4.7, 0.7, 2.2, 0, 0.4, 0, g); box(mat(0x2f4a7a, 0.85), 0.9, 1.1, 0.6, 5.7, 0.65, 2.0, 0, -0.3, 0, g); }
   { const g = group('meal'); for (const x of [-4.6, -2.4, 3.0, 5.0]) { put(new THREE.CylinderGeometry(0.5, 0.5, 0.06, 12), white, x, 0.95, 2.6, 0, 0, 0, g); put(new THREE.CylinderGeometry(0.05, 0.05, 0.9, 6), dark, x, 0.5, 2.6, 0, 0, 0, g); box(wood, 0.45, 0.07, 0.45, x - 0.8, 0.5, 2.6, 0, 0, 0, g); box(wood, 0.45, 0.07, 0.45, x + 0.8, 0.5, 2.6, 0, 0, 0, g); } }
   { const g = group('lodging'); for (const x of [-4.4, -3.2]) { box(wood, 0.6, 0.08, 0.6, x, 0.55, 2.0, 0, 0, 0, g); box(wood, 0.6, 0.8, 0.07, x, 0.95, 1.7, -0.25, 0, 0, g); } box(wood, 2.2, 0.1, 0.6, 4.2, 0.5, 2.0, 0, 0, 0, g); box(mat(0x6a4a8a, 0.85), 0.8, 1.1, 0.5, 5.6, 0.6, 2.0, 0, 0.3, 0, g); }
+  { // Miss Janet's: a porch with rockers, packs along the rail, string lights, her sticker-covered van and a trail-magic cooler
+    const g = group('janet'), deck = mat(0x9b7650, 0.9), tire = mat(0x1b1b1d, 0.9), rim = mat(0xb9bcc0, 0.4, { metalness: 0.6 }), vanW = mat(0xf2f2ec, 0.45, { metalness: 0.15 }), tint = mat(0x20303a, 0.2, { metalness: 0.5 });
+    box(deck, 11, 0.16, 2.5, 0, 0.1, 1.25, 0, 0, 0, g);
+    for (let i = -5; i <= 5; i++) box(wood, 0.08, 0.9, 0.08, i, 0.65, 2.45, 0, 0, 0, g);
+    box(wood, 11, 0.08, 0.1, 0, 1.1, 2.45, 0, 0, 0, g);
+    for (const x of [-3.7, -2.3]) { box(wood, 0.72, 0.08, 0.7, x, 0.55, 1.5, 0, 0, 0, g); box(wood, 0.72, 0.95, 0.07, x, 0.98, 1.14, -0.22, 0, 0, g); box(wood, 0.08, 0.5, 0.7, x - 0.34, 0.8, 1.5, 0, 0, 0, g); box(wood, 0.08, 0.5, 0.7, x + 0.34, 0.8, 1.5, 0, 0, 0, g); }
+    [[0x2f7a3e, 1.1], [0xd9741f, 0.4], [0x2f7ab0, -0.4], [0xb23a2e, -1.2], [0x6a4a8a, -2.0]].forEach(([c, x], i) => { box(mat(c, 0.85), 0.55, 0.8, 0.4, 2.2 + x * 0.9 + 0.8, 0.58, 1.9 - (i % 2) * 0.1, 0, 0.2 * i, 0, g); });   // packs leaning by the door
+    const bulb = atmo(new THREE.MeshStandardMaterial({ color: 0xfff1c9, emissive: 0xffcf80, emissiveIntensity: 0, roughness: 0.4 }), 'depotglass'); glows.push(bulb);
+    for (let i = 0; i < 15; i++) { const x = -5.6 + i * 0.8; put(new THREE.SphereGeometry(0.09, 8, 6), bulb, x, 2.82 - 0.14 * Math.sin((i % 5) / 4 * Math.PI), 1.7, 0, 0, 0, g); }
+    // the van, parked nose-in at an angle on the apron
+    const V = new THREE.Group(); V.position.set(4.6, 0, 5.1); V.rotation.y = -0.55; g.add(V);
+    box(vanW, 5.0, 1.9, 2.1, 0, 1.4, 0, 0, 0, 0, V); box(vanW, 1.5, 0.9, 2.0, 1.9, 2.0, 0, 0, 0, -0.45, V); box(mat(0xc9ccd0, 0.5), 5.05, 0.18, 2.14, 0, 0.55, 0, 0, 0, 0, V);
+    box(tint, 0.06, 0.8, 1.7, 2.54, 1.75, 0, 0, 0, 0.0, V); box(tint, 1.1, 0.6, 2.12, 1.7, 1.92, 0, 0, 0, 0, V);
+    box(mat(0xffe9a8, 0.3, { emissive: 0xffe9a8, emissiveIntensity: 0.25 }), 0.05, 0.22, 0.4, 2.52, 0.95, 0.7, 0, 0, 0, V); box(mat(0xffe9a8, 0.3, { emissive: 0xffe9a8, emissiveIntensity: 0.25 }), 0.05, 0.22, 0.4, 2.52, 0.95, -0.7, 0, 0, 0, V);
+    box(mat(0x4a4a4e, 0.6), 2.6, 0.12, 1.5, -0.3, 2.4, 0, 0, 0, 0, V);                                        // roof rack
+    box(mat(0x3a5a2e, 0.9), 1.0, 0.5, 0.7, -0.6, 2.7, 0.2, 0, 0.2, 0, V); box(mat(0xb23a2e, 0.9), 0.8, 0.4, 0.6, 0.6, 2.65, -0.2, 0, -0.3, 0, V);   // gear strapped up there
+    for (const z of [1.06, -1.06]) {                                                                            // stickers on both flanks
+      const m = new THREE.Mesh(new THREE.PlaneGeometry(3.6, 1.3), new THREE.MeshStandardMaterial({ map: stickers(), roughness: 0.5, transparent: true, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }));
+      m.position.set(-0.55, 1.3, z); if (z < 0) m.rotation.y = Math.PI; V.add(m);
+    }
+    for (const [x, z] of [[1.6, 1.0], [1.6, -1.0], [-1.6, 1.0], [-1.6, -1.0]]) { put(new THREE.CylinderGeometry(0.44, 0.44, 0.3, 16), tire, x, 0.44, z, Math.PI / 2, 0, 0, V); put(new THREE.CylinderGeometry(0.22, 0.22, 0.32, 12), rim, x, 0.44, z, Math.PI / 2, 0, 0, V); }
+    // trail magic off to the left, away from the camera: a cooler, a table with a red cloth, folding chairs
+    box(mat(0x2f7ab0, 0.6), 0.9, 0.55, 0.55, -4.6, 0.28, 4.7, 0, 0.3, 0, g); box(mat(0xf2f2ec, 0.6), 0.92, 0.1, 0.57, -4.6, 0.58, 4.7, 0, 0.3, 0, g);
+    box(mat(0xb23a2e, 0.9), 1.5, 0.06, 0.9, -6.2, 0.75, 4.4, 0, 0.1, 0, g); for (const [x, z] of [[-6.85, 4.15], [-5.55, 4.15], [-6.85, 4.65], [-5.55, 4.65]]) box(wood, 0.06, 0.72, 0.06, x, 0.38, z, 0, 0, 0, g);
+    for (const x of [-7.2, -5.2]) { box(mat(0x2a3a5a, 0.9), 0.55, 0.06, 0.55, x, 0.5, 5.5, 0, x * 0.2, 0, g); box(mat(0x2a3a5a, 0.9), 0.55, 0.6, 0.06, x, 0.8, 5.78, -0.15, x * 0.2, 0, g); }
+  }
   const draw = (k) => {
     const K = KINDS[k] || KINDS.hub, g = cv.getContext('2d');
     wall.color.set(K.wall); awn.color.set(K.awn);
@@ -163,11 +208,15 @@ export function buildShop({ scene, sp, ci, groundH, pads, added, name }) {
   scene.add(G);
   const loc = (lx, lz) => { const c = Math.cos(theta), s = Math.sin(theta); return [fx + lx * c + lz * s, fz - lx * s + lz * c]; };
   const [sx, sz] = loc(0, 3.6), [ex, ez] = loc(1.4, 8.4), [tx, tz] = loc(0, 0);
+  const stand0 = { x: sx, z: sz, y: y0 - 0.1, yaw: Math.atan2(tx - sx, tz - sz) };
+  const view0 = { eye3: new THREE.Vector3(ex, y0 + 2.1, ez), at3: new THREE.Vector3((sx + tx) / 2, y0 + 1.5, (sz + tz) / 2), eye1: new THREE.Vector3(sx, y0 + 1.58, sz), at1: new THREE.Vector3(tx, y0 + 1.8, tz) };
+  // Miss Janet's: stand left of the porch so the van is in the picture too
+  const [jsx, jsz] = loc(-1.7, 3.8), [jtx, jtz] = loc(1.6, 0.6), [jex, jez] = loc(-2.4, 10.2), [jax, jaz] = loc(2.0, 2.6);
+  const standJ = { x: jsx, z: jsz, y: y0 - 0.1, yaw: Math.atan2(jtx - jsx, jtz - jsz) };
+  const viewJ = { eye3: new THREE.Vector3(jex, y0 + 2.6, jez), at3: new THREE.Vector3(jax, y0 + 1.3, jaz), eye1: new THREE.Vector3(jsx, y0 + 1.58, jsz), at1: new THREE.Vector3(jtx, y0 + 1.7, jtz) };
   const out = {
-    roots: [G], at,
-    stand: { x: sx, z: sz, y: y0 - 0.1, yaw: Math.atan2(tx - sx, tz - sz) },
-    view: { eye3: new THREE.Vector3(ex, y0 + 2.1, ez), at3: new THREE.Vector3((sx + tx) / 2, y0 + 1.5, (sz + tz) / 2), eye1: new THREE.Vector3(sx, y0 + 1.58, sz), at1: new THREE.Vector3(tx, y0 + 1.8, tz) },
-    focus(kind, label) { draw.label = label; draw(kind); },
+    roots: [G], at, stand: stand0, view: view0,
+    focus(kind, label) { draw.label = label; draw(kind); const j = kind === 'janet'; out.stand = j ? standJ : stand0; out.view = j ? viewJ : view0; },
     tick(night) { for (const m of glows) m.emissiveIntensity = night * 2; },
     dispose() { scene.remove(G); G.traverse((o) => { if (o.geometry) o.geometry.dispose(); }); }
   };

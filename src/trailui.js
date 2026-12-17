@@ -14,7 +14,7 @@ import { TOWNS, PRICE } from './towns.js';
 import { fktLook } from './people/looks.js';
 import { makeRoads } from './roads.js';
 import { SNAP, ROADS } from './crossings.js';
-import { DOGS } from './dog.js';
+import { DOGS, petWords } from './dog.js';
 import { PIECES, atPiece } from './pieces.js';
 import { HIKER_PRESETS, presetById } from './presets.js';
 
@@ -195,7 +195,7 @@ export function createTrail(G) {
     function crossing(msg) {
       const fits = T.how === 'trail';
       ask('🛣️ ' + esc(T.cross), `<p><b>${esc(name)}</b> is ${fits ? 'right on the trail' : `${T.to} mile${T.to === 1 ? '' : 's'} from here`} · ${LEVEL[e.level]}.</p>${msg ? `<p class="good">${msg}</p>` : ''}
-        <p><small>${esc(T.groc.join(', '))}${T.outfit ? ' · outfitter: ' + esc(T.outfit[0]) : ''}${T.hostels.length ? ' · lodging: ' + esc(T.hostels.map((h) => h[0]).join(', ')) : ''}</small></p>`, [
+        <p><small>${esc(T.groc.join(', '))}${T.outfit ? ' · outfitter: ' + esc(T.outfit[0]) : ''}${T.hostels.length ? ' · lodging: ' + esc(T.hostels.map((h) => h[0]).join(', ')) : ''}${T.janet ? ' · 🚐 Miss Janet’s house (trail angel, donations)' : ''}</small></p>`, [
         ...(fits ? [[`🚶 Walk into ${esc(name)}`, () => enter('trail')]] : [
           [`🚶 Road walk (${T.to} mi, about ${fmtMin(T.to / 3 * 60)} each way)`, () => enter('walk')],
           [`👍 Stick out a thumb (${T.to} mi)`, thumb],
@@ -234,6 +234,7 @@ export function createTrail(G) {
         ['🛒 Grocery store', () => grocery()],
         [`🍔 Eat at a restaurant (${usd(PRICE.meal)})`, () => { if (!pay(PRICE.meal)) return hub('Not enough cash for a meal.'); lk = 'meal'; st.energy = 100; st.meals++; st.bonusKcal = (st.bonusKcal || 0) + 1400; G.passTime(1); hub(T.treat === 'half-gallon' ? 'A burger, fries and a slice of pie.' : 'A burger, fries and most of a pie.'); }],
         ['🛏️ Hostel or motel', () => lodging()],
+        ...(T.janet ? [['🚐 Visit Miss Janet’s (trail angel)', () => janets()]] : []),
         ...(T.outfit ? [[`🏬 ${esc(T.outfit[0])}`, () => outfitter()]] : []),
         ['🥾 Back to the trail', () => leaveTown()]
       ]);
@@ -293,6 +294,7 @@ export function createTrail(G) {
       look('lodging', T.hostels[0]?.[0]);
       ask('🛏️ Where to sleep', `<p>${T.hostels.length ? 'Real places hikers stay here. Check before a real hike: hostels change hands often.' : 'Nothing to rent here. You can camp behind the store.'}</p>${stats()}${msg ? `<p class="good">${msg}</p>` : ''}`, [
         ...T.hostels.map(([n, price]) => [`${esc(n)} · ${usd(price)}`, () => stay(n, price)]),
+        ...(T.janet ? [['🚐 Miss Janet’s house · donation', () => janets()]] : []),
         ...(T.hostels.length ? [] : [['⛺ Camp by the road (free, a light rest)', () => { st.nights++; st.energy = Math.min(100, st.energy + 55); G.passTime(8); st.day++; st.hour = 7.2; note(`Camped by the road near ${name}.`); hub('A quiet night. Not much rest, but it was free.'); }]]),
         ['📦 Hiker box (free)', () => hikerBox(() => lodging())],
         ['⬅️ Back', () => hub()]
@@ -319,6 +321,46 @@ export function createTrail(G) {
         ...(e.m === 31 ? [['🎒 Free pack shakedown', () => { packSheet('The staff pulls out the things you will never use. Change what you carry.'); }]] : []),
         ['📦 Hiker box (free)', () => hikerBox(() => outfitter())],
         ['⬅️ Back', () => hub()]
+      ]);
+    }
+    /* Miss Janet's (Erwin): the legendary trail angel. She hosts hikers at her house, feeds them, drives them around and runs it on
+       donations and word of mouth. Everything here is the visit; nothing is required. In Peaceful Walk it is all free. */
+    function donate(what, go) {
+      if (calmMode) return go(0);
+      const have = Math.round(st.cash ?? 0);
+      ask('💵 A donation?', `<p>${esc(what)} Miss Janet takes whatever you can spare, and nothing at all if you cannot.</p><p>💵 $${have}</p>`, [
+        ...[0, 5, 10, 20].filter((n) => n <= have).map((n) => [n ? `Leave $${n}` : 'Nothing today, just a big thank you', () => { st.cash = have - n; go(n); }]),
+        ['⬅️ Never mind', () => janets()]
+      ]);
+    }
+    function janets(msg) {
+      look('janet', 'Miss Janet’s');
+      const J = (st.janet = st.janet || { visits: 0, nights: 0, meals: 0 }), first = !J.visits, pet = st.dog && !st.dogOut ? petWords(st.dog.kind) : null;
+      const nobo = dir() > 0;
+      ask('🚐 Miss Janet’s', `${first ? `<p>A white van covered in stickers is parked out front, lights are strung along the porch and packs are leaning by the door. This is the house of Miss Janet Hensley, one of the best-known trail angels on the whole A.T. She has hosted hikers in Erwin, driven them up and down the mountain and set up trail magic for years, all on donations and word of mouth.</p>`
+        : `<p>The van is out front, the porch lights are on and somebody has already put the kettle on. Miss Janet waves you in.</p>`}${stats()}${msg ? `<p class="good">${msg}</p>` : ''}`, [
+        ['🪑 Sit on the porch and visit', () => {
+          J.visits++; G.passTime(1); st.energy = Math.min(100, st.energy + 8); U.rest(st, 6);
+          const lines = ['Hikers swap trail names and blister stories on the porch while Miss Janet moves between them with a pot of coffee.', 'Somebody on the steps is airing out wet socks. Somebody else is asleep in a rocker. Nobody minds.', 'You hear which shelters have mice, where the water is low and who is a day ahead of you. Miss Janet knows all of it.'];
+          const tip = nobo ? 'Next up: the spruce on Unaka Mountain, then the open balds of the Roan Highlands. Save your legs for those views.' : 'Next up: Big Bald and its wide-open summit, then the long walk down to Hot Springs. Save your legs for the views.';
+          note(`Sat on Miss Janet’s porch in Erwin. ${lines[(J.visits + e.m) % lines.length]}`);
+          janets(`${lines[(J.visits + e.m) % lines.length]} ${tip}${pet ? ` ${pet.name} got a bowl of water and a lot of attention.` : ''}`);
+        }],
+        ['🍲 Share a home-cooked meal', () => donate('A big plate, and seconds whether you ask or not.', () => {
+          J.meals++; J.visits++; st.energy = 100; st.meals++; st.bonusKcal = (st.bonusKcal || 0) + 1800; G.passTime(1.2);
+          note('Ate a home-cooked meal at Miss Janet’s in Erwin.'); janets('A big home-cooked dinner at a crowded table, seconds pushed on you, and a stranger who was a hiker an hour ago is now a friend.');
+        })],
+        ['🛏️ Stay the night at her house', () => donate('A bed or a spot on the floor, a shower, laundry and a hot breakfast.', () => {
+          J.nights++; J.visits++; st.nights++; st.energy = 100; st.sick = 0; U.rest(st, 50); st.zeros++; st.hour = 7.6; st.day++; st.wet = 0; st.bonusKcal = (st.bonusKcal || 0) + 1200;
+          note('Stayed the night at Miss Janet’s house in Erwin. Shower, laundry, a real breakfast and a lot of laughing.');
+          janets('You wake up clean, rested and fed, with a house full of hikers cooking breakfast around you. This is why people say the people are the trail.');
+        })],
+        ...(J.care === st.day ? [] : [['🎒 Take a trail care bag', () => {
+          J.care = st.day; st.food = Math.min(cap, st.food + 1.2); st.energy = Math.min(100, st.energy + 4); G.save?.();
+          janets(st.food >= cap - 0.01 ? 'She pushes a bag of snacks and fruit into your hands. Your food bag is as full as it goes.' : 'She pushes a bag of snacks and fruit into your hands, about a day and a half of extra food.');
+        }]]),
+        ['📦 Hiker box (free)', () => hikerBox(() => janets())],
+        ['⬅️ Back to town', () => hub()]
       ]);
     }
     function leaveTown(walked) {

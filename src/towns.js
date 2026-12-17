@@ -4,6 +4,7 @@
 // Prices are rough and for the game. Hostels open and close often: verify before a real hike.
 //   cross: the road crossing where you leave the trail      to: miles from the crossing to the town
 //   how:   'trail' = the trail goes into town, 'walk' = a reasonable road walk, 'hitch' = ride or long road walk
+//   janet: Erwin only: Miss Janet's house (trail angel) is a stop in the town menu
 //   groc:  real grocery stores   hostels: [name, $ bunk]   outfit: [shop name, notes]   shuttle: a hostel will fetch you
 const T = (cross, to, how, groc, hostels, outfit = null, extra = {}) => ({ cross, to, how, groc, hostels, outfit, ...extra });
 
@@ -17,7 +18,7 @@ export const TOWNS = {
   208: T('Newfound Gap, US 441', 15, 'hitch', ['Food City', 'small Gatlinburg groceries'], [['A motel in Gatlinburg', 70]], ['NOC Great Outpost', 'in Gatlinburg'], { shuttle: true }),
   242: T('Green Corner Road, near I-40', 0.2, 'walk', ['Standing Bear Farm store (partial)'], [['Standing Bear Farm Hostel', 25]], null),
   275: T('US 25/70 in Hot Springs', 0, 'trail', ['Dollar General', 'Hot Springs small groceries'], [['Elmer’s Sunnybank Inn', 40], ['Laughing Heart Hostel', 30], ['Blue Ridge Hiking Co. and Bunkhouse', 30]], ['Bluff Mountain Outfitters', 'on the trail']),
-  344: T('River Road, Erwin', 0, 'trail', ['Grocery and dollar stores in Erwin (free shuttle with a stay)'], [['Uncle Johnny’s Nolichucky Hostel', 25]], ['Uncle Johnny’s Outfitters', 'at the hostel'], { shuttle: true, name: 'Erwin' }),
+  344: T('River Road, Erwin', 0, 'trail', ['Grocery and dollar stores in Erwin (free shuttle with a stay)'], [['Uncle Johnny’s Nolichucky Hostel', 25]], ['Uncle Johnny’s Outfitters', 'at the hostel'], { shuttle: true, name: 'Erwin', janet: true }),
   396: T('US 19E, Roan Mountain', 0.4, 'walk', ['hostel resupply (limited)'], [['The Appalachian Station at 19E', 35], ['Mountain Harbour Hiker Hostel', 35]], null),
   423: T('Dennis Cove Road, Hampton', 3.7, 'hitch', ['Dollar General', 'Brown’s Grocery'], [['Boots Off Hostel', 30], ['Kincora Hiking Hostel', 6], ['Black Bear Resort', 30]], null, { shuttle: true, name: 'Hampton' }),
   471: T('Main Street, Damascus', 0, 'trail', ['Dollar General', 'Damascus grocers'], [['The Place Hostel', 10], ['Woodchuck Hostel', 25], ['The Broken Fiddle Hostel', 25], ['Lady Di’s B&B', 70]], ['Mount Rogers Outfitters', 'also Sundog Outfitter and Adventure Damascus']),
