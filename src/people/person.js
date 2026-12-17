@@ -313,7 +313,7 @@ export class Person {
     this.gait = new Gait(this);
     try { this.phys = new Physics(this, look); } catch (e) { console.warn('physics off', e); }
     tick('done');
-    this.group.traverse((o) => { if (o.isMesh) { o.castShadow = o.castShadow !== false; o.receiveShadow = true; } });
+    this.group.traverse((o) => { if (o.isMesh) { o.castShadow = o.castShadow !== false; o.receiveShadow = true; for (const m of [].concat(o.material || [])) if (m.side !== THREE.DoubleSide) m.shadowSide = THREE.BackSide; } });
   }
   update(dt, st) { this.gait.update(dt, st); if (this.phys) this.phys.update(dt, st || {}); }
   dispose() {
