@@ -127,3 +127,6 @@ This is a game, not a navigation aid. Do not plan a real hike with it.
 
 ---
 Copyright (c) 2026 tonyispht. All rights reserved. Free to play at the link above; the code and assets may not be copied, reused or redistributed. See [LICENSE](LICENSE).
+
+## Credits
+Photo textures (bark, rock, leaves, moss, soil, snow, asphalt, wood, metal) are from [ambientCG](https://ambientcg.com), released under CC0 (no attribution required, thank you anyway). Assets used: Bark001, Bark006, Bark007, Bark014, Rock030, Rock051, Rock064, Moss002, Ground037, ScatteredLeaves009, Snow014, Asphalt031, CorrugatedSteel009, WoodSiding010, Planks040.

@@ -5,6 +5,7 @@ import { atmo, ATM } from './sky.js';
 import { pads } from './world.js';
 import { buildDepot, buildShop } from './depot.js';
 import { roadsAt, buildingsAt, cached } from './osm.js';
+import { ambientAsphalt } from './textures.js';
 
 let roadTex, signCache = new Map();
 function roadTexture() {
@@ -13,7 +14,9 @@ function roadTexture() {
   const g = c.getContext('2d');
   g.fillStyle = '#8b8174'; g.fillRect(0, 0, W, H);                                  // gravel shoulders
   g.fillStyle = '#3c3d40'; g.fillRect(W * 0.14, 0, W * 0.72, H);                    // asphalt
-  for (let i = 0; i < 900; i++) { const v = 50 + Math.random() * 40; g.fillStyle = `rgba(${v},${v},${v + 3},0.5)`; g.fillRect(Math.random() * W, Math.random() * H, 2, 2); }
+  const photo = ambientAsphalt();                                                    // real asphalt (ambientCG) on Medium and above
+  if (photo) { g.save(); g.beginPath(); g.rect(W * 0.14, 0, W * 0.72, H); g.clip(); g.drawImage(photo, 0, 0, photo.width, photo.height, W * 0.14, 0, W * 0.72, H); g.restore(); }
+  else for (let i = 0; i < 900; i++) { const v = 50 + Math.random() * 40; g.fillStyle = `rgba(${v},${v},${v + 3},0.5)`; g.fillRect(Math.random() * W, Math.random() * H, 2, 2); }
   g.fillStyle = '#e8e6df'; g.fillRect(W * 0.175, 0, 3, H); g.fillRect(W * 0.825 - 3, 0, 3, H);   // edge lines
   g.fillStyle = '#d9b32a'; g.fillRect(W * 0.5 - 3, 0, 2, H * 0.55); g.fillRect(W * 0.5 + 1, 0, 2, H * 0.55);   // centre line, dashed
   roadTex = new THREE.CanvasTexture(c); roadTex.colorSpace = THREE.SRGBColorSpace;

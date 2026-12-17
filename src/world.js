@@ -6,6 +6,7 @@ import { atmo, ATM } from './sky.js';
 import { biomeAt, isBald, rockiness } from './biome.js';
 import { sectionAt } from './sections.js';
 import { makeSpecies } from './plants.js';
+import { PHOTO2 } from './textures.js';
 import { rng, hash2, noise2, clamp, lerp, smooth } from './util.js';
 
 const CH = 24, VN0 = 17, HALF_B = 1200, CELL_B = 12;
@@ -160,20 +161,20 @@ export function makeMaterials(T) {
     oak: leaf(T.oak, 0.05, 1, 'broad'), beech: leaf(T.beech, 0.06, 1.4, 'broad'), beechKeep: leaf(T.beech, 0.06, 1.4, 'keep'), evfern: leaf(T.fern, 0.04, 0.35), rhodo: leaf(T.rhodo, 0.035, 0.7), laurel: leaf(T.laurel, 0.035, 0.7, 'laurel'),
     azalea: leaf(T.azalea, 0.035, 0.9, 'broad'), needle: leaf(T.needle, 0.03, 0.5), fern: leaf(T.fern, 0.05, 0.45, 'ground'), grass: leaf(T.grass, 0.07, 1, 'ground'),
     herb: leaf(T.herb, 0.05, 1, 'ground'), drygrass: leaf(T.drygrass, 0.09, 1.2), pinklaurel: leaf(T.pinklaurel, 0.03, 0.9), twig: leaf(T.twig, 0.012, 0.1),
-    bark: solid(T.bark, 0.92, 1.2), barkPale: solid(T.barkPale, 0.85, 1.0), barkFir: solid(T.bark, 0.95, 1.5, ''),
-    rock: solid(T.rock, 0.82, 1.1), mossrock: solid(T.rock, 0.88, 1.1, 'moss'), mosslog: solid(T.bark, 0.9, 1.2, 'moss'),
+    bark: solid(T.bark, 0.92, 1.2), barkPale: solid(T.barkPale, 0.85, 1.0), barkFir: solid(T.amb ? T.barkFir : T.bark, 0.95, 1.5, ''),
+    rock: solid(T.rock, 0.82, 1.1), mossrock: solid(T.rock2, 0.88, 1.1, 'moss'), mosslog: solid(T.bark, 0.9, 1.2, 'moss'),
     plank: solid(T.plank, 0.8, 1.0, ''), stonewall: solid(T.stonewall, 0.9, 1), metal: solid(T.metal, 0.5, 1),
     shingle: solid(T.shingle, 0.85, 1), barkBirch: solid(T.barkBirch, 0.8, 1),
     blaze: atmo(new THREE.MeshStandardMaterial({ color: 0xf4f2ea, roughness: 0.6, emissive: 0x34332f }), 'blaze')
   };
   // terrain: blends litter, moss, dirt and rock in the shader
   M.ground = atmo(new THREE.MeshStandardMaterial({ roughness: 0.93, vertexColors: true, map: T.litter.map }), 'ground', (sh) => {
-    Object.assign(sh.uniforms, { tMoss: { value: T.moss.map }, tSoil: { value: T.soil.map }, tDirt: { value: T.dirt.map }, tRock: { value: T.rock.map },
+    Object.assign(sh.uniforms, { tMoss: { value: T.moss.map }, tSoil: { value: T.soil.map }, tDirt: { value: T.dirt.map }, tRock: { value: T.rock.map }, tLit2: { value: T.lit2.map }, tSnow: { value: T.snow.map }, uPhoto: PHOTO2.on,
       nLit: { value: T.litter.normal }, nDirt: { value: T.dirt.normal }, nRock: { value: T.rock.normal } });
     sh.vertexShader = 'attribute float aTrail; attribute vec3 aMix; attribute vec4 aFx; varying float vTrail; varying vec3 vMix; varying vec4 vFx;\n' +
       sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vTrail=aTrail; vMix=aMix; vFx=aFx;');
     sh.uniforms.uOpen = uOpen;
-    sh.fragmentShader = `uniform float uOpen; vec3 pudN = vec3(0.0,1.0,0.0); uniform sampler2D tSoil,tMoss,tDirt,tRock,nLit,nDirt,nRock; varying float vTrail; varying vec3 vMix; varying vec4 vFx;
+    sh.fragmentShader = `uniform float uOpen; vec3 pudN = vec3(0.0,1.0,0.0); uniform sampler2D tSoil,tMoss,tDirt,tRock,nLit,nDirt,nRock,tLit2,tSnow; uniform float uPhoto; varying float vTrail; varying vec3 vMix; varying vec4 vFx;
       float gh(vec2 p){ return fract(sin(dot(p,vec2(127.1,311.7)))*43758.55); }
       float gn(vec2 p){ vec2 i=floor(p),f=fract(p); f=f*f*(3.-2.*f); return mix(mix(gh(i),gh(i+vec2(1,0)),f.x),mix(gh(i+vec2(0,1)),gh(i+vec2(1,1)),f.x),f.y); }
       float joint(vec2 p){ vec2 i=floor(p),f=fract(p); float a=8.,b=8.;      // distance to the nearest cell edge: rock joints
@@ -186,6 +187,8 @@ export function makeMaterials(T) {
         vec3 lit = texture2D(map, w*0.5).rgb, moss = texture2D(tMoss, w*0.55).rgb;
         lit = mix(lit, texture2D(map, vec2(w.y, -w.x)*0.37 + 0.31).rgb, smoothstep(0.35,0.65, gn(w*0.55+21.0)));   // hides the repeat
         lit *= 0.82 + 0.36*gn(w*0.19+2.0);
+        // a second kind of fallen leaf in broad drifts, so the floor changes character as you walk
+        lit = mix(lit, texture2D(tLit2, w*0.43 + 7.0).rgb*0.95, uPhoto*smoothstep(0.56,0.76, gn(w*0.09+31.0))*0.55);
         vec3 wn = abs(normalize((vec4(vNormal,0.0)*viewMatrix).xyz));
         float steep = smoothstep(0.86, 0.66, wn.y);
         if (steep > 0.0) lit = mix(lit, texture2D(map, (wn.x > wn.z ? vec2(w.y, vW.y) : vec2(w.x, vW.y))*0.5).rgb*(0.82+0.36*gn(w*0.19+2.0)), steep);
@@ -231,12 +234,12 @@ export function makeMaterials(T) {
         if (vFx.x > 0.001) {                                   // wind-packed snow and ice
           surf = mix(surf, surf*vec3(0.75,0.6,0.5), vFx.x);
           float sn = smoothstep(0.4,0.56, gn(w*0.33)*0.55 + gn(w*1.7)*0.3 + gn(w*6.0)*0.15 + 0.04);
-          surf = mix(surf, vec3(0.72,0.76,0.84)*(0.88+0.2*gn(w*3.0)), sn*vFx.x);
+          surf = mix(surf, mix(vec3(0.72,0.76,0.84)*(0.88+0.2*gn(w*3.0)), texture2D(tSnow, w*0.3).rgb*0.86, uPhoto*0.8), sn*vFx.x);
           surf = mix(surf, vec3(0.55,0.63,0.75)*(0.85+0.25*gn(w*2.2)), trail*vFx.x);
         }
         if (uSnow > 0.001) {                                   // season's snow, packed to ice on the tread
           float sc = smoothstep(0.62-0.62*uSnow, 0.8-0.55*uSnow, gn(w*0.21)*0.55 + gn(w*1.3)*0.3 + gn(w*5.0)*0.15);
-          surf = mix(surf, vec3(0.74,0.77,0.83)*(0.9+0.18*gn(w*3.0)), sc*(1.0-0.45*trail));
+          surf = mix(surf, mix(vec3(0.74,0.77,0.83)*(0.9+0.18*gn(w*3.0)), texture2D(tSnow, w*0.35).rgb*0.86, uPhoto*0.8), sc*(1.0-0.45*trail));
         }
         diffuseColor.rgb *= surf*(0.86+0.28*gn(w*0.06));
         if (uDapple > 0.001) {                               // small sun patches through the leaves, shimmering in the wind

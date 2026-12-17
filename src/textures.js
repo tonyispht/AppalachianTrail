@@ -79,6 +79,42 @@ export async function loadPhoto() {
   return out;
 }
 
+// ---- ambientCG photo set loaded from assets/tex/ (Medium and above; Low keeps what it has to save battery) ----
+export const PHOTO2 = { on: { value: 0 } };            // shader switch for the extra ground blends (leaf variety, real snow)
+// key: [has a normal map, has a 1024 px version]
+const AMB = {
+  bark: [1, 1], barkPale: [1, 1], barkFir: [1, 1], barkBirch: [1, 0], lit2: [0, 1], soil: [1, 1], moss: [1, 1],
+  rock: [1, 1], rock2: [1, 1], stonewall: [1, 0], metal: [1, 0], shingle: [1, 0], plank: [1, 0], snow: [0, 0]
+};
+let asphaltImg = null;
+export const ambientAsphalt = () => asphaltImg;
+export async function loadAmbient(quality, progress) {
+  if (quality === 'low') return null;
+  const big = quality === 'high' || quality === 'ultra', aniso = quality === 'ultra' ? 16 : 8;
+  const get = (name) => new Promise((res) => {
+    const img = new Image(); let done = false;
+    const end = (v) => { if (!done) { done = true; res(v); } };
+    img.onload = () => end(img); img.onerror = () => end(null); setTimeout(() => end(null), 20000);
+    img.src = 'assets/tex/' + name + '.jpg';
+  });
+  const keys = Object.keys(AMB); let n = 0;
+  const tick = () => { n++; if (progress) progress(n / (keys.length + 1)); };
+  const out = {};
+  await Promise.all([...keys.map(async (k) => {
+    const [hasN, has1k] = AMB[k], size = big && has1k ? 1024 : 512;
+    const [c, nm] = await Promise.all([get(`${k}-${size}-c`), hasN ? get(`${k}-${size}-n`) : null]);
+    if (c && (!hasN || nm)) {
+      const map = new THREE.Texture(c); map.colorSpace = THREE.SRGBColorSpace;
+      map.wrapS = map.wrapT = THREE.RepeatWrapping; map.anisotropy = aniso; map.needsUpdate = true;
+      let normal = null;
+      if (nm) { normal = new THREE.Texture(nm); normal.wrapS = normal.wrapT = THREE.RepeatWrapping; normal.anisotropy = aniso; normal.needsUpdate = true; }
+      out[k] = { map, normal };
+    }
+    tick();
+  }), get('asphalt-256-c').then((i) => { asphaltImg = i; tick(); })]);
+  return out;
+}
+
 // Fallen leaves, one by one, each with its own shadow: photo noise alone reads as smooth clay.
 function forestFloor(r) {
   const S = 1024, [c, g] = canvas(S, S);
@@ -135,7 +171,7 @@ function treadFloor(r) {
   return tex(c, 4);
 }
 
-export function makeTextures(photo) {
+export function makeTextures(photo, amb) {
   const r = rng(7);
   const T = {};
   const lobed = (g, x, y, a, len, wid, hue, sat, lit, lobes) => {
@@ -410,5 +446,12 @@ export function makeTextures(photo) {
   }
   Object.assign(T, photo);
   T.litter = forestFloor(r); T.dirt = treadFloor(r);
+  // second leaf litter, snow and cliff rock: on Low they are stand-ins that look like what was already there
+  T.lit2 = T.litter; T.rock2 = T.rock; T.amb = false;
+  { const [c, g] = canvas(4, 4); g.fillStyle = '#f2f5fa'; g.fillRect(0, 0, 4, 4); T.snow = { map: new THREE.CanvasTexture(c) }; T.snow.map.wrapS = T.snow.map.wrapT = THREE.RepeatWrapping; }
+  if (amb && Object.keys(amb).length) {
+    for (const k of Object.keys(amb)) T[k] = amb[k];
+    T.amb = true; PHOTO2.on.value = 1;
+  }
   return T;
 }

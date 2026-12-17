@@ -3,7 +3,7 @@ import * as D from './data.js';
 import { ATM, SEE, makeSky, makeLights, applyTime, tuneShadow } from './sky.js';
 import { World, buildPathIndex, groundH, nearest, pads, QUALITY, uOpen } from './world.js';
 import { biomeAt, rockiness, BIOME_NAME } from './biome.js';
-import { makeTextures, loadPhoto } from './textures.js';
+import { makeTextures, loadPhoto, loadAmbient } from './textures.js';
 import { buildShelter } from './shelter.js';
 import { makeSocial, isEvening, CHAT } from './social.js';
 import { Dog, DOGS, bannedAt, petWords } from './dog.js';
@@ -1133,7 +1133,10 @@ async function boot() {
   await lp(22, 'Meeting your fellow hikers…');
   await loadPeople(B.people);
   await lp(40, 'Painting bark, rock and moss…');
-  const T = makeTextures(await loadPhoto());
+  const photo = await loadPhoto();
+  let amb = null;                                                       // real bark, rock, leaves and snow (ambientCG); Low keeps the painted set
+  try { amb = await loadAmbient(cfg.quality, (f) => { $('loadBar').style.width = (40 + f * 18) + '%'; $('loadMsg').textContent = 'Loading real bark, rock and leaves…'; }); } catch { amb = null; }
+  const T = makeTextures(photo, amb);
   await lp(60, 'Growing the forest…');
   world = new World(scene, farScene, T);
   world.dot = T.dot;
