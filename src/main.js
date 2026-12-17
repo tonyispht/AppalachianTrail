@@ -201,7 +201,8 @@ const shelterAhead = (back) => dir() > 0 ? SHELTERS.find((h) => h.m * D.MI > S.s
 /* ---------- you, seen from behind ---------- */
 let gazeY = 0, gazeP = 0;
 let player = null, playerKey = '', running = false, passers = null, camY = null, shoulder = 0, playerYaw = null;
-const playerSpec = () => { const pk = packFromGear(S, Gear), c = S.look?.pack || {}; return { ...pk, color: c.color || undefined, accent: c.accent || undefined }; };
+const playerSpec = () => { const pk = packFromGear(S, Gear), c = S.look?.pack || {}; if (pk.liters) pk.liters = Math.round(pk.liters / 3) * 3;   // steps, so eating and drinking do not rebuild the hiker every few seconds
+  return { ...pk, color: c.color || undefined, accent: c.accent || undefined }; };
 function ensurePlayer(force) {
   if (!S.look) S.look = defaultLook();
   const spec = playerSpec(), lamp = !Gear.lacks(S, 'lamp'), key = JSON.stringify([S.look, spec, cfg.quality === 'low', lamp]);
@@ -209,7 +210,9 @@ function ensurePlayer(force) {
   playerKey = key;
   const old = player, low = cfg.quality === 'low';
   player = new Person(S.look, { pack: spec, lamp, res: low ? 256 : 512, skinRes: low ? 512 : 1024 });
-  player.group.visible = false; scene.add(player.group);
+  // a rebuilt model takes over the old one's place at once (it used to be hidden for a frame: a flash)
+  if (old) { player.group.visible = old.group.visible; player.group.position.copy(old.group.position); player.group.rotation.copy(old.group.rotation); } else player.group.visible = false;
+  scene.add(player.group);
   if (old) old.dispose();
 }
 function setRunning(v) {
@@ -1044,6 +1047,12 @@ function step(dt) {
     shadowT = 0.12;
     const fx = -Math.sin(heading + yawOff), fz = -Math.cos(heading + yawOff);
     sun.target.position.set(camera.position.x + fx * 16, camera.position.y - 1.5, camera.position.z + fz * 16);
+    {                                                      // snap the shadow box to whole shadow-map texels (in the light's own axes): otherwise every update slides the map by a fraction of a texel and shadows, the hiker's included, shimmer and flicker while walking
+      const L = lights.dir, q = QUALITY[cfg.quality], tex = 2 * (q.shadowExt || 32) / q.shadow, T = sun.target.position, rl = Math.hypot(L.z, L.x) || 1;
+      const rx = L.z / rl, rz = -L.x / rl, ux = L.y * rz, uy = L.z * rx - L.x * rz, uz = -L.y * rx;       // right = up x L, up2 = L x right
+      const a1 = T.x * rx + T.z * rz, a2 = T.x * ux + T.y * uy + T.z * uz, d1 = Math.round(a1 / tex) * tex - a1, d2 = Math.round(a2 / tex) * tex - a2;
+      T.x += rx * d1 + ux * d2; T.y += uy * d2; T.z += rz * d1 + uz * d2;
+    }
     sun.position.copy(sun.target.position).addScaledVector(lights.dir, 70);
     sun.target.updateMatrixWorld();
     renderer.shadowMap.needsUpdate = true;
@@ -1211,6 +1220,7 @@ async function boot() {
         return { bio: lastBio, ele: D.eleAt(S.s), calls: renderer.info.render.calls, tris: renderer.info.render.triangles };
       },
       run(sec, dt = 0.05) { noRender = true; for (let i = 0; i < sec / dt; i++) { t += dt; step(dt); } noRender = false; shadowT = 0; step(0.0001); hud(); return { mode, mile: mile(), walking }; },
+      frame1(dt) { t += dt; step(dt); },   // one real frame (renders, keeps the normal shadow-update cadence)
       stepOnly(dt) { noRender = true; t += dt; step(dt); noRender = false; },
       get trailer() { return trailer; },
       tscene(i) { trailer.setup(i); trailer.pose(i, 0); for (let k = 0; k < 6; k++) { t += 0.2; step(0.05); } shadowT = 0; step(0.0001); },
