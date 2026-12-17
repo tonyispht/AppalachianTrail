@@ -92,7 +92,7 @@ function tube(pts, radius, seg, uvRepeat = 2) {
 export function buildHair(look, P, piv, box, D) {
   const style = look.hair?.style || 'short', len = look.hair?.len ?? 0.5, out = [];
   const longBeard = ['long', 'wizard'].includes(look.beard?.style) && look.sex !== 'f';
-  if (!['medium', 'long', 'ponytail', 'highpony', 'braids', 'frenchbraid', 'bun', 'lowbun', 'bob', 'pigtails', 'dreads', 'topknot', 'mohawk', 'waves', 'shag', 'spiky', 'afro', 'curly', 'slick', 'sidepart', 'curtain', 'pixie', 'crop', 'undercut'].includes(style) && !longBeard) return out;
+  if (!['medium', 'long', 'ponytail', 'braids', 'bun', 'bob', 'pigtails', 'dreads', 'topknot', 'mohawk', 'waves', 'shag', 'spiky'].includes(style) && !longBeard) return out;
   const eL = point(P, 'eye.L', new THREE.Vector3()), eR = point(P, 'eye.R', new THREE.Vector3()), top = point(P, 'top', new THREE.Vector3());
   const eyeY = (eL.y + eR.y) / 2, skull = new THREE.Vector3(0, eyeY + 0.025, eL.z - 0.075);
   const head = piv.head, hatted = look.hat?.kind && look.hat.kind !== 'none';
@@ -171,10 +171,10 @@ export function buildHair(look, P, piv, box, D) {
   if (style === 'medium') around(0.13 + len * 0.13, { tuck: 0.004 });
   if (style === 'long') around(0.24 + len * 0.3, { vee: true });
   if (style === 'bob') around(0.075 + len * 0.04, { tuck: 0.012, stiff: 0.7, out: 0.2, lift: 0.008 });
-  if (['ponytail', 'highpony'].includes(style)) {
-    const L = 0.1 + len * 0.3, y0 = (hatted ? skull.y - 0.005 : skull.y + 0.025) + (style === 'highpony' ? 0.055 : 0), r0 = headR(Math.PI, y0) + 0.006;
+  if (style === 'ponytail') {
+    const L = 0.1 + len * 0.3, y0 = hatted ? skull.y - 0.005 : skull.y + 0.025, r0 = headR(Math.PI, y0) + 0.006;
     const root = new THREE.Vector3(0, y0, skull.z - r0);
-    const pts = fall(root, new THREE.Vector3(style === 'highpony' ? 0.05 : 0, -0.6, -1), L, push(0.034), 14, 0.7);
+    const pts = fall(root, new THREE.Vector3(0, -0.6, -1), L, push(0.034), 14, 0.7);
     const g = tube(pts, (t) => 0.021 * (1 - t * 0.55) * (t < 0.1 ? 0.65 + t * 3.5 : 1) + 0.004, 12, 3);
     out.push(Object.assign(new THREE.Mesh(local(g), mat), { name: 'ponytail', castShadow: true }));
     const band = new THREE.Mesh(new THREE.TorusGeometry(0.014, 0.004, 6, 12), atmo(new THREE.MeshStandardMaterial({ color: 0x1a1a1c, roughness: 0.6 }), 'band'));
@@ -223,12 +223,6 @@ export function buildHair(look, P, piv, box, D) {
       const band = new THREE.Mesh(new THREE.TorusGeometry(0.014, 0.004, 6, 12), bandM); band.position.copy(pts[1]).sub(head); band.lookAt(pts[2].clone().sub(head)); out.push(band);
     }
   }
-  if (style === 'frenchbraid') {
-    const L = 0.17 + len * 0.34, bm = strandMat(look, true), y0 = skull.y - 0.015, r = headR(Math.PI, y0) + 0.004;
-    const root = new THREE.Vector3(0, y0, skull.z - r), pts = fall(root, new THREE.Vector3(0, -0.75, -1), L, push(0.032), 22, 0.78);
-    const g = tube(pts, (t) => 0.014 * (1 - t * 0.42) * (1 + 0.18 * Math.sin(t * 46)), 10, 3);
-    out.push(Object.assign(new THREE.Mesh(local(g), bm), { name: 'french-braid', castShadow: true }));
-  }
   if (style === 'dreads') {
     // locs grow from the whole scalp in staggered rows, lie on the head down to its widest part, then hang
     const bm = strandMat(look, true); let sd = 11; const rnd = () => (sd = (sd * 16807) % 2147483647) / 2147483647, ryD = Math.max(0.07, top.y - skull.y + 0.004);
@@ -268,30 +262,6 @@ export function buildHair(look, P, piv, box, D) {
       const m = grid(cols, 'hair-fringe'); m.geometry.setAttribute('hw', new THREE.Float32BufferAttribute(cols.flatMap((c) => c.sw), 1));
     }
   };
-  // Short styles are real scalp-following geometry rather than painted-on caps.
-  const shortCap = (front, backE, sides = 0.92, lift = 0.004) => {
-    const NC = 44, cols = [];
-    for (let j = 0; j <= NC; j++) {
-      const th = -Math.PI + (j / NC) * Math.PI * 2, pts = [];
-      const e0 = front + 0.12 * Math.cos(th), e1 = backE + 0.08 * Math.cos(th);
-      for (let k = 0; k <= 8; k++) { const t = k / 8; pts.push(surf(th * sides, e0 + (e1 - e0) * t, capT + lift)); }
-      pts.sw = pts.map((_, k) => 0.18 + 0.72 * k / 8); cols.push(pts);
-    }
-    grid(cols, 'hair-short-cap');
-  };
-  // Dense, rounded curl clusters. Instancing keeps the afro/curl silhouettes light on mobile.
-  const curls = (count, radius, seed, crownOnly = false) => {
-    let sd = seed; const rnd = () => (sd = (sd * 16807) % 2147483647) / 2147483647;
-    const geo = new THREE.SphereGeometry(1, 7, 6), inst = new THREE.InstancedMesh(geo, strandMat(look, true), count);
-    const dummy = new THREE.Object3D(); let n = 0;
-    for (let i = 0; i < count; i++) {
-      const th = rnd() * Math.PI * 2, e = crownOnly ? 0.55 + rnd() * 0.95 : 0.08 + rnd() * 1.42;
-      const p = surf(th, e, 0.006 + radius * 0.18), r = radius * (0.68 + rnd() * 0.62);
-      dummy.position.set(p.x - head.x, p.y - head.y, p.z - head.z);
-      dummy.scale.set(r * (0.85 + rnd() * 0.25), r, r * 0.82); dummy.rotation.set(rnd() * 0.4, rnd() * 6.28, rnd() * 0.4); dummy.updateMatrix(); inst.setMatrixAt(n++, dummy.matrix);
-    }
-    inst.count = n; inst.instanceMatrix.needsUpdate = true; inst.castShadow = true; inst.name = 'hair-curls'; out.push(inst);
-  };
   // spiky hair: tapered clumps standing out of the scalp on top, swept up and back
   const spikes = (N, Lmin, Lmax, seed, skipFront) => {
     let sd = seed; const rnd = () => (sd = (sd * 16807) % 2147483647) / 2147483647, pos = [], uv = [], idx = [], S = 6;
@@ -315,14 +285,6 @@ export function buildHair(look, P, piv, box, D) {
   };
 
 
-  if (style === 'pixie') { shortCap(0.78, 0.2, 0.94, 0.006); bangs(0.035 + len * 0.025, -0.55); framing(0.035, 0.004); }
-  if (style === 'crop') { shortCap(0.92, 0.34, 0.88, 0.005); spikes(90, 0.008, 0.019, 31, true); }
-  if (style === 'sidepart') { around(0.055 + len * 0.09, { tuck: 0.008, stiff: 0.72 }); bangs(0.045, 0.85); }
-  if (style === 'curtain') { around(0.14 + len * 0.12, { wave: 0.006, vee: true }); bangs(0.055, 0); framing(0.11 + len * 0.08, 0.006); }
-  if (style === 'undercut') { shortCap(0.98, 0.18, 0.55, 0.004); around(0.035 + len * 0.06, { lift: 0.008, wave: 0.003, vee: true }); bangs(0.025, 0.7); }
-  if (style === 'slick') { around(0.045 + len * 0.07, { lift: 0.009, wave: 0.002, stiff: 0.9 }); bangs(0.018, 0.95); }
-  if (style === 'afro') { curls(420, 0.018 + len * 0.008, 73, true); }
-  if (style === 'curly') { curls(245, 0.012 + len * 0.006, 119, false); }
   if (style === 'waves') { back(0.16 + len * 0.4, 0.014, true); framing(0.14 + len * 0.3, 0.012); }
   if (style === 'shag') { back(0.06 + len * 0.16, 0.012, false); framing(0.09 + len * 0.1, 0.01); bangs(0.07, -0.4); }
   if (style === 'spiky') spikes(190, 0.022, 0.05, 17, true);
@@ -347,8 +309,8 @@ export function buildHair(look, P, piv, box, D) {
     const y0 = skull.y + 0.082, g = new THREE.SphereGeometry(1, 18, 14); g.scale(0.034 + len * 0.012, 0.04 + len * 0.012, 0.034 + len * 0.012);
     g.translate(0, y0 + 0.02, skull.z + 0.005); const m = new THREE.Mesh(local(g), strandMat(look, true)); m.castShadow = true; m.name = 'topknot'; out.push(m);
   }
-  if (style === 'bun' || style === 'lowbun') {
-    const y0 = style === 'lowbun' ? skull.y - 0.035 : hatted ? skull.y : skull.y + 0.05, r0 = headR(Math.PI, y0);
+  if (style === 'bun') {
+    const y0 = hatted ? skull.y : skull.y + 0.05, r0 = headR(Math.PI, y0);
     const g = new THREE.SphereGeometry(1, 18, 14); g.scale(0.042 + len * 0.012, 0.036 + len * 0.01, 0.034 + len * 0.01);
     g.translate(0, y0, skull.z - r0 - 0.022); const m = new THREE.Mesh(local(g), strandMat(look, true)); m.castShadow = true; m.name = 'bun'; out.push(m);
   }

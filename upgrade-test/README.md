@@ -13,7 +13,7 @@ GitHub Pages turned on, https://tonyispht.github.io/AppalachianTrail/
 - **Clothes:** rain shell, fleece, sun hoody, T-shirt or tank top; hiking pants, zip-offs, shorts or leggings; boots or trail runners, socks, gaiters, fingerless gloves, a bandana and a cap, beanie or bucket hat, each in your colours.
 - **Tattoos:** ten designs on the forearms, upper arms, calves, backs of the hands or the neck, in five inks. Short sleeves and shorts show more of them.
 - **Your pack follows your gear list:** a light load rides in a small frameless pack, a heavy one in a big framed hauler. A foam pad rides outside, water bottles sit in the side pockets, and a bear canister, rope or ukulele shows if you carry one.
-- **Walk and run:** joint-angle walking and running cycles, with trekking poles planted in rhythm. The third-person hiker now changes posture and stride with uphill/downhill grade and energy loss, including heavier breathing, a more rounded tired stance and shorter, less forceful arm swings. Running is about two and a half times faster on the flat, slows on steep ground, and costs energy, water and feet.
+- **Walk and run:** joint-angle walking and running cycles, with trekking poles planted in rhythm. Running is about two and a half times faster on the flat, slows on steep ground, and costs energy, water and feet.
 - **Other hikers** are built the same way: the four friends you keep meeting each have their own look, and strangers pass you going the other way, or overtake you.
 
 Bodies come from the [MakeHuman](http://www.makehumancommunity.org/) base mesh, skeleton, skin weights and body-shape targets (all CC0). Clothes, hair and hats are cut from the body's own surface, and their textures are painted onto it when the hiker is made, so they fit every body.
@@ -27,7 +27,7 @@ Bodies come from the [MakeHuman](http://www.makehumancommunity.org/) base mesh, 
 - **Towns and road crossings:** 71 real crossings. Walk in, road walk, thumb a ride or call a hostel shuttle. In town: grocery, restaurant, a real hostel or motel, and the outfitter where one exists (Mountain Crossings, Outdoor 76, Mt. Rogers Outfitters and others). Hostel names and prices come from The Trek and change often, so verify before a real hike.
 - **Shelters:** hang out by the fire with other hikers. Evenings are crowded and tents ring the shelter.
 - **Style:** Peaceful (no challenges, free everything) or Challenge. Hiker type Standard or FKT runner, timed against the records (40d 18h 5m supported, 54d 7h 48m unsupported).
-- **People:** many more clothes and patterns, long beards, and hair, beards and clothing that move.
+- **People:** MakeHuman-based male and female bodies with age, build and face variation; a broad range of hairstyles, beards, layered trail clothing, footwear, hats, glasses, gloves, tattoos and detailed packs. Hair, facial hair and loose garments respond to acceleration and airflow with damped secondary motion.
 - **Famous places with decisions:** the Lemon Squeezer, the Presidentials in bad weather, Mahoosuc Notch, the Kennebec River canoe ferry and the start of the Hundred Mile Wilderness.
 - **Trail legs:** in a Real Hike you get faster and less tired over your first ~350 miles.
 - **No backpack:** untick Backpack in your gear (or pick the No pack preset) to hike with a hip belt, one bottle and a few pounds of food.

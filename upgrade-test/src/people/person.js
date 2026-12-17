@@ -232,7 +232,16 @@ export class Person {
       if (!o.see) for (let i = 0; i < D.NB; i++) if (inside[i] && !hide[i]) { let all = true; for (let k = D.adjStart[i]; k < D.adjStart[i + 1]; k++) if (!inside[D.adj[k]]) { all = false; break; } if (all) hide[i] = 1; }
       return addSkinned(geo, m, name);
     };
-    const fabric = (kind, rough = 0.85, key = kind, ns = 0.16) => mat('standard', { roughness: rough, normalMap: detailMap(kind), normalScale: new THREE.Vector2(ns, ns), side: THREE.DoubleSide }, null, key);
+    const fabric = (kind, rough = 0.85, key = kind, ns = 0.16) => {
+      // Use a physical fabric response: waterproof shells catch a restrained clearcoat,
+      // fleece and knits get a soft grazing sheen, and leather stays comparatively smooth.
+      const opts = { roughness: rough, normalMap: detailMap(kind), normalScale: new THREE.Vector2(ns, ns), side: THREE.DoubleSide };
+      if (kind === 'ripstop') { opts.clearcoat = 0.16; opts.clearcoatRoughness = 0.72; }
+      if (kind === 'fleece') { opts.sheen = 0.34; opts.sheenRoughness = 0.96; opts.sheenColor = new THREE.Color(0.72, 0.68, 0.62); }
+      if (kind === 'knit') { opts.sheen = 0.18; opts.sheenRoughness = 0.92; }
+      if (kind === 'leather') { opts.clearcoat = 0.22; opts.clearcoatRoughness = 0.58; }
+      return mat('physical', opts, null, key);
+    };
     // clothes, inside out
     const top = look.top?.kind || 'shell', bot0 = look.bottom?.kind || 'pants', bot = W.baseBottom(bot0), shoes = look.shoes?.kind || 'boots';
     const pack = this.packSpec = opts.pack || null;
@@ -261,7 +270,7 @@ export class Person {
     let hairT = 0;
     const hairMat = mat('standard', { roughness: 0.74, alphaTest: 0.45, alphaToCoverage: true, side: THREE.DoubleSide, normalMap: detailMap('hair'), normalScale: new THREE.Vector2(0.5, 0.5) }, null, 'hair');
     if (style !== 'bald') {
-      const ht = { buzz: 0.0015, short: 0.004 + hl * 0.008, pixie: 0.006, crop: 0.008, sidepart: 0.009, undercut: 0.008, medium: 0.011 + hl * 0.004, long: 0.012, ponytail: 0.006, highpony: 0.006, braids: 0.006, frenchbraid: 0.006, bun: 0.006, lowbun: 0.006, bob: 0.011, pigtails: 0.006, dreads: 0.007, topknot: 0.006, afro: 0.034 + hl * 0.026, curly: 0.014 + hl * 0.014, slick: 0.009 + hl * 0.008, mohawk: 0.005, waves: 0.012, curtain: 0.012, shag: 0.011, mane: 0.012, sweep: 0.008 }[style] ?? 0.006;
+      const ht = { buzz: 0.0015, short: 0.004 + hl * 0.008, medium: 0.011 + hl * 0.004, long: 0.012, ponytail: 0.006, braids: 0.006, bun: 0.006, bob: 0.011, pigtails: 0.006, dreads: 0.007, topknot: 0.006, afro: 0.034 + hl * 0.026, curly: 0.014 + hl * 0.014, slick: 0.009 + hl * 0.008, mohawk: 0.005, waves: 0.012, shag: 0.011, mane: 0.012, sweep: 0.008 }[style] ?? 0.006;
       const full = style === 'afro' || style === 'curly'; hairT = ht;
       // the cap reaches one ring of triangles past the hairline and fades to the skin there, so the edge is soft, not stepped
       const edge = full ? (v) => { const t = Math.min(1, Math.max(0, (v + 0.01) / 0.05)); return Math.max(0.06, t * t * (3 - 2 * t)); } : (v) => Math.min(1, Math.max(0.15, (v + 0.02) / 0.03));
@@ -286,7 +295,7 @@ export class Person {
     // skin
     const tattoos = W.tattooPainters(look, M);
     const skinTex = canvasTex(paint(skinRes, W.skinPainter(look, M, tattoos)));
-    const skinMat = mat('physical', { map: skinTex, roughness: 0.7, normalMap: detailMap('skin'), normalScale: new THREE.Vector2(0.42, 0.42), sheen: 0.28, sheenRoughness: 0.68, sheenColor: new THREE.Color(0.56, 0.27, 0.2), specularIntensity: 0.3, ior: 1.38, clearcoat: 0.045, clearcoatRoughness: 0.52 }, skinShader, 'skin');
+    const skinMat = mat('physical', { map: skinTex, roughness: 0.66, normalMap: detailMap('skin'), normalScale: new THREE.Vector2(0.36, 0.36), sheen: 0.22, sheenRoughness: 0.6, sheenColor: new THREE.Color(0.5, 0.22, 0.16), specularIntensity: 0.22 }, skinShader, 'skin');
     const bg = new THREE.BufferGeometry(), NR = D.NR, bpos = new Float32Array(NR * 3), bnor = new Float32Array(NR * 3), bh = new Float32Array(NR), verts = Array.from(D.map);
     for (let r = 0; r < NR; r++) { const b = D.map[r]; for (let c = 0; c < 3; c++) { bpos[r * 3 + c] = P[b * 3 + c]; bnor[r * 3 + c] = N[b * 3 + c]; } bh[r] = hide[b]; }
     bg.setAttribute('position', new THREE.BufferAttribute(bpos, 3)); bg.setAttribute('normal', new THREE.BufferAttribute(bnor, 3));

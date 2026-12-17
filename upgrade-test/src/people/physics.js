@@ -11,10 +11,10 @@ class Spring {
   // w: natural frequency (rad/s), z: damping ratio, gain: how much of the body's acceleration it feels,
   // drag: how much steady velocity pushes it back, lo/hi: per-axis limits in metres
   constructor(w, z, gain, drag, lo, hi) { Object.assign(this, { w, z, gain, drag, lo, hi }); this.s = [0, 0, 0]; this.v = [0, 0, 0]; }
-  step(dt, a, vel) {
-    const n = Math.min(8, Math.ceil(dt / 0.007)), h = dt / n, w2 = this.w * this.w, c2 = 2 * this.z * this.w;
+  step(dt, a, vel, force = [0, 0, 0]) {
+    const n = Math.max(1, Math.ceil(dt / 0.007)), h = dt / n, w2 = this.w * this.w, c2 = 2 * this.z * this.w;
     for (let k = 0; k < n; k++) for (let c = 0; c < 3; c++) {
-      const acc = -a[c] * this.gain - vel[c] * this.drag - w2 * this.s[c] - c2 * this.v[c];
+      const acc = -a[c] * this.gain - vel[c] * this.drag + force[c] - w2 * this.s[c] - c2 * this.v[c];
       this.v[c] += acc * h; this.s[c] += this.v[c] * h;
       if (this.s[c] > this.hi[c]) { this.s[c] = this.hi[c]; this.v[c] = Math.min(0, this.v[c]); }
       if (this.s[c] < this.lo[c]) { this.s[c] = this.lo[c]; this.v[c] = Math.max(0, this.v[c]); }
@@ -24,12 +24,13 @@ class Spring {
 
 // springs by what they move: [w, zeta, gain, drag, lo[x,y,z], hi[x,y,z]]
 const SPRINGS = {
-  hair: [9, 0.28, 0.7, 0.3, [-0.05, -0.03, -0.07], [0.05, 0.04, 0.012]],
-  tail: [11, 0.2, 0.9, 0.35, [-0.07, -0.05, -0.1], [0.07, 0.05, 0.03]],
-  braid: [10, 0.22, 0.8, 0.3, [-0.06, -0.04, -0.09], [0.06, 0.05, 0.02]],
+  hair: [8.5, 0.3, 0.72, 0.34, [-0.055, -0.035, -0.075], [0.055, 0.045, 0.016]],
+  tail: [9.5, 0.24, 0.92, 0.38, [-0.075, -0.055, -0.11], [0.075, 0.055, 0.035]],
+  braid: [9, 0.26, 0.84, 0.34, [-0.065, -0.045, -0.095], [0.065, 0.055, 0.025]],
   beard: [12, 0.3, 0.7, 0.2, [-0.03, -0.035, -0.012], [0.03, 0.03, 0.04]],
   breast: [16, 0.16, 1.4, 0, [-0.008, -0.02, -0.012], [0.008, 0.02, 0.014]],
-  cloth: [8, 0.4, 0.6, 0.45, [-0.03, -0.03, -0.045], [0.03, 0.03, 0.03]]
+  clothTop: [7, 0.46, 0.74, 0.54, [-0.05, -0.04, -0.07], [0.05, 0.04, 0.04]],
+  clothBottom: [8, 0.5, 0.56, 0.58, [-0.03, -0.04, -0.055], [0.03, 0.03, 0.03]]
 };
 const SWAY_KIND = { 'hair-curtain': 'hair', ponytail: 'tail', braid: 'braid', 'beard-hang': 'beard' };
 
@@ -42,7 +43,7 @@ export class Physics {
       const kind = SWAY_KIND[o.name]; if (!kind || !o.isMesh) return;
       const pos = o.geometry.attributes.position, uv = o.geometry.attributes.uv, hw = o.geometry.attributes.hw, w = new Float32Array(pos.count);
       for (let i = 0; i < pos.count; i++) w[i] = hw ? Math.pow(hw.getX(i), 1.5) : Math.pow(clamp((1 - uv.getY(i)) / 0.97, 0, 1), 1.5);   // draped hair: still on the scalp
-      this.sway.push({ pos, rest: Float32Array.from(pos.array), w, spring: spring(kind), phase: Math.random() * 6.28, kind });
+      this.sway.push({ pos, rest: Float32Array.from(pos.array), w, spring: spring(kind), phase: (this.sway.length * 2.3999632297) % 6.283185307, kind });
     });
     this.buildSoft(spring);
     this.init = false;
@@ -86,7 +87,7 @@ export class Physics {
       }
       const entry = (w, kind, scale, mapper) => { const idx = []; for (let i = 0; i < n; i++) if (w[i] > 0.015) idx.push(i); if (!idx.length) return; this.soft.push({ pos, rest: Float32Array.from(pos.array), idx: Uint32Array.from(idx), w, spring: spring(kind), scale, mapper }); };
       if (tips.length && (isBody || isTop)) entry(wBreast, 'breast', size, (s, k) => [s[0] * 0.6, s[1], s[2] * 0.7]);
-      if (wCloth.some((v) => v > 0.015)) entry(wCloth, 'cloth', 1, (s, k, i) => [s[0], s[1] * 0.7, s[2]]);
+      if (wCloth.some((v) => v > 0.015)) entry(wCloth, isTop ? 'clothTop' : 'clothBottom', 1, (s) => [s[0], s[1] * 0.72, s[2]]);
     }
   }
   // the body's acceleration in its own frame: forward speed from the game, bob and sway from the pelvis
@@ -107,7 +108,14 @@ export class Physics {
     this.t += dt;
     if (!this.motion(dt, st)) return;
     const speed = Math.hypot(this.vl[0], this.vl[2]);
-    for (const k in this.sp) this.sp[k].step(dt, this.a, this.vl);
+    // Airflow is local to the hiker: forward motion pushes loose fabric and hair back, while
+    // a slow cross-breeze adds variation without depending on frame rate or global scene state.
+    const gust = 0.55 + 0.45 * Math.sin(this.t * 0.73 + 0.8);
+    const breeze = [Math.sin(this.t * 0.41) * 0.65 * gust, 0, -(0.12 + Math.min(speed, 5) * 0.13) * gust];
+    for (const k in this.sp) {
+      const strength = k === 'breast' ? 0.08 : k === 'clothTop' || k === 'clothBottom' ? 1.0 : 0.72;
+      this.sp[k].step(dt, this.a, this.vl, breeze.map((v) => v * strength));
+    }
     // a little idle sway, so nothing is ever perfectly still
     const idle = Math.sin(this.t * 1.3) * 0.004, idle2 = Math.cos(this.t * 0.9) * 0.003;
     for (const e of this.sway) {
@@ -118,11 +126,13 @@ export class Physics {
       }
       e.pos.needsUpdate = true;
     }
-    const flutter = Math.min(speed, 3) * 0.004;
+    const flutter = Math.min(speed, 5) * 0.0055 * gust;
     for (const e of this.soft) {
-      const o = e.mapper(e.spring.s, 0), a = e.pos.array, r = e.rest, w = e.w, cloth = e.spring === this.sp.cloth;
+      const o = e.mapper(e.spring.s, 0), a = e.pos.array, r = e.rest, w = e.w, cloth = e.spring === this.sp.clothTop || e.spring === this.sp.clothBottom;
       for (let q = 0; q < e.idx.length; q++) {
-        const i = e.idx[q], k = w[i] * e.scale, fl = cloth ? Math.sin(this.t * 9 + r[i * 3 + 1] * 24 + r[i * 3] * 6) * flutter * w[i] : 0;
+        const i = e.idx[q], k = w[i] * e.scale;
+        const hem = smooth(0.15, 0.9, w[i]);
+        const fl = cloth ? (Math.sin(this.t * (e.spring === this.sp.clothBottom ? 8.5 : 10.5) + r[i * 3 + 1] * 24 + r[i * 3] * 6) * flutter * hem + breeze[0] * 0.0018 * hem) : 0;
         a[i * 3] = r[i * 3] + o[0] * k; a[i * 3 + 1] = r[i * 3 + 1] + o[1] * k; a[i * 3 + 2] = r[i * 3 + 2] + o[2] * k + fl;
       }
       e.pos.needsUpdate = true;

@@ -58,14 +58,10 @@ export class Gait {
     this.poles = p.poles;
     this.tips = [new THREE.Vector3(), new THREE.Vector3()];
   }
-  // st: { speed (m/s along the ground), run (bool), grade, load (0..1), fatigue (0..1), talk }
+  // st: { speed (m/s along the ground), run (bool), grade, load (0..1), talk }
   update(dt, st = {}) {
     const B = this.B, sp = st.speed || 0, run = !!st.run && sp > 0.3, h = this.legLen;
     this.t += dt;
-    // Fatigue and terrain subtly change posture instead of leaving every stride identical.
-    const fatigue = THREE.MathUtils.clamp(st.fatigue || 0, 0, 1);
-    const grade = THREE.MathUtils.clamp(st.grade || 0, -0.35, 0.35);
-    const uphill = Math.max(0, grade), downhill = Math.max(0, -grade);
     const tw = sp > 0.05 && !run ? 1 : 0, tr = run ? 1 : 0;
     this.wWalk += (tw - this.wWalk) * Math.min(1, dt * 5); this.wRun += (tr - this.wRun) * Math.min(1, dt * 5);
     const wM = Math.min(1, this.wWalk + this.wRun), wR = this.wRun / Math.max(1e-3, this.wWalk + this.wRun) || 0;
@@ -74,14 +70,14 @@ export class Gait {
     const amp = run ? 1 : Math.max(0.55, Math.min(1.15, stride / (1.55 * h)));
     if (sp > 0.02) this.phase = (this.phase + dt * sp / stride) % 1;
     const ph = this.phase;
-    const lean = (run ? 9 : 3.5) * R * wM + (st.load || 0) * 6 * R + uphill * 13 * R * wM - downhill * 5 * R * wM + fatigue * 4.5 * R;
+    const lean = (run ? 9 : 3.5) * R * wM + (st.load || 0) * 6 * R + Math.max(-0.1, Math.min(0.25, st.grade || 0)) * 0.8 * wM;
     // the pelvis twists and drops as you walk; the legs cancel that so planted feet stay put instead of skating sideways
     const c2 = Math.cos(2 * Math.PI * ph), hipYaw = -4.5 * R * c2 * wM * (1 - wR * 0.4), hipRoll = (1 - wR) * 2 * R * Math.cos(2 * Math.PI * (ph - 0.3)) * wM;
     const pelvisInv = new THREE.Quaternion().setFromEuler(new THREE.Euler(0, hipYaw, hipRoll, 'YXZ')).invert();
     // legs
     for (const [s, off] of [['L', 0], ['R', 0.5]]) {
       const p = ph + off, mix = (k) => (WALK[k](p) * (1 - wR) + RUN[k](p) * wR);
-      const hip = mix('hip') * amp * (1 - fatigue * 0.12), knee = mix('knee') * (0.75 + 0.25 * amp) + uphill * 22 + downhill * 9, ank = mix('ankle') + downhill * 10, toe = mix('toe') + uphill * 8;
+      const hip = mix('hip') * amp, knee = mix('knee') * (0.75 + 0.25 * amp), ank = mix('ankle'), toe = mix('toe');
       axisQ(B['thigh.' + s].quaternion, X, -(hip * wM + lean / R * 0.4) * R);
       B['thigh.' + s].quaternion.multiply(axisQ(qa, Z, (s === 'L' ? 1 : -1) * (-4.5 + (1 - wM) * 1.5) * R));
       B['shin.' + s].userData.ad = 1;
@@ -93,8 +89,6 @@ export class Gait {
     // pelvis and spine
     const bobW = Math.cos(4 * Math.PI * (ph - 0.3)), bobR = Math.cos(4 * Math.PI * (ph - 0.45));
     const idleB = Math.sin(this.t * 1.7) * (1 - wM);
-    const breathRate = 1.65 + fatigue * 1.35 + (run ? 0.8 : 0);
-    const breath = Math.sin(this.t * breathRate * Math.PI * 2) * (0.004 + fatigue * 0.006 + (run ? 0.003 : 0));
     const hips = B.hips;
     hips.position.copy(this.p.piv.hips);
     hips.position.y += wM * ((1 - wR) * (0.012 * bobW - 0.008) + wR * (0.03 * bobR - 0.035)) - (st.load || 0) * 0.01 * wM;
@@ -103,12 +97,9 @@ export class Gait {
     const sp1 = new THREE.Euler(lean * 0.25 + idleB * 0.01, 2 * R * c2 * wM, -hipRoll * 0.7, 'YXZ');
     B.spine1.quaternion.setFromEuler(sp1); B.spine2.quaternion.setFromEuler(new THREE.Euler(lean * 0.2, 2.5 * R * c2 * wM, 0, 'YXZ'));
     B.spine3.quaternion.setFromEuler(new THREE.Euler(lean * 0.15 + idleB * 0.012, 3 * R * c2 * wM, 0, 'YXZ'));
-    B.chest.quaternion.setFromEuler(new THREE.Euler(idleB * 0.01 + breath * 0.8, 2 * R * c2 * wM, 0, 'YXZ'));
-    // The rib cage and shoulders rise with breathing; a tired hiker gradually rounds the shoulders.
-    B.spine2.quaternion.multiply(axisQ(qa, X, breath * 0.65 + fatigue * 0.018));
-    B.spine3.quaternion.multiply(axisQ(qb, X, breath * 0.45 + fatigue * 0.012));
+    B.chest.quaternion.setFromEuler(new THREE.Euler(idleB * 0.01, 2 * R * c2 * wM, 0, 'YXZ'));
     // the head stays level and looks about now and then
-    this.look += ((st.lookAt ?? (Math.sin(this.t * 0.23) * 0.5 + Math.sin(this.t * 0.61)) * (1 - wM) * 0.45 + Math.sin(this.t * 0.31) * wM * 0.035) - this.look) * Math.min(1, dt * 2);
+    this.look += ((st.lookAt ?? (Math.sin(this.t * 0.23) * 0.5 + Math.sin(this.t * 0.61)) * (1 - wM) * 0.45) - this.look) * Math.min(1, dt * 2);
     const gy = st.gaze ? st.gaze[0] : 0, gp = st.gaze ? st.gaze[1] : 0;     // where the player is looking: yaw, pitch (up +)
     B.neck.quaternion.setFromEuler(new THREE.Euler(-lean * 0.45 - gp * 0.4, this.look * 0.4 + gy * 0.45, 0, 'YXZ'));
     B.head.quaternion.setFromEuler(new THREE.Euler(-lean * 0.45 + (st.talk ? Math.sin(this.t * 3.1) * 0.04 : 0) - gp * 0.6, this.look * 0.6 + gy * 0.55 - 4 * R * c2 * wM, 0, 'YXZ'));
@@ -116,8 +107,8 @@ export class Gait {
     const poles = this.poles, swingAmp = (poles ? 0.75 : 0.6) * (1 - wR) + 1.0 * wR;
     for (const [s, off] of [['L', 0.5], ['R', 0]]) {
       const a = this.arm[s], legHip = WALK.hip(ph + off) * (1 - wR) + RUN.hip(ph + off) * wR;
-      const swing = (legHip - 8) * swingAmp * wM * amp * (1 - fatigue * 0.18) + (1 - wM) * (poles ? 8 : 2) + (s === 'L' ? 1 : -1) * Math.sin(this.t * 0.7) * fatigue * 1.5;
-      const ab = (poles ? 6 : 3) + (st.load ? 4 : 0) + fatigue * 2.5;
+      const swing = (legHip - 8) * swingAmp * wM * amp + (1 - wM) * (poles ? 8 : 2);
+      const ab = (poles ? 6 : 3) + (st.load ? 4 : 0);
       const q = B['upperarm.' + s].quaternion;
       q.copy(a.hang);
       q.premultiply(axisQ(qa, X, -swing * R));
