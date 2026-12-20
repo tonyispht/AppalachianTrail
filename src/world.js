@@ -160,7 +160,7 @@ export function makeMaterials(T) {
   const M = {
     oak: leaf(T.oak, 0.05, 1, 'broad'), beech: leaf(T.beech, 0.06, 1.4, 'broad'), beechKeep: leaf(T.beech, 0.06, 1.4, 'keep'), evfern: leaf(T.fern, 0.04, 0.35), rhodo: leaf(T.rhodo, 0.035, 0.7), laurel: leaf(T.laurel, 0.035, 0.7, 'laurel'),
     azalea: leaf(T.azalea, 0.035, 0.9, 'broad'), needle: leaf(T.needle, 0.03, 0.5), fern: leaf(T.fern, 0.05, 0.45, 'ground'), grass: leaf(T.grass, 0.07, 1, 'ground'),
-    herb: leaf(T.herb, 0.05, 1, 'ground'), drygrass: leaf(T.drygrass, 0.09, 1.2), pinklaurel: leaf(T.pinklaurel, 0.03, 0.9), twig: leaf(T.twig, 0.012, 0.1),
+    herb: leaf(T.herb, 0.05, 1, 'ground'), drygrass: leaf(T.drygrass, 0.09, 1.2), meadow: leaf(T.meadow, 0.09, 1.2), pinklaurel: leaf(T.pinklaurel, 0.03, 0.9), twig: leaf(T.twig, 0.012, 0.1),
     bark: solid(T.bark, 0.92, 1.2), barkPale: solid(T.barkPale, 0.85, 1.0), barkFir: solid(T.amb ? T.barkFir : T.bark, 0.95, 1.5, ''),
     rock: solid(T.rock, 0.82, 1.1), mossrock: solid(T.rock2, 0.88, 1.1, 'moss'), mosslog: solid(T.bark, 0.9, 1.2, 'moss'),
     plank: solid(T.plank, 0.8, 1.0, ''), stonewall: solid(T.stonewall, 0.9, 1), metal: solid(T.metal, 0.5, 1),
@@ -209,9 +209,10 @@ export function makeMaterials(T) {
         dirt = mix(dirt, soil*vec3(0.75,0.6,0.5), smoothstep(0.4,0.75,gn(w*0.7+11.0))*0.8);
         dirt = mix(dirt, texture2D(tRock, w*0.45).rgb*0.9, wr*0.8);
         // golden meadow with a mown grass path
-        vec3 gold = vec3(0.23,0.17,0.075)*(0.55+0.9*gn(w*2.7))*(0.8+0.4*gn(w*0.4));
-        g = mix(g, gold, vFx.z);
-        dirt = mix(dirt, vec3(0.2,0.17,0.045)*(0.75+0.5*gn(w*4.0)), vFx.z);
+        float sz = abs(vFx.z), gr = step(vFx.z, -0.0001);                       // negative = lush green meadow (Beauty Spot)
+        vec3 gold = mix(vec3(0.23,0.17,0.075), vec3(0.12,0.24,0.04), gr)*(0.55+0.9*gn(w*2.7))*(0.8+0.4*gn(w*0.4));
+        g = mix(g, gold, sz);
+        dirt = mix(dirt, mix(vec3(0.2,0.17,0.045), vec3(0.1,0.2,0.04), gr)*(0.75+0.5*gn(w*4.0)), sz);
         vec3 surf = mix(g, dirt, trail);
         if (vFx.y > 0.001) {                                   // cracked bedrock, lichen and quartz veins
           float lum = texture2D(tRock, w*0.19).g*0.7 + texture2D(tRock, w*0.71).g*0.3;
@@ -403,11 +404,11 @@ export function regionRock(mi) {
 /* ---------- the world ---------- */
 const CAP = { oak: 640, beech: 540, maple: 390, sapling: 1500, spruce: 620, fir: 620, tallspruce: 360, krumm: 260, pole: 520, rhodo: 420,
   laurel: 3000, azalea: 260, bush: 1600, greenrhodo: 2600, galax: 2600, evfern: 1800, fern: 4600, grass: 7600, herb: 4200, rock: 1600, mossrock: 420, stone: 1500,
-  log: 90, hemlock: 520, whitepine: 300, pitchpine: 360, step: 260, root: 200, stick: 1400, blaze: 40, post: 30, trunk: 30, snag: 200, drygrass: 13000, birch: 420, slab: 900, bogboard: 500 };
+  log: 90, hemlock: 520, whitepine: 300, pitchpine: 360, step: 260, root: 200, stick: 1400, blaze: 40, post: 30, trunk: 30, snag: 200, drygrass: 13000, meadow: 13000, birch: 420, slab: 900, bogboard: 500 };
 for (const k of Object.keys(CAP)) CAP[k] = Math.round(CAP[k] * 1.5);   // room for Ultra's denser planting; draw cost follows `count`, not CAP
 const SPTINT = { hemlock: [0.6, 0.78, 0.62], whitepine: [0.8, 0.95, 0.92], pitchpine: [1.05, 1.0, 0.68] };
 const FOREST = new Set(['hardwood', 'laurel', 'rhodo', 'pine']);
-const SHADOWLESS = new Set(['grass', 'herb', 'drygrass', 'blaze', 'stick', 'galax']);
+const SHADOWLESS = new Set(['grass', 'herb', 'drygrass', 'meadow', 'blaze', 'stick', 'galax']);
 export const CLEAR = { half: 1.1, low: 0.85, high: 2.9 };   // metres the walker needs free of branches
 const TALL = ['oak', 'beech', 'maple', 'birch', 'sapling', 'spruce', 'fir', 'tallspruce', 'krumm', 'rhodo', 'laurel', 'azalea', 'bush', 'greenrhodo', 'pole', 'snag', 'hemlock', 'whitepine', 'pitchpine'];
 const V3 = new THREE.Vector3(), M4 = new THREE.Matrix4(), Q = new THREE.Quaternion(), E = new THREE.Euler(), P3 = new THREE.Vector3(), S3 = new THREE.Vector3();
@@ -534,7 +535,7 @@ export class World {
       if (zone) {
         const f = zoneFade(zone, mi) * (1 - smooth(110, 165, info.d));
         if (zone.slab) mix[k * 3 + 1] = Math.max(rock, 0.9 * f);
-        fx[k * 4] = (zone.snow || 0) * f; fx[k * 4 + 1] = (zone.slab || 0) * f; fx[k * 4 + 2] = (zone.straw || 0) * f; fx[k * 4 + 3] = zone.hunt ? -f : zone.vein || 0;
+        fx[k * 4] = (zone.snow || 0) * f; fx[k * 4 + 1] = (zone.slab || 0) * f; fx[k * 4 + 2] = (zone.straw || 0) * f * (zone.green ? -1 : 1); fx[k * 4 + 3] = zone.hunt ? -f : zone.vein || 0;
       }
       mix[k * 3] = moss; mix[k * 3 + 1] = rock; mix[k * 3 + 2] = grass;
       const t = 0.92 + noise2(x * 0.4, z * 0.4) * 0.16;
@@ -699,7 +700,7 @@ export class World {
       const patch = noise2(x * 0.11 + 40, z * 0.11), r = R();
       if (straw) {                                              // waist-high dry grass, thick to the path edge
         if (d < 1.0 || R() > dens + 0.2) return;
-        for (let i = 0; i < 3; i++) { const s = 0.55 + R() * 0.6, t = R(); add('drygrass', x + (R() - 0.5) * 1.1, h - 0.03, z + (R() - 0.5) * 1.1, R() * 7, s, s * (d < 2 ? 0.8 : 1.1 + R() * 0.5), (R() - 0.5) * 0.25, (R() - 0.5) * 0.25, [0.8 + t * 0.35, 0.8 + t * 0.32, 0.78 + R() * 0.3]); }
+        for (let i = 0; i < 3; i++) { const s = 0.55 + R() * 0.6, t = R(); add(zone.green ? 'meadow' : 'drygrass', x + (R() - 0.5) * 1.1, h - 0.03, z + (R() - 0.5) * 1.1, R() * 7, s, s * (d < 2 ? 0.8 : 1.1 + R() * 0.5), (R() - 0.5) * 0.25, (R() - 0.5) * 0.25, zone.green ? [0.9 + t * 0.2, 0.95 + t * 0.2, 0.85 + R() * 0.2] : [0.8 + t * 0.35, 0.8 + t * 0.32, 0.78 + R() * 0.3]); }
         return;
       }
       if (r > dens * (0.45 + patch * 1.1)) return;
@@ -808,7 +809,7 @@ export class World {
     const count = {};
     for (const [dist, c] of list) {
       for (const [name, a] of Object.entries(c.items)) {
-        if ((name === 'grass' || name === 'herb' || name === 'fern' || name === 'evfern' || name === 'galax' || name === 'stone' || name === 'drygrass') && dist > this.q.ground) continue;
+        if ((name === 'grass' || name === 'herb' || name === 'fern' || name === 'evfern' || name === 'galax' || name === 'stone' || name === 'drygrass' || name === 'meadow') && dist > this.q.ground) continue;
         const have = count[name] || 0, n = Math.min(a.c.length / 3, CAP[name] - have);
         if (n <= 0) continue;
         if (!a.fm) { a.fm = new Float32Array(a.m); a.fc = new Float32Array(a.c); }

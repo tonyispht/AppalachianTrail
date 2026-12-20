@@ -215,6 +215,7 @@ export function makeSpecies() {
   tuft('grass', 'grass', 0.62, 0.4);
   tuft('herb', 'herb', 0.7, 0.55);
   tuft('drygrass', 'drygrass', 0.62, 0.46);
+  tuft('meadow', 'meadow', 0.62, 0.46);
   sp('rock', [[rockGeo(1, 2, 0.6), 'rock']]);
   sp('slab', [[rockGeo(3, 0, 0.55), 'rock']]);          // sharp, faceted blocks: sandstone and frost-split granite
   sp('mossrock', [[rockGeo(9, 2, 0.55), 'mossrock']]);

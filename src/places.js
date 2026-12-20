@@ -4,6 +4,7 @@ import { smooth } from './util.js';
 export const ZONES = [
   { id: 'kuwohi', m0: 199.7, m1: 200.3, bio: 'sprucefir' },                                             // spruce-fir with grey snags
   { id: 'maxpatch', m0: 255.1, m1: 255.85, bio: 'bald', straw: 1 },                                     // tall golden meadow, grass path
+  { id: 'beauty', m0: 354.95, m1: 355.75, bio: 'bald', straw: 1, green: 1 },                           // Beauty Spot: lush green grass bald, mown path, far blue ridges
   { id: 'mcafee', m0: 714.2, m1: 714.65, bio: 'hardwood', rock: [1.5, 1.48, 1.42] },                    // pale layered sandstone
   { id: 'pinnacle', m0: 1229.85, m1: 1230.4, bio: 'hardwood', rock: [1.35, 1.36, 1.38], sharp: true },  // stacked grey ledges
   { id: 'killington', m0: 1701.45, m1: 1702.15, bio: 'ledge', rock: [1.3, 1.27, 1.16], slab: 1 },       // bedrock and stunted fir

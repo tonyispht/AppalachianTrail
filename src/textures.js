@@ -278,6 +278,14 @@ export function makeTextures(photo, amb) {
       if (r() < 0.14) { g.fillStyle = '#5a3a1e'; g.beginPath(); g.arc(tx, 256 - h, 2.6, 0, 7); g.fill(); }
     }
   });
+  T.meadow = set(256, 256, [96, 140, 44], (g) => {
+    for (let i = 0; i < 55; i++) {
+      const x = 128 + (r() - 0.5) * 170, tx = x + (r() - 0.5) * 130, h = 70 + r() * 180;
+      g.fillStyle = `hsl(${70 + r() * 36},${42 + r() * 28}%,${26 + r() * 34}%)`;
+      g.beginPath(); g.moveTo(x - 1.1, 256); g.quadraticCurveTo(x, 256 - h * 0.7, tx, 256 - h); g.quadraticCurveTo(x + 1.4, 256 - h * 0.6, x + 1.1, 256); g.fill();
+      if (r() < 0.14) { g.fillStyle = '#b8a05a'; g.beginPath(); g.arc(tx, 256 - h, 2.6, 0, 7); g.fill(); }
+    }
+  });
   T.herb = set(256, 256, [66, 116, 34], (g) => {
     for (let i = 0; i < 15; i++) {
       const x = 50 + r() * 156, y = 50 + r() * 130;
