@@ -467,7 +467,8 @@ function startRescue() {
   scene.add(heli.group);
   let gmax = f.y; for (let a = 0; a < 8; a++) gmax = Math.max(gmax, groundH(f.x + Math.cos(a * 0.785) * 12, f.z + Math.sin(a * 0.785) * 12));
   const hy = gmax + 32;                                      // above the treetops
-  rescue = { t: 0, heli, from: new THREE.Vector3(f.x + Math.cos(sideA) * 160, hy + 50, f.z + Math.sin(sideA) * 160), hover: new THREE.Vector3(f.x - 1.3, hy, f.z - 0.4), aboard: false, phase: 'call' };
+  rescue = { t: 0, heli, from: new THREE.Vector3(f.x + Math.cos(sideA) * 160, hy + 50, f.z + Math.sin(sideA) * 160), hover: new THREE.Vector3(f.x - 1.3, hy, f.z - 0.4), aboard: false, phase: 'call', pitch: 0.18 };
+  rescue.yaw = Math.atan2(rescue.hover.x - rescue.from.x, rescue.hover.z - rescue.from.z);
   heli.group.position.copy(rescue.from); heli.hoist(0);
   $('event').innerHTML = `<h2>🚑 You are hurt</h2><p>${S.mode === 'peaceful' ? 'Bruised and shaken, but you can still reach your phone.' : 'You cannot put weight on your leg. You manage to get a signal and call 911.'} Search and rescue is on the way.</p>`;
   show('event'); $('bottom').style.visibility = 'hidden';
@@ -477,13 +478,15 @@ function rescueTick(dt) {
   const r = rescue, h = r.heli, f = fall; r.t += dt;
   h.spin(dt, t, nightNow); audio.rotor?.(r.phase === 'gone' ? 0 : clamp(1 - h.group.position.distanceTo(camera.position) / 260, 0.05, 1));
   const ease = (u) => u * u * (3 - 2 * u);
+  h.group.rotation.order = 'YXZ';                      // yaw first, then nose pitch: lookAt + rotation.x flipped the model upside down on southbound approaches
   if (r.t < 3) { r.phase = 'call'; }
-  else if (r.t < 13) { r.phase = 'in'; const u = ease((r.t - 3) / 10); h.group.position.lerpVectors(r.from, r.hover, u); h.group.lookAt(r.hover.x, h.group.position.y, r.hover.z); h.group.rotation.x = 0.18 * (1 - u); }
+  else if (r.t < 13) { r.phase = 'in'; const u = ease((r.t - 3) / 10); h.group.position.lerpVectors(r.from, r.hover, u); if (Math.hypot(r.hover.x - h.group.position.x, r.hover.z - h.group.position.z) > 1) r.yaw = Math.atan2(r.hover.x - h.group.position.x, r.hover.z - h.group.position.z); r.pitch = 0.18 * (1 - u); }
   else if (r.t < 17) { r.phase = 'down'; h.group.position.copy(r.hover); h.hoist((r.hover.y - f.y - 1.4) * ease((r.t - 13) / 4)); }
   else if (r.t < 21) { r.phase = 'up'; r.aboard = true; h.hoist((r.hover.y - f.y - 1.4) * (1 - ease((r.t - 17) / 4))); }
-  else if (r.t < 28) { r.phase = 'away'; h.hoist(0); const u = ease((r.t - 21) / 7); h.group.position.lerpVectors(r.hover, r.from.clone().setY(r.from.y + 40), u); h.group.rotation.x = -0.15 * u; }
+  else if (r.t < 28) { r.phase = 'away'; h.hoist(0); const u = ease((r.t - 21) / 7); h.group.position.lerpVectors(r.hover, r.from.clone().setY(r.from.y + 40), u); r.pitch = -0.15 * u; }
   else if (r.phase !== 'gone') { r.phase = 'gone'; audio.rotor?.(0); rescueDone(); }
   h.group.position.y += Math.sin(t * 1.7) * 0.02;
+  h.group.rotation.set(r.pitch || 0, r.yaw || 0, 0);
   // first close over you lying there, then up above the treetops to watch the helicopter come in
   if (r.t < 3) { const k = r.t / 3; camera.position.set(f.x + Math.sin(f.yaw) * 1.2, f.y + 2.2 + k * 2, f.z + Math.cos(f.yaw) * 1.2); camera.lookAt(f.x, f.y + 0.2, f.z); }
   else {
@@ -1695,7 +1698,7 @@ async function boot() {
       tscene(i) { trailer.setup(i); trailer.pose(i, 0); for (let k = 0; k < 6; k++) { t += 0.2; step(0.05); } shadowT = 0; step(0.0001); },
       tframe(i, ts, sim = 0.1) { trailer.pose(i, ts); noRender = true; t += sim; step(sim); noRender = false; shadowT = 0; step(0.0001); },
       get dog() { return dog; }, finish, finishCard, walk(v) { setWalking(v); }, turn: turnAround, setRun: setRunning, view: setView, get player() { return player; }, get passers() { return passers; }, creator, ensurePlayer,
-      steer(v) { steerL = v > 0; steerR = v < 0; }, get roam() { return roam; }, setRoam(x, z, yaw) { roam = null; mode = 'hike'; P.x = x; P.z = z; startRoam(yaw); }, get fall() { return fall; }, get rescue() { return rescue; }, get noRush() { return noRush; }, drinkTick, yellowTo, bathroom, eat, get bath() { return bath; }, privyNear, needsTick
+      steer(v) { steerL = v > 0; steerR = v < 0; }, get roam() { return roam; }, setRoam(x, z, yaw) { roam = null; mode = 'hike'; P.x = x; P.z = z; startRoam(yaw); }, get fall() { return fall; }, startFall, get rescue() { return rescue; }, get noRush() { return noRush; }, drinkTick, yellowTo, bathroom, eat, get bath() { return bath; }, privyNear, needsTick
     };
     window.__booted = true;
     window.__ready = true;
