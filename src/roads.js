@@ -12,7 +12,8 @@ function roadTexture() {
   if (roadTex) return roadTex;
   const W = 128, H = 128, c = document.createElement('canvas'); c.width = W; c.height = H;
   const g = c.getContext('2d');
-  g.fillStyle = '#8b8174'; g.fillRect(0, 0, W, H);                                  // gravel shoulders
+  // the verge: only a thin strip of dark gravel that fades into the forest floor (the rest of the ribbon is clear, so no big pale apron)
+  for (const [a, b, al] of [[0.07, 0.14, 0.8], [0.04, 0.07, 0.45], [0.02, 0.04, 0.2]]) { g.fillStyle = `rgba(84,77,66,${al})`; g.fillRect(W * a, 0, W * (b - a), H); g.fillRect(W * (1 - b), 0, W * (b - a), H); }
   g.fillStyle = '#3c3d40'; g.fillRect(W * 0.14, 0, W * 0.72, H);                    // asphalt
   const photo = ambientAsphalt();                                                    // real asphalt (ambientCG) on Medium and above
   if (photo) { g.save(); g.beginPath(); g.rect(W * 0.14, 0, W * 0.72, H); g.clip(); g.drawImage(photo, 0, 0, photo.width, photo.height, W * 0.14, 0, W * 0.72, H); g.restore(); }

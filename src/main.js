@@ -560,13 +560,13 @@ function setNoRush(scn) {
   if (noRush) { noRush.person.dispose(); noRush.tent.removeFromParent(); noRush.tent.traverse((o) => o.geometry?.dispose()); noRush.person.group.removeFromParent(); noRush.chair.removeFromParent(); noRush.chair.traverse((o) => o.geometry?.dispose()); noRush = null; }
   if (!scn?.stand) return;
   const st = scn.stand, fx = Math.sin(st.yaw), fz = Math.cos(st.yaw), rx = Math.cos(st.yaw), rz = -Math.sin(st.yaw);
-  const px = st.x - rx * 2.1 - fx * 0.5, pz = st.z - rz * 2.1 - fz * 0.5, face = Math.atan2(st.x - px, st.z - pz), gy = groundH(px, pz);
+  const px = st.x - rx * 2.3 - fx * 0.5, pz = st.z - rz * 2.3 - fz * 0.5, face = Math.atan2(st.x - px, st.z - pz), gy = groundH(px, pz);
   const person = new Person(NO_RUSH_LOOK, { pack: { kind: 'none' }, res: 256, skinRes: 512 });
   person.group.position.set(px, gy, pz); person.group.rotation.y = face;
   const cup = mug(); person.group.add(cup);
   scene.add(person.group);
   const chair = noRushChair(); chair.position.set(px, gy, pz); chair.rotation.y = face; scene.add(chair);
-  const tent = noRushTent(), tx = st.x + rx * 7.6 + fx * 1.4, tz = st.z + rz * 7.6 + fz * 1.4;
+  const tent = noRushTent(), tx = px - rx * 2.7 - fx * 0.9, tz = pz - rz * 2.7 - fz * 0.9;      // his tent is pitched right beside his chair
   tent.position.set(tx, groundH(tx, tz), tz); tent.rotation.y = Math.atan2(st.x - tx, st.z - tz) + 0.4; scene.add(tent);
   noRush = { person, tent, chair, cup, sip: 0 };
 }
