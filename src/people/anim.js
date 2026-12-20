@@ -142,6 +142,30 @@ export class Gait {
       B.spine1.quaternion.slerp(new THREE.Quaternion().setFromEuler(new THREE.Euler(24 * R, 0, 0)), q * 0.8);
       B.neck.quaternion.slerp(new THREE.Quaternion().setFromEuler(new THREE.Euler(-18 * R + (st.dig ? 20 * R : 0), 0, 0)), q * 0.7);
     }
+    // sitting in a chair: thighs forward, shins down, hips lowered until the feet are flat on the ground; the right arm can hold a mug
+    this.sit = (this.sit || 0) + ((st.sit || 0) - (this.sit || 0)) * Math.min(1, dt * 4);
+    const qs = this.sit;
+    if (qs > 0.002) {
+      for (const s of ['L', 'R']) {
+        const sg = s === 'L' ? 1 : -1;
+        B['thigh.' + s].quaternion.slerp(axisQ(qa, X, -88 * R).multiply(axisQ(qb, Z, sg * -7 * R)), qs);
+        B['shin.' + s].quaternion.slerp(axisQ(qa, X, 92 * R), qs);
+        B['foot.' + s].quaternion.slerp(axisQ(qa, X, -4 * R), qs);
+      }
+      const G = this.p.group, foot = B['foot.L']; this.p.rig.updateMatrixWorld(true);
+      foot.getWorldPosition(V2); G.getWorldPosition(V3);
+      this.ankle = this.ankle ?? 0.09;
+      hips.position.y -= qs * Math.max(0, (V2.y - V3.y) - this.ankle);
+      B.spine1.quaternion.slerp(new THREE.Quaternion().setFromEuler(new THREE.Euler(-4 * R, 0, 0)), qs * 0.8);
+      const L = this.arm.L;                                                  // left hand rests on the thigh
+      B['upperarm.L'].quaternion.slerp(L.hang.clone().premultiply(axisQ(qa, X, -22 * R)), qs);
+      B['forearm.L'].quaternion.slerp(axisQ(qa, L.elbowAxis, -62 * R).multiply(L.foreFix), qs);
+      if (st.coffee != null) {                                               // right hand holds the mug near the chest, sipping now and then
+        const Rr = this.arm.R;
+        B['upperarm.R'].quaternion.slerp(Rr.hang.clone().premultiply(axisQ(qa, X, -28 * R)), qs);
+        B['forearm.R'].quaternion.slerp(axisQ(qa, Rr.elbowAxis, -(96 + st.coffee * 34) * R).multiply(Rr.foreFix), qs);
+      }
+    }
     this.p.rig.updateMatrixWorld(true);
     if (poles && q < 0.3) this.placePoles(ph, wM, wR, stride);
   }

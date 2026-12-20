@@ -36,7 +36,7 @@ import { countVisit, ownerChip } from './visits.js';
 import { makeTrailer } from './trailer.js';
 import { presetById } from './presets.js';
 import { PRIVIES, SHELTER_PRIVY } from './privies.js';
-import { STUMBLES, HANGOVER, NO_RUSH_LOOK, noRushTent, mug, helicopter, RESCUE } from './townlife.js';
+import { STUMBLES, HANGOVER, NO_RUSH_LOOK, noRushTent, noRushChair, mug, helicopter, RESCUE } from './townlife.js';
 
 const $ = (id) => document.getElementById(id);
 const TEST = /[?&#]test/.test(location.href);
@@ -557,24 +557,30 @@ function stumbles(miles) {
 /* ---------- No Rush, at the hostel with his coffee ---------- */
 let noRush = null;
 function setNoRush(scn) {
-  if (noRush) { noRush.person.dispose(); noRush.tent.removeFromParent(); noRush.tent.traverse((o) => o.geometry?.dispose()); noRush.person.group.removeFromParent(); noRush = null; }
+  if (noRush) { noRush.person.dispose(); noRush.tent.removeFromParent(); noRush.tent.traverse((o) => o.geometry?.dispose()); noRush.person.group.removeFromParent(); noRush.chair.removeFromParent(); noRush.chair.traverse((o) => o.geometry?.dispose()); noRush = null; }
   if (!scn?.stand) return;
   const st = scn.stand, fx = Math.sin(st.yaw), fz = Math.cos(st.yaw), rx = Math.cos(st.yaw), rz = -Math.sin(st.yaw);
-  const px = st.x - rx * 1.9 - fx * 0.5, pz = st.z - rz * 1.9 - fz * 0.5;
+  const px = st.x - rx * 2.1 - fx * 0.5, pz = st.z - rz * 2.1 - fz * 0.5, face = Math.atan2(st.x - px, st.z - pz), gy = groundH(px, pz);
   const person = new Person(NO_RUSH_LOOK, { pack: { kind: 'none' }, res: 256, skinRes: 512 });
-  person.group.position.set(px, groundH(px, pz), pz); person.group.rotation.y = Math.atan2(st.x - px, st.z - pz);
-  const cup = mug(); cup.position.set(0, -0.06, 0.05); person.bones['hand.R']?.add(cup);
+  person.group.position.set(px, gy, pz); person.group.rotation.y = face;
+  const cup = mug(); person.group.add(cup);
   scene.add(person.group);
+  const chair = noRushChair(); chair.position.set(px, gy, pz); chair.rotation.y = face; scene.add(chair);
   const tent = noRushTent(), tx = st.x + rx * 7.6 + fx * 1.4, tz = st.z + rz * 7.6 + fz * 1.4;
   tent.position.set(tx, groundH(tx, tz), tz); tent.rotation.y = Math.atan2(st.x - tx, st.z - tz) + 0.4; scene.add(tent);
-  noRush = { person, tent, sip: 0 };
+  noRush = { person, tent, chair, cup, sip: 0 };
 }
+const nrV = new THREE.Vector3(), nrV2 = new THREE.Vector3(), nrQ = new THREE.Quaternion();
 function noRushTick(dt) {
   const p = noRush.person; noRush.sip += dt;
-  p.update(dt, { speed: 0, talk: mode === 'event' && !!noRush.talk });
-  // the coffee arm: elbow bent so the mug sits at chest height, a sip now and then
-  const fa = p.bones['forearm.R'], ua = p.bones['upperarm.R'], sip = Math.max(0, Math.sin(noRush.sip * 0.6) - 0.85) * 6;
-  if (fa && ua) { ua.rotateX(-0.25 - sip * 0.15); fa.rotateX(-1.7 - sip * 0.35); p.group.updateMatrixWorld(true); }
+  const sip = Math.max(0, Math.sin(noRush.sip * 0.6) - 0.85) / 0.15;        // 0..1, a slow sip every ~10 s
+  p.update(dt, { speed: 0, talk: mode === 'event' && !!noRush.talk, sit: 1, coffee: sip });
+  // the mug rides in the right hand but always stays upright (tilting a little on each sip)
+  const hand = p.bones['hand.R'], g = p.gait.arm.R.grip;
+  p.group.updateMatrixWorld(true);
+  hand.getWorldPosition(nrV); nrV2.copy(g).applyQuaternion(hand.getWorldQuaternion(nrQ)); nrV.add(nrV2); nrV.y += 0.015;
+  noRush.cup.position.copy(p.group.worldToLocal(nrV));
+  noRush.cup.rotation.set(-sip * 0.5, 0.9, 0); noRush.cup.updateMatrixWorld(true);
 }
 
 /* ---------- yellow and aqua blazing: a ride up the trail ---------- */
@@ -1716,7 +1722,7 @@ async function boot() {
       tscene(i) { trailer.setup(i); trailer.pose(i, 0); for (let k = 0; k < 6; k++) { t += 0.2; step(0.05); } shadowT = 0; step(0.0001); },
       tframe(i, ts, sim = 0.1) { trailer.pose(i, ts); noRender = true; t += sim; step(sim); noRender = false; shadowT = 0; step(0.0001); },
       get dog() { return dog; }, finish, finishCard, walk(v) { setWalking(v); }, turn: turnAround, setRun: setRunning, view: setView, get player() { return player; }, get passers() { return passers; }, creator, ensurePlayer,
-      steer(v) { steerL = v > 0; steerR = v < 0; }, get roam() { return roam; }, setRoam(x, z, yaw) { roam = null; mode = 'hike'; P.x = x; P.z = z; startRoam(yaw); }, get fall() { return fall; }, startFall, get rescue() { return rescue; }, get noRush() { return noRush; }, drinkTick, yellowTo, bathroom, eat, get bath() { return bath; }, privyNear, needsTick
+      steer(v) { steerL = v > 0; steerR = v < 0; }, get roam() { return roam; }, setRoam(x, z, yaw) { roam = null; mode = 'hike'; P.x = x; P.z = z; startRoam(yaw); }, get fall() { return fall; }, startFall, get rescue() { return rescue; }, get noRush() { return noRush; }, setNoRush, noRushTick, drinkTick, yellowTo, bathroom, eat, get bath() { return bath; }, privyNear, needsTick
     };
     window.__booted = true;
     window.__ready = true;

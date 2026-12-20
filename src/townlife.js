@@ -57,11 +57,11 @@ export const SHENANDOAH = [865, 973];   // Waynesboro to Front Royal: the classi
 // (The alien talk and the tent are the game's fun, not things he has said.)
 export const NO_RUSH_TOWNS = [31, 275, 344, 396, 471, 1027];
 export const NO_RUSH_LOOK = {
-  cm: 178, sex: 'm', age: 62, size: 0.5, muscle: 0.35, skin: '#e9b796', freckles: 0.15, eyes: '#4a7aa8', face: 3,
-  hair: { style: 'long', len: 0.62, color: '#e0c896', grey: 0.75 }, beard: { style: 'stubble', len: 0.2 },
-  top: { kind: 'shell', color: '#2f3133', accent: '#2f3133', pattern: 'none' },
+  cm: 180, sex: 'm', age: 64, size: 0.6, muscle: 0.5, skin: '#e9b796', freckles: 0.15, eyes: '#4a7aa8', face: 3,
+  hair: { style: 'medium', len: 0.55, color: '#e0c896', grey: 0.85 }, beard: { style: 'full', len: 0.6 },
+  top: { kind: 'buttonup', color: '#6a2f2a', accent: '#d8d2c0', pattern: 'plaid' },
   bottom: { kind: 'pants', color: '#6b4a30' }, shoes: { kind: 'boots', color: '#4a3a2c', accent: '#3a2c22' }, socks: '#8a8478',
-  hat: { kind: 'none', color: '#2f3133' }, glasses: { style: 'specs', frame: '#15161a', lens: '#c8c8c0' }, gloves: false, gaiters: false, bandana: null, tattoos: [], pack: {}
+  hat: { kind: 'bucket', color: '#8a8060' }, glasses: { style: 'specs', frame: '#15161a', lens: '#c8c8c0' }, gloves: false, gaiters: false, bandana: null, tattoos: [], pack: {}
 };
 export const NO_RUSH_TALK = [
   'Mornin’. Coffee’s on. You ever watch the lights over the ridge at night? Those are not airplanes, friend.',
@@ -135,6 +135,19 @@ export function noRushTent() {
   return g;
 }
 // a mug of coffee for a hand
+// a plain wooden camp chair: seat about 43 cm up, faces +z, back behind (-z)
+export function noRushChair() {
+  const g = new THREE.Group(), wood = new THREE.MeshStandardMaterial({ color: 0x8a6a45, roughness: 0.85 });
+  const box = (w, h, d, x, y, z, rx = 0) => { const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), wood); m.position.set(x, y, z); m.rotation.x = rx; m.castShadow = true; g.add(m); return m; };
+  box(0.5, 0.04, 0.46, 0, 0.42, -0.02);                                         // seat
+  for (const [x, z] of [[-0.22, 0.17], [0.22, 0.17], [-0.22, -0.2], [0.22, -0.2]]) box(0.04, 0.4, 0.04, x, 0.2, z);
+  box(0.5, 0.3, 0.035, 0, 0.64, -0.24, -0.12);                                  // back
+  box(0.04, 0.34, 0.04, -0.22, 0.6, -0.24); box(0.04, 0.34, 0.04, 0.22, 0.6, -0.24);
+  box(0.05, 0.04, 0.4, -0.27, 0.62, -0.02); box(0.05, 0.04, 0.4, 0.27, 0.62, -0.02);   // arm rests
+  box(0.04, 0.2, 0.04, -0.27, 0.52, 0.16); box(0.04, 0.2, 0.04, 0.27, 0.52, 0.16);
+  return g;
+}
+
 export function mug() {
   const g = new THREE.Group(), m = new THREE.MeshStandardMaterial({ color: 0xe9e4d4, roughness: 0.4 });
   const cup = new THREE.Mesh(new THREE.CylinderGeometry(0.042, 0.036, 0.1, 14, 1, true), m); g.add(cup);
