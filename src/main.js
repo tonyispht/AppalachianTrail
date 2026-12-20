@@ -51,7 +51,7 @@ const SHELTERS = D.META.shelters;
 const fresh = () => ({ s: 0, hiked: 0, walkSec: 0, hikerSec: 0, restSec: 0, up: 0, down: 0, nights: 0, meals: 0, visited: [], done: {}, energy: 100, hour: 7.6, day: 1, wet: 0,
   name: '', route: 'nobo', leg: 1, back: false, retraced: 0, start: J.DEFAULT_START.nobo, mpd: 16, gear: null, custom: [], waterCap: 3, gearFx: true, sick: 0, water: 3, food: 8, blisters: 0, moleskin: 0, kits: 2, zeros: 0, met: {}, past: {}, journal: [], logs: {}, look: null, mode: 'challenge', type: 'hiker', cash: 1500, cash0: 1500, fktStop: 0, fkt: null, bw: 0, bw0: 0, bwT: null, bwFood: 0, bonusKcal: 0, bwShown: 0, bwMark: 0, dog: null, dogOut: false, boxes: {}, legsMark: 0,
   pee: 15, poo: 10, gutP: 0, gutB: 0, needT: null, wLast: 3, fLast: 8, needMark: {}, eatDay: 0, eatN: {}, privies: 0, catholes: 0, lnt: 0,
-  buzz: 0, buzzT: null, buzzPeak: 0, hang: 0, stumbleMi: 0, yellow: 0, aqua: 0, skips: [], offMi: 0, falls: 0, noRush: 0 });
+  buzz: 0, buzzT: null, buzzPeak: 0, hang: 0, stumbleMi: 0, yellow: 0, aqua: 0, skips: [], offMi: 0, falls: 0, noRush: 0, parch: 0, spent: 0, chill: 0, collapses: 0 });
 let S = fresh(), started = false, townScene = null, townWalk = null;
 const tcam = { zoom: 1, px: 0, pz: 0 };                       // free camera outside a shop: zoom and pan
 const inTown = () => !!townScene && mode !== 'hike' && !townWalk && !bathSpot;
@@ -330,6 +330,7 @@ function advance(dt) {
   S.retraced = (S.retraced || 0) + Math.max(0, miles - (J.progress(S, mile(), D.META.total) - p0));
   S.hiked += moved; S.walkSec += dt; const hs0 = base > 0 ? moved / (base * runK) : 0; S.hikerSec += hs0;
   // the clock follows the hiking, so 2×/4×/10× only make the same hike quicker to watch
+  healthTick(hs0 / 3600);
   if (hs0 > 0) { const h = S.hour + hs0 / 3600; if (h >= 24) S.day += Math.floor(h / 24); S.hour = h % 24; }
   if (dy > 0) S.up += dy; else S.down -= dy;
   const water = S.water, food = S.food, feet = S.blisters;
@@ -429,12 +430,58 @@ function roamWalk(dt) {
   if (dy > 0) S.up += dy; else S.down -= dy;
   S.offMi += step; S.walkSec += dt; const hs = base > 0 ? step / (base * runK) : 0; S.hikerSec += hs;
   if (hs > 0) addHours(hs / 3600);
+  healthTick(hs / 3600);
   if (!peace) { U.walk(S, miles * 1.3, g, tempNow, S.wet || 0); S.energy = Math.max(0, S.energy - (hs / 3600 * 10 + Math.max(0, dy) * 0.03) * U.drainFactor(S)); }
   else { S.water = U.cap(S); S.energy = 100; }
   settleBody(step, dy); stumbles(miles);
   phase += dt * Math.min(2.5, 1.25 + curSpeed * 0.28) * Math.PI;
   if (Math.floor(phase / Math.PI) !== advance.k) { advance.k = Math.floor(phase / Math.PI); audio.step(true, 0); }
   if (n.d < 0.9 && !steerIn() && roam.t > 1.5) endRoam(n);
+}
+// no water, no energy: first warnings, then you black out and wake up in hospital (Real Hike only; Peaceful never gets here)
+let collapsing = false;
+function healthTick(hrs) {
+  if (S.mode === 'peaceful' || collapsing || !(hrs > 0)) return;
+  const dry = S.water <= 0.02, spent = S.energy <= 0.5;
+  const p0 = S.parch || 0, e0 = S.spent || 0;
+  S.parch = dry ? p0 + hrs : Math.max(0, p0 - hrs * 3);
+  S.spent = spent ? e0 + hrs : Math.max(0, e0 - hrs * 2);
+  // cold: a blizzard (or a hard freeze) without the right gear builds hypothermia; a warm fire/shelter/town lets it ease off
+  const bad = blizA > 0.4 || (snowA > 0.4 && tempNow < 30) || tempNow < 15;
+  const sheltered = mode !== 'hike' && mode !== 'event';
+  const lack = (Gear.lacks(S, 'warm') ? 1 : 0) + (Gear.lacks(S, 'rain') ? 0.5 : 0) + (Gear.lacks(S, 'hat') ? 0.5 : 0);
+  const c0 = S.chill || 0;
+  S.chill = (bad && !sheltered) ? c0 + hrs * (0.35 + blizA * 0.5 + lack * 0.3) : Math.max(0, c0 - hrs * 1.5);
+  if (S.chill > 0.2) S.energy = Math.max(0, S.energy - hrs * S.chill * 4);
+  if (c0 < 0.4 && S.chill >= 0.4) toast('Shivering hard', 'the cold is getting into you. Get to a shelter or town, or add layers', 7);
+  if (c0 < 0.9 && S.chill >= 0.9) toast('Hypothermia setting in', 'clumsy, confused, numb fingers. Get out of the storm NOW', 8);
+  if (S.chill >= 1.4) { collapse('cold'); return; }
+  if (dry && p0 < 0.3 && S.parch >= 0.3) toast('Dizzy and cramping', 'you have had no water. Drink soon or you will pass out', 6);
+  if (dry && p0 < 0.8 && S.parch >= 0.8) toast('Everything is spinning', 'severe dehydration. Find water NOW', 7);
+  if (spent && e0 < 0.6 && S.parch + S.spent >= 0.6 && S.spent >= 0.6) toast('Vision tunnelling', 'you are completely out of energy. Eat and rest or you will collapse', 6);
+  if (spent && e0 < 1.5 && S.spent >= 1.5) toast('Legs like jelly', 'you are about to pass out. Stop and rest!', 7);
+  if (S.parch >= 1.2) collapse('thirst'); else if (S.spent >= 2.2) collapse('spent');
+}
+function collapse(kind) {
+  collapsing = true; S.collapses = (S.collapses || 0) + 1;
+  setWalking(false); setRunning(false); cineK = 0;
+  if (roam) { roam = null; document.body.classList.remove('roam'); }
+  const thirst = kind === 'thirst', cold = kind === 'cold', m = mile().toFixed(1);
+  const days = thirst ? 2 + Math.floor(Math.random() * 3) : cold ? 3 + Math.floor(Math.random() * 3) : 2 + Math.floor(Math.random() * 2), bill = Math.min(Math.round(S.cash || 0), thirst ? 220 : cold ? 260 : 180);
+  const why = cold ? 'Moderate hypothermia and frostnip: warmed slowly with heated blankets and IV fluids, then kept for observation.' : thirst ? 'Severe dehydration: they ran fluids into your arm for hours before the cramping stopped.' : 'Total exhaustion and low blood sugar: fluids, a hot meal and a long sleep.';
+  const intro = cold ? 'You stop shivering, which is the bad sign. Your hands will not work and the snow looks like a good place to lie down. Another hiker finds you slumped against a tree, wraps you in a bivy and gets you down to the road for an ambulance.' : thirst ? 'Your vision greys out and your legs fold. You wake up on your back with strangers crouched over you. A day hiker found you and called 911; EMS carried you out to the road.'
+    : 'You stop being able to think straight, then the trail tilts and goes dark. You come to with a section hiker shouting your name. They flag down the rescue squad and you are driven off the mountain.';
+  trail.note(`${cold ? 'Hypothermia in the storm' : thirst ? 'Collapsed from dehydration' : 'Passed out from exhaustion'} near mile ${m}. ${days} days in hospital.`);
+  S.zeros += days; S.day += days; S.hour = 8; S.energy = 70; S.water = Math.min(1, U.cap(S)); S.parch = S.spent = S.chill = 0; S.wet = 0; S.buzz = 0; S.hang = 0; S.cash = Math.max(0, (S.cash || 0) - bill);
+  let left = days;
+  const draw = () => {
+    $('event').innerHTML = `<h2>🚑 ${cold ? 'Hypothermia' : 'You passed out'}</h2><p>${intro}</p><p>${why}</p><p>${bill ? `Hospital co-pay: $${bill}. ` : ''}The doctor says <b>${days} days</b> of rest and proper meals before you hike again.</p><p id="recov">Recovering: day <b>${days - left}</b> of ${days}</p>
+      <div class="choices"><button id="recovGo" ${left > 0 ? 'disabled' : ''}>${left > 0 ? '⏳ Resting…' : '🥾 Back to the trail'}</button></div>`;
+    $('recovGo').onclick = () => { if (left > 0) return; show('event', false); $('bottom').style.visibility = ''; mode = 'hike'; collapsing = false; jump(S.s); hud(); save(); toast(`${days} days later`, 'eat and drink before you set off. Back where you fell', 6); };
+  };
+  mode = 'event'; draw(); show('event'); $('bottom').style.visibility = 'hidden';
+  const iv = setInterval(() => { left--; if (left <= 0) { clearInterval(iv); left = 0; } draw(); }, 700);
+  save();
 }
 // a fall: airborne, then a tumble down the slope until it flattens out
 function startFall(fx, fz, h0) {
@@ -1723,7 +1770,7 @@ async function boot() {
       tscene(i) { trailer.setup(i); trailer.pose(i, 0); for (let k = 0; k < 6; k++) { t += 0.2; step(0.05); } shadowT = 0; step(0.0001); },
       tframe(i, ts, sim = 0.1) { trailer.pose(i, ts); noRender = true; t += sim; step(sim); noRender = false; shadowT = 0; step(0.0001); },
       get dog() { return dog; }, finish, finishCard, walk(v) { setWalking(v); }, turn: turnAround, setRun: setRunning, view: setView, get player() { return player; }, get passers() { return passers; }, creator, ensurePlayer,
-      steer(v) { steerL = v > 0; steerR = v < 0; }, get roam() { return roam; }, setRoam(x, z, yaw) { roam = null; mode = 'hike'; P.x = x; P.z = z; startRoam(yaw); }, get fall() { return fall; }, startFall, get rescue() { return rescue; }, get noRush() { return noRush; }, setNoRush, noRushTick, drinkTick, yellowTo, bathroom, eat, get bath() { return bath; }, privyNear, needsTick
+      steer(v) { steerL = v > 0; steerR = v < 0; }, get roam() { return roam; }, setRoam(x, z, yaw) { roam = null; mode = 'hike'; P.x = x; P.z = z; startRoam(yaw); }, get fall() { return fall; }, startFall, get rescue() { return rescue; }, get noRush() { return noRush; }, collapse, healthTick, setNoRush, noRushTick, drinkTick, yellowTo, bathroom, eat, get bath() { return bath; }, privyNear, needsTick
     };
     window.__booted = true;
     window.__ready = true;
