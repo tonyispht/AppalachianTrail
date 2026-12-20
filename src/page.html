@@ -36,7 +36,7 @@ a.coffee{display:block;text-align:center;text-decoration:none;color:#201a05;back
 .pair{display:flex;gap:6px}.pair button{flex:1;padding:8px 4px;font-size:13px}
 #event{position:fixed;left:50%;bottom:max(14px,env(safe-area-inset-bottom));transform:translateX(-50%);width:min(440px,94vw);max-height:62vh;overflow:auto;padding:13px 16px;box-sizing:border-box;text-align:center;z-index:4}
 body.town #event{width:min(400px,92vw);max-height:36vh;padding:8px 11px;bottom:max(8px,env(safe-area-inset-bottom));background:rgba(14,18,16,.78)}body.town #event h2{font-size:16px;margin:0 0 2px}body.town #event p{margin:3px 0;font-size:11.5px}body.town #event p small{display:none}body.town #event .choices{gap:4px;margin-top:6px}body.town #event .choices button{padding:7px 10px;font-size:13.5px;min-height:38px}body.town #event.peek{display:none}
-#lookBtn{position:fixed;right:12px;bottom:max(12px,env(safe-area-inset-bottom));z-index:5;padding:10px 14px;border-radius:22px;border:1px solid rgba(255,255,255,.3);background:rgba(14,18,16,.78);color:#fff;font:600 14px system-ui,sans-serif;display:none}body.town #lookBtn{display:block}
+#peekBtn{position:fixed;right:12px;bottom:max(12px,env(safe-area-inset-bottom));z-index:5;padding:10px 14px;border-radius:22px;border:1px solid rgba(255,255,255,.3);background:rgba(14,18,16,.78);color:#fff;font:600 14px system-ui,sans-serif;display:none}body.town #peekBtn{display:block}
 #event h2{margin:0 0 4px;font:600 21px Georgia,serif}#event p{margin:6px 0;font-size:13px;opacity:.92}#event .choices{gap:6px}
 #sheet{z-index:9}
 #sheet input{font:inherit;background:#1c2c20;color:#f3efe2;border:1px solid #586a50;border-radius:8px;padding:5px;box-sizing:border-box;max-width:200px}
@@ -131,6 +131,13 @@ select,input[type=range]{font:inherit;background:#1c2c20;color:#f3efe2;border:1p
 #event .choices button,#arrive .choices button,#camp .choices button{padding:6px 8px!important;font-size:13px!important;min-height:36px!important;line-height:1.15;margin:0!important}
 #event .choices button:last-child:nth-child(odd),#arrive .choices button:last-child:nth-child(odd),#camp .choices button:last-child:nth-child(odd){grid-column:1/-1}
 #finCard{width:100%;max-width:340px;border-radius:12px;display:block;margin:8px auto;box-shadow:0 6px 24px #0008}
+#steer{position:fixed;left:0;right:0;bottom:calc(max(8px,env(safe-area-inset-bottom)) + 150px);pointer-events:none;display:flex;justify-content:space-between;padding:0 max(10px,env(safe-area-inset-left))}
+#steer button{pointer-events:auto;width:62px;height:62px;border-radius:50%;border:1px solid rgba(255,255,255,.35);background:rgba(14,18,16,.42);color:#fff;font-size:24px;touch-action:none;user-select:none;-webkit-user-select:none}
+#steer button.on{background:rgba(108,132,52,.8)}
+#stBack{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(max(8px,env(safe-area-inset-bottom)) + 158px);width:auto!important;height:auto!important;border-radius:22px!important;padding:10px 16px;font:600 15px system-ui,sans-serif!important;display:none}
+body.roam #stBack{display:block}
+body.cine #steer{opacity:0}
+@media (orientation:landscape) and (max-height:520px){#steer{bottom:calc(max(6px,env(safe-area-inset-bottom)) + 92px)}#steer button{width:52px;height:52px;font-size:20px}#stBack{bottom:calc(max(6px,env(safe-area-inset-bottom)) + 96px)}}
 </style></head><body>
 <canvas id="view" aria-label="Hiking the Appalachian Trail"></canvas>
 <div id="whiteout"></div>
@@ -143,10 +150,11 @@ select,input[type=range]{font:inherit;background:#1c2c20;color:#f3efe2;border:1p
     <div id="next"></div>
   </div>
   <button id="devBtn" class="hidden" title="Developer mode">🛠</button>
+  <div id="steer"><button id="stL" aria-label="Steer left">◀</button><button id="stBack">↩ Trail</button><button id="stR" aria-label="Steer right">▶</button></div>
   <div id="bottom">
     <div id="chips"></div>
     <canvas id="profile"></canvas>
-    <div id="ctrl"><button id="walk">▶ Walk</button><button id="turn" title="Turn around" aria-label="Turn around">🔄</button><button id="runBtn" title="Run (R)" aria-label="Run">🏃</button><button id="pace"></button><button id="packBtn" title="Pack">🎒</button><button id="photoBtn" title="Take a photo">📷</button><button id="statsBtn" title="Map and stats" aria-label="Map">🗺️</button><button id="viewBtn" title="Camera (V)" aria-label="Switch camera">🎥</button><button id="menuBtn" title="Menu">☰</button></div>
+    <div id="ctrl"><button id="walk">▶ Walk</button><button id="turn" title="Turn around" aria-label="Turn around">🔄</button><button id="runBtn" title="Run (R)" aria-label="Run">🏃</button><button id="pace"></button><button id="packBtn" title="Pack">🎒</button><button id="wearBtn" title="Change clothes" aria-label="Change clothes">👕</button><button id="photoBtn" title="Take a photo">📷</button><button id="statsBtn" title="Map and stats" aria-label="Map">🗺️</button><button id="viewBtn" title="Camera (V)" aria-label="Switch camera">🎥</button><button id="menuBtn" title="Menu">☰</button></div>
   </div>
 </div>
 <div id="toast" style="opacity:0"></div>
@@ -177,7 +185,7 @@ select,input[type=range]{font:inherit;background:#1c2c20;color:#f3efe2;border:1p
     <a class="coffee" href="https://buymeacoffee.com/Tonyispht" target="_blank" rel="noopener">☕ Buy me a coffee</a>
     <button data-close>Close</button>
   </div>
-  <p>Tap the mile number to hide or show the details. Drag to look around; scroll or pinch to move the camera in and out. Keys: W or Space walk, R or Shift run, S or ↓ turn around, ← → look, V camera, F full screen.</p>
+  <p>Tap the mile number to hide or show the details. Drag to look around; scroll or pinch to move the camera in and out. Keys: W or Space walk, R or Shift run, S or ↓ turn around, A D steer off the trail, ← → look, V camera, F full screen. Hold ◀ ▶ to leave the trail and explore the woods; watch out for cliffs.</p>
   <p style="opacity:.65">Version %VERSION%. Trail line: National Park Service / ATC. Shelter miles: 2026 A.T. Thru-Hikers' Companion, via tnlandforms.us. Elevation: SRTM and 3DEP via AWS Terrain Tiles (slopes drawn 1.6× taller; the numbers are true). Resupply towns: The Trek. Water: Georgia ATC, National Park Service and shelter sites, with made-up trickles in gaps. Hikers and logbook entries are fictional. A game, not a navigation aid.</p>
 </div>
 <div id="dev" class="modal panel hidden">

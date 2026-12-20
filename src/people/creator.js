@@ -58,7 +58,7 @@ const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&l
 const feet = (m) => { const inch = Math.round(m / 0.0254); return `${Math.floor(inch / 12)}′ ${inch % 12}″ · ${Math.round(m * 100)} cm`; };
 const PACK_NAME = { frame: 'Framed pack', frameless: 'Frameless pack', hauler: 'Big hauler', thrift: 'Thrift store pack', none: 'No pack' };
 
-export function openCreator({ look, pack, gear, Gear, onDone }) {
+export function openCreator({ look, pack, gear, Gear, onDone, tab: tab0 }) {
   if (!document.getElementById('creatorCss')) { const st = document.createElement('style'); st.id = 'creatorCss'; st.textContent = CSS; document.head.appendChild(st); }
   let L = clone(look); L.pack ||= {}; L.tattoos ||= [];
   let needCm = !L.cm;                                                // older saves: take the height they had and keep it from now on
@@ -72,7 +72,7 @@ export function openCreator({ look, pack, gear, Gear, onDone }) {
       <label class="io hpdog"><input type="checkbox" class="takedog"> <span>Also take their trail companion</span></label>
       <div class="presets">${K.PRESETS.map((p, i) => `<button data-preset="${i}">${p.name}</button>`).join('')}</div>
       </details>
-      <div class="tabs">${['Body', 'Face', 'Hair', 'Clothes', 'Pack', 'Tattoos'].map((t, i) => `<button data-tab="${t}" class="${i ? '' : 'on'}">${t}</button>`).join('')}</div>
+      <div class="tabs">${['Body', 'Face', 'Hair', 'Clothes', 'Pack', 'Tattoos'].map((t, i) => `<button data-tab="${t}" class="${t === (tab0 || 'Body') ? 'on' : ''}">${t}</button>`).join('')}</div>
       <div class="body"></div>
       <div class="foot"><button data-act="cancel">Cancel</button><button data-act="done" class="primary">Hit the trail</button></div></div>`;
   document.body.appendChild(root);
@@ -172,7 +172,7 @@ export function openCreator({ look, pack, gear, Gear, onDone }) {
   const swatch = (label, path, colors, none) => `<div class="row"><div class="lab">${label}</div><div class="sw" data-sw="${path}">${none ? `<button data-v="" title="None" style="background:repeating-linear-gradient(45deg,#555 0 4px,#333 4px 8px)" class="${get(path) ? '' : 'on'}"></button>` : ''}${colors.map((c) => `<button data-v="${c}" title="${c}" style="background:${c}" class="${get(path) === c ? 'on' : ''}"></button>`).join('')}<input type="color" data-color="${path}" value="${/^#[0-9a-f]{6}$/i.test(get(path) || '') ? get(path) : '#888888'}" title="Any colour"></div></div>`;
   const fmt = { age: (v) => `${Math.round(v)} years`, pct: (v) => ['very slim', 'slim', 'average', 'sturdy', 'heavy', 'very heavy'][Math.min(5, Math.floor(v * 6))],
     rel: (v) => Math.abs(v) < 0.05 ? 'average' : (v > 0 ? 'bigger ' : 'smaller ') + Math.round(Math.abs(v) * 100) + '%', mus: (v) => ['soft', 'average', 'fit', 'athletic'][Math.min(3, Math.floor(v * 4))], h: (v) => feet(v / 100), len: (v) => `${Math.round(v * 100)}%`, grey: (v) => v < 0.05 ? 'none' : `${Math.round(v * 100)}%`, f: (v) => v < 0.05 ? 'none' : v < 0.5 ? 'a few' : 'lots' };
-  let tab = 'Body', spot = 'forearmL';
+  let tab = tab0 || 'Body', spot = 'forearmL';
   const CLOTH = K.CLOTH;
   function draw() {
     const m = L.sex === 'm';
@@ -182,14 +182,15 @@ export function openCreator({ look, pack, gear, Gear, onDone }) {
       + (!m && L.age >= 18 ? slider('Chest', 'chest', -1, 1, 0.01, fmt.rel) : '') + (!m ? slider('Buttocks', 'butt', -1, 1, 0.01, fmt.rel) : '') + swatch('Skin tone', 'skin', K.SKIN) + slider('Freckles', 'freckles', 0, 1, 0.01, fmt.f)
       + `<p class="note">Chest and buttocks sliders are for women; chest is for adults only. Ages under 16 get a child's build. Each setting stays as you leave it: changing one never changes another.</p>`;
     if (tab === 'Face') body.innerHTML = seg('Face shape', 'face', Object.fromEntries([...Array(8)].map((_, i) => [String(i), `${i + 1}`])), 'num') + swatch('Eye colour', 'eyes', Object.values(K.EYES))
-      + (m && L.age >= 16 ? seg('Facial hair', 'beard.style', K.BEARDS) + slider('Beard length', 'beard.len', 0, 1, 0.01, fmt.len) + (['long', 'wizard'].includes(L.beard?.style) ? '<p class="note">Long and wizard beards hang down over your chest. The slider sets how far.</p>' : '') : '') + seg('Sunglasses', 'glasses.style', K.GLASSES) + (L.glasses?.style && L.glasses.style !== 'none' ? swatch('Lens colour', 'glasses.lens', K.LENS) : '') + seg('Bandana', 'bandana', { '': 'None', '#8a2f2f': 'Red', '#2a62b8': 'Blue', '#c9a227': 'Gold', '#3f5a45': 'Green' });
+      + (m && L.age >= 16 ? seg('Facial hair', 'beard.style', K.BEARDS) + slider('Beard length', 'beard.len', 0, 1, 0.01, fmt.len) + (['long', 'wizard'].includes(L.beard?.style) ? '<p class="note">Long and wizard beards hang down over your chest. The slider sets how far.</p>' : '') : '');
     if (tab === 'Hair') body.innerHTML = seg('Style', 'hair.style', K.HAIR_STYLES) + slider('Length', 'hair.len', 0, 1, 0.01, fmt.len) + swatch('Colour', 'hair.color', Object.values(K.HAIR)) + slider('Greying', 'hair.grey', 0, 1, 0.01, fmt.grey);
     if (tab === 'Clothes') body.innerHTML = seg('Top', 'top.kind', K.TOPS) + swatch('Top colour', 'top.color', CLOTH) + seg('Top pattern', 'top.pattern', K.PATTERNS) + (['shell', 'fleece'].includes(L.top.kind) || (L.top.pattern && L.top.pattern !== 'none') ? swatch(L.top.pattern && L.top.pattern !== 'none' ? 'Second colour' : 'Shoulders and sleeves', 'top.accent', CLOTH) : '')
       + seg('Bottoms', 'bottom.kind', K.BOTTOMS) + swatch('Bottoms colour', 'bottom.color', ['#55583f', '#4f5540', '#3a3c3e', '#2f3133', '#8a7d5a', '#b9a27c', '#2b3a52', '#6b4a30', ...CLOTH.slice(0, 6), ...K.VIVID]) + seg('Bottoms pattern', 'bottom.pattern', K.PATTERNS) + (L.bottom.pattern && L.bottom.pattern !== 'none' ? swatch('Second colour', 'bottom.accent', CLOTH) : '')
       + seg('Footwear', 'shoes.kind', K.SHOES) + swatch('Footwear colour', 'shoes.color', ['#6b4a30', '#4a3a2c', '#7a5a3a', '#3a3a38', ...CLOTH]) + (L.shoes.kind === 'runners' ? swatch('Sole and trim', 'shoes.accent', ['#e0683a', '#c9a227', '#2f7f86', '#d9d9d2', '#2f3133']) : '')
       + swatch('Socks', 'socks', ['#8a8478', '#5a5f66', '#9a9488', '#4f6577', '#2f3133', '#e8e6df'])
       + seg('Hat', 'hat.kind', K.HATS) + (L.hat?.kind !== 'none' && L.hat?.kind !== 'outdoor76' ? swatch('Hat colour', 'hat.color', ['#dcc08e', ...CLOTH]) : '')
-      + (!m && L.age >= 18 ? seg('Bra', 'braless', { false: 'Wearing one', true: 'None' }, 'bool') : '') + seg('Gloves', 'gloves', { false: 'None', true: 'Fingerless' }, 'bool') + seg('Gaiters', 'gaiters', { false: 'None', true: 'Over the boots' }, 'bool');
+      + (!m && L.age >= 18 ? seg('Bra', 'braless', { false: 'Wearing one', true: 'None' }, 'bool') : '') + seg('Gloves', 'gloves', { false: 'None', true: 'Fingerless' }, 'bool') + seg('Gaiters', 'gaiters', { false: 'None', true: 'Over the boots' }, 'bool')
+      + '<div class="row"><div class="lab" style="opacity:.8">Accessories</div></div>' + seg('Glasses', 'glasses.style', K.GLASSES) + (L.glasses?.style === 'sport' ? swatch('Lens colour', 'glasses.lens', K.LENS) : '') + (L.glasses?.style === 'specs' ? swatch('Frame colour', 'glasses.frame', ['#15161a', '#6b4a30', '#9a9894', '#c9a227', '#8a2f2f']) : '') + seg('Bandana', 'bandana', { '': 'None', '#8a2f2f': 'Red', '#2a62b8': 'Blue', '#c9a227': 'Gold', '#3f5a45': 'Green' });
     if (tab === 'Pack') {
       const t = Gear && gear ? Gear.totals(gear) : null;
       body.innerHTML = `<div class="row"><div class="lab">Your pack</div><p class="note"><b>${PACK_NAME[pack.kind] || 'Pack'}</b>${pack.kind !== 'none' ? ` · about ${Math.round(pack.liters || 40)} litres` : ''}${t ? ` · ${t.lb.toFixed(1)} lb of gear` : ''}.<br>The size follows your gear list: a light load rides in a small frameless pack, a heavy one in a big framed hauler. A foam pad rides outside, bottles sit in the side pockets, and poles go in your hands.</p></div>`

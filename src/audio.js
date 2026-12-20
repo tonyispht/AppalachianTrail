@@ -46,6 +46,19 @@ export function makeAudio() {
       g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(0.95, t + 0.25); g.gain.setTargetAtTime(0.0001, t + 0.5, 0.9);
       s.connect(f).connect(g).connect(master); s.start(t, Math.random() * 1.5, 4.2);
     },
+    rotor(level) {                                             // helicopter: low noise chopped by a fast wobble
+      if (!ctx) return;
+      if (!this._rot) {
+        const s = ctx.createBufferSource(), f = ctx.createBiquadFilter(), am = ctx.createGain(), g = ctx.createGain(), lfo = ctx.createOscillator(), dep = ctx.createGain();
+        s.buffer = noise; s.loop = true; s.playbackRate.value = 0.6; f.type = 'lowpass'; f.frequency.value = 380;
+        am.gain.value = 0.5; lfo.frequency.value = 17; dep.gain.value = 0.5; lfo.connect(dep).connect(am.gain);
+        g.gain.value = 0; s.connect(f).connect(am).connect(g).connect(master); s.start(); lfo.start();
+        this._rot = g;
+      }
+      this._rot.gain.setTargetAtTime(level * 0.9, ctx.currentTime, 0.3);
+    },
+    thud(v = 1) { if (ctx) { burst(140, 0.7, 0.35, 0.8 * v); tone(90, 40, 0.3, 0.35 * v, 'sine'); } },
+    fall() { if (ctx) { burst(900, 0.5, 0.25, 0.4); burst(400, 0.6, 0.4, 0.5); } },
     drip() { if (ctx) tone(1500 + Math.random() * 1400, 700, 0.07, 0.03 + Math.random() * 0.03, 'sine', 0, Math.random() * 1.2 - 0.6); },
     step(rocky, wet = 0) { if (!ctx) return; if (wet > 0.35 && Math.random() < wet * 0.8) burst(2600 + Math.random() * 2400, 0.6, 0.18, 0.22 * wet); burst(rocky ? 1700 + Math.random() * 900 : 650 + Math.random() * 500, 0.8, rocky ? 0.09 : 0.14, rocky ? 0.3 : 0.45); },
     tick(dt, { night, open, fire, t, rain = 0, gustA = 0.5, windA = 0.3, water = 0, fall = 0 }) {

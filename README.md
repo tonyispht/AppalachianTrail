@@ -25,6 +25,11 @@ Bodies come from the [MakeHuman](http://www.makehumancommunity.org/) base mesh, 
 - **Logistics:** water sources and resupply towns at their trail miles, food, water and pack weight to manage, blisters and moleskin.
 - **Culture:** shelter logbooks to read and sign, trail magic, recurring hikers, a photo journal you can save.
 - **Towns and road crossings:** 71 real crossings. Walk in, road walk, thumb a ride or call a hostel shuttle. In town: grocery, restaurant, a real hostel or motel, and the outfitter where one exists (Mountain Crossings, Outdoor 76, Mt. Rogers Outfitters and others). Hostel names and prices come from The Trek and change often, so verify before a real hike.
+- **Change clothes any time:** the 👕 button on the trail, at shelters, in camp and in town opens your wardrobe (clothes, hats, glasses, bandana).
+- **A drink in town:** beer, a shared pitcher, moonshine or porch wine. Back on the trail a buzz sways the world and causes funny trouble (lost socks, serenaded chipmunks, wandering off after a birch tree); too much and you wake up somewhere odd with a hangover.
+- **Yellow blazing:** ride ahead to a later town by car, or aqua-blaze the Shenandoah by canoe. The miles you ride are not counted as miles hiked or as calendar days, and your stats (and the purists) will remember.
+- **No Rush:** the trail legend who started in 2017 and never means to finish hangs around popular hostels (Neels Gap, Hot Springs, Erwin, Roan Mountain, Damascus, Harpers Ferry) with his coffee, his theories about aliens and a tent written all over in marker. The alien talk and the tent are the game's fun, not his words.
+- **Leave the trail:** hold ◀ ▶ (or A and D) to steer into the woods and explore. Let go on the trail and you follow the white blazes again; ↩ Trail walks you back. Walk off a cliff and a rescue helicopter flies in: a Real Hike costs you days of recovery, a Peaceful Walk has you back the next morning.
 - **Shelters:** hang out by the fire with other hikers. Evenings are crowded and tents ring the shelter.
 - **Style:** Peaceful (no challenges, free everything) or Challenge. Hiker type Standard or FKT runner, timed against the records (40d 18h 5m supported, 54d 7h 48m unsupported).
 - **People:** many more clothes and patterns, long beards, and hair, beards and clothing that move.

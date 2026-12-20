@@ -415,6 +415,7 @@ function shades(P, look, head) {
   const eL = point(P, 'eye.L', new THREE.Vector3()), eR = point(P, 'eye.R', new THREE.Vector3()), grp = new THREE.Group(), g = look.glasses || {};
   const frame = mat('standard', { color: 0x15161a, roughness: 0.4 }, null, 'frame'), lens = mat('physical', { color: new THREE.Color(g.lens || '#1f8fe0'), metalness: 0.6, roughness: 0.1, clearcoat: 1, emissive: new THREE.Color(g.lens || '#1f8fe0').multiplyScalar(0.45), side: THREE.DoubleSide }, null, 'lens');
   const mid = eL.clone().add(eR).multiplyScalar(0.5), half = eL.distanceTo(eR) / 2, fz = 0.034;
+  if (g.style === 'specs') return specs(eL, eR, mid, half, head, g, grp);
   for (const e of [eL, eR]) {
     const cx = e.x - head.x, cy = e.y - head.y - 0.001, cz = e.z - head.z + fz, side = Math.sign(e.x - mid.x);
     const ln = new THREE.Mesh(new THREE.CylinderGeometry(1, 1, 0.003, 28), lens); ln.rotation.x = Math.PI / 2; ln.scale.set(0.0275, 1, 0.0175); ln.position.set(cx, cy, cz); ln.rotation.y = 0; grp.add(ln);
@@ -423,6 +424,21 @@ function shades(P, look, head) {
     const wrap = new THREE.Mesh(new THREE.BoxGeometry(0.004, 0.012, 0.026), frame); wrap.position.set(cx + side * 0.03, cy, cz - 0.01); grp.add(wrap);
   }
   const br = new THREE.Mesh(new THREE.BoxGeometry(half * 2 - 0.05, 0.006, 0.006), frame); br.position.set(mid.x - head.x, eL.y - head.y + 0.006, eL.z - head.z + fz); grp.add(br);
+  grp.name = 'shades'; return grp;
+}
+
+// everyday glasses: thin rounded rims, clear lenses, straight arms back to the ears
+function specs(eL, eR, mid, half, head, g, grp) {
+  const frame = mat('standard', { color: new THREE.Color(g.frame || '#15161a'), roughness: 0.35, metalness: 0.2 }, null, 'specframe');
+  const glass = mat('physical', { color: 0xffffff, transparent: true, opacity: 0.16, roughness: 0.05, clearcoat: 1, depthWrite: false, side: THREE.DoubleSide }, null, 'speclens');
+  const fz = 0.03;
+  for (const e of [eL, eR]) {
+    const cx = e.x - head.x, cy = e.y - head.y - 0.002, cz = e.z - head.z + fz, side = Math.sign(e.x - mid.x);
+    const ln = new THREE.Mesh(new THREE.CylinderGeometry(1, 1, 0.002, 28), glass); ln.rotation.x = Math.PI / 2; ln.scale.set(0.022, 1, 0.0165); ln.position.set(cx, cy, cz); grp.add(ln);
+    const rim = new THREE.Mesh(new THREE.TorusGeometry(1, 0.06, 6, 28), frame); rim.scale.set(0.0228, 0.0172, 0.01); rim.position.set(cx, cy, cz); grp.add(rim);
+    const arm = new THREE.Mesh(new THREE.BoxGeometry(0.0025, 0.0035, 0.115), frame); arm.position.set(cx + side * 0.0245, cy + 0.004, cz - 0.058); grp.add(arm);
+  }
+  const br = new THREE.Mesh(new THREE.TorusGeometry(Math.max(0.004, half - 0.022), 0.0016, 4, 10, Math.PI), frame); br.position.set(mid.x - head.x, eL.y - head.y + 0.002, eL.z - head.z + fz); grp.add(br);
   grp.name = 'shades'; return grp;
 }
 
