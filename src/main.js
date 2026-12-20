@@ -417,8 +417,9 @@ function roamWalk(dt) {
   if (drop4 > 6.4 && t - edgeT > 12 && drop1 < 1.4) { edgeT = t; toast('⚠️ Cliff edge', 'the ground falls away right in front of you. Turn back!', 5); }
   if (drop1 > 1.4 && drop4 > 6.4) return startFall(fx, fz, h0);                  // over the edge
   if (slope > 1.7) { setWalking(false); toast('Too steep to climb', 'find another way up', 3); return; }
-  const peace = S.mode === 'peaceful', g = clamp(slope / D.VEX, -0.6, 0.6), tired = 1 - Math.max(0, 30 - S.energy) / 100;
-  const base = tobler(g) * tired * (peace ? 1 : U.speedFactor(S) * boozeK() * needK()) * (cfg.hs || 1) * 0.72;   // bushwhacking: slower than the trail
+  const slope6 = (hAt(6) - h0) / 6;                                               // judge the pace by the lie of the land over a few strides, not every bump (the off-trail ground is bumpy)
+  const peace = S.mode === 'peaceful', g = clamp(slope6 / D.VEX, -0.3, 0.3), tired = 1 - Math.max(0, 30 - S.energy) / 100;
+  const base = tobler(g) * tired * (peace ? 1 : U.speedFactor(S) * boozeK() * needK()) * (cfg.hs || 1) * 0.88;   // bushwhacking: a little slower than the trail
   const runK = running ? 1.6 : 1;
   curSpeed = base * cfg.pace * runK;
   const step = curSpeed * dt, nx = x + fx * step, nz = z + fz * step, n = nearest(nx, nz, 320);
