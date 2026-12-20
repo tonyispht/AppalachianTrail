@@ -26,7 +26,7 @@ export function statsHTML(S, mile, hoursPerDay, sheltersTotal, done = mile) {
     row('Nights · meals', `${S.nights} · ${S.meals}`) +
     (S.mode === 'peaceful' || S.type === 'fkt' ? '' : row('Trail legs', Math.round(Math.pow(Math.min(1, S.hiked / D.MI / 350), 2) * (3 - 2 * Math.min(1, S.hiked / D.MI / 350)) * 100) + '%')) + row('Shelters reached', `${S.visited.length} of ${sheltersTotal}`)
     + ((S.yellow || 0) > 0.05 ? row('Yellow-blazed (rides, not hiked)', `${(S.yellow - (S.aqua || 0)).toFixed(1)} mi`) : '') + ((S.aqua || 0) > 0.05 ? row('Aqua-blazed (canoe)', `${S.aqua.toFixed(1)} mi`) : '')
-    + ((S.offMi || 0) > 20 ? row('Exploring off the trail', `${(S.offMi / D.MI).toFixed(2)} mi`) : '') + (S.falls ? row('Helicopter rescues', S.falls) : '') + (S.drinks ? row('Drinks in town', Math.round(S.drinks)) : '') + (S.noRush ? row('Coffees with No Rush', S.noRush) : '');
+    + ((S.offMi || 0) > 20 ? row('Exploring off the trail', `${(S.offMi / D.MI).toFixed(2)} mi`) : '') + (S.falls ? row('Helicopter rescues', S.falls) : '') + (S.drinks ? row('Drinks in town', Math.round(S.drinks)) : '') + (S.noRush ? row('Coffees with No Rush', S.noRush) : '') + (S.privies ? row('Privies visited', S.privies) : '') + (S.catholes ? row('Cat holes dug', S.catholes) : '');
   if (!e) return h + '<h3>Thru-hike estimate</h3><p>Walk a little and your average speed will appear here.</p>';
   h += '<h3>Whole trail at your average speed</h3>' +
     row('Average hiking speed', `${e.mph.toFixed(2)} mph`) +

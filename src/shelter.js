@@ -4,6 +4,7 @@ import * as D from './data.js';
 import { atmo } from './sky.js';
 import { groundH, pads } from './world.js';
 import { rng } from './util.js';
+import { SHELTER_PRIVY } from './privies.js';
 import * as LOG from '../data/logistics.json';
 
 export const isHut = (n) => /(Hut|Lodge|Cabin|Center|Hostel|Byrds Nest|Gray Knob|Crag Camp|The Place|State Park)/i.test(n);
@@ -302,8 +303,11 @@ export function buildShelter(scene, W, sh, dir = 1) {   // dir: -1 when hiking s
   for (const dz of [-0.75, 0.75]) G.add(box(plank, 1.9, 0.08, 0.3, tx, 0.46, tz + dz));
   for (const dx of [-0.7, 0.7]) G.add(box(plank, 0.1, 0.78, 1.6, tx + dx, 0.39, tz));
   // privy
-  G.add(box(plank, 1.2, 2.2, 1.2, W2 / 2 + 1.6, 1.0, -2.6, 0, 0.3));
-  G.add(box(roofMat, 1.5, 0.1, 1.5, W2 / 2 + 1.6, 2.18, -2.6, -0.15, 0.3));
+  const hasPrivy = SHELTER_PRIVY.has(sh.m);                    // only where the ATC inventory lists one
+  if (hasPrivy) {
+    G.add(box(plank, 1.2, 2.2, 1.2, W2 / 2 + 1.6, 1.0, -2.6, 0, 0.3));
+    G.add(box(roofMat, 1.5, 0.1, 1.5, W2 / 2 + 1.6, 2.18, -2.6, -0.15, 0.3));
+  }
   // fire ring
   const fire = new THREE.Group(); fire.position.set(0.3, 0.05, Dp / 2 + 2.6); G.add(fire);
   for (let i = 0; i < 11; i++) fire.add(box(stone, 0.24, 0.2, 0.2, Math.cos(i / 11 * 6.283) * 0.55, 0.08, Math.sin(i / 11 * 6.283) * 0.55, 0, i + R()));
@@ -333,6 +337,7 @@ export function buildShelter(scene, W, sh, dir = 1) {   // dir: -1 when hiking s
   G.updateMatrixWorld(true);
   return {
     data: sh, style, s: sc, G, post, fire, flames, light, hut, dims: { W2, Dp, off, r: padR },
+    privy: hasPrivy ? () => ({ door: world(W2 / 2 + 1.6 + Math.sin(0.3) * 1.1, 0, -2.6 + Math.cos(0.3) * 1.1), box: world(W2 / 2 + 1.6, 0, -2.6) }) : null,
     views: {
       arrive: { at: world(0, 1.4, 0) },
       // enclosed buildings: sit beyond the fire and look back at the lit windows; lean-tos: look out from the bunk

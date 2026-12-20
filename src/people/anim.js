@@ -125,8 +125,25 @@ export class Gait {
       }
       axisQ(B['hand.' + s].quaternion, X, -0.1 - wR * 0.2);
     }
+    // squatting (over a cat hole, digging one): thighs up, knees folded, hips dropped, forearms on the knees
+    this.sq = (this.sq || 0) + ((st.squat || 0) - (this.sq || 0)) * Math.min(1, dt * 4);
+    const q = this.sq;
+    if (q > 0.002) {
+      for (const s of ['L', 'R']) {
+        const sg = s === 'L' ? 1 : -1;
+        B['thigh.' + s].quaternion.slerp(axisQ(qa, X, -112 * R).multiply(axisQ(qb, Z, sg * -14 * R)), q);
+        B['shin.' + s].quaternion.slerp(axisQ(qa, X, 128 * R), q);
+        B['foot.' + s].quaternion.slerp(axisQ(qa, X, -16 * R), q);
+        B['upperarm.' + s].quaternion.slerp(this.arm[s].hang.clone().premultiply(axisQ(qa, X, -55 * R)), q);
+        const dig = st.dig && s === 'R' ? Math.sin(this.t * 7) * 0.5 : 0;
+        B['forearm.' + s].quaternion.slerp(axisQ(qa, this.arm[s].elbowAxis, (-70 + dig * 40) * R).multiply(this.arm[s].foreFix), q);
+      }
+      hips.position.y -= q * h * 0.56; hips.position.z -= q * h * 0.08;
+      B.spine1.quaternion.slerp(new THREE.Quaternion().setFromEuler(new THREE.Euler(24 * R, 0, 0)), q * 0.8);
+      B.neck.quaternion.slerp(new THREE.Quaternion().setFromEuler(new THREE.Euler(-18 * R + (st.dig ? 20 * R : 0), 0, 0)), q * 0.7);
+    }
     this.p.rig.updateMatrixWorld(true);
-    if (poles) this.placePoles(ph, wM, wR, stride);
+    if (poles && q < 0.3) this.placePoles(ph, wM, wR, stride);
   }
   placePoles(ph, wM, wR, stride) {
     const P = this.p, G = P.group, len = this.poles.len;
