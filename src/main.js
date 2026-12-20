@@ -53,6 +53,8 @@ const fresh = () => ({ s: 0, hiked: 0, walkSec: 0, hikerSec: 0, restSec: 0, up: 
   pee: 15, poo: 10, gutP: 0, gutB: 0, needT: null, wLast: 3, fLast: 8, needMark: {}, eatDay: 0, eatN: {}, privies: 0, catholes: 0, lnt: 0,
   buzz: 0, buzzT: null, buzzPeak: 0, hang: 0, stumbleMi: 0, yellow: 0, aqua: 0, skips: [], offMi: 0, falls: 0, noRush: 0 });
 let S = fresh(), started = false, townScene = null, townWalk = null;
+const tcam = { zoom: 1, px: 0, pz: 0 };                       // free camera outside a shop: zoom and pan
+const inTown = () => !!townScene && mode !== 'hike' && !townWalk && !bathSpot;
 const cfg = { pace: 1, hs: 1, autoQ: true, quality: matchMedia('(pointer: coarse)').matches ? 'med' : 'high', weather: 'auto', dayLen: 24, hpd: 8, view: 'third', camDist: 2.7, cine: 1 };
 let hadQuality = false;
 try {
@@ -1123,27 +1125,39 @@ function devRestore(json) {
 }
 
 // look around by dragging; in third person, wheel or pinch to move the camera in and out
-let drag = null;
+let drag = null, dragPan = false;
+const tpan = (dx, dy) => {                                       // slide the town camera over the ground (screen right / forward)
+  const fw = new THREE.Vector3(); camera.getWorldDirection(fw); fw.y = 0; if (fw.lengthSq() < 1e-6) return; fw.normalize();
+  const k = 0.0016 * Math.max(3, camera.position.distanceTo(tcam.at || camera.position)) * 1.0;
+  tcam.px = clamp(tcam.px + (-fw.z * -dx + fw.x * dy) * k, -70, 70); tcam.pz = clamp(tcam.pz + (fw.x * -dx + fw.z * dy) * k, -70, 70);
+};
 const touches = new Map();
-$('view').addEventListener('wheel', (e) => { lastInput = t; cfg.camDist = clamp(cfg.camDist * Math.exp(e.deltaY * 0.001), 1.4, 8); e.preventDefault(); }, { passive: false });
-$('view').addEventListener('pointerdown', (e) => { lastInput = t; touches.set(e.pointerId, [e.clientX, e.clientY]); drag = [e.clientX, e.clientY]; $('view').setPointerCapture(e.pointerId); audio.start(); });
+$('view').addEventListener('wheel', (e) => { lastInput = t; if (inTown()) { tcam.zoom = clamp(tcam.zoom * Math.exp(e.deltaY * 0.001), 0.15, 3); e.preventDefault(); return; } cfg.camDist = clamp(cfg.camDist * Math.exp(e.deltaY * 0.001), 1.4, 8); e.preventDefault(); }, { passive: false });
+$('view').addEventListener('contextmenu', (e) => e.preventDefault());
+$('view').addEventListener('pointerdown', (e) => { lastInput = t; touches.set(e.pointerId, [e.clientX, e.clientY]); drag = [e.clientX, e.clientY]; dragPan = e.button === 2 || e.button === 1 || e.shiftKey; $('view').setPointerCapture(e.pointerId); audio.start(); });
 $('view').addEventListener('pointermove', (e) => {
   if (touches.size === 2 && touches.has(e.pointerId)) {
     const [a, b] = [...touches.values()], d0 = Math.hypot(a[0] - b[0], a[1] - b[1]);
     touches.set(e.pointerId, [e.clientX, e.clientY]);
     const [c, d] = [...touches.values()], d1 = Math.hypot(c[0] - d[0], c[1] - d[1]);
+    if (inTown()) {
+      if (d0 > 0 && d1 > 0) tcam.zoom = clamp(tcam.zoom * d0 / d1, 0.15, 3);
+      tpan(((c[0] + d[0]) - (a[0] + b[0])) / 2, ((c[1] + d[1]) - (a[1] + b[1])) / 2);   // two fingers also slide the view
+      drag = null; return;
+    }
     if (d0 > 0) cfg.camDist = clamp(cfg.camDist * d0 / d1, 1.4, 8);
     drag = null; return;
   }
   if (touches.has(e.pointerId)) touches.set(e.pointerId, [e.clientX, e.clientY]);
   if (!drag) return;
+  if (dragPan && inTown()) { tpan(e.clientX - drag[0], e.clientY - drag[1]); drag = [e.clientX, e.clientY]; return; }
   lastInput = t; yawOff -= (e.clientX - drag[0]) * 0.0048; pitchOff = clamp(pitchOff - (e.clientY - drag[1]) * 0.0035, -0.9, 0.9);
   drag = [e.clientX, e.clientY];
 });
 let tapDown = null; const ray = new THREE.Raycaster();
 $('view').addEventListener('pointerdown', (e) => { tapDown = { x: e.clientX, y: e.clientY, t: performance.now(), n: touches.size }; });
 $('view').addEventListener('pointerup', (e) => {
-  touches.delete(e.pointerId); drag = null;
+  touches.delete(e.pointerId); drag = null; dragPan = false;
   // a quick tap on the shelter sign opens the shelter menu (sleep, cook, logbook...)
   const td = tapDown; tapDown = null;
   if (!td || td.n > 1 || mode !== 'hike' || !started || performance.now() - td.t > 450 || Math.hypot(e.clientX - td.x, e.clientY - td.y) > 10) return;
@@ -1454,9 +1468,13 @@ function step(dt) {
   } else if (townScene && mode !== 'hike') {                 // standing outside a shop: the depot/storefront camera
     const V = townScene.view, f = cfg.view === 'first';
     // drag to look around: orbit the shopfront in third person, turn your head in first
-    const a = f ? V.at1 : V.at3, e = f ? V.eye1 : V.eye3, ox = e.x - a.x, oz = e.z - a.z, cs = Math.cos(yawOff), sn = Math.sin(yawOff);
-    if (f) { const lx = -ox, lz = -oz; camera.position.copy(e); camera.lookAt(e.x + lx * cs - lz * sn, e.y + (a.y - e.y) + pitchOff * 6, e.z + lx * sn + lz * cs); }
-    else { camera.position.set(a.x + ox * cs - oz * sn, Math.max(groundH(a.x + ox * cs - oz * sn, a.z + ox * sn + oz * cs) + 0.6, e.y + pitchOff * 5), a.z + ox * sn + oz * cs); camera.lookAt(a); }
+    const a0 = f ? V.at1 : V.at3, e0 = f ? V.eye1 : V.eye3, zm = f ? 1 : tcam.zoom, ox = (e0.x - a0.x) * zm, oz = (e0.z - a0.z) * zm, cs = Math.cos(yawOff), sn = Math.sin(yawOff);
+    // pan slides the whole view over the ground; zoom scales the orbit distance (third person)
+    const gx = a0.x + tcam.px, gz = a0.z + tcam.pz, dy = (tcam.px || tcam.pz) ? groundH(gx, gz) - groundH(a0.x, a0.z) : 0;
+    const a = { x: gx, y: a0.y + dy, z: gz }, e = { x: e0.x + tcam.px, y: a0.y + dy + (e0.y - a0.y) * zm, z: e0.z + tcam.pz };
+    tcam.at = new THREE.Vector3(a.x, a.y, a.z);
+    if (f) { const lx = -ox, lz = -oz; camera.position.set(e.x, Math.max(e.y, groundH(e.x, e.z) + 0.6), e.z); camera.lookAt(e.x + lx * cs - lz * sn, camera.position.y + (a.y - e.y) + pitchOff * 6, e.z + lx * sn + lz * cs); }
+    else { const cx = a.x + ox * cs - oz * sn, cz = a.z + ox * sn + oz * cs; camera.position.set(cx, Math.max(groundH(cx, cz) + 0.6, e.y + pitchOff * 5 * zm), cz); camera.lookAt(a.x, a.y, a.z); }
   }
   // cinematic shots: only in third person while walking and after the camera has been left alone for a while
   const cineWant = !!cfg.cine && third && mode === 'hike' && walking && !!player && t - lastInput > 14 && !drag && !roam && !fall;
@@ -1614,7 +1632,7 @@ async function boot() {
   trail = createTrail({
     D, scene, world, toast, setWalking, save, passTime(h) { const x = S.hour + h; if (x >= 24) S.day++; S.hour = x % 24; },
     get S() { return S; }, townScene(t) {
-      townScene = t; yawOff = pitchOff = 0; document.body.classList.toggle('town', !!t);
+      townScene = t; yawOff = pitchOff = 0; tcam.zoom = 1; tcam.px = tcam.pz = 0; document.body.classList.toggle('town', !!t);
       let b = $('peekBtn'); if (!b) { b = document.createElement('button'); b.id = 'peekBtn'; document.body.appendChild(b); const ev = $('event'), place = () => { const peek = ev.classList.contains('peek') || !ev.offsetHeight; b.style.bottom = peek ? '' : `calc(${ev.offsetHeight}px + max(8px, env(safe-area-inset-bottom)) + 8px)`; }; b.onclick = () => { const p = ev.classList.toggle('peek'); b.textContent = p ? '🗨️ Menu' : '👀 Look around'; place(); }; b._place = place; if (window.ResizeObserver) new ResizeObserver(place).observe(ev); }
       $('event').classList.remove('peek'); b.textContent = '👀 Look around'; if (b._place) b._place();
     },
