@@ -675,7 +675,7 @@ function privyAhead(sign) {
 // the bathroom trip itself: walks, poses and waits are driven by step(), so time-lapse and tests work
 let bath = null, bathSpot = null, bathMarks = [];
 const bathWait = (sec) => new Promise((r) => { bath.waits.push({ t: sec, r }); });
-const bathWalk = (path) => new Promise((r) => { const c = [0]; for (let i = 1; i < path.length; i++) c.push(c[i - 1] + Math.hypot(path[i].x - path[i - 1].x, path[i].z - path[i - 1].z)); townWalk = { p: path, c, len: c[c.length - 1], d: 0, cb: r, cur: { ...path[0], yaw: Math.atan2(path[1].x - path[0].x, path[1].z - path[0].z) } }; });
+const bathWalk = (path) => new Promise((r) => { const c = [0]; for (let i = 1; i < path.length; i++) c.push(c[i - 1] + Math.hypot(path[i].x - path[i - 1].x, path[i].z - path[i - 1].z)); townWalk = { p: path, c, len: c[c.length - 1], d: 0, cb: r, ground: true, cur: { ...path[0], yaw: Math.atan2(path[1].x - path[0].x, path[1].z - path[0].z) } }; });
 const PRIVY_LINE = [
   'A spider the size of a quarter watches you from the corner. You watch it back.', 'Someone has written “BRING TP. TRUST ME.” on the wall. You trust them.',
   'It is a moldering privy: a sign asks you to toss in a handful of leaves when you are done. You do.', 'No door. Just a three-sided box and a view of the whole valley. Honestly? Best seat on the trail.',
@@ -1388,7 +1388,7 @@ function step(dt) {
     const at = (dd) => { let i = 1; while (i < w.c.length - 1 && w.c[i] < dd) i++; const a = w.p[i - 1], b = w.p[i], k = Math.min(1, Math.max(0, (dd - w.c[i - 1]) / Math.max(0.001, w.c[i] - w.c[i - 1]))); return { x: a.x + (b.x - a.x) * k, z: a.z + (b.z - a.z) * k, y: a.y + (b.y - a.y) * k }; };
     const p0 = at(w.d), p1 = at(Math.min(w.len, w.d + 5)), want = Math.hypot(p1.x - p0.x, p1.z - p0.z) > 0.3 ? Math.atan2(p1.x - p0.x, p1.z - p0.z) : (w.yaw ?? 0);
     w.yaw = w.yaw === undefined ? want : w.yaw + Math.atan2(Math.sin(want - w.yaw), Math.cos(want - w.yaw)) * Math.min(1, dt * 2.2);   // turn gently round the bends, never snap
-    w.cur = { x: p0.x, z: p0.z, y: p0.y, yaw: w.yaw };
+    w.cur = { x: p0.x, z: p0.z, y: w.ground ? groundH(p0.x, p0.z) : p0.y, yaw: w.yaw };   // bathroom walks cross open ground: follow it, never a straight line through the hill
     if (w.d >= w.len) { townWalk = null; w.cb(); }
   }
   // you, and the camera behind you
