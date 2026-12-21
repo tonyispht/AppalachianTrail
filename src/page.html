@@ -121,6 +121,8 @@ select,input[type=range]{font:inherit;background:#1c2c20;color:#f3efe2;border:1p
 #title .ver{position:absolute;right:max(10px,env(safe-area-inset-right));bottom:max(8px,env(safe-area-inset-bottom));opacity:.55;font-size:11px}
 #devTag{position:fixed;left:50%;top:max(3px,env(safe-area-inset-top));transform:translateX(-50%);z-index:20;pointer-events:none;font:600 9.5px/1 system-ui,sans-serif;letter-spacing:.04em;text-transform:uppercase;color:#f3e3a0;background:rgba(10,16,12,.45);border:1px solid rgba(243,227,160,.3);border-radius:8px;padding:3px 7px;opacity:.75;white-space:nowrap}
   body.cine #hud, body.cine #bottom, body.cine #toast { opacity: 0 !important; pointer-events: none; transition: opacity 1.4s; }
+  body.cine #ownerChip { opacity: 0 !important; pointer-events: none; transition: opacity 1.4s; }
+  body.ownerChip #top { margin-top: 12px; }
 
 /* compact dialogs: small type, two-column buttons, low on the screen so the world stays visible */
 #event,#arrive,#camp{width:min(420px,94vw)!important;max-height:40vh!important;padding:8px 11px!important;bottom:max(8px,env(safe-area-inset-bottom))!important;background:rgba(14,18,16,.8)!important;overflow:auto}

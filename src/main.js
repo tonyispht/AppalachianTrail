@@ -33,6 +33,7 @@ import { makePassers, GREETINGS } from './people/crowd.js';
 import { openCreator } from './people/creator.js';
 import B from '../data/blobs.js';
 import { countVisit, ownerChip } from './visits.js';
+import { startStats, track, lookSummary } from './telemetry.js';
 import { makeTrailer } from './trailer.js';
 import { presetById } from './presets.js';
 import { PRIVIES, SHELTER_PRIVY } from './privies.js';
@@ -108,7 +109,7 @@ function watchPerf(dt) {
   if (++perf.slow < 2 || perf.since < 12) return;
   perf.slow = 0; perf.since = 0; perf.grace = 3;
   cfg.quality = QORDER[Math.min(3, QORDER.indexOf(cfg.quality) + 1)];
-  applyQuality(); save();
+  applyQuality(); save(); track('lowfps', { to: cfg.quality });
   toast('Graphics lowered for smoother play', `now ${QNAME[cfg.quality]} · change under Menu › Graphics`, 5);
 }
 renderer.shadowMap.enabled = true;
@@ -464,6 +465,7 @@ function healthTick(hrs) {
 }
 function collapse(kind) {
   collapsing = true; S.collapses = (S.collapses || 0) + 1;
+  track('hospital', { why: kind, mile: Math.round(mile()) });
   setWalking(false); setRunning(false); cineK = 0;
   if (roam) { roam = null; document.body.classList.remove('roam'); }
   const thirst = kind === 'thirst', cold = kind === 'cold', m = mile().toFixed(1);
@@ -485,6 +487,7 @@ function collapse(kind) {
 }
 // a fall: airborne, then a tumble down the slope until it flattens out
 function startFall(fx, fz, h0) {
+  track('fall', { mile: Math.round(mile()) });
   setWalking(false); setRunning(false); mode = 'fall'; cineK = 0;
   fall = { t: 0, x: roam.x + fx * 0.8, z: roam.z + fz * 0.8, y: h0, vx: fx * 2.4, vz: fz * 2.4, vy: 1.2, yaw: roam.yaw, roll: 0, top: h0, rest: 0, landed: false };
   roam = null; document.body.classList.remove('roam');
@@ -1007,6 +1010,7 @@ function leaveCamp() {
 function finish() {
   if (mode === 'finish') return;
   setWalking(false); mode = 'finish';
+  track('finish', { days: trail.day(), mode: S.mode, type: S.type || 'hiker', route: S.route });
   const where = dir() > 0 ? 'Katahdin' : 'Springer Mountain';
   trail.note(`${S.name || 'I'} reached ${where}. 2,197.9 miles.`);
   const fktBlock = S.type === 'fkt' ? (() => { const h = fktHours(), d = h / 24; return `<p><b>FKT time: ${fmtDH(h)}</b>${S.mode === 'peaceful' ? ' (peaceful mode)' : ''}</p><p>${d < REC_SUP ? 'That beats the supported record of 40d 18h 5m (Tara Dower, 2024).' : d < REC_UNS ? 'The supported record is 40d 18h 5m (Tara Dower, 2024). You beat the unsupported record of 54d 7h 48m (Heather Anderson, 2015).' : 'The records are 40d 18h 5m supported and 54d 7h 48m unsupported.'}</p>`; })() : '';
@@ -1100,7 +1104,7 @@ $('viewSel').onchange = (e) => setView(e.target.value);
 $('cineSel').onchange = (e) => { cfg.cine = +e.target.value; lastInput = t; save(); toast('Cinematic camera', cfg.cine ? 'drifting shots start after a quiet spell' : 'off', 3); };
 function creator(after, tab) {
   closeAll(); const was = walking; setWalking(false);
-  openCreator({ tab, look: S.look || defaultLook(), pack: playerSpec(), gear: S, Gear, onDone(look, dogKey) { if (look) { S.look = look; ensurePlayer(); if (dogKey !== undefined) { S.dog = dogKey === 'none' ? null : { kind: dogKey }; S.dogOut = false; ensureDog(); } save(); } if (after) after(); else if (was) setWalking(true); } });
+  openCreator({ tab, look: S.look || defaultLook(), pack: playerSpec(), gear: S, Gear, onDone(look, dogKey) { if (look) { track('char', lookSummary(look)); S.look = look; ensurePlayer(); if (dogKey !== undefined) { S.dog = dogKey === 'none' ? null : { kind: dogKey }; S.dogOut = false; ensureDog(); } save(); } if (after) after(); else if (was) setWalking(true); } });
 }
 $('lookBtn').onclick = () => creator();
 $('wearBtn').onclick = () => creator(null, 'Clothes');
@@ -1668,7 +1672,7 @@ function warm() {
 
 const lp = async (pct, msg) => { $('loadBar').style.width = pct + '%'; $('loadMsg').textContent = msg; await new Promise((r) => setTimeout(r, 16)); };   // paint the bar between the heavy steps
 async function boot() {
-  if (!TEST && !TRAILER) { countVisit(); ownerChip(); }
+  if (!TEST && !TRAILER) { countVisit(); ownerChip(); startStats(() => ({ mile: started ? mile() : 0, mode: started ? S.mode : '', q: cfg.quality })); }
   await lp(4, 'Reading the trail…');
   await D.loadData(B);
   await lp(22, 'Meeting your fellow hikers…');
@@ -1727,6 +1731,7 @@ async function boot() {
   if (S.hiked > 1) { $('go').textContent = `Continue at mile ${mile().toFixed(1)} (${S.mode === 'peaceful' ? 'peaceful walk' : 'real hike'})`; $('go').classList.remove('hidden'); $('goPeace').querySelector('b').textContent = '🌿 New Peaceful Walk'; $('goReal').querySelector('b').textContent = '🥾 New Real Hike'; }
   show('title');
   const begin = () => {
+    if (!started) { if (S.hiked > 1) track('resume', { mile: Math.round(mile()), mode: S.mode }); else track('start', { mode: S.mode, type: S.type || 'hiker', route: S.route, preset: S.preset || '', dog: S.dog?.kind || 'none', ...lookSummary(S.look) }); }
     goFull(); started = true; mode = 'hike'; show('title', false); show('hud'); advance.st = D.stateAt(mile()); heading = dirAt(S.s); warm(); drawProfile.dirty = true; hudT = 0; save();
     toast(S.hiked > 1 ? 'Back on the trail' : S.route === 'sobo' ? 'Mount Katahdin, Maine' : S.route === 'flip' ? 'Harpers Ferry, West Virginia' : 'Springer Mountain, Georgia', 'Tap Walk. Drag to look around, pinch or scroll to zoom.', 6);
   };

@@ -17,6 +17,7 @@ import { SNAP, ROADS } from './crossings.js';
 import { DOGS, petWords } from './dog.js';
 import { PIECES, atPiece } from './pieces.js';
 import { HIKER_PRESETS, presetById } from './presets.js';
+import { track } from './telemetry.js';
 import { DRINKS, buzzWord, BAR_LINE, PURIST, SHENANDOAH, NO_RUSH_TOWNS, NO_RUSH_TALK, NO_RUSH_HELLO, TENT_SAYINGS } from './townlife.js';
 
 const $ = (id) => document.getElementById(id);
@@ -133,6 +134,7 @@ export function createTrail(G) {
     $('su_dog').value = f.dog || 'none'; $('su_pre').value = f.preset || ''; { const pp = presetById(f.preset); if (pp) { $('su_preNote').textContent = pp.blurb; $('su_preNote').classList.remove('hidden'); } }
     $('su_pre').onchange = () => {
       const pp = presetById($('su_pre').value); if (!pp) return;
+      track('preset', { id: pp.id });
       st.look = JSON.parse(JSON.stringify(pp.look)); st.look.pack ||= {}; st.look.tattoos ||= [];
       if (pp.gear) { Gear.preset(st, pp.gear); st.water = st.waterCap; }
       G.ensurePlayer?.(); G.save?.();
@@ -150,7 +152,7 @@ export function createTrail(G) {
     sacts.go = () => {
       const v = val(), t = S();
       const { kind, cash, dog, preset, ...rest } = v;
-      Object.assign(t, rest, { name: $('su_name').value.trim() || 'Wanderer', type: kind, cash: v.mode === 'peaceful' ? 0 : kind === 'fkt' ? 0 : cash, cash0: cash, fktStop: 0, leg: 1, back: false, retraced: 0, s: J.startMile(v.route, TOTAL) * MI });
+      Object.assign(t, rest, { preset: preset || '', name: $('su_name').value.trim() || 'Wanderer', type: kind, cash: v.mode === 'peaceful' ? 0 : kind === 'fkt' ? 0 : cash, cash0: cash, fktStop: 0, leg: 1, back: false, retraced: 0, s: J.startMile(v.route, TOTAL) * MI });
       if (kind === 'fkt') { Gear.preset(t, 'fkt'); t.look = fktLook(t.look); t.fkt = { t0: 0 }; t.hikerSec = 0; t.fktStop = 0; t.food = 4; }
       t.water = t.waterCap; if (kind !== 'fkt') t.food = f.days * 2;
       t.dog = dog && dog !== 'none' ? { kind: dog } : null; t.dogOut = false;
