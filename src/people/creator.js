@@ -185,9 +185,9 @@ export function openCreator({ look, pack, gear, Gear, onDone, tab: tab0 }) {
     if (tab === 'Body') body.innerHTML = seg('Sex', 'sex', { m: 'Male', f: 'Female' }, 'sex') + slider('Age', 'age', 10, 85, 1, fmt.age) + slider('Height', 'cm', 120, 210, 1, fmt.h)
       + slider('Body size', 'size', 0, 1, 0.01, fmt.pct) + slider('Muscle', 'muscle', 0, 1, 0.01, fmt.mus)
       + slider('Biceps', 'bicep', -1, 1, 0.01, fmt.rel) + slider('Legs', 'legs', -1, 1, 0.01, fmt.rel)
-      + (!m && L.age >= 18 ? slider('Chest', 'chest', -1, 1, 0.01, fmt.rel) : '') + (!m ? slider('Buttocks', 'butt', -1, 1, 0.01, fmt.rel) : '') + swatch('Skin tone', 'skin', K.SKIN) + slider('Freckles', 'freckles', 0, 1, 0.01, fmt.f)
+      + (!m && L.age >= 18 ? slider('Chest', 'chest', -1, 1, 0.01, fmt.rel) : '') + (!m && L.age >= 18 ? slider('Buttocks', 'butt', -1, 1, 0.01, fmt.rel) : '') + swatch('Skin tone', 'skin', K.SKIN) + slider('Freckles', 'freckles', 0, 1, 0.01, fmt.f)
       + (hasFaces() ? head('Proportions') + sliders(K.BODY_SLIDERS.filter((x) => !x[2] || L.age >= 18)) + `<div class="row"><button data-act="resetbody">↺ Reset proportions</button></div>` : '')
-      + `<p class="note">Chest and buttocks sliders are for women; chest is for adults only. Ages under 16 get a child's build. Each setting stays as you leave it: changing one never changes another.</p>`;
+      + `<p class="note">Chest and buttocks sliders are for adult women. Ages under 16 get a child's build. Each setting stays as you leave it: changing one never changes another.</p>`;
     if (tab === 'Face') body.innerHTML = seg('Face type', 'face', Object.fromEntries([...Array(8)].map((_, i) => [String(i), `${i + 1}`])), 'num') + swatch('Eye colour', 'eyes', Object.values(K.EYES))
       + (m && L.age >= 16 ? seg('Facial hair', 'beard.style', K.BEARDS) + slider('Beard length', 'beard.len', 0, 1, 0.01, fmt.len) + (['long', 'wizard'].includes(L.beard?.style) ? '<p class="note">Long and wizard beards hang down over your chest. The slider sets how far.</p>' : '') : '')
       + (hasFaces() ? `<div class="row"><button data-act="resetface">↺ Reset face shape</button></div>` + Object.entries(K.FACE_SLIDERS).map(([t, list]) => head(t) + sliders(list)).join('') : '')

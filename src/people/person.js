@@ -17,7 +17,7 @@ export function shapeOf(look) {
   const fx = { ...look.fx, smile: Math.max(-1, Math.min(1, (look.fx?.smile || 0) * 0.75 + 0.4)) };   // 0 is a relaxed, friendly face
   return { sex: look.sex === 'f' ? 0.03 : 0.97, age: look.age ?? 30, muscle: 0.25 + (look.muscle ?? 0.5) * 0.55, size: 0.15 + (look.size ?? 0.5) * 1.4,
     // detail sliders; chest and buttocks are for adult women only
-    detail: { bicep: (look.bicep || 0) * 1.6, legs: (look.legs || 0) * 1.4, chest: look.sex === 'f' && (look.age ?? 30) >= 18 ? look.chest || 0 : 0, butt: look.sex === 'f' ? look.butt || 0 : 0 },
+    detail: { bicep: (look.bicep || 0) * 1.6, legs: (look.legs || 0) * 1.4, chest: look.sex === 'f' && (look.age ?? 30) >= 18 ? look.chest || 0 : 0, butt: look.sex === 'f' && (look.age ?? 30) >= 18 ? look.butt || 0 : 0 },
     fx: (look.age ?? 30) >= 18 ? fx : Object.fromEntries(Object.entries(fx).filter(([k]) => !ADULT_KEYS.includes(k))),
     height: look.cm ? 0.5 : 0.33 + (look.height ?? 0.5) * 0.32, face: FACES[look.face ?? 0] || FACES[0] };
 }
@@ -371,8 +371,10 @@ export class Person {
     if (look.glasses?.style && look.glasses.style !== 'none') this.bones.head.add(shades(P, look, this.piv.head));
     if (opts.lamp) { const L = headlampMesh(P, this.piv.head); this.bones.head.add(L.group); this.lampAim = L.aim; this.lampMat = L.lens; }
     // long hair, ponytails, braids and buns hang from the head
-    const lay = this.lay = pack && pack.kind !== 'none' ? packLayout(pack, P, this.piv) : null;
-    const extra = buildHair(look, P, this.piv, lay?.box, D);
+    let worn = P;
+    if (cloth) { worn = P.slice(); for (let i = 0; i < D.NB; i++) if (cloth.inside[i] && F.chain[i] !== 1) for (let c = 0; c < 3; c++) worn[i * 3 + c] = cloth.Q[i * 3 + c]; }
+    const lay = this.lay = pack && pack.kind !== 'none' ? packLayout(pack, worn, this.piv) : null;
+    const extra = buildHair(look, P, this.piv, lay?.box, D, worn);
     for (const e of extra) { if (e.isSkinnedMesh) { e.bind(skeleton); rig.add(e); meshes.push(e); } else this.bones[e.userData.bone || 'head'].add(e); }
     // pack and poles
     if (pack && pack.kind !== 'none') { this.pack = buildPack(pack, lay, this.piv.spine3); this.bones.spine3.add(this.pack); }

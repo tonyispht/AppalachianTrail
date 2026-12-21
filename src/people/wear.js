@@ -324,7 +324,7 @@ export function topPainter(look, M) {
       if (Math.abs(x + 0.065) < 0.008 && Math.abs(y - (M.chestY + 0.04)) < 0.0035) blend(o, [235, 232, 220], 0.5);
     }
     // seams down the sides and the underside of the sleeves
-    if (c === 0 && Math.abs(Math.abs(x) - 0.15) < 0.002 && y < M.chestY + 0.02 && kind !== 'shell') seam = 0.6;
+    if (c === 0 && Math.abs(Math.abs(x) - 0.15) < 0.002 && y > M.waistY + 0.02 && y < M.chestY + 0.02 && kind !== 'shell') seam = 0.6;
     if ((c === 2 || c === 3) && Math.abs(T.ca[i] + 1) < 0.004) seam = 0.6;
     // cuffs, collar and hem bands
     if ((c === 2 || c === 3) && kind !== 'tank') { const sl = kind === 'tee' ? M.elbow * 0.48 : M.wrist - 0.012; if (s > sl - 0.022 && Math.abs(x) > L.shoulderL.x + 0.04) shade(o, o, kind === 'fleece' ? 0.8 : 0.86); }

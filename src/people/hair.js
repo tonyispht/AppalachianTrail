@@ -60,6 +60,25 @@ function collider(P, D, piv, box, skullZ, jawY) {
   push.radius = radius; push.cz = cz;
   return push;
 }
+// how far the clothed body reaches forwards and backwards at each spot, seen from the front: z(x, y) on a 1 cm grid
+function facing(P, D, piv) {
+  const NX = 60, NY = 80, C = 0.01, x0 = -NX * C / 2, y0 = piv.hips.y - 0.05, F = new Float32Array(NX * NY).fill(-9), B = new Float32Array(NX * NY).fill(9), ch = D.feat.chain, v = [0, 1, 2].map(() => [0, 0, 0]);
+  for (let t = 0; t < D.btri.length; t += 3) {
+    if (ch[D.btri[t]] > 3) continue;
+    for (let k = 0; k < 3; k++) { const i = D.btri[t + k] * 3; v[k][0] = (P[i] - x0) / C; v[k][1] = (P[i + 1] - y0) / C; v[k][2] = P[i + 2]; }
+    const [a, b, c] = v, den = (b[1] - c[1]) * (a[0] - c[0]) + (c[0] - b[0]) * (a[1] - c[1]); if (Math.abs(den) < 1e-6) continue;
+    const xa = Math.max(0, Math.ceil(Math.min(a[0], b[0], c[0]))), xb = Math.min(NX - 1, Math.floor(Math.max(a[0], b[0], c[0]))), ya = Math.max(0, Math.ceil(Math.min(a[1], b[1], c[1]))), yb = Math.min(NY - 1, Math.floor(Math.max(a[1], b[1], c[1])));
+    for (let y = ya; y <= yb; y++) for (let x = xa; x <= xb; x++) {
+      const p = ((b[1] - c[1]) * (x - c[0]) + (c[0] - b[0]) * (y - c[1])) / den, q = ((c[1] - a[1]) * (x - c[0]) + (a[0] - c[0]) * (y - c[1])) / den; if (p < -0.01 || q < -0.01 || p + q > 1.01) continue;
+      const z = p * a[2] + q * b[2] + (1 - p - q) * c[2], n = y * NX + x; if (z > F[n]) F[n] = z; if (z < B[n]) B[n] = z;
+    }
+  }
+  return (x, y, side) => {                                                       // the outermost of the spots around, so thin strands never dip in
+    const cx = Math.round((x - x0) / C), cy = Math.round((y - y0) / C); let z = side > 0 ? -9 : 9;
+    for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) { const X = cx + dx, Y = cy + dy; if (X < 0 || Y < 0 || X >= NX || Y >= NY) continue; const n = Y * NX + X; z = side > 0 ? Math.max(z, F[n]) : Math.min(z, B[n]); }
+    return z;
+  };
+}
 // a strand of points falling from root along dir, bending down under its own weight
 function fall(root, dir, len, push, n, stiff = 0.82) {
   const pts = [root.clone()], step = len / n, d = dir.clone().normalize(), down = new THREE.Vector3(0, -1, 0);
@@ -89,14 +108,14 @@ function tube(pts, radius, seg, uvRepeat = 2) {
   return g;
 }
 
-export function buildHair(look, P, piv, box, D) {
+export function buildHair(look, P, piv, box, D, over = P) {
   const style = look.hair?.style || 'short', len = look.hair?.len ?? 0.5, out = [];
   const longBeard = ['long', 'wizard'].includes(look.beard?.style) && look.sex !== 'f';
   if (!['medium', 'long', 'ponytail', 'braids', 'bun', 'bob', 'pigtails', 'dreads', 'topknot', 'mohawk', 'waves', 'shag', 'spiky'].includes(style) && !longBeard) return out;
   const eL = point(P, 'eye.L', new THREE.Vector3()), eR = point(P, 'eye.R', new THREE.Vector3()), top = point(P, 'top', new THREE.Vector3());
   const eyeY = (eL.y + eR.y) / 2, skull = new THREE.Vector3(0, eyeY + 0.025, eL.z - 0.075);
   const head = piv.head, hatted = look.hat?.kind && look.hat.kind !== 'none';
-  const jawY = point(P, 'jaw', new THREE.Vector3()).y, coll = collider(P, D, piv, box, skull.z, jawY);
+  const jawY = point(P, 'jaw', new THREE.Vector3()).y, coll = collider(over, D, piv, box, skull.z, jawY), body = facing(over, D, piv);
   const headR = (th, y) => Math.max(0.06, coll.radius(y, th) - 0.004);
   const push = (margin) => (p) => coll(p, margin);
   const local = (g) => { g.translate(-head.x, -head.y, -head.z); return g; };
@@ -113,8 +132,8 @@ export function buildHair(look, P, piv, box, D) {
     return new THREE.Vector3(Math.sin(th) * R, y, skull.z + Math.cos(th) * R).addScaledVector(n, m);
   };
   // just above the hat's edge, so the roots hide under it
-  const eHat = (th) => { const qz = Math.cos(th) * 0.09, line = -0.006 + 0.28 * qz + 0.012; return Math.asin(Math.max(-0.9, Math.min(0.9, line / ry))); };
-  const marginAt = (y, m0) => m0 + Math.min(1, Math.max(0, (jawY + 0.01 - y) / 0.07)) * (0.03 - m0);  // close on the skull, clear of the collar below the jaw
+  const eHat = (th) => { const qz = Math.cos(th) * 0.09, kd = look.hat?.kind, line = kd === 'beanie' ? -0.01 + 0.2 * qz : kd === 'headband' ? 0.005 + 0.2 * qz : kd === 'outdoor76' ? -0.028 + 0.2 * qz : kd === 'bucket' ? 0.022 + 0.1 * qz : 0.0245 + (qz > 0 ? 0.09 : 0.35) * qz; return Math.asin(Math.max(-0.9, Math.min(0.9, line / ry))); };
+  const marginAt = (y, m0) => m0 + Math.min(1, Math.max(0, (jawY + 0.01 - y) / 0.07)) * ((box ? 0.026 : 0.014) - m0);  // close on the skull, clear of the collar below the jaw
   const grid = (cols, name, material, sway = true) => {                        // cols: arrays of points, all the same length -> one strand sheet
     const NC = cols.length - 1, NK = cols[0].length - 1, pos = [], uv = [], hw = [], idx = [];
     cols.forEach((pts, j) => {
@@ -125,7 +144,7 @@ export function buildHair(look, P, piv, box, D) {
     const jm = Math.floor(NC / 2), km = Math.min(NK - 1, 3), P0 = cols[jm][km], Pk = cols[jm][km + 1], Pj = cols[jm + 1][km];
     const nrm = new THREE.Vector3().crossVectors(Pk.clone().sub(P0), Pj.clone().sub(P0)), outw = P0.clone().sub(new THREE.Vector3(0, skull.y, skull.z));
     const flip = nrm.dot(outw) < 0;
-    for (let j = 0; j < NC; j++) for (let k = 0; k < NK; k++) { const a = j * (NK + 1) + k; if (flip) idx.push(a, a + NK + 1, a + 1, a + 1, a + NK + 1, a + NK + 2); else idx.push(a, a + 1, a + NK + 1, a + 1, a + NK + 2, a + NK + 1); }
+    for (let j = 0; j < NC; j++) for (let k = 0; k < NK; k++) { if (cols[j].side !== cols[j + 1].side && cols[j][k].y < jawY + 0.02) continue; const a = j * (NK + 1) + k; if (flip) idx.push(a, a + NK + 1, a + 1, a + 1, a + NK + 1, a + NK + 2); else idx.push(a, a + 1, a + NK + 1, a + 1, a + NK + 2, a + NK + 1); }
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
     g.setAttribute('hw', new THREE.Float32BufferAttribute(hw, 1)); g.setIndex(idx); g.computeVertexNormals();
     const m = new THREE.Mesh(local(g), material || mat); m.castShadow = true; m.name = sway ? name : name + '-still'; out.push(m); return m;
@@ -147,6 +166,26 @@ export function buildHair(look, P, piv, box, D) {
         }
         const L = o.L(th, u, j) * (1 - lay * 0.07) * (0.9 + 0.1 * Math.sin(j * 1.9 + lay * 2.1) * Math.sin(j * 0.7 + 1));
         const last = pts[NE], dir = new THREE.Vector3(Math.sin(th) * (o.out ?? 0.12), -1, Math.cos(th) * (o.out ?? 0.12) + (o.fwd || 0));
+        if (o.long) {
+          const PARTING = 1.6, ath = Math.abs(th), sd = Math.sign(th) || 1, side = ath < PARTING ? 1 : -1, yN = jawY - 0.03, m = side > 0 ? (box ? 0.03 : 0.013) : 0.012;
+          const v = side > 0 ? (ath - 0.92) / (PARTING - 0.92) : (Math.PI - ath) / (Math.PI - PARTING);         // 0 = nearest the middle of the chest or back
+          const goal = side > 0 ? sd * (0.062 + 0.05 * v) : sd * 0.112 * v, line = [];
+          for (let k = 1; k <= NK; k++) {
+            const t = k / NK, y = last.y - Math.max(0.01, L) * t, w = Math.min(1, Math.max(0, (last.y - 0.03 - y) / 0.17)), s = w * w * (3 - 2 * w), p = last.clone().setY(y);
+            if (y > yN) coll(p, m0 + 0.002);
+            p.x += (goal - p.x) * s; p.z += side > 0 ? 0.012 * s : -0.006 * s;
+            line.push(p);
+          }
+          const clear = () => { for (const p of line) if (p.y < yN + 0.03) { const z = body(p.x, p.y, side); if (side > 0) { if (z > -8) p.z = Math.max(p.z, z + m - inset); } else if (z < 8) p.z = Math.min(p.z, z - m + inset); } };
+          clear();
+          // hanging under its own weight: once out over the chest it falls straight or slides back in, never in steps
+          for (let it = 0; it < 6; it++) { for (let k = 1; k < NK - 1; k++) line[k].z += ((line[k - 1].z + line[k + 1].z) / 2 - line[k].z) * 0.6; clear(); }
+          for (let k = 1; k <= NK; k++) {
+            const p = line[k - 1], t = k / NK; pts.push(p); sw.push(Math.pow(t, 1.3) * 0.97);
+            if (o.wave) { p.x += o.wave * Math.sin(k * 0.8 + Math.floor(j / 4) * 1.3) * t; p.z += side * o.wave * 0.4 * (1 + Math.cos(k * 0.8 + j * 0.5)) * t; }
+          }
+          pts.sw = sw; pts.side = side; cols.push(pts); continue;
+        }
         const fl = fall(last, dir, Math.max(0.01, L), (p) => coll(p, marginAt(p.y, m0 + 0.002)), NK, o.stiff ?? 0.6);
         for (let k = 1; k <= NK; k++) {
           const p = fl[k], t = k / NK;
@@ -158,18 +197,22 @@ export function buildHair(look, P, piv, box, D) {
         }
         pts.sw = sw; cols.push(pts);
       }
+      if (o.long) {                                                                 // strands gather into locks towards the tips
+        const G = 5; for (let j = 0; j <= NC; j += G) { const g = cols.slice(j, j + G).filter((c) => c.side === cols[j].side), mid = g[g.length >> 1].map((p) => p.clone()); for (const c of g) for (let k = NE + 1; k < c.length; k++) { const t = (k - NE) / (c.length - 1 - NE); c[k].lerp(mid[k], 0.62 * t * t); } }
+      }
       const m = grid(cols, o.name || 'hair-curtain', o.material);
+      if (o.long) m.geometry.setAttribute('hs', new THREE.Float32BufferAttribute(cols.flatMap((c) => c.map((p, k) => (k > NE ? c.side : 0))), 1));
       m.geometry.setAttribute('hw', new THREE.Float32BufferAttribute(cols.flatMap((c) => c.sw), 1));
     }
   };
   // hair parted down the middle: per side, roots run along the part from above the forehead to the crown, then round the
   // crown; each strand crosses the scalp to its place round the head (temple -> nape) and falls from there
-  const around = (L, o = {}) => { for (const sd of [-1, 1]) drape({ lift: 0.005, ...o, NC: o.NC || 26, Lmax: L,
+  const around = (L, o = {}) => { for (const sd of [-1, 1]) drape({ lift: 0.005, long: L > 0.17, ...o, NC: o.NC || 26, Lmax: L,
     th0: sd * 0.92, th1: sd * Math.PI,
     root: (u) => u < 0.4 ? [sd * 0.03, 0.3 + (u / 0.4) * 1.22] : [sd * (0.03 + (u - 0.4) / 0.6 * (Math.PI - 0.03)), 1.52],
     L: (th, u) => L * (0.88 + 0.12 * Math.sin(u * 13 + sd) * Math.cos(u * 5)) * (o.vee ? 1 + 0.15 * u : 1) }); };
   if (style === 'medium') around(0.13 + len * 0.13, { tuck: 0.004 });
-  if (style === 'long') around(0.24 + len * 0.3, { vee: true });
+  if (style === 'long') around(0.24 + len * 0.3, { vee: true, NC: 34, wave: 0.004 });
   if (style === 'bob') around(0.075 + len * 0.04, { tuck: 0.012, stiff: 0.7, out: 0.2, lift: 0.008 });
   if (style === 'ponytail') {
     const L = 0.1 + len * 0.3, y0 = hatted ? skull.y - 0.005 : skull.y + 0.025, r0 = headR(Math.PI, y0) + 0.006;

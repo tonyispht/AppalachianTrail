@@ -104,12 +104,12 @@ export function buildStraps(D, P, N, M, spec, top, bust = 0, cloth = null) {
 export function packLayout(spec, P, piv) {
   const D = people(), F = D.feat, k = Math.max(0.72, Math.min(1.12, (piv.neck.y - piv.hips.y) / 0.54));
   // the back's surface between the hips and the shoulder blades
-  let back = 9;
-  for (let i = 0; i < D.NB; i++) { if (F.chain[i] !== 0) continue; const x = P[i * 3], y = P[i * 3 + 1], z = P[i * 3 + 2]; if (Math.abs(x) < 0.06 && y > piv.hips.y + 0.05 && y < piv.chest.y + 0.05) back = Math.min(back, z); }
+  let back = 9, low = 9;
+  for (let i = 0; i < D.NB; i++) { if (F.chain[i] !== 0) continue; const x = P[i * 3], y = P[i * 3 + 1], z = P[i * 3 + 2]; if (Math.abs(x) > 0.09) continue; if (y > piv.hips.y + 0.17 * k && y < piv.chest.y + 0.05) back = Math.min(back, z); else if (y > piv.hips.y + 0.06 * k && y <= piv.hips.y + 0.17 * k) low = Math.min(low, z); }
   const L = spec.liters || 40, kind = spec.kind;
   const h = (0.3 + L * 0.0052) * k, w = (0.25 + L * 0.0016) * k, d = (0.11 + L * 0.0026) * k;
-  const front = back - 0.03, bottom = piv.hips.y + 0.02 * k;
-  return { k, w, h, d, front, bottom, kind, box: { min: new THREE.Vector3(-w / 2 - 0.04, bottom - 0.05, front - d - 0.06), max: new THREE.Vector3(w / 2 + 0.04, bottom + h + (kind === 'frameless' ? 0.04 : 0.06), front + 0.01) } };
+  const front = back - 0.006, bottom = piv.hips.y + 0.05 * k, tilt = Math.min(0.2, Math.max(0, Math.atan((back - low) / (0.26 * k))));   // snug on the upper back, leaning out over the hips
+  return { k, w, h, d, tilt, front, bottom, kind, box: { min: new THREE.Vector3(-w / 2 - 0.04, bottom - 0.05, front - d - 0.06), max: new THREE.Vector3(w / 2 + 0.04, bottom + h + (kind === 'frameless' ? 0.04 : 0.06), front + 0.01) } };
 }
 const packMats = new Map();
 function packMat(col, acc, kind) {
@@ -283,7 +283,8 @@ export function buildPack(spec, lay, origin) {
   // load lifters from the top of the pack towards the shoulders
   if (kind === 'hauler' || kind === 'frame') for (const s of [-1, 1]) add(trim((u) => new THREE.Vector3(s * 0.078 * k, top - 0.05 - (1 - u) * 0.05 + u * 0.015, front - 0.035 + u * 0.085), 0.005, 0.4), webbing);
   g.traverse((o) => { if (o.isMesh) o.castShadow = true; });
-  g.position.copy(origin).negate();
+  g.rotation.x = lay.tilt || 0;                                                       // turned about the shoulder blades
+  const hinge = new THREE.Vector3(0, bottom + 0.32 * k, front); g.position.copy(hinge).sub(hinge.clone().applyEuler(g.rotation)).sub(origin);
   return g;
 }
 
