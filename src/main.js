@@ -1785,7 +1785,7 @@ function step(dt) {
   gradeAt(m, gradeNow); PU.tint.value.set(gradeNow[0], gradeNow[1], gradeNow[2]); PU.sat.value = gradeNow[3]; PU.contrast.value = gradeNow[4];
   PU.clock.value = t;
   // the eye adapts: brighter under the trees, less so out on a bald or in snow, and slowly when you walk from one to the other
-  { const inWoods = open || lastBio === 'snow' ? 0 : 1, ex = lerp(1.35, 2.05, inWoods) * lerp(1, 0.86, ATM.uSnow.value * (1 - night)) * lerp(1, 1.45, night), k = TEST || expoNow < 0 ? 1 : Math.min(1, dt * 0.6);
+  { const inWoods = open || lastBio === 'snow' ? 0 : 1, ex = lerp(1.35, 2.05, inWoods) * lerp(1, 0.86, ATM.uSnow.value * (1 - night)) * lerp(1, 1.18, night), k = TEST || expoNow < 0 ? 1 : Math.min(1, dt * 0.6);
     expoNow = expoNow < 0 ? ex : lerp(expoNow, ex, k); PU.expo.value = expoNow; ATM.uForest.value = lerp(ATM.uForest.value, inWoods * (1 - 0.8 * seasonNow.bare), k); }
   const overlook = !third && open && !walking;
   const dofT = cineK > 0.05 ? 1 : QUALITY[cfg.quality].msaa < 4 ? 0 : third ? 0.3 : overlook ? 1 : 0.12;     // (phones on Medium keep everything sharp and save the work)

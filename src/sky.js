@@ -9,7 +9,8 @@ function noiseTex() {
   const t = new THREE.DataTexture(d, n, n, THREE.RedFormat); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.minFilter = t.magFilter = THREE.LinearFilter; t.needsUpdate = true; return t;
 }
 export const ATM = {
-  uTime: { value: 0 }, uSunDir: { value: new THREE.Vector3(1, 0.5, 0) }, uSunCol: { value: C(0xffe2b0) },
+  uTime: { value: 0 }, uSunDir: { value: new THREE.Vector3(1, 0.5, 0) }, uLitDir: { value: new THREE.Vector3(1, 0.5, 0) },     // uLitDir: whichever is casting the shadows, sun or moon
+  uSunCol: { value: C(0xffe2b0) },
   uHorizon: { value: C(0xbfd4e4) }, uZenith: { value: C(0x4f84c4) }, uAir: { value: C(0x6f93bd) },
   uHaze: { value: 1 / 17000 }, uMist: { value: 0.001 }, uMistY: { value: 0 }, uNight: { value: 0 },
   uWet: { value: 0 }, uPool: { value: 0 }, uRain: { value: 0 },
@@ -80,9 +81,9 @@ export function atmo(mat, key, extra) {
         #endif
         vW = (modelMatrix*wp).xyz; }`);
     sh.fragmentShader = sh.fragmentShader.replace('#include <fog_fragment>', 'gl_FragColor.rgb = atmosphere(gl_FragColor.rgb, vW, cameraPosition);');
-    // People and packs take the shade of the woods but not of themselves: the lookup starts a little way towards the sun.
+    // People and packs take the shade of the woods but not of themselves: the lookup starts a little way towards the sun or moon.
     // (The shadow map is a few frames old while they walk; their own stale shadow used to flicker across their backs.)
-    if (/^(person|pack|gear|net|band|hair|strand)/.test(key)) sh.vertexShader = 'uniform vec3 uSunDir;\n' + sh.vertexShader.replace('#include <shadowmap_vertex>', '#if defined(USE_SHADOWMAP)\n worldPosition.xyz += uSunDir*(uSunDir.y > 0.02 ? 1.25 : 0.0);\n#endif\n#include <shadowmap_vertex>');
+    if (/^(person|pack|gear|net|band|hair|strand)/.test(key)) sh.vertexShader = 'uniform vec3 uLitDir;\n' + sh.vertexShader.replace('#include <shadowmap_vertex>', '#if defined(USE_SHADOWMAP)\n worldPosition.xyz += uLitDir*1.25;\n#endif\n#include <shadowmap_vertex>');
     // a soft edge of sky light on people and gear, which lifts them off the background the way it does in a photo
     if (/^(person|pack|gear|net|band|hair|strand)/.test(key)) sh.fragmentShader = sh.fragmentShader.replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\n { vec3 wnR = normalize((vec4(normal,0.0)*viewMatrix).xyz); float fr = pow(1.0 - clamp(dot(normal, normalize(vViewPosition)), 0.0, 1.0), 3.5); reflectedLight.indirectSpecular += mix(uHorizon, uZenith, 0.3)*fr*(0.35+0.65*clamp(wnR.y*0.6+0.5,0.0,1.0))*0.16; }');
     if (seeThru) sh.fragmentShader = 'uniform vec3 uSeeP; uniform float uSee;\n' + sh.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
@@ -173,7 +174,7 @@ export function makeSky() {
 }
 
 const KEYS = [ // sun height -> horizon, zenith, air, sun colour, sun power, sky light
-  [-0.3, 0x0d1830, 0x040916, 0x0c1426, 0x8899cc, 0.0, 2.6],
+  [-0.3, 0x0d1830, 0x040916, 0x0c1426, 0x8899cc, 0.0, 4.6],
   [-0.08, 0x41395c, 0x121c3f, 0x2a2e50, 0xff7a5a, 0.0, 0.2],
   [0.02, 0xf2a071, 0x45609a, 0x6c6a94, 0xff8840, 1.6, 0.5],
   [0.16, 0xf6d3a4, 0x5b8cc8, 0x7b94b8, 0xffbd72, 3.9, 0.85],
@@ -223,7 +224,7 @@ export function applyTime(hour, fog, L, farL, rain = 0, sunT = { rise: 6.1, set:
   ATM.uHorizon.value.multiplyScalar(1 - rain * 0.3); ATM.uAir.value.lerp(ATM.uHorizon.value, rain * 0.6);
   for (const l of [L, farL]) {
     if (night > 0.5) { // moonlight
-      l.sun.color.set(0x8ea8e0); l.sun.intensity = 1.15 * (night - 0.5) * 2 * (1 - fog * 0.6);
+      l.sun.color.set(0x8ea8e0); l.sun.intensity = 0.8 * (night - 0.5) * 2 * (1 - fog * 0.6);
       l.dir = l.dir || new THREE.Vector3();
       l.dir.set(-ATM.uSunDir.value.x, Math.abs(y) * 0.8 + 0.3, -ATM.uSunDir.value.z + 0.3).normalize();
     } else {
@@ -232,9 +233,10 @@ export function applyTime(hour, fog, L, farL, rain = 0, sunT = { rise: 6.1, set:
       l.dir.copy(ATM.uSunDir.value); l.dir.y = Math.max(0.06, l.dir.y); l.dir.normalize();
     }
     l.hemi.color.copy(ATM.uHorizon.value).lerp(ATM.uZenith.value, 0.4).lerp(B.set(0xffffff), 0.35 * (1 - night));
-    l.hemi.groundColor.set(0x6f6450).multiplyScalar((0.4 + sky * 0.8) * 0.62);
+    l.hemi.groundColor.set(0x6f6450).multiplyScalar((0.4 + sky * 0.8) * 0.62 * (1 - night)).lerp(B.set(0x222b3a), night);     // by night the ground throws back almost nothing, and what it does is cool
     l.hemi.intensity = sky * (1.95 + fog * 0.5 + rain * 0.35) + 0.12 + 0.55 * smooth(-0.1, 0.05, y) * (1 - smooth(0.1, 0.45, y));
   }
+  ATM.uLitDir.value.copy(L.dir);
   return { night, sunUp: y };
 }
 
