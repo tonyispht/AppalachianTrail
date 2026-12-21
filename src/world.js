@@ -120,10 +120,14 @@ export function makeMaterials(T) {
       transformed.xz += wn * cos(ph*1.3) * ${(amt * 0.5).toFixed(3)} * sway * W;
       transformed.y += sin(ph*1.7) * ${(amt * 0.45).toFixed(3)} * sway * W;`);
   };
-  const leaf = (map, amt, glow = 1, season = '') => atmo(new THREE.MeshStandardMaterial({
+  const leaf = (map, amt, glow = 1, season = '', fade = season === 'ground') => atmo(new THREE.MeshStandardMaterial({
     map, vertexColors: true, side: THREE.DoubleSide, alphaTest: 0.42, roughness: 0.78, metalness: 0, alphaToCoverage: true
-  }), 'leaf' + amt + glow + season, (sh) => {
+  }), 'leaf' + amt + glow + season + (fade ? 'f' : ''), (sh) => {
     wind(sh, amt);
+    if (fade) {             // ground cover thins out smoothly with distance, rather than a whole block of it blinking off
+      sh.uniforms.uGndR = uGndR;
+      sh.vertexShader = 'uniform float uGndR;\n' + sh.vertexShader.replace('#include <project_vertex>', 'transformed *= 1.0 - smoothstep(uGndR - 12.0, uGndR, distance(vRest.xz, cameraPosition.xz));\n#include <project_vertex>');
+    }
     sh.fragmentShader = 'varying vec3 vRest;\n' + sh.fragmentShader
       .replace('#include <alphatest_fragment>', `
         { vec2 tc = vMapUv*vec2(textureSize(map,0)); vec2 dx=dFdx(tc), dy=dFdy(tc);
@@ -163,9 +167,9 @@ export function makeMaterials(T) {
         diffuseColor.rgb = mix(diffuseColor.rgb, texture2D(tMoss, vW.xz*0.8+vW.y).rgb*1.25, up); }`);
   } : undefined);
   const M = {
-    oak: leaf(T.oak, 0.05, 1, 'broad'), beech: leaf(T.beech, 0.06, 1.4, 'broad'), beechKeep: leaf(T.beech, 0.06, 1.4, 'keep'), evfern: leaf(T.fern, 0.04, 0.35), rhodo: leaf(T.rhodo, 0.035, 0.7), laurel: leaf(T.laurel, 0.035, 0.7, 'laurel'),
+    oak: leaf(T.oak, 0.05, 1, 'broad'), beech: leaf(T.beech, 0.06, 1.4, 'broad'), beechKeep: leaf(T.beech, 0.06, 1.4, 'keep'), evfern: leaf(T.fern, 0.04, 0.35, '', true), rhodo: leaf(T.rhodo, 0.035, 0.7), laurel: leaf(T.laurel, 0.035, 0.7, 'laurel'),
     azalea: leaf(T.azalea, 0.035, 0.9, 'broad'), needle: leaf(T.needle, 0.03, 0.5), fern: leaf(T.fern, 0.05, 0.45, 'ground'), grass: leaf(T.grass, 0.07, 1, 'ground'),
-    herb: leaf(T.herb, 0.05, 1, 'ground'), drygrass: leaf(T.drygrass, 0.09, 1.2), meadow: leaf(T.meadow, 0.09, 1.2), pinklaurel: leaf(T.pinklaurel, 0.03, 0.9), twig: leaf(T.twig, 0.012, 0.1),
+    herb: leaf(T.herb, 0.05, 1, 'ground'), drygrass: leaf(T.drygrass, 0.09, 1.2, '', true), meadow: leaf(T.meadow, 0.09, 1.2, '', true), pinklaurel: leaf(T.pinklaurel, 0.03, 0.9), twig: leaf(T.twig, 0.012, 0.1),
     bark: solid(T.bark, 0.92, 1.2), barkPale: solid(T.barkPale, 0.85, 1.0), barkFir: solid(T.amb ? T.barkFir : T.bark, 0.95, 1.5, ''),
     rock: solid(T.rock, 0.82, 1.1), mossrock: solid(T.rock2, 0.88, 1.1, 'moss'), mosslog: solid(T.bark, 0.9, 1.2, 'moss'),
     plank: solid(T.plank, 0.8, 1.0, ''), stonewall: solid(T.stonewall, 0.9, 1), metal: solid(T.metal, 0.5, 1),
@@ -331,7 +335,7 @@ export function makeMaterials(T) {
   });
   return M;
 }
-const uImp = { value: 70 };
+const uImp = { value: 70 }, uGndR = { value: 40 };
 export const uOpen = { value: 0.5 };          // how much sky a puddle can see
 
 /* ---------- vertex colouring shared by distant terrain ---------- */
@@ -814,7 +818,7 @@ export class World {
     const count = {};
     for (const [dist, c] of list) {
       for (const [name, a] of Object.entries(c.items)) {
-        if ((name === 'grass' || name === 'herb' || name === 'fern' || name === 'evfern' || name === 'galax' || name === 'stone' || name === 'drygrass' || name === 'meadow') && dist > this.q.ground) continue;
+        if ((name === 'grass' || name === 'herb' || name === 'fern' || name === 'evfern' || name === 'galax' || name === 'stone' || name === 'drygrass' || name === 'meadow') && dist > this.q.ground + CH * 1.25) continue;
         const have = count[name] || 0, n = Math.min(a.c.length / 3, CAP[name] - have);
         if (n <= 0) continue;
         if (!a.fm) { a.fm = new Float32Array(a.m); a.fc = new Float32Array(a.c); }
@@ -912,7 +916,9 @@ export class World {
     if (!this.midC || Math.hypot(px - this.midC[0], pz - this.midC[1]) > 170) { this.buildMid(px, pz); did = true; }
     else if (!this.farC || Math.hypot(px - this.farC[0], pz - this.farC[1]) > 800) { this.buildFar(px, pz); did = true; }
     if (!this.farC) this.buildFar(px, pz);
-    if (this.dirty && (want.length <= budget || (this.tick = (this.tick || 0) + 1) % 6 === 0)) { this.compose(px, pz); this.dirty = false; }
+    uGndR.value = this.q.ground;
+    if (!this.dirty && (!this.cmpAt || Math.hypot(px - this.cmpAt[0], pz - this.cmpAt[1]) > 9)) this.dirty = true;     // keep the near ground cover current as you walk
+    if (this.dirty && (want.length <= budget || (this.tick = (this.tick || 0) + 1) % 6 === 0)) { this.compose(px, pz); this.cmpAt = [px, pz]; this.dirty = false; }
     return Math.max(0, want.length - budget) + (did ? 0 : 0);
   }
 }
