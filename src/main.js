@@ -261,7 +261,7 @@ function rebase() {
 const sites = new Map();
 function ensureSites() {
   for (const site of SITES) {
-    const ahead = (site.m * D.MI - S.s) * dir(), want = ahead < 300 && ahead > -130;
+    const ahead = (site.m * D.MI - S.s) * dir(), sp = site.span || 0, want = ahead < 300 + sp && ahead > -130 - sp;
     let o = sites.get(site);
     if (o && !want) { o.dispose(); sites.delete(site); o = null; }
     if (!o && want) { sites.set(site, buildSite(scene, world, site)); world.update(P.x, P.z, S.s, 25); world.compose(P.x, P.z); }

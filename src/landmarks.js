@@ -11,6 +11,7 @@ export const SITES = [
   { m: 0.004, kind: 'springer', name: 'Springer Mountain plaque' },
   { m: 200.0, kind: 'kuwohi', name: 'Kuwohi observation tower' },
   { m: 212.0, kind: 'bunion', name: 'Charlies Bunion' },
+  { m: 166.98, kind: 'fontana', span: 215, name: 'Fontana Dam' },
   { m: 255.4, kind: 'maxpatch', name: 'Max Patch' },
   // (the Boots Off Hostel model, kind 'bootsoff', is not placed on the trail: it is in town and you ride there)
   { m: 501.6, kind: 'ponies', name: 'Grayson Highlands ponies' },
@@ -394,6 +395,48 @@ const BUILD = {
     box(c.G, plain(0x1c1712), 0.2, 1.9, 1.0, x - 3.56, y + 0.9, z);
     c.clear(x - 2, z, 12);
   },
+  fontana(c) {
+    // the AT crosses the top of Fontana Dam: a 480 m concrete deck 146 m above the gorge, white rails, the lake on one side
+    const conc = plain(0xb8b4aa, 0.92), dark = plain(0x8d8a82, 0.95), rail = plain(0xf1f1ee, 0.5), road = plain(0x6e6e6c, 0.95);
+    conc.emissive.set(0x181714);
+    const N = 40, pts = [];
+    for (let k = 0; k <= N; k++) {
+      const off = -200 + k * 10, y = D.pathPos(Math.min(Math.max(c.s + off, 0), D.TOTAL_M), {}).y, A = c.trail(off, -4.2), B = c.trail(off, 4.2);
+      const lake = A[0] < B[0] ? A : B, down = A[0] < B[0] ? B : A, mid = c.trail(off, 0);
+      pts.push({ y, lake, down, mid });
+    }
+    const strip = (mat, rows) => {     // rows: [[x,y,z],[x,y,z]] pairs joined into a ribbon
+      const pos = [], idx = [];
+      rows.forEach((r) => { pos.push(...r[0], ...r[1]); });
+      for (let i = 0; i < rows.length - 1; i++) { const q = i * 2; idx.push(q, q + 1, q + 2, q + 1, q + 3, q + 2); }
+      const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+      const uv = []; rows.forEach((r, i) => uv.push(0, i * 0.6, 1, i * 0.6)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+      g.setIndex(idx); g.computeVertexNormals(); paint(g);
+      const m = new THREE.Mesh(g, mat); m.material.side = THREE.DoubleSide; m.castShadow = m.receiveShadow = true; m.frustumCulled = false; c.G.add(m);
+    };
+    const H = 146, top = (q, e, dy = 0) => [q[e][0], q.y + dy, q[e][1]];
+    strip(road, pts.map((q) => [top(q, 'lake', -0.02), top(q, 'down', -0.02)]));                         // the roadway the trail shares
+    strip(conc, pts.map((q) => [[q.down[0], q.y - 0.1, q.down[1]], [q.down[0] + H * 0.62, q.y - H, q.down[1]]]));   // the long downstream face
+    strip(dark, pts.map((q) => [[q.lake[0], q.y - 0.1, q.lake[1]], [q.lake[0] - 2, q.y - 38, q.lake[1]]]));            // the lake face, mostly under water
+    strip(conc, pts.map((q) => [[q.down[0], q.y - 0.1, q.down[1]], [q.down[0], q.y + 0.95, q.down[1]]]));           // parapets
+    strip(conc, pts.map((q) => [[q.lake[0], q.y - 0.1, q.lake[1]], [q.lake[0], q.y + 0.95, q.lake[1]]]));
+    for (let k = 0; k <= N; k++) {                                                                      // white handrails and posts
+      const q = pts[k], nx = pts[Math.min(N, k + 1)];
+      for (const e of ['lake', 'down']) {
+        const dx = nx[e][0] - q[e][0], dz = nx[e][1] - q[e][1], l = Math.hypot(dx, dz);
+        if (k < N && l > 0.1) box(c.G, rail, 0.09, 0.09, l + 0.05, (q[e][0] + nx[e][0]) / 2, (q.y + nx.y) / 2 + 1.35, (q[e][1] + nx[e][1]) / 2, Math.atan2(dx, dz), 0, -Math.atan2(nx.y - q.y, l));
+        if (k % 1 === 0) box(c.G, rail, 0.1, 0.45, 0.1, q[e][0], q.y + 1.15, q[e][1]);
+      }
+    }
+    // signs at the south end, as hikers meet them
+    const at = pts[4], sx = at.lake[0] + 0.4 * (at.lake[0] < at.down[0] ? -1 : -1), sz = at.lake[1];
+    const blue = label(['← Visitors', 'Center'], 1.7, 0.85, '#1b4a9a', '#ffffff'), brown = label(['National Park', 'Backcountry Permits', '↑ Appalachian Trail'], 1.7, 1.05, '#5a3418', '#ffffff');
+    blue.position.set(sx - 0.7, at.y + 2.9, sz); brown.position.set(sx - 0.7, at.y + 1.55, sz); blue.rotation.y = brown.rotation.y = Math.PI / 2;
+    for (const [px, h] of [[sx - 0.7, 2.6]]) box(c.G, dark, 0.07, h, 0.07, px, at.y + h / 2 - 0.2, sz + 0.7);
+    const blaze = label(['A'], 0.6, 0.6, '#16b7ae', '#ffffff'); blaze.position.set(at.lake[0] - 0.2, at.y + 1.6, at.lake[1] + 6); blaze.rotation.y = Math.PI / 2; c.G.add(blaze, blue, brown);
+    box(c.G, dark, 0.05, 1.9, 0.05, at.lake[0] - 0.2, at.y + 0.8, at.lake[1] + 6);
+    for (let k = 0; k <= N; k += 6) { const q = pts[k]; c.clear(q.mid[0], q.mid[1], 14); }
+  },
   squeezer(c) {
     const g = tinted(c.M.rock, 0xaaa69c);
     for (let z = -7; z <= 7; z += 2.3) for (const s of [-1, 1]) {
@@ -473,7 +516,7 @@ export function buildSite(scene, W, site) {
   const toWorld = (x, z) => [p.x + fz * side * x + fx * z, p.z - fx * side * x + fz * z];
   const mine = [];
   const ctx = {
-    G, M: W.M, rock: W.M.rock, ticks: [], R: rng(Math.round(site.m * 7) + 99), animals: [], glows: [],
+    G, s, M: W.M, rock: W.M.rock, ticks: [], R: rng(Math.round(site.m * 7) + 99), animals: [], glows: [],
     h: (x, z) => groundH(...toWorld(x, z)),
     // a point beside the real tread, `off` metres further up the trail
     trail: (off, lat) => {
