@@ -700,5 +700,5 @@ export function createTrail(G) {
     sacts = { csv: () => download('AT itinerary.csv', 'text/csv', toCSV(days)), close: closeSheet };
   }
 
-  return { fest, moments, tapTown, openTown, next, fire, tick, refresh, reset, turn, focus, setup, packSheet, logbook, journal, planner, snapshot, note, ahead: ahead2, day, date, temp, season, sun, prog, dir, points, water, ask, done };
+  return { depotOf: (e) => roads.depotOf(e), fest, moments, tapTown, openTown, next, fire, tick, refresh, reset, turn, focus, setup, packSheet, logbook, journal, planner, snapshot, note, ahead: ahead2, day, date, temp, season, sun, prog, dir, points, water, ask, done };
 }

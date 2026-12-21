@@ -2,6 +2,7 @@
 // Evenings are busy (shelters fill up), midday is quiet. Everyone is built lazily, one person per frame.
 import * as THREE from 'three';
 import { hiker } from './people/crowd.js';
+import { Kit, tentAt, mats } from './build.js';
 
 const rng = (seed) => { let s = (seed * 9301 + 49297) >>> 0; return () => ((s = (s * 1664525 + 1013904223) >>> 0) / 4294967296); };
 const TENT_COLORS = [0x3d6b4f, 0xc8742a, 0x3b5f8a, 0x8a3b3b, 0x6b6b3b, 0x7a4f8a, 0xd9b53a, 0x4a4a52];
@@ -47,14 +48,10 @@ export function fireTalk() {
   return t.map(([w, line]) => [nm[w], line.replace(/\bB\b/g, b).replace(/\bC\b/g, c)]);
 }
 
+let lit = null;                                             // tents with somebody awake inside glow after dark
 function tent(color, R) {
-  const g = new THREE.Group(), w = 1.05 + R() * 0.25, l = 2.0 + R() * 0.4;
-  const body = new THREE.Mesh(new THREE.SphereGeometry(1, 12, 8, 0, Math.PI * 2, 0, Math.PI / 2), new THREE.MeshStandardMaterial({ color, roughness: 0.85, side: THREE.DoubleSide, emissive: 0xffb050, emissiveIntensity: 0 }));
-  body.scale.set(w, 0.95, l / 2); body.castShadow = true; g.add(body);
-  const fly = new THREE.Mesh(new THREE.BoxGeometry(w * 1.6, 0.03, l * 0.55), new THREE.MeshStandardMaterial({ color: 0x333333, roughness: 0.9 }));
-  fly.position.set(0, 0.01, l * 0.65); g.add(fly);
-  g.userData.mat = body.material;
-  return g;
+  const g = new THREE.Group(), K = new Kit(Math.floor(R() * 1e6)); K.frame.identity(); tentAt(K, color, R() < 0.35 ? 1 : 0); lit ||= mats().tent.clone(); lit.onBeforeCompile = mats().tent.onBeforeCompile; lit.customProgramCacheKey = mats().tent.customProgramCacheKey;
+  K.build(R() < 0.45 ? { ...mats(), tent: lit } : mats(), g); return g;
 }
 
 // shelter: the object buildShelter returned; hour: time of day; groundH: terrain height; seed: for variety
@@ -129,11 +126,11 @@ export function makeSocial(scene, shelter, hour, groundH, seed = 1, friends = []
         }
         o.p.update(dt, { speed: v, load: v ? 0.3 : 0, talk: !v && Math.sin(t * 0.7 + o.phase) > 0.4 });
       }
-      for (const tt of tents) tt.userData.mat.emissiveIntensity = night * 0.9;
+      if (lit) lit.emissiveIntensity = night * (hour > 22.6 || hour < 5 ? 0.03 : 0.55);
     },
     dispose() {
       for (const o of people) o.p.group.removeFromParent();              // the people are cached for reuse
-      group.traverse((o) => { if (o.isMesh && o.geometry && !o.parent?.isSkinnedMesh) { try { if (o.geometry.type === 'SphereGeometry' || o.geometry.type === 'BoxGeometry') o.geometry.dispose(); } catch (e) {} } });
+      for (const tt of tents) tt.traverse((o) => o.geometry?.dispose());
       scene.remove(group);
     }
   };

@@ -5,6 +5,8 @@ import { World, buildPathIndex, groundH, nearest, pads, QUALITY, uOpen } from '.
 import { biomeAt, rockiness, BIOME_NAME } from './biome.js';
 import { makeTextures, loadPhoto, loadAmbient, loadGenerated } from './textures.js';
 import { loadScans } from './flora.js';
+import * as BUILD from './build.js';
+const { loadTown } = BUILD;
 import { buildShelter } from './shelter.js';
 import { makeSocial, isEvening, CHAT, fireTalk } from './social.js';
 import { Dog, DOGS, bannedAt, petWords } from './dog.js';
@@ -726,16 +728,7 @@ function accident(k) {
 
 // privies: the shelter's (when the inventory lists one), and the standalone ones at campsites, gaps and parking areas
 const privyObjs = new Map(); let privyT = 0;
-function privyModel() {
-  const g = new THREE.Group(), wood = new THREE.MeshStandardMaterial({ color: 0x7a5a3a, roughness: 0.9 }), dark = new THREE.MeshStandardMaterial({ color: 0x3a2a1c, roughness: 0.9 });
-  const body = new THREE.Mesh(new THREE.BoxGeometry(1.3, 2.1, 1.3), wood); body.position.y = 1.05; g.add(body);
-  const roof = new THREE.Mesh(new THREE.BoxGeometry(1.7, 0.1, 1.7), dark); roof.position.y = 2.2; roof.rotation.x = -0.18; g.add(roof);
-  const door = new THREE.Mesh(new THREE.PlaneGeometry(0.8, 1.8), dark); door.position.set(0, 0.95, 0.655); g.add(door);
-  const moon = new THREE.Mesh(new THREE.CircleGeometry(0.07, 12, 0.6, 5), new THREE.MeshBasicMaterial({ color: 0x0a0806 })); moon.position.set(0, 1.62, 0.66); g.add(moon);
-  const vent = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 0.8, 8), new THREE.MeshStandardMaterial({ color: 0x222222 })); vent.position.set(0.4, 2.4, -0.4); g.add(vent);
-  g.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
-  return g;
-}
+function privyModel() { const g = new THREE.Group(), K = new BUILD.Kit(6); K.frame.identity(); BUILD.privy(K); K.build(BUILD.mats(), g); return g; }
 function privySpot(pv) {                                     // standalone privy: beside the trail, door facing it
   const s = pv[0] * D.MI, a = D.pathPos(clamp(s - 2, 0, D.TOTAL_M), {}), b = D.pathPos(clamp(s + 2, 0, D.TOTAL_M), {}), c = D.pathPos(s, {});
   const tx = b.x - a.x, tz = b.z - a.z, l = Math.hypot(tx, tz) || 1, nx = tz / l, nz = -tx / l, off = clamp(pv[2], 7, 16);
@@ -1836,7 +1829,7 @@ async function boot() {
   const photo = await loadPhoto();
   let amb = null;                                                       // real bark, rock, leaves and snow (ambientCG); Low keeps the painted set
   try { amb = await loadAmbient(cfg.quality, (f) => { $('loadBar').style.width = (40 + f * 18) + '%'; $('loadMsg').textContent = 'Loading real bark, rock and leaves…'; }); } catch { amb = null; }
-  const [gen] = await Promise.all([loadGenerated(cfg.quality, (f) => { $('loadBar').style.width = (46 + f * 13) + '%'; $('loadMsg').textContent = 'Gathering leaves, ferns and stones…'; }), loadScans()]);
+  const [gen] = await Promise.all([loadGenerated(cfg.quality, (f) => { $('loadBar').style.width = (46 + f * 13) + '%'; $('loadMsg').textContent = 'Gathering leaves, ferns and stones…'; }), loadScans(), loadTown(cfg.quality).catch(() => {})]);
   const T = makeTextures(photo, amb, gen);
   await lp(60, 'Growing the forest…');
   world = new World(scene, farScene, T, renderer, cfg.quality);
@@ -1918,7 +1911,7 @@ async function boot() {
   $('goFest').onclick = () => { kickoff(); const title = !(S.hiked > 1); if (title) { S.mode = 'peaceful'; S.name ||= 'Wanderer'; } begin(); trail.fest.visit(2, 12.7, title); };
   $('goPeace').onclick = () => fresh0('peaceful'); $('goReal').onclick = () => fresh0('challenge');
   if (TEST) {
-    window.__game = { D,
+    window.__game = { B: BUILD, scene, D,
       get shelter() { return active; }, get sites() { return sites; },
       world, probe: { nearest: (x, z, r) => { const t = nearest(x, z, r); return t && { x: t.x, z: t.z, s: t.s }; }, path: (s) => D.pathPos(s, {}), ground: groundH },
       force: FORCE, atm: ATM, fx, creeks, get lakes() { return lakes; }, wildlife, cine: { get k() { return cineK; }, input() { lastInput = t; }, idle() { lastInput = -99; } },

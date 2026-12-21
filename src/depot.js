@@ -2,25 +2,24 @@
 // on the hill above it. Built beside the Dickey Gap road so the player can stand outside while they shop.
 import * as THREE from 'three';
 import { atmo } from './sky.js';
+import { Kit, mats, shop, house, win, doorway, carAt, backpack, tentAt, DARK, TRIM } from './build.js';
+import { rng } from './util.js';
 
-const mat = (color, rough = 0.8, extra = {}) => atmo(new THREE.MeshStandardMaterial({ color, roughness: rough, ...extra }), 'depot');
-let ribTex = null;
-function ribbed() {
-  if (ribTex) return ribTex;
-  const c = document.createElement('canvas'); c.width = c.height = 128; const g = c.getContext('2d');
-  g.fillStyle = '#b1161d'; g.fillRect(0, 0, 128, 128);
-  for (let k = 0; k < 4; k++) { const x = k * 32; g.fillStyle = '#d02a2f'; g.fillRect(x + 2, 0, 5, 128); g.fillStyle = '#7d0d12'; g.fillRect(x + 10, 0, 3, 128); g.fillStyle = 'rgba(0,0,0,.18)'; g.fillRect(x + 13, 0, 2, 128); }
-  for (let i = 0; i < 500; i++) { g.fillStyle = `rgba(0,0,0,${Math.random() * 0.06})`; g.fillRect(Math.random() * 128, Math.random() * 128, 2, 6); }
-  ribTex = new THREE.CanvasTexture(c); ribTex.colorSpace = THREE.SRGBColorSpace; ribTex.wrapS = ribTex.wrapT = THREE.RepeatWrapping; ribTex.repeat.set(0.833, 0.4); ribTex.anisotropy = 4;
-  return ribTex;
+// a painted shop sign on a framed board; draw(lines) repaints it
+function signBoard(G, w, h, x, y, z) {
+  const c = document.createElement('canvas'); c.width = 1024; c.height = Math.round(1024 * h / w); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8;
+  const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), atmo(new THREE.MeshStandardMaterial({ map: t, roughness: 0.6 }), 'sign')); m.position.set(x, y, z); m.userData.tex = t; G.add(m);
+  return (lines, bg, fg) => {
+    const g = c.getContext('2d'), W = c.width, H = c.height, R = rng(7); g.fillStyle = bg; g.fillRect(0, 0, W, H); for (let i = 0; i < 240; i++) { g.fillStyle = `rgba(${R() < 0.5 ? '0,0,0' : '255,255,255'},${R() * 0.05})`; g.fillRect(R() * W, R() * H, 60 + R() * 300, 1.5); }
+    g.strokeStyle = fg; g.lineWidth = H * 0.022; g.strokeRect(H * 0.06, H * 0.06, W - H * 0.12, H - H * 0.12); g.lineWidth = H * 0.008; g.strokeRect(H * 0.1, H * 0.1, W - H * 0.2, H - H * 0.2); g.fillStyle = fg; g.textAlign = 'center'; g.textBaseline = 'middle';
+    lines.forEach(([txt, k, yy]) => { let px = H * k; do g.font = `bold ${px--}px Georgia, serif`; while (g.measureText(txt).width > W * 0.88 && px > 10); g.shadowColor = 'rgba(0,0,0,.35)'; g.shadowOffsetY = 3; g.fillText(txt, W / 2, H * yy); g.shadowColor = 'transparent'; }); t.needsUpdate = true;
+  };
 }
-function signTex(lines, w, h, bg, fg) {
-  const c = document.createElement('canvas'); c.width = 512; c.height = Math.round(512 * h / w); const g = c.getContext('2d');
-  g.fillStyle = bg; g.fillRect(0, 0, c.width, c.height); g.strokeStyle = fg; g.lineWidth = 5; g.strokeRect(6, 6, c.width - 12, c.height - 12);
-  g.fillStyle = fg; g.textAlign = 'center'; g.textBaseline = 'middle';
-  lines.forEach(([t, px], i) => { g.font = `bold ${px}px Georgia, serif`; g.fillText(t, c.width / 2, c.height * (i + 1) / (lines.length + 1)); });
-  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
-}
+const night = (n) => { const M = mats(); M.bulb.emissiveIntensity = 0.15 + n * 3.2; };
+// a warm lamp by the door once it is dark
+const doorLamp = (G, x, y, z) => { const l = new THREE.PointLight(0xffc078, 0, 11, 1.7); l.position.set(x, y, z); G.add(l); return l; };
+const lampAt = (K, x, y, z) => { K.box('metal', 0x23282a, 0.1, 0.05, 0.22, x, y + 0.16, z - 0.08); K.cyl('metal', 0x23282a, 0.05, 0.13, 0.1, x, y + 0.12, z, 10); K.add('bulb', new THREE.SphereGeometry(0.07, 10, 8), 0xfff3d8, x, y + 0.03, z); };
+const parking = (K, seed) => { const R = rng(seed), f = K.frame.clone(); K.box('conc', 0x55514a, 19, 0.3, 7.4, 0, -0.13, 5.9, 0, 0, 0); K.box('conc', 0x8f8b80, 14.5, 0.3, 2.3, 0, -0.09, 1.3); for (const [x, z, ry, p] of [[8.4, 5.6, 2.9, 0.8], [-8.6, 5.4, 0.2, 0.6]]) if (R() < p) { K.frame.copy(f).multiply(new THREE.Matrix4().makeRotationY(ry).setPosition(x, 0.02, z)); carAt(K, [0x5f7a66, 0x9aa0a6, 0x8c2f2f, 0x2d4f8a, 0xd8d8d2][Math.floor(R() * 5)], ['pickup', 'wagon', 'pickup', 'sedan'][Math.floor(R() * 4)]); } K.frame.copy(f); };
 
 export function buildDepot({ scene, sp, ci, groundH, pads, added }) {
   const n = sp.length, at = Math.min(n - 3, ci + 10), A = sp[Math.max(0, at - 1)], B = sp[Math.min(n - 1, at + 1)], C = sp[at];
@@ -41,62 +40,31 @@ export function buildDepot({ scene, sp, ci, groundH, pads, added }) {
   for (const q of [soft(cx, cz, y0, 11), soft(hx, hz, hy, 6), { x: cx, z: cz, y: 0, r: 22, clear: true }, { x: hx, z: hz, y: 0, r: 12, clear: true }]) added.push(q);
   const theta = Math.atan2(-ox, -oz);                                          // local +z points from the depot back toward the road
   const G = new THREE.Group(); G.position.set(fx, y0, fz); G.rotation.y = theta;
-  const glows = [], mats = [];
-  const keep = (m) => { mats.push(m); return m; };
-  const put = (parent, geo, m, x, y, z, rx = 0, ry = 0, rz = 0) => { const o = new THREE.Mesh(geo, m); o.position.set(x, y, z); o.rotation.set(rx, ry, rz); o.castShadow = o.receiveShadow = true; parent.add(o); return o; };
-  const box = (parent, m, w, h, d, x, y, z, rx = 0, ry = 0, rz = 0) => put(parent, new THREE.BoxGeometry(w, h, d), m, x, y, z, rx, ry, rz);
-  const dark = keep(mat(0x23201f, 0.6)), white = keep(mat(0xf2f1ea, 0.6)), steel = keep(mat(0x2b2b2e, 0.45, { metalness: 0.5 }));
-  const glass = () => { const m = atmo(new THREE.MeshStandardMaterial({ color: 0x24323f, emissive: 0xffcf80, emissiveIntensity: 0, roughness: 0.12, metalness: 0.5 }), 'depotglass'); glows.push(m); return m; };
-  const amber = () => { const m = atmo(new THREE.MeshStandardMaterial({ color: 0xcdb47a, emissive: 0xffcf80, emissiveIntensity: 0, roughness: 0.2 }), 'depotglass'); glows.push(m); return m; };
-  // body: red ribbed steel with a single sloping roof (higher on the left as you face it)
+  const K = new Kit(520), M4 = (x, y, z, ry = 0, rx = 0, rz = 0) => new THREE.Matrix4().compose(new THREE.Vector3(x, y, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(rx, ry, rz, 'YXZ')), new THREE.Vector3(1, 1, 1)), RED = 0xa8191f, BLK = 0x201f20;
+  // body: red ribbed steel under a single sloping roof (higher on the left as you face it)
   const shape = new THREE.Shape(); shape.moveTo(-8, 0); shape.lineTo(8, 0); shape.lineTo(8, 4.1); shape.lineTo(-8, 5.0); shape.closePath();
-  const bodyGeo = new THREE.ExtrudeGeometry(shape, { depth, bevelEnabled: false }); bodyGeo.translate(0, 0, -depth);
-  const body = put(G, bodyGeo, keep(mat(0xffffff, 0.45, { map: ribbed() })), 0, 0, 0);
-  const roofAng = Math.atan2(0.9, 16);
-  box(G, steel, 17.4, 0.22, depth + 1.8, 0, 4.58 + 0.12, -depth / 2 + 0.7, 0, 0, roofAng);
-  box(G, dark, 17.4, 0.3, 0.12, 0, 4.4, 0.78, 0, 0, roofAng);                  // fascia
-  // windows and doors along the front, left to right
-  const win = (xc, w, h, yc, split) => {
-    box(G, dark, w + 0.34, h + 0.34, 0.16, xc, yc, 0.04);
-    box(G, glass(), w, h, 0.06, xc, yc, 0.13);
-    if (split) box(G, dark, 0.14, h, 0.1, xc, yc, 0.14);
-  };
-  win(-5.55, 3.7, 2.7, 2.4, true);
-  box(G, dark, 2.3, 2.75, 0.16, -2.4, 1.38, 0.04);                             // double glass doors, white frames
-  for (const s of [-1, 1]) { box(G, white, 0.95, 2.5, 0.08, -2.4 + s * 0.5, 1.27, 0.12); box(G, amber(), 0.6, 1.6, 0.04, -2.4 + s * 0.5, 1.45, 0.17); }
-  win(1.0, 3.1, 2.1, 2.55, true);
-  box(G, dark, 1.3, 2.45, 0.14, 3.55, 1.23, 0.04); box(G, white, 1.0, 2.35, 0.08, 3.55, 1.2, 0.12); box(G, dark, 0.07, 0.07, 0.05, 3.95, 1.1, 0.18);
-  win(5.05, 1.3, 2.3, 2.7, false);
-  box(G, dark, 2.1, 2.5, 0.14, 6.7, 1.25, 0.04);                               // white double door
-  for (const s of [-1, 1]) { box(G, white, 0.9, 2.4, 0.08, 6.7 + s * 0.47, 1.22, 0.12); box(G, mat(0xdcdcd4, 0.7), 0.6, 0.9, 0.03, 6.7 + s * 0.47, 1.7, 0.17); box(G, mat(0xdcdcd4, 0.7), 0.6, 0.9, 0.03, 6.7 + s * 0.47, 0.6, 0.17); }
-  // lot: gravel and a concrete apron, the trees for sale along the front
-  box(G, keep(mat(0x7c786f, 0.97)), 22, 0.08, 9, 0, -0.18, 5.2);
-  box(G, keep(mat(0xb7b4aa, 0.9)), 17.5, 0.12, 2.1, 0, -0.14, 1.2);
-  const needle = keep(mat(0x2a5230, 0.9)), pot = keep(mat(0xd03a2a, 0.7)), trunk = keep(mat(0x4b3626, 0.9));
-  const tree = (x, z, s) => {
-    box(G, pot, 0.5 * s, 0.14, 0.5 * s, x, -0.05, z); put(G, new THREE.CylinderGeometry(0.04, 0.05, 0.3 * s, 5), trunk, x, 0.1 * s, z);
-    for (let i = 0; i < 4; i++) put(G, new THREE.ConeGeometry((0.62 - i * 0.12) * s, 0.55 * s, 7), needle, x, (0.45 + i * 0.36) * s, z);
-  };
-  [-7.4, -6.4, -5.4, -4.4, -3.5].forEach((x, i) => tree(x, 1.7 + (i % 2) * 0.25, 1.15 + (i % 3) * 0.12)); tree(-0.5, 1.5, 1); tree(2.4, 1.5, 0.9);
-  // the sign over the doors
-  const sg = new THREE.Mesh(new THREE.PlaneGeometry(2.5, 0.6), new THREE.MeshStandardMaterial({ map: signTex([['TROUTDALE DEPOT', 46], ['resupply · hostel up the hill', 24]], 2.5, 0.6, '#f3eee0', '#7d0d12'), roughness: 0.6 }));
-  sg.position.set(-2.4, 3.45, 0.14); G.add(sg);
-  // the hostel above: a small white cottage with a green metal roof, a porch and a path of steps down to the lot
-  const H = new THREE.Group(); H.position.set(hx, hy, hz); H.rotation.y = theta;
-  const siding = keep(mat(0xe9e6da, 0.85)), roofG = keep(mat(0x3f6a52, 0.5, { metalness: 0.3 })), deck = keep(mat(0x8a6a46, 0.9));
-  box(H, siding, 7, 2.9, 5, 0, 1.45, 0); box(H, deck, 7.6, 0.2, 2, 0, 0.1, 3.4);
-  for (const s of [-1, 1]) box(H, roofG, 4.2, 0.18, 8, s * 1.75, 3.55, 0, 0, 0, -s * 0.46).rotation.order = 'ZYX';
-  box(H, white, 1, 2.1, 0.08, -1.4, 1.1, 2.54);
-  for (const x of [0.6, 2.3]) { box(H, white, 1.3, 1.2, 0.1, x, 1.7, 2.53); box(H, glass(), 1.05, 0.95, 0.06, x, 1.7, 2.58); }
-  box(H, white, 0.08, 1.0, 0.08, -3.7, 0.7, 4.3); box(H, white, 0.08, 1.0, 0.08, 3.7, 0.7, 4.3); box(H, deck, 7.4, 0.07, 0.07, 0, 1.15, 4.35);
-  const hs = new THREE.Mesh(new THREE.PlaneGeometry(1.5, 0.5), new THREE.MeshStandardMaterial({ map: signTex([['HIKER HOSTEL', 38]], 1.5, 0.5, '#4a2f20', '#f0e3c0'), roughness: 0.7 })); hs.position.set(0, 2.75, 2.56); H.add(hs);
-  // stepping boards between the two
-  const steps = new THREE.Group();
-  for (let i = 0; i < 7; i++) {
-    const t = i / 6, px = hx - ox * 5.5 - (hx - ox * 5.5 - (cx + ox * depth / 2)) * t * 0 , pz = 0;
-    const wx = (cx + ox * 5) + (hx - ox * 4 - (cx + ox * 5)) * t, wz = (cz + oz * 5) + (hz - oz * 4 - (cz + oz * 5)) * t;
-    const wy = y0 + (hy - y0) * t - 0.1; box(steps, deck, 1.4, 0.12, 0.7, wx, wy + 0.02, wz).rotation.y = theta;
-  }
+  { const g = new THREE.ExtrudeGeometry(shape, { depth, bevelEnabled: false }); g.translate(0, 0, -depth); const u = g.attributes.uv; for (let i = 0; i < u.count; i++) u.setXY(i, u.getX(i) / 1.9, u.getY(i) / 1.9); K.add('rib', g, RED); }
+  const roofAng = -Math.atan2(0.9, 16); K.box('metal', BLK, 17.4, 0.2, depth + 1.8, 0, 4.7, -depth / 2 + 0.7, 0, 0, roofAng); K.box('paint', BLK, 17.4, 0.3, 0.12, 0, 4.42, 1.62, 0, 0, roofAng); for (let x = -8; x <= 8; x += 4) K.box('metal', 0x2b2b2e, 0.12, 0.12, 1.7, x, 4.5 - x * 0.056, 0.8);
+  K.box('conc', 0xaaa69a, 16.1, 0.5, 0.1, 0, 0.1, 0.02);
+  const big = (x, w, h, y, n) => { K.box('paint', BLK, w + 0.3, h + 0.3, 0.12, x, y, 0.03); for (let i = 0; i < n; i++) K.pane(x - w / 2 + w / n * (i + 0.5), y, 0.1, w / n - 0.08, h, 0, true); };
+  big(-5.55, 3.7, 2.7, 2.4, 2); big(1, 3.1, 2.1, 2.55, 2); big(5.05, 1.1, 2.3, 2.7, 1);
+  K.box('paint', BLK, 2.3, 2.75, 0.12, -2.4, 1.38, 0.03); for (const q of [-1, 1]) { K.box('paint', 0xf2f1ea, 1.02, 2.5, 0.06, -2.4 + q * 0.54, 1.26, 0.09); K.pane(-2.4 + q * 0.54, 1.45, 0.13, 0.78, 1.8, 0, true); K.box('chrome', 0xc9ccd0, 0.03, 0.5, 0.05, -2.4 + q * 0.12, 1.15, 0.16); }
+  doorway(K, 3.55, 0, 0.03, 1, 2.3, 0xf2f1ea, false, 0, BLK); for (const q of [-1, 1]) doorway(K, 6.7 + q * 0.5, 0, 0.03, 0.9, 2.3, 0xe9e8e0, false, 0, BLK);
+  K.box('conc', 0x55514a, 20, 0.3, 7.4, 0, -0.13, 5.9); K.box('conc', 0x8f8b80, 17.5, 0.3, 2.3, 0, -0.09, 1.2);
+  for (const x of [-7.7, -0.2, 3.55]) lampAt(K, x, 3.3, 0.24);
+  // the porch: rockers, a table of hiker talk, propane, ice freezer, planters with small firs for sale
+  K.prop('rocker', 0.4, 0.06, 1.4, 0.2, 1.1); K.prop('rocker', 1.7, 0.06, 1.3, -0.15, 1.1); K.prop('cask', 1.05, 0.06, 1.5, 0, 0.6); K.prop('propane', 7.9, 0.06, 1.0, 1, 1); K.prop('propane', 7.5, 0.06, 1.35, 2, 1); K.prop('trash', 4.6, 0.06, 1.0, 0.4, 1); K.prop('milkcrate', -7.6, 0.06, 1.0, 0.3, 1);
+  K.box('paint', 0xf0f2f2, 1.5, 1.25, 0.8, -8.9 + 14.7, 0.55, 0.72); K.box('paint', 0x2f6fb0, 1.36, 0.42, 0.02, 5.8, 0.72, 1.13); backpack(K, 0x2f6f8f, -0.6, 0.16, 0.6, 0.1, -0.15); backpack(K, 0xb8703a, -1.05, 0.16, 0.62, -0.2, -0.15);
+  [-7.2, -6.2, -5.2, -4.2].forEach((x, i) => { K.prop('planter', x, 0.06, 1.6, 0, 0.75, 1); for (let k = 0; k < 5; k++) K.add('cloth', new THREE.ConeGeometry(0.4 - k * 0.07, 0.42, 9, 1), [0x2a5230, 0x335c36][(i + k) % 2], x, 0.42 + k * 0.24, 1.6, i + k); });
+  K.frame.copy(M4(9.2, -0.12, 5.2, 2.95)); carAt(K, 0x5f7a66, 'pickup'); K.frame.copy(M4(-9, -0.12, 5.6, 0.2)); carAt(K, 0x9aa0a6, 'wagon'); K.frame.identity();
+  K.box('paint', BLK, 4.3, 0.95, 0.08, -2.4, 3.5, 0.06); K.build(mats(), G); signBoard(G, 4.1, 0.8, -2.4, 3.5, 0.11)([['TROUTDALE DEPOT', 0.44, 0.4], ['resupply · ice cream · hostel up the hill', 0.2, 0.76]], '#f3eee0', '#7d0d12'); const lampL = doorLamp(G, -1, 2.6, 2.6);
+  // the hostel above: a small white cottage with a green metal roof and a porch
+  const H = new THREE.Group(); H.position.set(hx, hy, hz); H.rotation.y = theta; const Q = new Kit(521);
+  Q.box('conc', 0xa8a498, 7.1, 1.4, 5.1, 0, -0.55, 0); Q.box('siding', 0xeeebdf, 7, 2.8, 5, 0, 1.5, 0); Q.gable('rib', 0x3f6a52, 7, 5, 1.7, 0, 2.9, 0, 0.45, 'siding', 0xeeebdf); for (let i = 0; i < 9; i++) Q.board(0xa08a6c, 7.6, 0.21, 0.05, M4(0, 0.13, 2.62 + i * 0.22)); Q.box('rib', 0x3f6a52, 7.7, 0.05, 2.4, 0, 2.75, 3.55, 0, 0.14);
+  for (const x of [-3.7, -1.25, 1.25, 3.7]) Q.box('paint', TRIM, 0.13, 2.5, 0.13, x, 1.35, 4.5); for (const q of [-1, 1]) { Q.box('paint', TRIM, 2.5, 0.07, 0.08, q * 2.47, 1.1, 4.5); for (let i = 0; i < 10; i++) Q.box('paint', TRIM, 0.04, 0.85, 0.04, q * 2.47 - 1.15 + i * 0.255, 0.65, 4.5); }
+  doorway(Q, -1.4, 0.12, 2.51, 0.95, 2.05, 0x7a2f28); win(Q, 0.5, 1.6, 2.5, 0.95, 1.2); win(Q, 2.3, 1.6, 2.5, 0.95, 1.2); for (const q of [-1, 1]) win(Q, q * 3.5, 1.6, 0, 0.95, 1.2, TRIM, q * Math.PI / 2); Q.prop('rocker', 1.1, 0.16, 3.4, 0.1, 1.1); Q.prop('rocker', 2.4, 0.16, 3.4, -0.2, 1.1); Q.prop('boots', -2.3, 0.16, 2.8, 0.3, 0.8); Q.prop('boots', -2.75, 0.16, 2.85, 1.3, 0.8); backpack(Q, 0x4d6b3a, -3.2, 0.24, 2.8, 0, -0.15); lampAt(Q, -0.6, 2.2, 2.7); Q.build(mats(), H);
+  signBoard(H, 1.7, 0.42, -1.4, 2.5, 2.6)([['HIKER HOSTEL', 0.5, 0.5]], '#4a2f20', '#f0e3c0'); const lampH = doorLamp(H, -0.6, 2.1, 3.4);
+  const steps = new THREE.Group(), SK = new Kit(522); for (let i = 0; i < 12; i++) { const t = i / 11, wx = (cx + ox * 5) + (hx - ox * 4 - (cx + ox * 5)) * t, wz = (cz + oz * 5) + (hz - oz * 4 - (cz + oz * 5)) * t; SK.board(0xa08a6c, 1.5, 0.42, 0.1, M4(wx, y0 + (hy - y0) * t - 0.06, wz, theta)); } SK.build(mats(), steps);
   scene.add(G, H, steps);
   // where the hiker stands: on the apron in front of the glass doors, looking at the depot
   const loc = (lx, lz) => { const c = Math.cos(theta), s = Math.sin(theta); return [fx + lx * c + lz * s, fz - lx * s + lz * c]; };
@@ -110,7 +78,7 @@ export function buildDepot({ scene, sp, ci, groundH, pads, added }) {
   const out = {
     roots: [G, H], at, stand, view,
     focus(kind) { const h = kind === 'lodging'; out.stand = h ? hstand : stand; out.view = h ? hview : view; },
-    tick(night) { for (const m of glows) m.emissiveIntensity = night * 2; },
+    tick(n) { night(n); lampL.intensity = lampH.intensity = n * 10; },
     dispose() { scene.remove(G, H, steps); for (const g of [G, H, steps]) g.traverse((o) => { if (o.geometry) o.geometry.dispose(); }); }
   };
   return out;
@@ -152,58 +120,31 @@ export function buildShop({ scene, sp, ci, groundH, pads, added, name }) {
   const soft = (x0, z0, y, r) => ({ x: x0, z: z0, shape(x, z, h) { const q = Math.hypot(x - x0, z - z0); if (q >= r + 40) return h; const wide = Math.min(34, Math.max(6, Math.abs(h - y) * 2.2)), t = Math.min(1, Math.max(0, (q - r) / wide)); return y + (h - y) * t * t * (3 - 2 * t); } });
   added.push(soft(cx, cz, y0, 10), { x: cx, z: cz, y: 0, r: 20, clear: true });
   const theta = Math.atan2(-ox, -oz), G = new THREE.Group(); G.position.set(fx, y0, fz); G.rotation.y = theta;
-  const put = (geo, m, x, y, z, rx = 0, ry = 0, rz = 0, p = G) => { const o = new THREE.Mesh(geo, m); o.position.set(x, y, z); o.rotation.set(rx, ry, rz); o.castShadow = o.receiveShadow = true; p.add(o); return o; };
-  const box = (m, w, h, d, x, y, z, rx = 0, ry = 0, rz = 0, p = G) => put(new THREE.BoxGeometry(w, h, d), m, x, y, z, rx, ry, rz, p);
-  const wall = mat(0xd8d0b8, 0.85), awn = mat(0x2f7a3e, 0.8), dark = mat(0x2a2623, 0.6), wood = mat(0x8a6a46, 0.9), roof = mat(0x4a4a4e, 0.7), white = mat(0xf2f1ea, 0.6);
-  const glows = [], glass = () => { const m = atmo(new THREE.MeshStandardMaterial({ color: 0x2c3b48, emissive: 0xffcf80, emissiveIntensity: 0, roughness: 0.12, metalness: 0.5 }), 'depotglass'); glows.push(m); return m; };
-  box(wall, 12.4, 4.2, depth, 0, 2.1, -depth / 2); box(roof, 12.9, 0.3, depth + 1.2, 0, 4.35, -depth / 2 + 0.4);
-  for (const x of [-4, 4]) { box(dark, 3.2, 2.3, 0.14, x, 2.0, 0.04); box(glass(), 2.9, 2.0, 0.06, x, 2.0, 0.11); }
-  box(dark, 1.6, 2.5, 0.14, 0, 1.25, 0.04); box(white, 1.3, 2.4, 0.08, 0, 1.2, 0.11); box(glass(), 0.9, 1.4, 0.05, 0, 1.55, 0.16);
-  const awnM = put(new THREE.BoxGeometry(12.4, 0.12, 1.7), awn, 0, 3.0, 0.8, -0.28, 0, 0);
-  box(mat(0x7c786f, 0.97), 22, 0.08, 9, 0, -0.18, 5.2); box(mat(0xb7b4aa, 0.9), 13, 0.12, 2.3, 0, -0.14, 1.3);
-  // sign board (redrawn per kind)
-  const cv = document.createElement('canvas'); cv.width = 512; cv.height = 128; const tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace;
-  const board = new THREE.Mesh(new THREE.PlaneGeometry(5.2, 1.0), new THREE.MeshStandardMaterial({ map: tex, roughness: 0.7 })); board.position.set(0, 3.75, 0.2); G.add(board);
-  const props = {};
-  const group = (k) => { const g = new THREE.Group(); G.add(g); g.visible = false; props[k] = g; return g; };
-  { const g = group('grocery'); for (let i = 0; i < 4; i++) box(mat([0xc44a2a, 0xe0b030, 0x5a9a3a, 0xd9742a][i], 0.8), 1.0, 0.55, 0.8, -5.2 + i * 1.05, 0.3, 2.4, 0, 0.1 * i, 0, g); box(mat(0x9a9aa0, 0.5, { metalness: 0.6 }), 0.9, 0.9, 1.3, 4.6, 0.55, 2.6, 0, 0.3, 0, g); box(mat(0x9a9aa0, 0.5, { metalness: 0.6 }), 0.9, 0.9, 1.3, 5.8, 0.55, 2.2, 0, -0.2, 0, g); }
-  { const g = group('outfit'); for (let i = 0; i < 3; i++) box(mat([0xd9741f, 0x2f7ab0, 0xc23a3a][i], 0.4), 0.5, 3.4, 0.5, -5.6 + i * 0.7, 1.6, 0.9, -0.12, 0, 0.02, g); box(mat(0x384a2e, 0.85), 0.9, 1.2, 0.6, 4.7, 0.7, 2.2, 0, 0.4, 0, g); box(mat(0x2f4a7a, 0.85), 0.9, 1.1, 0.6, 5.7, 0.65, 2.0, 0, -0.3, 0, g); }
-  { const g = group('meal'); for (const x of [-4.6, -2.4, 3.0, 5.0]) { put(new THREE.CylinderGeometry(0.5, 0.5, 0.06, 12), white, x, 0.95, 2.6, 0, 0, 0, g); put(new THREE.CylinderGeometry(0.05, 0.05, 0.9, 6), dark, x, 0.5, 2.6, 0, 0, 0, g); box(wood, 0.45, 0.07, 0.45, x - 0.8, 0.5, 2.6, 0, 0, 0, g); box(wood, 0.45, 0.07, 0.45, x + 0.8, 0.5, 2.6, 0, 0, 0, g); } }
-  { const g = group('lodging'); for (const x of [-4.4, -3.2]) { box(wood, 0.6, 0.08, 0.6, x, 0.55, 2.0, 0, 0, 0, g); box(wood, 0.6, 0.8, 0.07, x, 0.95, 1.7, -0.25, 0, 0, g); } box(wood, 2.2, 0.1, 0.6, 4.2, 0.5, 2.0, 0, 0, 0, g); box(mat(0x6a4a8a, 0.85), 0.8, 1.1, 0.5, 5.6, 0.6, 2.0, 0, 0.3, 0, g); }
-  { // Miss Janet's: a porch with rockers, packs along the rail, string lights, her sticker-covered van and a trail-magic cooler
-    const g = group('janet'), deck = mat(0x9b7650, 0.9), tire = mat(0x1b1b1d, 0.9), rim = mat(0xb9bcc0, 0.4, { metalness: 0.6 }), vanW = mat(0xf2f2ec, 0.45, { metalness: 0.15 }), tint = mat(0x20303a, 0.2, { metalness: 0.5 });
-    box(deck, 11, 0.16, 2.5, 0, 0.1, 1.25, 0, 0, 0, g);
-    for (let i = -5; i <= 5; i++) box(wood, 0.08, 0.9, 0.08, i, 0.65, 2.45, 0, 0, 0, g);
-    box(wood, 11, 0.08, 0.1, 0, 1.1, 2.45, 0, 0, 0, g);
-    for (const x of [-3.7, -2.3]) { box(wood, 0.72, 0.08, 0.7, x, 0.55, 1.5, 0, 0, 0, g); box(wood, 0.72, 0.95, 0.07, x, 0.98, 1.14, -0.22, 0, 0, g); box(wood, 0.08, 0.5, 0.7, x - 0.34, 0.8, 1.5, 0, 0, 0, g); box(wood, 0.08, 0.5, 0.7, x + 0.34, 0.8, 1.5, 0, 0, 0, g); }
-    [[0x2f7a3e, 1.1], [0xd9741f, 0.4], [0x2f7ab0, -0.4], [0xb23a2e, -1.2], [0x6a4a8a, -2.0]].forEach(([c, x], i) => { box(mat(c, 0.85), 0.55, 0.8, 0.4, 2.2 + x * 0.9 + 0.8, 0.58, 1.9 - (i % 2) * 0.1, 0, 0.2 * i, 0, g); });   // packs leaning by the door
-    const bulb = atmo(new THREE.MeshStandardMaterial({ color: 0xfff1c9, emissive: 0xffcf80, emissiveIntensity: 0, roughness: 0.4 }), 'depotglass'); glows.push(bulb);
-    for (let i = 0; i < 15; i++) { const x = -5.6 + i * 0.8; put(new THREE.SphereGeometry(0.09, 8, 6), bulb, x, 2.82 - 0.14 * Math.sin((i % 5) / 4 * Math.PI), 1.7, 0, 0, 0, g); }
-    // the van, parked nose-in at an angle on the apron
-    const V = new THREE.Group(); V.position.set(4.6, 0, 5.1); V.rotation.y = -0.55; g.add(V);
-    box(vanW, 5.0, 1.9, 2.1, 0, 1.4, 0, 0, 0, 0, V); box(vanW, 1.5, 0.9, 2.0, 1.9, 2.0, 0, 0, 0, -0.45, V); box(mat(0xc9ccd0, 0.5), 5.05, 0.18, 2.14, 0, 0.55, 0, 0, 0, 0, V);
-    box(tint, 0.06, 0.8, 1.7, 2.54, 1.75, 0, 0, 0, 0.0, V); box(tint, 1.1, 0.6, 2.12, 1.7, 1.92, 0, 0, 0, 0, V);
-    box(mat(0xffe9a8, 0.3, { emissive: 0xffe9a8, emissiveIntensity: 0.25 }), 0.05, 0.22, 0.4, 2.52, 0.95, 0.7, 0, 0, 0, V); box(mat(0xffe9a8, 0.3, { emissive: 0xffe9a8, emissiveIntensity: 0.25 }), 0.05, 0.22, 0.4, 2.52, 0.95, -0.7, 0, 0, 0, V);
-    box(mat(0x4a4a4e, 0.6), 2.6, 0.12, 1.5, -0.3, 2.4, 0, 0, 0, 0, V);                                        // roof rack
-    box(mat(0x3a5a2e, 0.9), 1.0, 0.5, 0.7, -0.6, 2.7, 0.2, 0, 0.2, 0, V); box(mat(0xb23a2e, 0.9), 0.8, 0.4, 0.6, 0.6, 2.65, -0.2, 0, -0.3, 0, V);   // gear strapped up there
-    for (const z of [1.06, -1.06]) {                                                                            // stickers on both flanks
-      const m = new THREE.Mesh(new THREE.PlaneGeometry(3.6, 1.3), new THREE.MeshStandardMaterial({ map: stickers(), roughness: 0.5, transparent: true, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }));
-      m.position.set(-0.55, 1.3, z); if (z < 0) m.rotation.y = Math.PI; V.add(m);
+  const seed = Math.floor(Math.abs(fx * 7 + fz * 3)), props = {}, boards = {}, lamp = doorLamp(G, 0.8, 2.3, 3.0);
+  // each kind of business is its own building, put up the first time you walk in
+  const make = (k) => {
+    const g = new THREE.Group(), K = new Kit(seed), T = KINDS[k], R = rng(seed + k.length), brick = [0xa85f48, 0x9a5a48, 0xb7795c, 0x8f4b3a][seed % 4], paintC = [0xcfd8d0, 0xe2d2b8, 0xb9c8cc, 0xe8e2cc][seed % 4]; G.add(g); parking(K, seed + k.length); let y = 4.12, z = 0.3, w = 6.2;
+    if (k === 'lodging' || k === 'janet') {
+      house(K, { w: 12, d: 8, col: k === 'janet' ? 0xe6d6a6 : paintC, roof: [0x5a5250, 0x6a3a30, 0x4c4f52][seed % 3], cross: seed % 2 === 0, door: k === 'janet' ? 0xb23a2e : 0x35624a }); y = 2.72; z = 0.06; w = 3.4; K.box('paint', DARK, w + 0.12, 0.58, 0.05, 0, y, z - 0.035); lampAt(K, 0.9, 2.55, -2.35);
+      for (const [x, c, r] of k === 'janet' ? [[2.4, 0x2f7a3e, 0.2], [2.85, 0xb8703a, -0.1], [3.3, 0x2f7ab0, 0.3], [1.9, 0xb23a2e, 0.1], [-1.8, 0x6a4a8a, -0.3]] : [[2.2, 0x4d6b3a, 0.1], [2.65, 0x6a4a8a, -0.2]]) backpack(K, c, x, 0.56, -2.2, r, -0.14); K.prop('boots', -1.4, 0.47, -2.2, 0.6, 0.8); K.prop('boots', -2.1, 0.47, -2.15, 2, 0.8); K.prop('lantern', -4.6, 0.47, -0.6, 0, 1.2); K.prop('bucket', 1.4, 0, 0.9, 1, 0.9);
+      K.prop('picnic', k === 'janet' ? -6.2 : 6.4, 0.02, 3.6, 0.2, 0.86); if (k === 'lodging') { const f = K.frame.clone(); K.frame.multiply(new THREE.Matrix4().makeRotationY(0.5).setPosition(-7.4, -0.14, 2.6)); tentAt(K, 0xb8703a, 0); K.frame.copy(f); }
+      if (k === 'janet') {                               // string lights, the sticker-covered van, trail magic
+        for (let i = 0; i < 22; i++) { const x = -5.9 + i * 0.56; K.add('bulb', new THREE.SphereGeometry(0.045, 8, 6), 0xfff1c9, x, 2.86 - 0.12 * Math.sin((i % 7) / 6 * Math.PI), -0.1); }
+        const f = K.frame.clone(); K.frame.multiply(new THREE.Matrix4().makeRotationY(-2.15).setPosition(4.9, 0.02, 4.6)); carAt(K, 0xf2f2ec, 'van'); K.box('cloth', 0x3a5a2e, 0.75, 0.42, 1.0, 0.1, 2.35, -0.5, 0.2); K.box('cloth', 0x8a3a2e, 0.6, 0.34, 0.8, -0.2, 2.32, -1.6, -0.2); K.frame.copy(f);
+        const V = new THREE.Group(); V.position.set(4.9, 0.02, 4.6); V.rotation.y = -2.15; g.add(V); for (const q of [1, -1]) { const m = new THREE.Mesh(new THREE.PlaneGeometry(3.3, 0.62), atmo(new THREE.MeshStandardMaterial({ map: stickers(), roughness: 0.45, polygonOffset: true, polygonOffsetFactor: -2 }), 'sign')); m.position.set(q * 1.012, 0.86, -0.1); m.rotation.y = q * Math.PI / 2; V.add(m); }
+        K.box('paint', 0x2f6fb0, 0.95, 0.42, 0.5, -4.4, 0.1, 4.6, 0.3); K.box('paint', 0xf0f0ea, 0.98, 0.1, 0.53, -4.4, 0.35, 4.6, 0.3); K.prop('chair', -5, 0.02, 5.4, 2.6, 1); K.prop('chair', -7.6, 0.02, 4.9, 1.4, 1); K.prop('carton', -6.4, 0.55, 3.6, 0.4, 0.7);
+      }
+    } else {
+      const fl = k === 'hub' || k === 'outfit' ? 2 : 1; shop(K, { w: 13, d: 8, fl, col: k === 'grocery' ? paintC : k === 'meal' ? 0xa34a3a : brick, wall: k === 'grocery' ? 'siding' : 'brick', awn: T.awn, base: k === 'meal' ? 0x9c2626 : k === 'outfit' ? 0x3a2f24 : 0x2f3a34, door: T.awn }); y = fl === 2 ? 4.4 : 4.14; w = 6.6; K.box('paint', DARK, w + 0.18, 1.06, 0.08, 0, y, z - 0.06); for (const x of [-2, 2]) lampAt(K, x, y + 0.6, 0.52);
+      if (k === 'grocery' || k === 'hub') { for (let i = 0; i < 4; i++) { K.prop('crate', -5.7 + i * 0.95, 0.06, 1.5, Math.PI / 2 + 0.06 * i, 0.75); for (let j = 0; j < 14; j++) K.add('paint', new THREE.SphereGeometry(0.052, 7, 5), [0xb3261e, 0xd9a02e, 0x6f9a3a, 0xd9742a][i], -6.0 + i * 0.95 + R() * 0.62, 0.3 + R() * 0.05, 1.4 + R() * 0.24); } K.prop('trash', 5.4, 0.06, 1.0, 0.3); K.prop('propane', 4.5, 0.06, 0.8, 1); K.prop('propane', 4.1, 0.06, 1.05, 2); K.prop('handtruck', 5.95, 0.06, 0.7, 3.3); K.prop('milkcrate', 3.4, 0.06, 1.0, 0.2); K.prop('hydrant', -7.2, -0.13, 2.2, 0.5, 1.05); }
+      if (k === 'outfit') { [0x2f6f8f, 0xb8703a, 0x4d6b3a, 0x8a3b2f].forEach((c, i) => backpack(K, c, -5.4 + i * 0.6, 0.16, 0.75, 0.05 * i, -0.14)); for (let i = 0; i < 3; i++) { K.loft('cpaint', [0xc8662a, 0x2f7ab0, 0xb23a3a][i], 24, 10, (u, v) => { const a = v * Math.PI * 2, q = Math.sin(Math.max(0.03, Math.min(0.97, u)) * Math.PI) ** 0.55; return [3.2 + i * 0.75 + Math.cos(a) * 0.3 * q, 0.05 + u * 3.3, 0.75 + Math.sin(a) * 0.17 * q - u * 0.35]; }); K.box('paint', 0x15171a, 0.28, 0.75, 0.05, 3.2 + i * 0.75, 1.55, 0.78, 0, -0.1); } K.prop('bench', 0.2 + 2.2, 0.06, 1.6, 0, 1); }
+      if (k === 'meal') { for (const x of [-4.7, 3.4]) K.prop('picnic', x, 0.06, 2.5, Math.PI / 2 + 0.05, 0.8); K.prop('chair', -1.7, 0.06, 1.4, 0.5); K.prop('chair', 1.8, 0.06, 1.4, -0.5); K.prop('planter', -2.6, 0.06, 1.0, 0, 0.9); K.prop('planter', 2.6, 0.06, 1.0, 0, 0.9); K.prop('trash', 6, 0.06, 1.0, 0.3); }
     }
-    for (const [x, z] of [[1.6, 1.0], [1.6, -1.0], [-1.6, 1.0], [-1.6, -1.0]]) { put(new THREE.CylinderGeometry(0.44, 0.44, 0.3, 16), tire, x, 0.44, z, Math.PI / 2, 0, 0, V); put(new THREE.CylinderGeometry(0.22, 0.22, 0.32, 12), rim, x, 0.44, z, Math.PI / 2, 0, 0, V); }
-    // trail magic off to the left, away from the camera: a cooler, a table with a red cloth, folding chairs
-    box(mat(0x2f7ab0, 0.6), 0.9, 0.55, 0.55, -4.6, 0.28, 4.7, 0, 0.3, 0, g); box(mat(0xf2f2ec, 0.6), 0.92, 0.1, 0.57, -4.6, 0.58, 4.7, 0, 0.3, 0, g);
-    box(mat(0xb23a2e, 0.9), 1.5, 0.06, 0.9, -6.2, 0.75, 4.4, 0, 0.1, 0, g); for (const [x, z] of [[-6.85, 4.15], [-5.55, 4.15], [-6.85, 4.65], [-5.55, 4.65]]) box(wood, 0.06, 0.72, 0.06, x, 0.38, z, 0, 0, 0, g);
-    for (const x of [-7.2, -5.2]) { box(mat(0x2a3a5a, 0.9), 0.55, 0.06, 0.55, x, 0.5, 5.5, 0, x * 0.2, 0, g); box(mat(0x2a3a5a, 0.9), 0.55, 0.6, 0.06, x, 0.8, 5.78, -0.15, x * 0.2, 0, g); }
-  }
+    K.build(mats(), g); boards[k] = signBoard(g, w, w === 3.4 ? 0.5 : 0.9, 0, y, z); return (props[k] = g);
+  };
   const draw = (k) => {
-    const K = KINDS[k] || KINDS.hub, g = cv.getContext('2d');
-    wall.color.set(K.wall); awn.color.set(K.awn);
-    g.fillStyle = K.sign; g.fillRect(0, 0, 512, 128); g.strokeStyle = K.ink; g.lineWidth = 6; g.strokeRect(6, 6, 500, 116);
-    g.fillStyle = K.ink; g.textAlign = 'center'; g.textBaseline = 'middle'; g.font = 'bold 44px Georgia, serif';
-    let t = (draw.label || name || K.icon).toUpperCase(); while (g.measureText(t).width > 470 && t.length > 6) t = t.slice(0, -2); g.fillText(t, 256, 52);
-    g.font = '24px Georgia, serif'; g.fillText(K.icon, 256, 98); tex.needsUpdate = true;
-    for (const p in props) props[p].visible = p === k || (k === 'hub' && p === 'grocery');
+    if (!KINDS[k]) k = 'hub'; const T = KINDS[k]; if (!props[k]) make(k); for (const p in props) props[p].visible = p === k;
+    let t = (draw.label || name || T.icon).toUpperCase(); if (t.length > 34) t = t.slice(0, 33) + '…'; boards[k]([[t, 0.46, 0.4], [T.icon, 0.2, 0.77]], T.sign, T.ink);
   };
   scene.add(G);
   const loc = (lx, lz) => { const c = Math.cos(theta), s = Math.sin(theta); return [fx + lx * c + lz * s, fz - lx * s + lz * c]; };
@@ -217,7 +158,7 @@ export function buildShop({ scene, sp, ci, groundH, pads, added, name }) {
   const out = {
     roots: [G], at, stand: stand0, view: view0,
     focus(kind, label) { draw.label = label; draw(kind); const j = kind === 'janet'; out.stand = j ? standJ : stand0; out.view = j ? viewJ : view0; },
-    tick(night) { for (const m of glows) m.emissiveIntensity = night * 2; },
+    tick(n) { night(n); lamp.intensity = n * 11; },
     dispose() { scene.remove(G); G.traverse((o) => { if (o.geometry) o.geometry.dispose(); }); }
   };
   draw('hub');

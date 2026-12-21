@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import { atmo, ATM } from './sky.js';
 import { pads } from './world.js';
 import { buildDepot, buildShop } from './depot.js';
+import { carMesh, CAR, Kit, mats, win, doorway } from './build.js';
 import { roadsAt, buildingsAt, cached } from './osm.js';
 import { ambientAsphalt } from './textures.js';
 
@@ -38,14 +39,25 @@ function signMat(text) {
   const m = atmo(new THREE.MeshStandardMaterial({ map: t, roughness: 0.6 }));
   signCache.set(text, m); return m;
 }
-const CAR = [0x9a2b2b, 0x2d4f8a, 0xd8d8d2, 0x222428, 0x6d7b6a, 0xb59a3c];
-export function car(color) {
-  const g = new THREE.Group(), body = atmo(new THREE.MeshStandardMaterial({ color, roughness: 0.4, metalness: 0.3 })), dark = atmo(new THREE.MeshStandardMaterial({ color: 0x15171a, roughness: 0.5 }));
-  const b = new THREE.Mesh(new THREE.BoxGeometry(1.8, 0.65, 4.3), body); b.position.y = 0.6; g.add(b);
-  const t = new THREE.Mesh(new THREE.BoxGeometry(1.6, 0.55, 2.2), dark); t.position.set(0, 1.1, -0.2); g.add(t);
-  for (const [x, z] of [[-0.9, 1.4], [0.9, 1.4], [-0.9, -1.4], [0.9, -1.4]]) { const w = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.6, 0.6), dark); w.position.set(x, 0.3, z); g.add(w); }
-  g.traverse((o) => { if (o.isMesh) o.castShadow = true; });
-  return g;
+export const car = carMesh;
+
+// a real footprint from OpenStreetMap: a gabled house when it is close to a rectangle, otherwise a flat-roofed block; windows along every wall, a door on the road side
+function realBuilding(K, q, y, h, seed, road) {
+  let bi = 0, bl = 0; q.forEach((a, i) => { const b = q[(i + 1) % q.length], l = Math.hypot(b.x - a.x, b.z - a.z); if (l > bl) { bl = l; bi = i; } });
+  const a0 = q[bi], b0 = q[(bi + 1) % q.length], ux = (b0.x - a0.x) / bl, uz = (b0.z - a0.z) / bl; let u0 = 1e9, u1 = -1e9, v0 = 1e9, v1 = -1e9, area = 0;
+  q.forEach((p, i) => { const u = p.x * ux + p.z * uz, v = -p.x * uz + p.z * ux, n = q[(i + 1) % q.length]; u0 = Math.min(u0, u); u1 = Math.max(u1, u); v0 = Math.min(v0, v); v1 = Math.max(v1, v); area += p.x * n.z - n.x * p.z; }); area = Math.abs(area / 2);
+  const w = u1 - u0, d = v1 - v0, cu = (u0 + u1) / 2, cv = (v0 + v1) / 2, cx = cu * ux - cv * uz, cz = cu * uz + cv * ux, home = area < 330 && area / (w * d) > 0.72 && Math.min(w, d) > 3, brick = seed % 5 === 3 || (!home && seed % 2), wall = brick ? 'brick' : 'siding';
+  const col = brick ? [0xa85f48, 0x9a5a48, 0xb7795c][seed % 3] : [0xe8e2cc, 0xb9c8cc, 0xcfd8d0, 0xe9d9a8, 0xf0ede2, 0xc6cdd2, 0xb7c4a8][seed % 7], fl = Math.max(1, Math.round(h / 3.1)), H = fl * 2.8 + 0.5;
+  let near = road[0], nd = 1e9; for (const p of road) { const e = Math.hypot(p.x - cx, p.z - cz); if (e < nd) { nd = e; near = p; } }
+  const side = (ax, az, bx, bz, nx, nz, front) => { const l = Math.hypot(bx - ax, bz - az), n = Math.floor(l / 2.7), yaw = Math.atan2(nx, nz); for (let f = 0; f < fl; f++) for (let i = 0; i < n; i++) { const t = (i + 0.5) / n, x = ax + (bx - ax) * t + nx * 0.02, z = az + (bz - az) * t + nz * 0.02; if (front && !f && i === n >> 1) doorway(K, x, y + 0.45, z, 0.95, 2.05, [0x7a2f28, 0x35624a, 0x2d4f8a, 0x4a3426][seed % 4], false, yaw); else win(K, x, y + 1.95 + f * 2.8, z, 0.9, 1.3, undefined, yaw); } };
+  if (home) {
+    const yaw = Math.atan2(-uz, ux), long = w >= d; K.at(cx, y, cz, yaw); K.box('conc', 0xa8a498, w + 0.06, 2.4, d + 0.06, 0, -0.8, 0); K.box(wall, col, w, H, d, 0, 0.4 + H / 2, 0);
+    if (!long) K.frame.multiply(new THREE.Matrix4().makeRotationY(Math.PI / 2)); K.gable('roof', [0x5a5250, 0x6a3a30, 0x4c4f52, 0x55565a][seed % 4], Math.max(w, d), Math.min(w, d), Math.min(w, d) * 0.36, 0, 0.4 + H, 0, 0.45, wall, col); if (seed % 3) K.box('brick', 0x9a5a48, 0.7, Math.min(w, d) * 0.36 + 1.2, 0.6, Math.max(w, d) * 0.28, H + Math.min(w, d) * 0.24, 0.4); K.frame.identity();
+    const P = (u, v) => [cx + (u * w / 2) * ux - (v * d / 2) * uz, cz + (u * w / 2) * uz + (v * d / 2) * ux]; let best = 0, bd = -9; const S = [[[-1, 1], [1, 1], -uz, ux], [[1, -1], [-1, -1], uz, -ux], [[1, 1], [1, -1], ux, uz], [[-1, -1], [-1, 1], -ux, -uz]]; S.forEach(([, , nx, nz], i) => { const k = nx * (near.x - cx) + nz * (near.z - cz); if (k > bd) { bd = k; best = i; } });
+    S.forEach(([A, B, nx, nz], i) => side(...P(...A), ...P(...B), nx, nz, i === best)); return;
+  }
+  const sh = new THREE.Shape(q.map((a) => new THREE.Vector2(a.x, -a.z))), g = new THREE.ShapeGeometry(sh); g.rotateX(-Math.PI / 2); g.translate(0, y + H + 0.3, 0); const cu2 = g.attributes.uv; for (let i = 0; i < cu2.count; i++) cu2.setXY(i, cu2.getX(i) / 3, cu2.getY(i) / 3); K.frame.identity(); K.add('conc', g, 0x77757a); let sg = 0; q.forEach((p, i) => { const n = q[(i + 1) % q.length]; sg += p.x * n.z - n.x * p.z; });
+  q.forEach((a, i) => { const b = q[(i + 1) % q.length], l = Math.hypot(b.x - a.x, b.z - a.z); if (l < 0.3) return; const s = sg > 0 ? 1 : -1, nx = s * (b.z - a.z) / l, nz = -s * (b.x - a.x) / l, yaw = Math.atan2(nx, nz); K.box(wall, col, l, H + 2.4, 0.25, (a.x + b.x) / 2 - nx * 0.125, y + (H + 2.4) / 2 - 1.6, (a.z + b.z) / 2 - nz * 0.125, yaw); K.box('paint', 0xe9e4d6, l + 0.2, 0.18, 0.4, (a.x + b.x) / 2 - nx * 0.1, y + H + 0.86, (a.z + b.z) / 2 - nz * 0.1, yaw); if (l > 2.4) side(a.x, a.z, b.x, b.z, nx, nz, nx * (near.x - cx) + nz * (near.z - cz) > nd * 0.7); });
 }
 
 export function makeRoads({ scene, D, groundH, world, getS, getDir, crossText, hasDepot }) {
@@ -158,7 +170,7 @@ export function makeRoads({ scene, D, groundH, world, getS, getDir, crossText, h
     // the town's real buildings (OpenStreetMap footprints), kept clear of the road, the trail and the hand-built storefront
     const bgroup = new THREE.Group(); const bl = cached('b', lat, lon, 320);
     if (bl?.length && real) {
-      const F = D.frame; let nb = 0;
+      const F = D.frame, KB = new Kit(3); let nb = 0;
       for (const b of bl) {
         if (nb >= 40) break;
         const q = b.p.map(([la, lo]) => ({ x: (lo - F.lon0) * F.kx, z: -(la - F.lat0) * F.kz })), cx0 = q.reduce((s, a) => s + a.x, 0) / q.length, cz0 = q.reduce((s, a) => s + a.z, 0) / q.length;
@@ -168,13 +180,10 @@ export function makeRoads({ scene, D, groundH, world, getS, getDir, crossText, h
         let md = 1e9; for (let i = 0; i < sp.length; i += 2) md = Math.min(md, Math.hypot(sp[i].x - cx0, sp[i].z - cz0));
         if (md < rad + 8) continue;
         const gs = q.map((a) => groundH(a.x, a.z)), lo = Math.min(...gs), hi = Math.max(...gs), ht = (b.h ? b.h * 3 : 4.5 + (hash(b.p[0][0]) % 3)) + 1;
-        const sh = new THREE.Shape(q.slice(0, -1).map((a) => new THREE.Vector2(a.x, -a.z)));
-        const g = new THREE.ExtrudeGeometry(sh, { depth: ht + (hi - lo) + 1.5, bevelEnabled: false }); g.rotateX(-Math.PI / 2);
-        const col = [0xd9d3c3, 0xbfb59a, 0x9a8f80, 0xa8503c, 0xe6e2d6][hash(b.p[0][1]) % 5];
-        const m = new THREE.Mesh(g, atmo(new THREE.MeshStandardMaterial({ color: col, roughness: 0.85 }), 'osmbuilding')); m.position.y = lo - 1.5; m.castShadow = m.receiveShadow = true; bgroup.add(m);
+        realBuilding(KB, q.slice(0, -1), lo, ht - 1, hash(b.p[0][1]), sp);
         added.push({ x: cx0, z: cz0, y: 0, r: rad + 3, clear: true }); nb++;
       }
-      scene.add(bgroup);
+      if (nb) KB.build(mats(), bgroup); scene.add(bgroup);
     }
     for (const q of added) pads.push(q);
     world.reset();
