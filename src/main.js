@@ -5,7 +5,7 @@ import { World, buildPathIndex, groundH, nearest, pads, QUALITY, uOpen } from '.
 import { biomeAt, rockiness, BIOME_NAME } from './biome.js';
 import { makeTextures, loadPhoto, loadAmbient } from './textures.js';
 import { buildShelter } from './shelter.js';
-import { makeSocial, isEvening, CHAT } from './social.js';
+import { makeSocial, isEvening, CHAT, fireTalk } from './social.js';
 import { Dog, DOGS, bannedAt, petWords } from './dog.js';
 import { SITES, buildSite } from './landmarks.js';
 import { Post } from './post.js';
@@ -258,6 +258,7 @@ function rebase() {
   if (ro) { const q = D.pathPos(S.s, {}); roam.x = q.x + ro[0]; roam.z = q.z + ro[1]; heading = roam.yaw; }
   passers?.reset(); creeks?.reset(); lakes?.reset(); fx?.clear(); wildlife?.clear();
 }
+let ambT = 6, ambTalk = [];
 const sites = new Map();
 function ensureSites() {
   for (const site of SITES) {
@@ -957,8 +958,9 @@ function fireChat() {
   S.done[active.data.m] = 1; show('arrive', false); $('bottom').style.visibility = '';
   mode = 'camp'; camp = { type: 'fire', t: 0, from: S.hour, hours: 1 }; yawOff = pitchOff = 0; active.lit = true; show('hud', false); show('camp');
   const line = () => CHAT[Math.floor(Math.random() * CHAT.length)];
+  const talkHtml = () => (n > 1 ? fireTalk() : [[ 'A hiker', CHAT[Math.floor(Math.random() * CHAT.length)].replace(/[“”]/g, '')]]).map(([w, l]) => `<p class="fireLine"><b>${w}:</b> “${l}”</p>`).join('');
   const n = active.social?.count || 0;
-  $('camp').innerHTML = `<h2>By the fire at ${active.data.n}</h2><p id="campText">${n ? `${n} hiker${n > 1 ? 's' : ''} sit around the fire. ${line()}` : 'Nobody else is here. Just the fire and the trees.'}</p><div class="choices"><button id="campMore">Stay a while longer (1 hr)</button><button id="campBack">🏕️ Back to the shelter (to sleep, eat or restock)</button><button id="campGo">Head back to the trail</button></div>`;
+  $('camp').innerHTML = `<h2>By the fire at ${active.data.n}</h2><p id="campText">${n ? `${n} hiker${n > 1 ? 's' : ''} sit around the fire.` : 'Nobody else is here. Just the fire and the trees.'}</p><div id="fireTalk">${n ? talkHtml() : ''}</div><div class="choices"><button id="campMore">Stay a while longer (1 hr)</button><button id="campBack">🏕️ Back to the shelter (to sleep, eat or restock)</button><button id="campGo">Head back to the trail</button></div>`;
   $('camp').dataset.chat = '1';
   S.meals += 0; save();
 }
@@ -980,7 +982,7 @@ $('camp').addEventListener('click', (ev) => {
   S.hour = (S.hour + 1) % 24; if (S.hour < 1) S.day++;
   U.rest(S, 6); S.energy = Math.min(100, S.energy + 4);
   const n = active?.social?.count || 0;
-  $('campText').textContent = (n ? CHAT[Math.floor(Math.random() * CHAT.length)] : 'The fire pops. Stars start to show.') + ` (${clockText(S.hour)})`;
+  $('campText').textContent = (n ? 'The conversation drifts…' : 'The fire pops. Stars start to show.') + ` (${clockText(S.hour)})`; if (n) $('fireTalk').innerHTML = (n > 1 ? fireTalk() : [['A hiker', CHAT[Math.floor(Math.random() * CHAT.length)].replace(/[“”]/g, '')]]).map(([w, l]) => `<p class="fireLine"><b>${w}:</b> “${l}”</p>`).join('');
   camp.from = S.hour;
 });
 function morning() {
@@ -1622,6 +1624,9 @@ function step(dt) {
     let anchor = null;
     if (active && (mode === 'arrive' || mode === 'camp')) { const w = active.fire.getWorldPosition(new THREE.Vector3()); anchor = { x: w.x + 1.3, z: w.z + 0.6 }; }
     dog.tick(dt, { x: P.x, z: P.z, hx, hz, moving: walking && mode === 'hike', speed: curSpeed }, anchor, mode !== 'title' && !S.dogOut);
+  }
+  if (active?.social && (active.social.count || 0) > 1 && mode === 'arrive' && S.hour >= 16 && toastT <= 0) {      // hikers at the shelter talk among themselves
+    ambT -= dt; if (ambT <= 0) { if (!ambTalk.length) ambTalk = fireTalk(); const [w, l] = ambTalk.shift(); toast(`“${l}”`, w, 5); ambT = ambTalk.length ? 5.5 : 16 + Math.random() * 12; }
   }
   if (passers && mode !== 'title' && mode !== 'camp') passers.tick(dt, { s: S.s, d: dir(), pace: cfg.pace, busy: mode !== 'hike' }, () => { if (toastT <= 0) toast(Math.random() < 0.12 ? HYPNO_LINES[Math.floor(Math.random() * HYPNO_LINES.length)] : GREETINGS[Math.floor(Math.random() * GREETINGS.length)], 'a hiker passes', 4); });
   if (window.__shot && (active || window.__shot.site)) { const sv = window.__shot, Gb = sv.site ? [...sites.values()].find((o) => o.site.kind === sv.site)?.G : active.G; if (Gb) { const e = Gb.localToWorld(new THREE.Vector3(sv.eye[0], 0, sv.eye[2])), a = Gb.localToWorld(new THREE.Vector3(sv.at[0], 0, sv.at[2])); if (sv.site) { e.y = groundH(e.x, e.z) + sv.eye[1]; a.y = groundH(a.x, a.z) + sv.at[1]; } else { e.y = Gb.localToWorld(new THREE.Vector3(0, sv.eye[1], 0)).y; a.y = Gb.localToWorld(new THREE.Vector3(0, sv.at[1], 0)).y; } camera.position.copy(e); camera.lookAt(a); } }   // test-only camera

@@ -21,6 +21,32 @@ export const CHAT = [
   '“A thru-hiker ahead of us is running the whole trail in under six weeks. Unreal.”'
 ];
 
+// back-and-forth campfire conversations: A, B and C are filled with trail names
+const NAMES = ['Soggy', 'Two Socks', 'Pebbles', 'Sunrise', 'Ranger Rick', 'Mac & Cheese', 'Tumbleweed', 'Biscuit', 'Half Pint', 'Duct Tape', 'Moonpie', 'Sherpa', 'Lil Bear', 'Granola', 'Wrongway', 'Switchback'];
+export const TALK = [
+  [['A', 'What are you cooking? That smells unreal.'], ['B', 'Ramen with a whole bag of tortilla chips crushed in. Don\'t knock it.'], ['A', 'No judgment. I put peanut butter in my oatmeal and cry happy tears.'], ['B', 'Trade you a spoonful of chips for a spoonful of peanut butter?'], ['A', 'Deal.']],
+  [['A', 'Did you see the bear back near the last water source?'], ['B', 'Saw the back end of one. Never ran faster uphill in my life.'], ['A', 'Mine just stood there and ate blackberries. Looked at me like I was in his way.'], ['B', 'Rude. Also, hang your food tonight.']],
+  [['A', 'You know B? Carried a stranger\'s pack two miles when she twisted her ankle.'], ['B', 'Anyone would have.'], ['A', 'Nope. I walked right past her at first and felt terrible. You didn\'t.'], ['B', 'Pay it forward, that\'s the whole trail.']],
+  [['A', 'Heard an owl last night. Sounded like it was asking who cooks for you.'], ['B', 'Barred owl! I lay awake grinning at it.'], ['A', 'Then a whippoorwill started up and I gave up on sleep.']],
+  [['A', 'Best trail meal you\'ve had so far?'], ['B', 'A hiker box cheeseburger at the last hostel. Then a second one.'], ['A', 'Mine was a gas station burrito at mile zero. I think about it daily.'], ['B', 'The bar is very low and I love it.']],
+  [['A', 'Saw a rattlesnake sunning on a rock today.'], ['B', 'How close?'], ['A', 'Close enough to apologize to it. It was very polite about it.'], ['B', 'Snakes never read the guidebook. They just live there.']],
+  [['A', 'C is the reason I made it over that big climb today.'], ['B', 'The one with the endless jokes?'], ['A', 'Same one. Told me the worst puns for six miles. I forgot I was tired.'], ['B', 'Good people out here.']],
+  [['A', 'My feet hurt less today. Is that a lie the trail tells?'], ['B', 'No, that\'s real. Week two, your body gives up arguing.'], ['A', 'Then I\'m getting a second dinner as a reward.']],
+  [['A', 'A fox stole half my tortilla while I was filtering water.'], ['B', 'Ha! A deer licked my trekking pole for the salt.'], ['A', 'This place is a zoo with better views.']],
+  [['A', 'Anyone have a spare lighter? Mine died.'], ['B', 'Take mine, I have three. Don\'t ask.'], ['A', 'You\'re a legend. What\'s your name again?'], ['B', 'Right now? Lighter Guy.']],
+  [['A', 'Okay, hot take: the best part of the day is taking off your shoes.'], ['B', 'Second best. First is the first sip of cold spring water.'], ['A', 'I will not be taking questions.']],
+  [['A', 'Salamander on the trail this morning. Orange, tiny, absolutely unbothered.'], ['B', 'Red efts! They come out after rain. I stood there for ten minutes.'], ['A', 'Best ten minutes of my week.']],
+  [['A', 'Do you ever think about how many people have sat at this very fire?'], ['B', 'All the time. Somebody wrote a poem in the logbook here. It was terrible and perfect.'], ['A', 'Maybe we write a worse one tonight.']],
+  [['A', 'Trail magic at the road crossing today. Ice cold sodas!'], ['B', 'I got there as the cooler was empty. Heartbreak.'], ['A', 'Here, I saved you one. I\'m not a monster.'], ['B', 'You\'re my favorite hiker.']]
+];
+const pickN = (n) => { const a = [...NAMES].sort(() => Math.random() - 0.5); return a.slice(0, n); };
+// returns [[speaker, line], ...] for one conversation
+export function fireTalk() {
+  const [a, b, c] = pickN(3), t = TALK[Math.floor(Math.random() * TALK.length)];
+  const nm = { A: a, B: b, C: c };
+  return t.map(([w, line]) => [nm[w], line.replace(/\bB\b/g, b).replace(/\bC\b/g, c)]);
+}
+
 function tent(color, R) {
   const g = new THREE.Group(), w = 1.05 + R() * 0.25, l = 2.0 + R() * 0.4;
   const body = new THREE.Mesh(new THREE.SphereGeometry(1, 12, 8, 0, Math.PI * 2, 0, Math.PI / 2), new THREE.MeshStandardMaterial({ color, roughness: 0.85, side: THREE.DoubleSide, emissive: 0xffb050, emissiveIntensity: 0 }));
