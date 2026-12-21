@@ -57,6 +57,23 @@ export function makeAudio() {
       }
       this._rot.gain.setTargetAtTime(level * 0.9, ctx.currentTime, 0.3);
     },
+    // Trail Days: a string band (banjo rolls over a walking bass), the murmur of a crowd, and a drum circle. Levels 0..1.
+    fest(music, crowd, drums) {
+      if (!ctx) return;
+      const now = ctx.currentTime;
+      if (!this._cr) { if (!crowd) return; const s = ctx.createBufferSource(), f = ctx.createBiquadFilter(), f2 = ctx.createBiquadFilter(), g = ctx.createGain(); s.buffer = noise; s.loop = true; s.playbackRate.value = 1.25; f.type = 'bandpass'; f.frequency.value = 620; f.Q.value = 0.8; f2.type = 'lowpass'; f2.frequency.value = 1700; g.gain.value = 0; s.connect(f).connect(f2).connect(g).connect(master); s.start(); this._cr = g; }
+      this._cr.gain.setTargetAtTime(crowd * (0.24 + 0.07 * Math.sin(now * 0.9)), now, 0.4);
+      if (crowd > 0.5 && Math.random() < 0.006) tone(700 + Math.random() * 500, 1100 + Math.random() * 500, 0.35, 0.02, 'triangle', 0, Math.random() * 1.6 - 0.8);      // a whoop
+      if (!music && !drums) { this._nx = 0; return; }
+      if (!this._nx || this._nx < now) { this._nx = now + 0.05; this._k = this._k || 0; }
+      const B = 0.118, CH = [[196, 247, 294], [196, 247, 294], [262, 330, 392], [196, 247, 294], [220, 277, 330], [294, 370, 440], [196, 247, 294], [294, 370, 220]], ROLL = [0, 1, 2, 0, 1, 2, 0, 2];
+      while (this._nx < now + 0.2) {
+        const k = this._k++, d = this._nx - now, bar = Math.floor(k / 16) % 8, c = CH[bar], q = k % 8;
+        if (music > 0.02) { const f = c[ROLL[q]] * (q === 2 || q === 7 ? 2 : 1); tone(f * 2, f * 1.995, 0.16, 0.05 * music, 'sawtooth', d, 0.25); tone(f * 2, f * 2, 0.3, 0.045 * music, 'triangle', d, 0.25); if (q % 4 === 0) tone(c[q ? 2 : 0] / 2, c[q ? 2 : 0] / 2 * 0.99, 0.34, 0.15 * music, 'triangle', d, -0.2); if (q % 4 === 2) for (const n of c) tone(n * 1.5, n * 1.5, 0.09, 0.022 * music, 'square', d, -0.35); if (k % 32 > 15 && k % 4 === 0) { const m = c[(k >> 2) % 3] * 4; tone(m, m * 1.002, 0.42, 0.024 * music, 'sawtooth', d, 0.05); } }
+        if (drums > 0.02) { const p = [1, 0, 0.5, 0.35, 0.9, 0, 0.6, 0.4][q] * (0.7 + Math.random() * 0.4); if (p) { tone(q % 4 ? 190 : 105, q % 4 ? 120 : 58, 0.2, 0.17 * p * drums, 'sine', d, q % 3 * 0.3 - 0.3); if (q % 2 && Math.random() < 0.6) tone(420, 260, 0.07, 0.05 * drums, 'triangle', d, 0.4); } }
+        this._nx += B;
+      }
+    },
     thud(v = 1) { if (ctx) { burst(140, 0.7, 0.35, 0.8 * v); tone(90, 40, 0.3, 0.35 * v, 'sine'); } },
     fall() { if (ctx) { burst(900, 0.5, 0.25, 0.4); burst(400, 0.6, 0.4, 0.5); } },
     drip() { if (ctx) tone(1500 + Math.random() * 1400, 700, 0.07, 0.03 + Math.random() * 0.03, 'sine', 0, Math.random() * 1.2 - 0.6); },

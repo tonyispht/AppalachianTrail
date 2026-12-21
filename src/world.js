@@ -870,7 +870,7 @@ export class World {
       if (b === 'alpine' && e < 1080 && zoneAt(mi)?.hunt) b = 'sprucefir';
       if (b === 'alpine' || (b === 'bald' && info.d < 420) || ((b === 'snow' || b === 'ledge') && info.d < 110) || (farmland && e < 235 && noise2(x * 0.0016 + 31, z * 0.0016) < 0.66) || this.openedByVista(x, z, info.d)) continue;
       const con = b === 'sprucefir' || b === 'pine' ? hash2(i, j + 3) < 0.85 : hash2(i, j + 3) < 0.12;
-      const s = 0.7 + hash2(i + 5, j) * 0.7, w = (con ? 6 : 10) * s, ht = (con ? 13 : 10.5) * s;
+      const s = (0.7 + hash2(i + 5, j) * 0.7) * (this.playerMile > 469.7 && this.playerMile < 471.4 ? 1.5 : 1), w = (con ? 6 : 10) * s, ht = (con ? 13 : 10.5) * s;
       M4.compose(P3.set(x, h - 1.2, z), Q.setFromEuler(E.set(0, hash2(i, j + 11) * 7, 0)), S3.set(w, ht, w));
       M4.toArray(m, n * 16);
       const t = 0.48 + hash2(i + 2, j + 2) * 0.3;

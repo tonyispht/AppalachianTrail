@@ -6,6 +6,7 @@ import { groundH, pads } from './world.js';
 import { rng, noise2, smooth } from './util.js';
 import { buildFontana } from './fontana.js';
 import { hiker } from './people/crowd.js';
+import { buildDamascus } from './damascus.js';
 
 // mile = position on the published trail scale (checked against each place's map coordinates)
 export const SITES = [
@@ -14,6 +15,7 @@ export const SITES = [
   { m: 212.0, kind: 'bunion', name: 'Charlies Bunion' },
   { m: 166.98, kind: 'fontana', span: 1450, name: 'Fontana Dam' },
   { m: 255.4, kind: 'maxpatch', name: 'Max Patch' },
+  { m: 470.62, kind: 'damascus', span: 900, name: 'Damascus, Virginia' },
   // (the Boots Off Hostel model, kind 'bootsoff', is not placed on the trail: it is in town and you ride there)
   { m: 501.6, kind: 'ponies', name: 'Grayson Highlands ponies' },
   { m: 703.6, kind: 'tooth', name: "Dragon's Tooth" },
@@ -396,6 +398,7 @@ const BUILD = {
     box(c.G, plain(0x1c1712), 0.2, 1.9, 1.0, x - 3.56, y + 0.9, z);
     c.clear(x - 2, z, 12);
   },
+  damascus: buildDamascus,                              // src/damascus.js
   fontana: buildFontana,                                // src/fontana.js
   squeezer(c) {
     const g = tinted(c.M.rock, 0xaaa69c);
@@ -476,7 +479,7 @@ export function buildSite(scene, W, site) {
   const toWorld = (x, z) => [p.x + fz * side * x + fx * z, p.z - fx * side * x + fz * z];
   const mine = [];
   const ctx = {
-    G, s, M: W.M, rock: W.M.rock, ticks: [], R: rng(Math.round(site.m * 7) + 99), animals: [], glows: [],
+    G, s, W, M: W.M, rock: W.M.rock, ticks: [], R: rng(Math.round(site.m * 7) + 99), animals: [], glows: [],
     h: (x, z) => groundH(...toWorld(x, z)),
     // a point beside the real tread, `off` metres further up the trail
     trail: (off, lat) => {

@@ -166,8 +166,15 @@ export class Gait {
         B['forearm.R'].quaternion.slerp(axisQ(qa, Rr.elbowAxis, -(96 + st.coffee * 34) * R).multiply(Rr.foreFix), qs);
       }
     }
+    // cheering: both arms overhead, pumping a little
+    this.ch = (this.ch || 0) + ((st.cheer || 0) - (this.ch || 0)) * Math.min(1, dt * 6);
+    if (this.ch > 0.002) for (const s of ['L', 'R']) {
+      const a = this.arm[s], w = Math.sin(this.t * 5 + (s === 'L' ? 0 : 1.3)) * 9;
+      B['upperarm.' + s].quaternion.slerp(a.hang.clone().premultiply(axisQ(qa, X, (-158 + w) * R)).premultiply(axisQ(qb, Z, a.sg * -14 * R)), this.ch);
+      B['forearm.' + s].quaternion.slerp(axisQ(qa, a.elbowAxis, -(22 + w) * R).multiply(a.foreFix), this.ch);
+    }
     this.p.rig.updateMatrixWorld(true);
-    if (poles && q < 0.3) this.placePoles(ph, wM, wR, stride);
+    if (poles && q < 0.3 && this.ch < 0.3) this.placePoles(ph, wM, wR, stride);
   }
   placePoles(ph, wM, wR, stride) {
     const P = this.p, G = P.group, len = this.poles.len;

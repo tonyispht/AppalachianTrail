@@ -1,5 +1,6 @@
 // Real trail data: NPS/ATC centerline, published shelter mileages, and public elevation tiles.
 import META from '../data/trail.json';
+META.shelters = META.shelters.filter((h) => !(h.m > 470.12 && h.m < 471.12));      // The Place, in Damascus, is a hostel on the town street now (src/damascus.js)
 export { META };
 export const MI = 1609.344;
 export const TOTAL_M = META.total * MI;
@@ -51,6 +52,9 @@ export async function loadData(B) {
     a += d[i]; o += d[n + i]; e += d[2 * n + i];
     LAT[i] = a / 1e6; LON[i] = o / 1e6; ELE[i] = e / 10;
   }
+  // Damascus: the mapped line wobbles a few metres either side of the sidewalk it follows; draw it straight down Laurel Avenue
+  { const i0 = Math.round(470.6 * MI / META.step), i1 = Math.round(471.02 * MI / META.step), n = Math.round(40 * (8 / META.step) ** 2); for (const A of [LAT, LON]) for (let k = 0; k < n; k++) { let p = A[i0]; for (let i = i0 + 1; i < i1; i++) { const c = A[i]; A[i] = (p + 2 * c + A[i + 1]) / 4; p = c; } }
+    const j0 = i0 + 4, j1 = i0 + 9; for (const A of [LAT, LON]) { const d = (A[j1] - A[j0]) / (j1 - j0); for (let i = i0 + 1; i < j0; i++) A[i] += (A[j0] - d * (j0 - i) - A[i]) * (i === i0 + 1 ? 0.6 : 1); } }
   NEAR = new Dem(META.near, nh, nd);
   FAR = new Dem(META.far, fh, fd);
 }

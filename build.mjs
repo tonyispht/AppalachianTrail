@@ -3,7 +3,7 @@ import { build } from 'esbuild';
 import { readFileSync, writeFileSync } from 'node:fs';
 const b64 = (f) => readFileSync('data/' + f).toString('base64');
 writeFileSync('data/blobs.js', 'export default ' + JSON.stringify({ path: b64('path.dat'), nearHead: b64('near.bin'), near: b64('near.dat'), farHead: b64('far.bin'), far: b64('far.dat'), people: b64('people.bin') }) + ';\n');
-const out = await build({ entryPoints: ['src/main.js'], bundle: true, minify: true, format: 'iife', write: false, loader: { '.json': 'json' }, legalComments: 'none' });
+const out = await build({ entryPoints: ['src/main.js'], bundle: true, minify: !process.env.DEV, format: 'iife', write: false, loader: { '.json': 'json' }, legalComments: 'none' });
 const js = out.outputFiles[0].text.replaceAll('</script', '<\\/script');
 // a version stamp on every build, shown on the title screen and in the menu
 const d = new Date(), z = (n) => String(n).padStart(2, '0');

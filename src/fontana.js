@@ -15,7 +15,7 @@ const lerp = (a, b, t) => a + (b - a) * t;
 const raw = (x, z) => D.demNear(D.latOf(z), D.lonOf(x));
 
 // nearest segment of a polyline, fast: each 16 m cell remembers the few segments that can be nearest to any point in it
-function finder(q) {
+export function finder(q) {
   const cells = new Map(), S = 16, n = q.length - 1;
   const dist2 = (i, x, z) => { const A = q[i], B = q[i + 1], ux = B.x - A.x, uz = B.z - A.z, t = clamp(((x - A.x) * ux + (z - A.z) * uz) / (ux * ux + uz * uz || 1), 0, 1); hit.t = t; return (A.x + ux * t - x) ** 2 + (A.z + uz * t - z) ** 2; };
   const hit = { i: 0, t: 0, d: 0 };

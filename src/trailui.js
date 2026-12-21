@@ -18,6 +18,8 @@ import { DOGS, petWords } from './dog.js';
 import { PIECES, atPiece } from './pieces.js';
 import { HIKER_PRESETS, presetById } from './presets.js';
 import { track } from './telemetry.js';
+import { town, inDamascus } from './damascus.js';
+import { makeFestival } from './festival.js';
 import { DRINKS, buzzWord, BAR_LINE, PURIST, SHENANDOAH, NO_RUSH_TOWNS, NO_RUSH_TALK, NO_RUSH_HELLO, TENT_SAYINGS } from './townlife.js';
 
 const $ = (id) => document.getElementById(id);
@@ -39,9 +41,10 @@ export function createTrail(G) {
     if (src !== 'end') water.push([m, name, src]);
     prev = m;
   }
-  const points = [...towns, ...water.map(([m, name, src]) => ({ kind: 'water', m, name, src })), ...C.encounters(TOTAL), ...PIECES.map((p) => ({ ...p, pick: 0.2 + 0.6 * (p.m % 1) }))]
+  const points = [...towns, ...water.map(([m, name, src]) => ({ kind: 'water', m, name, src })), ...C.encounters(TOTAL).filter((e) => !inDamascus(e.m)), ...PIECES.map((p) => ({ ...p, pick: 0.2 + 0.6 * (p.m % 1) }))]
     .map((e) => Object.assign(e, { s: (e.kind === 'town' ? SNAP[e.m] ?? e.m : e.m) * MI })).sort((a, b) => a.s - b.s);
-  const roadOnly = ROADS.filter(([m]) => m < 166.3 || m > 167.9).map(([m, name]) => ({ kind: 'road', m, name, s: m * MI }));   // crossings with nothing to do there, but the road is still drawn
+  const roadOnly = ROADS.filter(([m]) => (m < 166.3 || m > 167.9) && !inDamascus(m)).map(([m, name]) => ({ kind: 'road', m, name, s: m * MI }));   // crossings with nothing to do there, but the road is still drawn
+  for (let i = points.length - 1; i >= 0; i--) if (points[i].kind === 'water' && inDamascus(points[i].m)) points.splice(i, 1);
   G.world.keepClear(points.filter((e) => STANDOFF[e.kind]).map((e) => e.s));
 
   const S = () => G.S;
@@ -49,7 +52,8 @@ export function createTrail(G) {
   const dir = () => J.dirOf(S());
   const prog = () => J.progress(S(), mile(), TOTAL);
   const day = () => J.trailDay(S(), mile(), TOTAL);
-  const date = () => J.dateFor(S().start, day());
+  let fest = null;
+  const dateRaw = () => J.dateFor(S().start, day()), date = () => (fest ? fest.date() : dateRaw());
   const temp = (rain = 0) => J.temperature(date(), D.latAt(S().s), D.eleAt(S().s), S().hour, rain);
   const season = () => J.season(date(), D.latAt(S().s), D.eleAt(S().s));
   const sun = () => J.sun(date(), D.latAt(S().s));
@@ -181,7 +185,7 @@ export function createTrail(G) {
       ['Walk on', () => done()]
     ]);
   }
-  function atTown(e) {
+  function atTown(e, direct) {
     const st = S(), T = TOWNS[e.m];
     if (!T) return atTownBasic(e);
     if (st.type === 'fkt') return crewStop(e, T);
@@ -194,10 +198,11 @@ export function createTrail(G) {
     let how = 'trail', ride0 = 0, scn = null, lk = 'hub';
     const rush = NO_RUSH_TOWNS.includes(e.m);
     const look = (k, label) => scn?.focus?.(k, label);
-    note(`Reached the road at ${T.cross}.`);
+    if (!direct) note(`Reached the road at ${T.cross}.`);
 
     /* getting to town */
     function crossing(msg) {
+      if (e.m === 471 && fest.info()?.visit) return fest.menu(msg);
       const fits = T.how === 'trail';
       ask('🛣️ ' + esc(T.cross), `<p><b>${esc(name)}</b> is ${fits ? 'right on the trail' : `${T.to} mile${T.to === 1 ? '' : 's'} from here`} · ${LEVEL[e.level]}.</p>${msg ? `<p class="good">${msg}</p>` : ''}
         <p><small>${esc(T.groc.join(', '))}${T.outfit ? ' · outfitter: ' + esc(T.outfit[0]) : ''}${T.hostels.length ? ' · lodging: ' + esc(T.hostels.map((h) => h[0]).join(', ')) : ''}${T.janet ? ' · 🚐 Miss Janet’s house (trail angel, donations)' : ''}</small></p>`, [
@@ -206,6 +211,7 @@ export function createTrail(G) {
           [`👍 Stick out a thumb (${T.to} mi)`, thumb],
           ...(T.shuttle ? [[`📞 Call a hostel shuttle (${usd(shuttleFee)} round trip)`, () => { if (!pay(shuttleFee)) return crossing('Not enough cash for the shuttle.'); enter('shuttle'); }]] : [])
         ]),
+        ...fest.rows(e),
         ...yellowRow(),
         ['🥾 Stay on the trail', () => done()]
       ]);
@@ -244,7 +250,7 @@ export function createTrail(G) {
       else if (h === 'hitch') { G.passTime(0.1 + T.to / 40); note(`Hitched into ${name}${ride0 ? ` after ${Math.round(ride0)} minutes of waiting` : ''}.`); }
       else if (h === 'shuttle') { G.passTime(0.1 + T.to / 35); note(`A hostel shuttle took me into ${name}.`); }
       else G.passTime(0.1);
-      scn = roads.depotOf(e);
+      scn = e.m === 471 ? town.live : roads.depotOf(e);
       const arrive = () => { G.townScene?.(scn); if (rush) G.noRush?.(scn); hub(h === 'hitch' ? 'A kind driver gave you a lift.' : h === 'shuttle' ? 'The shuttle driver says to call when you are ready.' : ''); };
       if (h === 'walk' && scn?.path?.length > 1) {                // you really walk the road to the door
         $('event').classList.add('hidden'); G.toast('Road walk', `on ${esc(T.cross)} toward ${esc(name)}`, 5);
@@ -269,6 +275,7 @@ export function createTrail(G) {
         ...(rush ? [['☕ No Rush is on the porch', () => noRush()]] : []),
         ['👕 Change clothes', () => G.creator(() => hub(), 'Clothes')],
         ...yellowRow(),
+        ...(e.m === 471 && fest.info() ? [['🎪 Back to Trail Days', () => fest.open()]] : []),
         ['🥾 Back to the trail', () => leaveTown()]
       ]);
     }
@@ -445,7 +452,7 @@ export function createTrail(G) {
       U.fill(st, 99, false);
       done(['Back on the white blazes', how === 'trail' ? '' : `back at ${esc(T.cross)}`]);
     }
-    crossing();
+    if (direct) enter('trail'); else crossing();
   }
   // a quick pit stop for a fastest-known-time runner: the crew meets you at the road
   function crewStop(e, T) {
@@ -558,7 +565,9 @@ export function createTrail(G) {
     return best;
   }
   const roads = makeRoads({ scene, D, groundH, world: G.world, getS: () => S().s, getDir: () => dir(), crossText: (e) => (TOWNS[e.m]?.cross || e.name).replace(/\s*·.*/, ''), hasDepot: (e) => (TOWNS[e.m] ? (TOWNS[e.m].depot ? 'depot' : (TOWNS[e.m].name || e.name)) : null) });
-  const roadPts = [...points.filter((e) => e.kind === 'town'), ...roadOnly].sort((a, b) => a.s - b.s);
+  const roadPts = [...points.filter((e) => e.kind === 'town' && e.m !== 471), ...roadOnly].sort((a, b) => a.s - b.s);
+  const townD = points.find((e) => e.kind === 'town' && e.m === 471);
+  fest = makeFestival({ G, S, ask, done, note, calm, MI, dateRaw, esc, snapshot, hikers: C.HIKERS, shops: () => atTown(townD, true) });
   const tapTown = (ray) => roads.hit(ray), openTown = (e) => { delete S().past[key(e)]; G.setWalking(false); HANDLE.town(e); };
   function fire(e) { if (STANDOFF[e.kind]) S().past[key(e)] = 1; HANDLE[e.kind](e); }
 
@@ -582,7 +591,8 @@ export function createTrail(G) {
   function tick(t, dt) {
     const s = S().s, d = dir();
     roads.tick(dt, roadPts);
-    for (const e of roadPts) { const k = key(e); if (S().past[k] && Math.abs(e.s - s) > 26) delete S().past[k]; }   // walk away and come back (or turn round) and the road stops you again
+    fest.tick();
+    for (const e of [...roadPts, townD]) { const k = key(e); if (S().past[k] && Math.abs(e.s - s) > 26) delete S().past[k]; }   // walk away and come back (or turn round) and the road stops you again
     for (const e of points) {
       if (!STANDOFF[e.kind] || e.kind === 'town' || e.kind === 'piece' || (calm() && SKIP_CALM.has(e.kind))) continue;
       const ahead = (e.s - s) * d;
@@ -682,5 +692,5 @@ export function createTrail(G) {
     sacts = { csv: () => download('AT itinerary.csv', 'text/csv', toCSV(days)), close: closeSheet };
   }
 
-  return { tapTown, openTown, next, fire, tick, refresh, reset, turn, focus, setup, packSheet, logbook, journal, planner, snapshot, note, ahead: ahead2, day, date, temp, season, sun, prog, dir, points, water, ask, done };
+  return { fest, tapTown, openTown, next, fire, tick, refresh, reset, turn, focus, setup, packSheet, logbook, journal, planner, snapshot, note, ahead: ahead2, day, date, temp, season, sun, prog, dir, points, water, ask, done };
 }
