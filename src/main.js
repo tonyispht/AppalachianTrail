@@ -263,7 +263,7 @@ function ensureSites() {
   for (const site of SITES) {
     const ahead = (site.m * D.MI - S.s) * dir(), sp = site.span || 0, want = ahead < 300 + sp && ahead > -130 - sp;
     let o = sites.get(site);
-    if (o && !want) { o.dispose(); sites.delete(site); o = null; }
+    if (o && !want) { o.dispose(); sites.delete(site); o = null; world.update(P.x, P.z, S.s, 1); world.update(P.x, P.z, S.s, 25); world.compose(P.x, P.z); }
     if (!o && want) { sites.set(site, buildSite(scene, world, site)); world.update(P.x, P.z, S.s, 25); world.compose(P.x, P.z); }
     if (ahead <= 45 && ahead > 0 && !S.seen?.[site.m] && !D.META.landmarks.some(([m]) => Math.abs(m - site.m) < 1)) { (S.seen ||= {})[site.m] = 1; toast(site.name, `mile ${site.m.toFixed(1)}`, 7); trail.note(`Reached ${site.name}.`); }
   }
@@ -272,7 +272,7 @@ function ensureShelter() {
   // build the next (or the current) shelter once it is within 350 m
   const sh = shelterAhead(90), d = dir();
   const near = sh && (sh.m * D.MI - S.s) * d < 350;
-  if (active && (!near || active.data !== sh || active.dir !== d)) { active.social?.dispose(); active.dispose(); active = null; }
+  if (active && (!near || active.data !== sh || active.dir !== d)) { active.social?.dispose(); active.dispose(); active = null; world.update(P.x, P.z, S.s, 1); world.update(P.x, P.z, S.s, 25); world.compose(P.x, P.z); }
   if (near && !active) { active = buildShelter(scene, world, sh, d); active.dir = d; world.update(P.x, P.z, S.s, 1); world.update(P.x, P.z, S.s, 25); world.compose(P.x, P.z); }
   if (active && (!active.social || active.social.eve !== isEvening(S.hour)) && Math.abs(S.s - active.s) < 220) { active.social?.dispose(); active.social = makeSocial(scene, active, S.hour, groundH, S.day); }
 }
