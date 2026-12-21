@@ -14,10 +14,11 @@ import { buildShoes } from './shoes.js';
 
 export const FACES = [[0.06, 0.04, 0.9], [0.1, 0.55, 0.35], [0.8, 0.05, 0.15], [0.33, 0.33, 0.34], [0.2, 0.1, 0.7], [0.05, 0.85, 0.1], [0.92, 0.04, 0.04], [0.45, 0.1, 0.45]];
 export function shapeOf(look) {
+  const fx = { ...look.fx, smile: Math.max(-1, Math.min(1, (look.fx?.smile || 0) * 0.75 + 0.4)) };   // 0 is a relaxed, friendly face
   return { sex: look.sex === 'f' ? 0.03 : 0.97, age: look.age ?? 30, muscle: 0.25 + (look.muscle ?? 0.5) * 0.55, size: 0.15 + (look.size ?? 0.5) * 1.4,
     // detail sliders; chest and buttocks are for adult women only
     detail: { bicep: (look.bicep || 0) * 1.6, legs: (look.legs || 0) * 1.4, chest: look.sex === 'f' && (look.age ?? 30) >= 18 ? look.chest || 0 : 0, butt: look.sex === 'f' ? look.butt || 0 : 0 },
-    fx: (look.age ?? 30) >= 18 ? look.fx : Object.fromEntries(Object.entries(look.fx || {}).filter(([k]) => !ADULT_KEYS.includes(k))),
+    fx: (look.age ?? 30) >= 18 ? fx : Object.fromEntries(Object.entries(fx).filter(([k]) => !ADULT_KEYS.includes(k))),
     height: look.cm ? 0.5 : 0.33 + (look.height ?? 0.5) * 0.32, face: FACES[look.face ?? 0] || FACES[0] };
 }
 
@@ -54,6 +55,7 @@ function skinAttrs(geo, D, verts) {
 function shell(D, P, N, val, thick, o = {}) {
   const NB = D.NB, inside = new Uint8Array(NB);
   const grow = o.grow || 0; for (let i = 0; i < NB; i++) inside[i] = val[i] > -grow ? 1 : 0;   // grow: keep a ring past the edge, cut by texture alpha
+  if (o.cut) for (let t = 0; t < D.btri.length; t += 3) { const a = D.btri[t], b = D.btri[t + 1], c = D.btri[t + 2]; if (val[a] > 0 || val[b] > 0 || val[c] > 0) inside[a] = inside[b] = inside[c] = 1; }   // every triangle the edge crosses stays, and the shader trims it
   const Q = new Float32Array(NB * 3), T = new Float32Array(NB);
   // cloth bridges hollows: thicker where the skin curves inward
   const cav = (i) => { let n = 0, x = 0, y = 0, z = 0; for (let k = D.adjStart[i]; k < D.adjStart[i + 1]; k++) { const j = D.adj[k]; for (let q = D.adjStart[j]; q < D.adjStart[j + 1]; q++) { const m = D.adj[q]; x += P[m * 3]; y += P[m * 3 + 1]; z += P[m * 3 + 2]; n++; } } return n ? (x / n - P[i * 3]) * N[i * 3] + (y / n - P[i * 3 + 1]) * N[i * 3 + 1] + (z / n - P[i * 3 + 2]) * N[i * 3 + 2] : 0; };
@@ -78,6 +80,11 @@ function shell(D, P, N, val, thick, o = {}) {
   if (o.drape) drape(D, P, Q, inside, o.drape);
   // folds are added after smoothing, so they survive it
   if (o.fold) for (let i = 0; i < NB; i++) if (inside[i]) { const f = o.fold(i); for (let k = 0; k < 3; k++) Q[i * 3 + k] += N[i * 3 + k] * f; }
+  // near an edge the real skin still shows, so there the cloth must clear it whatever smoothing and drape did
+  if (o.skin) for (let i = 0; i < NB; i++) if (inside[i] && val[i] < 0.09) {
+    const [S, SN] = o.skin, d = (Q[i * 3] - S[i * 3]) * SN[i * 3] + (Q[i * 3 + 1] - S[i * 3 + 1]) * SN[i * 3 + 1] + (Q[i * 3 + 2] - S[i * 3 + 2]) * SN[i * 3 + 2], want = o.clear ? o.clear(i, T[i]) : Math.min(0.006, Math.max(0.0015, T[i] * 0.7));
+    if (d < want) for (let k = 0; k < 3; k++) Q[i * 3 + k] += SN[i * 3 + k] * (want - d);
+  }
   // triangles and render vertices
   const tri = [], rmap = new Map(), verts = [], rverts = [], edges = new Map();
   for (let t = 0; t < D.tri.length; t += 3) {
@@ -98,14 +105,14 @@ function shell(D, P, N, val, thick, o = {}) {
   const geo = new THREE.BufferGeometry();
   geo.setAttribute('position', new THREE.BufferAttribute(pos, 3)); geo.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
   geo.setIndex(tri); geo.computeVertexNormals();
-  if (o.cut) geo.setAttribute('aCut', new THREE.BufferAttribute(Float32Array.from(all, (b) => Math.max(-0.02, val[b])), 1));
+  if (o.cut) geo.setAttribute('aCut', new THREE.BufferAttribute(Float32Array.from(all, (b) => Math.max(-0.08, val[b])), 1));
   // smooth normals across UV seams
   const acc = new Float32Array(NB * 3), nn = geo.attributes.normal.array;
   verts.forEach((b, k) => { for (let c = 0; c < 3; c++) acc[b * 3 + c] += nn[k * 3 + c]; });
   verts.forEach((b, k) => { const l = Math.hypot(acc[b * 3], acc[b * 3 + 1], acc[b * 3 + 2]) || 1; for (let c = 0; c < 3; c++) nn[k * 3 + c] = acc[b * 3 + c] / l; });
   rimV.forEach((b, j) => { const k = verts.length + j, src = firstR.get(b); for (let c = 0; c < 3; c++) nn[k * 3 + c] = nn[src * 3 + c]; });
   skinAttrs(geo, D, all);
-  return { geo, inside };
+  return { geo, inside, Q };
 }
 
 // smooth away the nipples: a band across the chest at their height, fading out at its edges
@@ -186,16 +193,29 @@ function smoothChest(D, P) {
 // cloth hangs from its widest point instead of following every hollow of the body underneath
 function drape(D, P, Q, inside, strength) {
   const F = D.feat, ids = [];
-  for (let i = 0; i < D.NB; i++) if (inside[i] && F.chain[i] === 0 && D.neutral[i * 3 + 1] < F.L.chest.y + 0.05) ids.push(i);
+  for (let i = 0; i < D.NB; i++) if (inside[i] && (F.chain[i] === 0 || F.chain[i] >= 4) && D.neutral[i * 3 + 1] < F.L.chest.y + 0.05) ids.push(i);
+  if (ids.length < 20) return;
   ids.sort((a, b) => Q[b * 3 + 1] - Q[a * 3 + 1]);
   let cz = 0; for (const i of ids) cz += Q[i * 3 + 2]; cz /= ids.length || 1;
-  const BIN = 40, r0 = new Float32Array(BIN), y0 = new Float32Array(BIN);
+  const BIN = 72, STEP = 0.01, y1 = Q[ids[0] * 3 + 1], ylo = Q[ids[ids.length - 1] * 3 + 1], ROWS = Math.max(2, Math.ceil((y1 - ylo) / STEP) + 1), R = new Float32Array(ROWS * BIN);
+  for (let j = 0; j < ROWS; j++) {
+    const y = y1 - j * STEP, pts = ids.filter((i) => Math.abs(Q[i * 3 + 1] - y) < 0.014).map((i) => [Q[i * 3], Q[i * 3 + 2] - cz]).sort((p, q) => p[0] - q[0] || p[1] - q[1]);
+    const half = (L) => { const h = []; for (const p of L) { while (h.length > 1) { const u = h[h.length - 2], v = h[h.length - 1]; if ((v[0] - u[0]) * (p[1] - u[1]) - (v[1] - u[1]) * (p[0] - u[0]) <= 0) h.pop(); else break; } h.push(p); } return h.slice(0, -1); };
+    const H = pts.length > 2 ? half(pts).concat(half(pts.slice().reverse())) : [];
+    for (let b = 0; b < BIN; b++) {
+      const a = b / BIN * 2 * Math.PI, dx = Math.sin(a), dz = Math.cos(a); let r = 0;
+      for (let k = 0; k < H.length; k++) { const p = H[k], q = H[(k + 1) % H.length], ex = q[0] - p[0], ez = q[1] - p[1], det = dx * -ez + dz * ex; if (Math.abs(det) < 1e-9) continue; const t = (p[0] * -ez + p[1] * ex) / det, u = (dx * p[1] - dz * p[0]) / det; if (t > 0 && u >= -1e-6 && u <= 1.000001) r = Math.max(r, t); }
+      R[j * BIN + b] = Math.max(r, j ? R[(j - 1) * BIN + b] - STEP * 0.24 : 0);            // cloth falls nearly straight from what holds it out
+    }
+  }
+  for (let it = 0; it < 2; it++) { const C = R.slice(); for (let j = 1; j < ROWS - 1; j++) for (let b = 0; b < BIN; b++) R[j * BIN + b] = Math.max(C[j * BIN + b] - 0.002, (C[(j - 1) * BIN + b] + C[(j + 1) * BIN + b] + 2 * C[j * BIN + b] + C[j * BIN + (b + 1) % BIN] + C[j * BIN + (b + BIN - 1) % BIN]) / 6); }
+  const w0 = Math.min(1, strength * 1.15);
   for (const i of ids) {
-    const x = Q[i * 3], y = Q[i * 3 + 1], z = Q[i * 3 + 2] - cz, r = Math.hypot(x, z), b = Math.floor((Math.atan2(x, z) / (2 * Math.PI) + 0.5) * BIN) % BIN;
-    let env = 0; for (let d = -1; d <= 1; d++) { const j = (b + d + BIN) % BIN; if (r0[j]) env = Math.max(env, r0[j] - (y0[j] - y) * 0.22); }
-    const want = r + Math.min(0.045, Math.max(0, env - r)) * strength;
-    if (want > r && r > 1e-4) { Q[i * 3] = x * want / r; Q[i * 3 + 2] = cz + z * want / r; }
-    if (want >= r0[b] - (y0[b] - y) * 0.22) { r0[b] = want; y0[b] = y; }
+    const x = Q[i * 3], z = Q[i * 3 + 2] - cz, r = Math.hypot(x, z); if (r < 0.02) continue;
+    const fy = Math.min(ROWS - 1.001, (y1 - Q[i * 3 + 1]) / STEP), j = Math.floor(fy), fb = ((Math.atan2(x, z) / (2 * Math.PI)) + 1) % 1 * BIN, b = Math.floor(fb) % BIN, u = fy - j, v = fb - Math.floor(fb), n = (b + 1) % BIN;
+    const env = (R[j * BIN + b] * (1 - v) + R[j * BIN + n] * v) * (1 - u) + (R[(j + 1) * BIN + b] * (1 - v) + R[(j + 1) * BIN + n] * v) * u;
+    const top = Math.min(1, (y1 - Q[i * 3 + 1]) / 0.06), want = r + Math.max(0, env - r) * w0 * top;
+    if (r > env * 0.45) { Q[i * 3] = x * want / r; Q[i * 3 + 2] = cz + z * want / r; }
   }
   // even out what is left, so nothing small underneath prints through
   const tmp = new Float32Array(D.NB * 3);
@@ -240,7 +260,7 @@ export class Person {
     else if (smoothBra) smoothNormals(D, N, braWeight);
     let Nc = N; if (!smoothBra && !young) { Nc = Float32Array.from(N); smoothNormals(D, Nc, braWeight); }   // what clothes are laid over
     this.P = P; this.D = D;
-    let Pc = P; if (!young && !smoothBra) { Pc = P.slice(); if (look.sex === 'm') smoothChest(D, Pc); else smoothNipples(D, Pc); }   // nothing prints through a jacket
+    let Pc = P; if (!young && !smoothBra) { Pc = P.slice(); smoothNipples(D, Pc); }   // nothing prints through a jacket
     const rig = this.rig = new THREE.Group(); this.group.add(rig);
     // skeleton: every bone starts unrotated at its joint, so poses are plain rotations
     const piv = D.bones.map((b) => pivot(P, b.name, new THREE.Vector3()));
@@ -258,15 +278,16 @@ export class Person {
     const F = D.feat, NP0 = D.neutral;
     const evalRegion = (fn) => { const v = new Float32Array(D.NB); for (let i = 0; i < D.NB; i++) v[i] = fn(NP0[i * 3], NP0[i * 3 + 1], NP0[i * 3 + 2], F.chain[i], F.s[i], F.ang[i]); return v; };
     const texRegion = (fn, margin = 0.006) => (i, T) => fn(T.x[i], T.y[i], T.z[i], T.ch[i], T.s[i], Math.atan2(T.sa[i], T.ca[i])) > -margin;
-    const hide = new Float32Array(D.NB);
+    const hide = new Float32Array(D.NB); let cloth = null;
     const layer = (name, fn, thick, painter, m, o = {}) => {
-      const val = evalRegion(fn), { geo, inside } = shell(D, Pc, Nc, val, thick, o.cut ? { grow: 0.02, rim: false, ...o } : o);
+      const val = evalRegion(fn), { geo, inside, Q } = shell(D, Pc, Nc, val, thick, o.cut ? { grow: 0.02, rim: false, skin: [Pc, Nc], ...o } : o);
       if (!geo.index.count) return null;
+      if (name === 'top') cloth = { Q, inside };
       const keep = texRegion(fn, o.margin);
       if (o.cut) m.side = THREE.DoubleSide;
       const tex = canvasTex(paint(o.res || res, (i, T, out) => { if (!keep(i, T)) return false; painter(i, T, out); }, { alpha: o.alpha }));
       m.map = tex; m.needsUpdate = true;
-      if (!o.see) for (let i = 0; i < D.NB; i++) if (inside[i] && !hide[i]) { let all = true; for (let k = D.adjStart[i]; k < D.adjStart[i + 1]; k++) if (!inside[D.adj[k]] || (o.cut && val[D.adj[k]] <= 0.03)) { all = false; break; } if (all && (!o.cut || val[i] > 0.03) && !(name === 'top' && F.chain[i] === 1 && NP0[i * 3 + 1] > M.neckY - 0.025)) hide[i] = 1; }
+      if (!o.see) for (let i = 0; i < D.NB; i++) if (inside[i] && !hide[i]) { let all = true; for (let k = D.adjStart[i]; k < D.adjStart[i + 1]; k++) if (!inside[D.adj[k]] || (o.cut && val[D.adj[k]] <= 0.012)) { all = false; break; } if (all && (!o.cut || val[i] > 0.012) && !(name === 'top' && F.chain[i] === 1 && NP0[i * 3 + 1] > M.neckY - 0.025)) hide[i] = 1; }
       return addSkinned(geo, m, name);
     };
     const fabric = (kind, rough = 0.85, key = kind, ns = 0.16, cut = true) => mat('standard', { roughness: rough, normalMap: detailMap(kind), normalScale: new THREE.Vector2(ns, ns), side: THREE.DoubleSide }, cut ? cutShader : null, key + (cut ? '-cut' : ''));
@@ -282,8 +303,10 @@ export class Person {
     const bottomThick = (i) => { const c = F.chain[i]; if (bot === 'leggings') return 0.0025; return c >= 4 ? baggy + 0.007 + loose + Math.max(0, F.s[i] - M.knee) * (bot === 'shorts' ? 0 : 0.035) + (bot === 'shorts' ? 0.006 : 0) : 0.006 + loose; };
     const tight = bot === 'leggings';
     const br = W.region('bottom', look, M), long = !tight && bot !== 'shorts' && bot !== 'kilt';
+    const tr = top === 'crop' || bot === 'kilt' ? null : W.region('top', look, M), under = (f) => (tr ? (x, y, z, c, s, a) => Math.min(f(x, y, z, c, s, a), c === 0 || c >= 4 ? 0.028 - tr(x, y, z, 0, 0, a) : 1) : f);
+    if (tr) for (let i = 0; i < D.NB; i++) if (F.chain[i] === 0 || F.chain[i] >= 4) { const x = NP0[i * 3], y = NP0[i * 3 + 1], z = NP0[i * 3 + 2], t = tr(x, y, z, 0, 0, F.ang[i]); if (y < M.waistY && t > -0.04 && br(x, y, z, F.chain[i], F.s[i], F.ang[i]) > 0.03) hide[i] = 1; }   // no skin where shirt and trousers meet
     const over = (i) => long && F.chain[i] >= 4 ? Math.min(1, Math.max(0, (F.s[i] - (shoeTop - 0.11)) / 0.07)) * 0.012 : 0;
-    layer('bottom', long ? (x, y, z, c, s, a) => (c >= 4 ? Math.min(br(x, y, z, c, s, a), shoeTop + 0.068 - s) : br(x, y, z, c, s, a)) : br, (i) => over(i) + bottomThick(i) + (tight || F.chain[i] < 4 ? 0 : (ease - 1) * 0.006), W.bottomPainter(look, M), fabric(tight ? 'knit' : 'twill', 0.9, 'bottom'), { smooth: tight ? 2 : 6, bridge: tight ? 1 : 3, cut: true,
+    layer('bottom', under(long ? (x, y, z, c, s, a) => (c >= 4 ? Math.min(br(x, y, z, c, s, a), shoeTop + 0.068 - s) : br(x, y, z, c, s, a)) : br), (i) => over(i) + bottomThick(i) + (tight || F.chain[i] < 4 ? 0 : (ease - 1) * 0.006), W.bottomPainter(look, M), fabric(tight ? 'knit' : 'twill', 0.9, 'bottom'), { smooth: tight ? 2 : 6, bridge: tight ? 1 : 3, cut: true,
       fold: tight ? null : (i) => W.folds('bottom', F.chain[i], F.s[i], F.ang[i], NP0[i * 3 + 1], M) * (0.6 + ease * 0.4) });
     if (look.gaiters) layer('gaiters', W.region('gaiters', look, M), () => 0.02, W.flatPainter(look.gaiterColor || '#2b2f2c', 0.1, 40), fabric('ripstop', 0.7, 'gaiters'), { smooth: 6, cut: true });
     const topThick = (i) => {
@@ -294,11 +317,12 @@ export class Person {
       return base;
     };
     layer('top', W.region('top', look, M), topThick, W.topPainter(look, M), fabric(top === 'fleece' ? 'fleece' : top === 'shell' ? 'ripstop' : 'knit', top === 'shell' ? 0.62 : 0.92, 'top-' + top), { smooth: 9, bridge: (look.age ?? 30) < 18 ? 0 : 4, cut: true,
+      clear: (i, t) => (F.chain[i] >= 4 || (F.chain[i] === 0 && NP0[i * 3 + 1] < M.waistY) ? t * 0.92 : Math.min(0.006, Math.max(0.0015, t * 0.7))),
       drape: 0.001 + ({ tank: 0, crop: 0, longsleeve: 0.35 }[top] ?? 0.75) * [0.35, 1, 1.25][ease],
       fold: (i) => W.folds('top', F.chain[i], F.s[i], F.ang[i], NP0[i * 3 + 1], M) * (top === 'tank' || top === 'crop' ? 0.3 : 0.6 + ease * 0.4) });
     if (look.bandana) layer('bandana', W.region('bandana', look, M), () => 0.026, W.flatPainter(look.bandana, 0.12, 60), fabric('twill', 0.9, 'bandana'), { smooth: 6, cut: true });
     if (look.gloves) layer('gloves', W.region('gloves', look, M), () => 0.0035, W.flatPainter(look.gloveColor || '#3b3a36', 0.1, 120), fabric('knit', 0.9, 'gloves'), { smooth: 1, cut: true });
-    const strapGeo = buildStraps(D, P, N, M, pack, top, look.sex === 'f' && (look.age ?? 30) >= 18 ? 0.006 + Math.max(0, look.chest || 0) * 0.03 + Math.max(0, (look.size ?? 0.5) - 0.4) * 0.015 : 0);
+    const strapGeo = buildStraps(D, P, N, M, pack, top, look.sex === 'f' && (look.age ?? 30) >= 18 ? 0.006 + Math.max(0, look.chest || 0) * 0.03 + Math.max(0, (look.size ?? 0.5) - 0.4) * 0.015 : 0, cloth);
     if (strapGeo) addSkinned(strapGeo, mat('standard', { color: new THREE.Color(pack.strap || '#24272b'), roughness: 0.85, normalMap: detailMap('mesh'), normalScale: new THREE.Vector2(0.4, 0.4), polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 }, null, 'straps'), 'straps');
     // hair and beard
     const style = look.hair?.style || 'short', hl = look.hair?.len ?? 0.5, hatK = look.hat?.kind && look.hat.kind !== 'none' ? look.hat.kind : null;
@@ -324,7 +348,7 @@ export class Person {
       const hm = fabric(hat === 'beanie' || hat === 'outdoor76' ? 'knit' : 'twill', 0.9, 'hat-' + hat);
       const hairBulk = style === 'bald' || style === 'buzz' ? 0 : Math.max(0.004 + hl * 0.004, hairT * 0.9);
       layer('hat', W.region('hat', look, M), () => (hat === 'beanie' || hat === 'outdoor76' ? 0.009 : 0.005) + hairBulk * (hat === 'headband' ? 1.1 : 0.7), W.hatPainter(look, M), hm, { smooth: 3, cut: true });
-      const brim = hatBrim(look, M, P, this.piv.head, hm.clone());
+      const brim = hatBrim(look, M, P, this.piv.head, hm.clone(), 0.0105 + hairBulk * 0.7);
       if (brim) this.bones.head.add(brim);
     }
     if (look.bottom?.kind === 'kilt') this.bones.hips.add(kiltMesh(look, M, this.piv, mat));
@@ -507,28 +531,30 @@ function specs(eL, eR, mid, half, head, g, grp) {
 }
 
 /* ---------- hat brims ---------- */
-function hatBrim(look, M, P, head, m) {
+function hatBrim(look, M, P, head, m, lift = 0.012) {
   const kind = look.hat.kind; if (kind !== 'cap' && kind !== 'bucket' && kind !== 'cowboy') return null;
   // where the hat's edge runs round this head: angle → radius and height
   const D = people(), F = D.feat, NP0 = D.neutral, sk = M.L.skull, line = W.region('hat', look, M), BIN = 72, rr = new Float32Array(BIN), yy = new Float32Array(BIN), nn = new Float32Array(BIN);
   const eL = point(P, 'eye.L', new THREE.Vector3()), cz = eL.z - 0.075;
-  for (let i = 0; i < D.NB; i++) {
-    if (F.chain[i] !== 1) continue;
-    const v = line(NP0[i * 3], NP0[i * 3 + 1], NP0[i * 3 + 2], 1); if (v < -0.004 || v > 0.004 || Math.abs(NP0[i * 3]) > 0.083) continue;
-    const x = P[i * 3], y = P[i * 3 + 1], z = P[i * 3 + 2] - cz, b = Math.floor(((Math.atan2(x, z) + Math.PI) / (2 * Math.PI)) * BIN) % BIN;
-    rr[b] = Math.max(rr[b], Math.hypot(x, z)); yy[b] += y; nn[b]++;
+  const v = new Float32Array(D.NB).fill(-1); for (let i = 0; i < D.NB; i++) if (F.chain[i] === 1) v[i] = line(NP0[i * 3], NP0[i * 3 + 1], NP0[i * 3 + 2], 1);
+  for (let t = 0; t < D.btri.length; t += 3) for (let e = 0; e < 3; e++) {
+    const p = D.btri[t + e], q = D.btri[t + (e + 1) % 3]; if (F.chain[p] !== 1 || F.chain[q] !== 1 || v[p] > 0 === v[q] > 0) continue;
+    const k = v[p] / (v[p] - v[q]), x = P[p * 3] + (P[q * 3] - P[p * 3]) * k, y = P[p * 3 + 1] + (P[q * 3 + 1] - P[p * 3 + 1]) * k, z = P[p * 3 + 2] + (P[q * 3 + 2] - P[p * 3 + 2]) * k - cz;
+    const b = Math.floor(((Math.atan2(x, z) + Math.PI) / (2 * Math.PI)) * BIN) % BIN; rr[b] = Math.max(rr[b], Math.hypot(x, z)); yy[b] += y; nn[b]++;
   }
   for (let b = 0; b < BIN; b++) if (nn[b]) yy[b] /= nn[b];
-  const at = (a) => { const f = ((a + Math.PI) / (2 * Math.PI)) * BIN; let b = Math.floor(f) % BIN; for (let k = 0; k < BIN && !nn[b]; k++) b = (b + 1) % BIN; return [rr[b] + 0.012, yy[b]]; };
+  for (let b = 0; b < BIN; b++) if (!nn[b]) { let l = 1, r = 1; while (l < BIN && !nn[(b - l + BIN) % BIN]) l++; while (r < BIN && !nn[(b + r) % BIN]) r++; const p = (b - l + BIN) % BIN, q = (b + r) % BIN; rr[b] = (rr[p] * r + rr[q] * l) / (l + r); yy[b] = (yy[p] * r + yy[q] * l) / (l + r); }
+  for (let it = 0; it < 3; it++) for (const A of [rr, yy]) { const C = A.slice(); for (let b = 0; b < BIN; b++) A[b] = (C[(b + BIN - 1) % BIN] + 2 * C[b] + C[(b + 1) % BIN]) / 4; }
+  const at = (a) => { const f = ((a + Math.PI) / (2 * Math.PI)) * BIN - 0.5 + BIN, b = Math.floor(f), u = f - b, p = b % BIN, q = (b + 1) % BIN; return [rr[p] + (rr[q] - rr[p]) * u + lift, yy[p] + (yy[q] - yy[p]) * u]; };
   if (kind === 'cowboy') return cowboyHat(look, at, cz, head);
   const g = new THREE.BufferGeometry(), pos = [], uv = [], idx = [];
   if (kind === 'cap') {
     // a curved peak out over the eyes
     const Wn = 24, H = 8;
     for (let j = 0; j <= H; j++) for (let i = 0; i <= Wn; i++) {
-      const u = i / Wn - 0.5, a = u * 2.05, t = j / H, [r0, y0] = at(a), ext = 0.07 * (1 - Math.pow(Math.abs(u) * 2, 1.8) * 0.9);
+      const u = i / Wn - 0.5, a = u * 1.9, t = j / H, [r0, y0] = at(a), ext = 0.074 * Math.pow(Math.max(0, 1 - Math.pow(Math.abs(u) * 2, 2.6)), 0.6);
       const r = r0 - 0.006 + t * ext * 0.92;
-      pos.push(Math.sin(a) * r - head.x, y0 + 0.003 - t * t * 0.01 - u * u * t * 0.05 - head.y, cz + Math.cos(a) * r - head.z); uv.push(i / Wn, t);
+      pos.push(Math.sin(a) * r - head.x, y0 + 0.003 - t * t * 0.008 - u * u * t * ext - head.y, cz + Math.cos(a) * r - head.z); uv.push(i / Wn, t);
     }
     for (let j = 0; j < H; j++) for (let i = 0; i < Wn; i++) { const a = j * (Wn + 1) + i; idx.push(a, a + 1, a + Wn + 1, a + 1, a + Wn + 2, a + Wn + 1); }
   } else {

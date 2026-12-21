@@ -21,7 +21,7 @@ export const FACE_SLIDERS = {
   'Brows and cheeks': [['browH', 'Brow height'], ['browAngle', 'Brow angle'], ['cheekbones', 'Cheekbones'], ['cheeks', 'Cheeks']],
   'Eyes': [['eyeSize', 'Eye size'], ['eyeSpace', 'Eye spacing'], ['eyeHeight', 'Eye height'], ['eyeTilt', 'Eye tilt'], ['eyeOpen', 'Eye opening'], ['eyeBags', 'Under-eye bags']],
   'Nose': [['noseSize', 'Nose size'], ['noseW', 'Nose width'], ['noseL', 'Nose length'], ['noseOut', 'Nose depth'], ['noseBridge', 'Bridge bump'], ['noseTip', 'Tip up or down'], ['nostrils', 'Nostril flare']],
-  'Mouth': [['mouthW', 'Mouth width'], ['mouthH', 'Mouth height'], ['mouthCorner', 'Mouth corners'], ['lipUpper', 'Upper lip'], ['lipLower', 'Lower lip']],
+  'Mouth': [['smile', 'Smile or frown'], ['mouthW', 'Mouth width'], ['mouthH', 'Mouth height'], ['mouthCorner', 'Mouth corners'], ['lipUpper', 'Upper lip'], ['lipLower', 'Lower lip']],
   'Jaw and chin': [['jawW', 'Jaw width'], ['chinW', 'Chin width'], ['chinH', 'Chin length'], ['chinOut', 'Chin forward'], ['chinCleft', 'Chin cleft']],
   'Ears': [['earSize', 'Ear size'], ['earOut', 'Ears stick out'], ['earLobe', 'Ear lobes']]
 };

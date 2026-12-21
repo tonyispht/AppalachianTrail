@@ -39,7 +39,7 @@ export function region(kind, look, M) {
           if ((top === 'tee' || top === 'tank' || top === 'crop' || top === 'longsleeve') && z > 0) f = Math.min(f, (M.neckY - 0.06 - y) + Math.abs(x) * 0.6);
           return c >= 4 ? Math.min(f, 0.25 - s) : f;
         }
-        if (c === 1) { let f = M.neckY + collar - y; if (z > 0.02) f = Math.min(f, M.neckY + collar - 0.025 - y + Math.abs(x) * 0.5); return f; }
+        if (c === 1) { let f = M.neckY + collar - y; return f - 0.3 * (z - M.L.neck.z); }
         if (sleeve < 0) return -1;
         return sleeve - s;
       };
@@ -62,10 +62,10 @@ export function region(kind, look, M) {
       return (x, y, z, c) => {
         if (c !== 1) return -1;
         const { qx, qy, qz } = headQ(x, y, z, M);
-        const ears = Math.max(0.0835 - Math.abs(qx), qy - 0.012, qz - 0.028);                                // ears stay out
-        if (k === 'headband') return Math.min(qy - (-0.03 + 0.2 * qz), 0.032 + 0.2 * qz - qy, ears);
-        const line = k === 'outdoor76' ? -0.04 + 0.2 * qz : k === 'beanie' ? -0.022 + 0.2 * qz : k === 'bucket' ? -0.012 + 0.22 * qz : -0.006 + 0.28 * qz;
-        return Math.min(qy - line, ears);
+        if (k === 'headband') return Math.min(qy - (-0.012 + 0.2 * qz) - 0.02 * (1 - smooth(0.02, 0.05, Math.abs(qz + 0.005))), 0.04 + 0.2 * qz - qy);
+        // a cap runs level over the ears, up a little at the front and down behind them
+        const line = k === 'outdoor76' ? -0.04 + 0.2 * qz : k === 'beanie' ? -0.022 + 0.2 * qz : k === 'bucket' ? 0.01 + 0.1 * qz : 0.0125 + (qz > 0 ? 0.09 : 0.35) * qz;
+        return qy - line;
       };
     }
     case 'hair': {
@@ -80,8 +80,8 @@ export function region(kind, look, M) {
         const fem = look.sex === 'f' ? 1 : 0;
         let line = 0.03 - 0.008 * (1 - ss(0, 0.45, at)) + recede * (1 - ss(0.2, 0.9, at)) + 0.01 * ss(0.3, 0.75, at);   // an arched forehead line, higher at the corners
         line -= (0.058 + fem * 0.01 + (hs === 'afro' || hs === 'curly' ? 0.02 : 0)) * ss(0.75, 1.3, at);                                               // temples down to the sideburn
-        line += 0.05 * ss(1.3, 1.5, at) * (1 - ss(1.85, 2.1, at));                                     // up and round the ear
-        line -= 0.045 * ss(2.0, 2.9, at);                                                               // down to the nape
+        line += 0.031 * ss(1.25, 1.5, at) * (1 - ss(1.8, 2.05, at));                                     // up and round the ear
+        line -= 0.045 * ss(1.85, 2.6, at);                                                               // down to the nape
         if (at > 1.3 && at < 2.1 && Math.abs(qx) > 0.074 && qy < 0.03) return Math.min(qy - line, 0.074 - Math.abs(qx));   // never over the ear itself
         return qy - line;
       };
@@ -108,7 +108,7 @@ export function folds(part, c, s, ang, y, M) {
   const bump = (d, w) => Math.max(0, 1 - Math.abs(d) / w);
   if (part === 'top') {
     if (c === 2 || c === 3) return Math.sin(s * 95 + Math.sin(ang * 2) * 1.6) * (0.0045 * bump(s - M.elbow, 0.1) + 0.004 * bump(s - M.wrist + 0.05, 0.05) + 0.002 * bump(s - 0.07, 0.07));
-    if (c === 0) return Math.sin(y * 105 + Math.sin(ang * 3) * 2 + Math.sin(y * 31) * 2) * 0.0038 * bump(y - M.waistY, 0.11);
+    if (c === 0) return Math.sin(y * 62 + Math.sin(ang * 3 + 0.7) * 2.6 + Math.sin(ang * 7) * 0.8) * 0.0026 * bump(y - M.waistY, 0.12) * (0.55 + 0.45 * Math.sin(ang * 2 + 1.1));
     return 0;
   }
   if (c >= 4) return Math.sin(s * 80 + Math.sin(ang * 2 + 1) * 1.8) * (0.0042 * bump(s - M.knee, 0.11) + 0.005 * bump(s - M.ankle + 0.07, 0.08) + 0.0028 * bump(s - 0.1, 0.09));
@@ -142,7 +142,7 @@ export function skinPainter(look, M, tattoos) {
     let flush = 0;
     if (c === 1) {
       const ch = Math.min(Math.hypot(Math.abs(x) - 0.042, y - (L.nose.y - 0.005), (z - L.nose.z + 0.04) * 0.7), 1) ;
-      flush += (1 - smooth(0.012, 0.04, ch)) * 0.35;
+      flush += (1 - smooth(0.004, 0.046, ch)) * 0.26;
       flush += (1 - smooth(0.004, 0.02, Math.hypot(x, y - L.nose.y, z - L.nose.z))) * 0.3;
       if (Math.abs(x) > 0.072) flush += 0.25;                                 // ears
     }
@@ -294,9 +294,9 @@ export function topPainter(look, M) {
       // soft edges between panels: the boundary is drawn, not snapped to texels
       let k = (c === 0 || c === 1) ? Math.max(smooth(-0.003, 0.003, y - yoke), smooth(0.003, -0.003, dS - 0.085)) : onArm ? Math.max(smooth(0.003, -0.003, s - 0.085), smooth(-0.003, 0.003, y - yoke)) : 0;
       if (onArm) k = Math.max(k, smooth(M.elbow - 0.033, M.elbow - 0.027, s));
-      if (c === 0 && kind === 'shell') k = Math.max(k, smooth(0.117, 0.123, Math.abs(x)) * smooth(yoke - 0.017, yoke - 0.023, y));
+      if ((c === 0 || c >= 4) && kind === 'shell') k = Math.max(k, smooth(0.117, 0.123, Math.abs(x) + smooth(yoke - 0.09, yoke, y) * 0.02));
       col = mix3(main, acc, k);
-      if (c === 0 || c === 1) seam = Math.max(seam, 1 - smooth(0, 0.0025, Math.abs(y - yoke)));
+      if (c === 0 || c === 1) seam = Math.max(seam, (1 - smooth(0, 0.0022, Math.abs(y - yoke))) * (1 - smooth(0.096, 0.1, Math.abs(x))));
       if (onArm) seam = Math.max(seam, 1 - smooth(0, 0.003, Math.abs(s - (M.elbow - 0.03))));
     }
     if (pat) col = pattern(pat, T, i, main, acc, M);
@@ -312,9 +312,9 @@ export function topPainter(look, M) {
     shade(o, o, 1 + folds('top', c, s, Math.atan2(T.sa[i], T.ca[i]), y, M) * 26);
     // front zip
     const zipTop = kind === 'shell' || kind === 'fleece' ? 1 : 0;
-    if (zipTop && z > 0 && Math.abs(x) < 0.0042 && (c === 0 || c === 1)) {
+    if (zipTop && z > 0 && Math.abs(x) < 0.0042 && (c === 0 || c === 1 || c >= 4)) {
       const teeth = Math.abs(x) < 0.0016 ? (Math.sin(y * 3200) > 0 ? 0.7 : 0.95) : 1;
-      blend(o, zipC, Math.abs(x) < 0.0016 ? 0.7 : 0.35); shade(o, o, teeth);
+      blend(o, Math.abs(x) < 0.0016 ? [28, 28, 31] : mix3(o, [20, 20, 22], 0.5), Math.abs(x) < 0.0016 ? 0.8 : 0.35 * (1 - smooth(0.0028, 0.0042, Math.abs(x)))); shade(o, o, teeth);
     }
     if (kind === 'fleece' && z > 0 && Math.abs(x) > 0.006 && Math.abs(x) < 0.008 && y > M.chestY) shade(o, o, 0.8);
     // chest pocket zip on the left and a small logo on the right
@@ -327,7 +327,7 @@ export function topPainter(look, M) {
     if (c === 0 && Math.abs(Math.abs(x) - 0.15) < 0.002 && y < M.chestY + 0.02 && kind !== 'shell') seam = 0.6;
     if ((c === 2 || c === 3) && Math.abs(T.ca[i] + 1) < 0.004) seam = 0.6;
     // cuffs, collar and hem bands
-    if ((c === 2 || c === 3) && kind !== 'tank') { const sl = kind === 'tee' ? M.elbow * 0.48 : M.wrist - 0.012; if (s > sl - 0.022) shade(o, o, kind === 'fleece' ? 0.8 : 0.86); }
+    if ((c === 2 || c === 3) && kind !== 'tank') { const sl = kind === 'tee' ? M.elbow * 0.48 : M.wrist - 0.012; if (s > sl - 0.022 && Math.abs(x) > L.shoulderL.x + 0.04) shade(o, o, kind === 'fleece' ? 0.8 : 0.86); }
     if (c === 1) shade(o, o, 0.92);
     if (c === 0 && y < M.hemY + 0.018) shade(o, o, 0.88);
     if (seam) shade(o, o, 1 - seam * 0.3);

@@ -27,6 +27,8 @@ def ud(folder, stem, lo='decr', hi='incr'):
 def lr(folder, stem, lo='decr', hi='incr'):
     return (pair(folder, f'{stem}-{lo}'), pair(folder, f'{stem}-{hi}'))
 
+EXP = ('african', 'asian', 'caucasian')      # averaged: expression units come one per head type
+
 SLIDERS = {
     # head and face
     'headW': ud('head', 'head-scale-horiz'), 'headH': ud('head', 'head-scale-vert'), 'headFat': ud('head', 'head-fat'),
@@ -43,6 +45,7 @@ SLIDERS = {
     'noseOut': ud('nose', 'nose-scale-depth'), 'noseBridge': ud('nose', 'nose-hump'), 'noseTip': ud('nose', 'nose-point', 'down', 'up'),
     'nostrils': ud('nose', 'nose-flaring'),
     'mouthW': ud('mouth', 'mouth-scale-horiz'), 'mouthH': ud('mouth', 'mouth-trans', 'down', 'up'), 'mouthCorner': ud('mouth', 'mouth-angles', 'down', 'up'),
+    'smile': ([f'expression/units/{e}/mouth-depression' for e in EXP], [f'expression/units/{e}/mouth-corner-puller' for e in EXP]),
     'lipUpper': ud('mouth', 'mouth-upperlip-volume'), 'lipLower': ud('mouth', 'mouth-lowerlip-volume'),
     'earSize': lr('ears', 'ear-scale'), 'earOut': lr('ears', 'ear-wing'), 'earLobe': lr('ears', 'ear-lobe'),
     # body proportions
@@ -58,7 +61,7 @@ SLIDERS = {
 blobs, head, off = [], {}, 0
 for key, (lo, hi) in SLIDERS.items():
     for sign, files in (('-', lo), ('+', hi)):
-        d = points_of(sum(load(os.path.join(T, f + '.target')) for f in files)).reshape(-1, 3) * SCALE
+        d = points_of(sum(load(os.path.join(T, f + '.target')) for f in files) / (len(EXP) if key == 'smile' else 1)).reshape(-1, 3) * SCALE
         idx = np.nonzero(np.abs(d).max(1) > 2e-4)[0]
         assert len(idx), key + sign
         sc = float(np.abs(d[idx]).max()) / 127          # 8 bits: under 0.2 mm of error on a face slider

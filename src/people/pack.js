@@ -60,10 +60,16 @@ function ribbon(D, P, N, ids, width, thick, lift, out) {
   }
   for (let k = 0; k < n - 1; k++) for (let e = 0; e < 4; e++) { const a = base + k * 4 + e, b = base + k * 4 + (e + 1) % 4, c = a + 4, d = b + 4; out.idx.push(a, c, b, b, c, d); }
 }
-export function buildStraps(D, P, N, M, spec, top, bust = 0) {
+export function buildStraps(D, P, N, M, spec, top, bust = 0, cloth = null) {
   if (!spec || spec.kind === 'none') return null;
   const pr = probe(D), pt = probeTop(D), L = M.L, out = { pos: [], uv: [], idx: [], b: [] };
-  const pad = spec.kind === 'frame' || spec.kind === 'hauler', jacket = top === 'shell' || top === 'fleece' ? 0.032 : top === 'hoody' ? 0.016 : 0.011;
+  const pad = spec.kind === 'frame' || spec.kind === 'hauler', jacket = cloth ? 0.009 : top === 'shell' || top === 'fleece' ? 0.032 : top === 'hoody' ? 0.016 : 0.011;
+  const N0 = N;
+  if (cloth) {                                                        // straps and belt lie on the clothes themselves
+    const S = P.slice(), under = top === 'shell' || top === 'fleece' ? 0.016 : 0.009; bust = 0;
+    for (let i = 0; i < D.NB; i++) for (let c = 0; c < 3; c++) S[i * 3 + c] = cloth.inside[i] ? cloth.Q[i * 3 + c] : P[i * 3 + c] + N[i * 3 + c] * under;
+    P = S;
+  }
   const yTop = M.neckY - 0.055, yS = M.chestY + 0.035, yHip = L.hips.y + 0.055, kid = 1;
   for (const s of [1, -1]) {
     const ids = [], xc = (y) => s * (0.07 + Math.max(0, yTop - y) * 0.22);
@@ -78,8 +84,14 @@ export function buildStraps(D, P, N, M, spec, top, bust = 0) {
   const st = []; for (let x = -0.08; x <= 0.08; x += 0.01) st.push(pr(x, yS, 1));
   ribbon(D, P, N, st.filter((i) => i >= 0), 0.016, 0.004, () => jacket + 0.026 + bust, out);
   // hip belt: padded wings round the sides, thin webbing and a buckle at the front
-  const hb = []; for (let a = -1.9; a <= 1.9; a += 0.08) { const x = Math.sin(a) * 0.16, i = pr(x, yHip, Math.cos(a) > 0 ? 1 : -1); hb.push(i); }
-  ribbon(D, P, N, hb.filter((i, k) => i >= 0 && hb.indexOf(i) === k), (u) => pad ? 0.025 + 0.06 * Math.max(0, Math.abs(u - 0.5) * 2 - 0.35) : 0.025, pad ? 0.012 : 0.004, () => jacket + 0.01, out);
+  let hb = [];
+  if (cloth) {                                                        // the outermost point of the clothes in every direction round the hips
+    const ring = [], NP = D.neutral; let cz = 0;
+    for (let i = 0; i < D.NB; i++) if (D.feat.chain[i] === 0 && Math.abs(NP[i * 3 + 1] - yHip) < 0.014) { ring.push(i); cz += P[i * 3 + 2]; } cz /= ring.length || 1;
+    let my = 0; for (const i of ring) my += P[i * 3 + 1]; my /= ring.length || 1;
+    for (let a = -2.3; a <= 2.3; a += 0.11) { let best = -1, br = 0; for (const i of ring) { const d = Math.abs(Math.atan2(P[i * 3], P[i * 3 + 2] - cz) - a), r = Math.hypot(P[i * 3], P[i * 3 + 2] - cz); if (d < 0.1 && r > br) { br = r; best = i; } } if (best >= 0 && !hb.includes(best)) { hb.push(best); P[best * 3 + 1] = my; const r = Math.hypot(P[best * 3], P[best * 3 + 2] - cz); N = N === N0 ? N0.slice() : N; N[best * 3] = P[best * 3] / r; N[best * 3 + 1] = 0; N[best * 3 + 2] = (P[best * 3 + 2] - cz) / r; } }
+  } else for (let a = -1.9; a <= 1.9; a += 0.08) { const x = Math.sin(a) * 0.16, i = pr(x, yHip, Math.cos(a) > 0 ? 1 : -1); hb.push(i); }
+  ribbon(D, P, N, hb.filter((i, k) => i >= 0 && hb.indexOf(i) === k), (u) => pad ? 0.025 + 0.06 * Math.max(0, Math.abs(u - 0.5) * 2 - 0.35) : 0.025, pad ? 0.012 : 0.004, () => jacket + (cloth ? pad ? 0.018 : 0.008 : 0.01), out);
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(out.pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(out.uv, 2)); g.setIndex(out.idx); g.computeVertexNormals();
   const si = new Uint16Array(out.b.length * 4), sw = new Float32Array(out.b.length * 4);
