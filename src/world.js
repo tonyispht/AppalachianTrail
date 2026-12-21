@@ -98,7 +98,12 @@ const uHole = { value: new THREE.Vector4() }, uHoleB = { value: new THREE.Vector
 export function makeMaterials(T) {
   const wind = (sh, amt) => {
     // a prevailing wind with gust fronts that sweep across the forest: whole bands of trees lean together, then ease back
-    sh.vertexShader = 'uniform float uTime, uWind; uniform vec2 uWindDir;\n' + sh.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
+    sh.vertexShader = 'uniform float uTime, uWind; uniform vec2 uWindDir; varying vec3 vRest;\n' + sh.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
+      // the leaf's position before the wind moves it: the seasonal leaf-fall and snow patterns hash this, so they stay put while the foliage sways
+      vRest = (modelMatrix*vec4(position,1.0)).xyz;
+      #ifdef USE_INSTANCING
+        vRest = (modelMatrix*(instanceMatrix*vec4(position,1.0))).xyz;
+      #endif
       vec3 ip = vec3(0.0);
       #ifdef USE_INSTANCING
         ip = instanceMatrix[3].xyz;
@@ -119,7 +124,7 @@ export function makeMaterials(T) {
     map, vertexColors: true, side: THREE.DoubleSide, alphaTest: 0.42, roughness: 0.78, metalness: 0, alphaToCoverage: true
   }), 'leaf' + amt + glow + season, (sh) => {
     wind(sh, amt);
-    sh.fragmentShader = sh.fragmentShader
+    sh.fragmentShader = 'varying vec3 vRest;\n' + sh.fragmentShader
       .replace('#include <alphatest_fragment>', `
         { vec2 tc = vMapUv*vec2(textureSize(map,0)); vec2 dx=dFdx(tc), dy=dFdy(tc);
           diffuseColor.a *= 1.0 + max(0.0, 0.5*log2(max(dot(dx,dx),dot(dy,dy))))*0.3; }
@@ -127,20 +132,20 @@ export function makeMaterials(T) {
       .replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\n normal *= faceDirection;')
       .replace('#include <color_fragment>', `#include <color_fragment>
         { float l = dot(diffuseColor.rgb, vec3(0.3,0.59,0.11));
-          float v = sin(vW.x*0.37)*sin(vW.z*0.41+vW.y*0.23);
+          float v = sin(vRest.x*0.37)*sin(vRest.z*0.41+vRest.y*0.23);
           diffuseColor.rgb = mix(vec3(l), diffuseColor.rgb, 0.84) * vec3(1.03+0.13*v, 1.0, 0.86-0.07*v);
           ${season === 'laurel' ? `if (uBloom < 0.5 && diffuseColor.r > diffuseColor.g*0.93) diffuseColor.rgb = l*vec3(0.32,0.55,0.2);` : ''}
-          ${season === 'broad' || season === 'keep' ? `float h = fract(sin(dot(floor(vW.xz*0.34), vec2(41.3,289.1)))*43758.5);
+          ${season === 'broad' || season === 'keep' ? `float h = fract(sin(dot(floor(vRest.xz*0.34), vec2(41.3,289.1)))*43758.5);
           vec3 fallC = h < 0.3 ? vec3(2.9,0.55,0.25) : h < 0.55 ? vec3(2.7,1.35,0.2) : h < 0.8 ? vec3(2.3,1.9,0.3) : vec3(1.3,0.8,0.45);
           diffuseColor.rgb = mix(diffuseColor.rgb, vec3(l)*fallC, uFall*(h < 0.92 ? 0.95 : 0.2));
           diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb*vec3(1.25,1.35,0.8), uFresh);
           diffuseColor.rgb = mix(diffuseColor.rgb, vec3(l)*vec3(1.35,0.85,0.45), uBare);
-          vec3 bn = floor(vW*1.6);
+          vec3 bn = floor(vRest*1.6);
           if (uBare > 0.01 && fract(sin(dot(bn, vec3(12.99,78.23,37.71)))*43758.5) < uBare*${season === 'keep' ? '0.75' : '1.001'}) discard;` : ''}
           ${season === 'ground' ? `diffuseColor.rgb = mix(diffuseColor.rgb, vec3(l)*vec3(0.95,0.85,0.42), max(uBare*0.85, uFall*0.55));
-          if (uBare > 0.01 && fract(sin(dot(floor(vW.xz*1.4), vec2(39.34,11.13)))*43758.5) < uBare*0.6) discard;
-          if (uSnow > 0.01 && fract(sin(dot(floor(vW.xz*3.0), vec2(12.99,78.23)))*43758.5) < uSnow*0.85) discard;` : ''}
-          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.6,0.66,0.74), uSnow*0.45*smoothstep(0.1,0.6,sin(vW.x*3.1+vW.y*5.0)*sin(vW.z*2.7)+0.4)); }`)
+          if (uBare > 0.01 && fract(sin(dot(floor(vRest.xz*1.4), vec2(39.34,11.13)))*43758.5) < uBare*0.6) discard;
+          if (uSnow > 0.01 && fract(sin(dot(floor(vRest.xz*3.0), vec2(12.99,78.23)))*43758.5) < uSnow*0.85) discard;` : ''}
+          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.6,0.66,0.74), uSnow*0.45*smoothstep(0.1,0.6,sin(vRest.x*3.1+vRest.y*5.0)*sin(vRest.z*2.7)+0.4)); }`)
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
         { vec3 sv = normalize((viewMatrix*vec4(uSunDir,0.0)).xyz);
           float back = pow(max(dot(-normalize(vViewPosition), sv),0.0),3.0);
