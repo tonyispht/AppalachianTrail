@@ -398,6 +398,8 @@ export function buildDamascus(c) {
     // parade clock: Saturday, 2 pm
     if (!parade.on && !parade.done && f.day === 2 && hr >= 14 && hr < 16) start(uOf(Math.min(600, clamp(env.camera ? loc(env.camera.position.x, env.camera.position.z).t : 200, 60, 420) + 90)));
     if (f.day !== 2 && !parade.on) parade.done = false;
+    // the clock waits at 3 pm for the tail to reach the park, unless you moved on: evening at Tent City, a long show, or the next day ends the parade
+    if (parade.on && (f.day !== 2 || hr > 15.3)) { parade.on = false; parade.done = f.day === 2; }
     if (parade.on) { parade.head += parade.v * dt; if (hr > 15) env.setHour(15); if (parade.head - parade.len > UL + 4) { parade.on = false; parade.done = true; env.setHour(15.2); env.onParadeEnd?.(); } }
     const busy = hr >= 8 && hr < 22.5 ? 1 : hr >= 6.5 && hr < 24 ? 0.45 : 0.06, music = hr >= 12.5 && hr < 22, fire = night > 0.25 && hr > 12, soon = f.day === 2 && !parade.done && hr > 13.2 && hr < 16, tail = parade.head - parade.len;
     for (let i = 0; i < agents.length; i++) {
