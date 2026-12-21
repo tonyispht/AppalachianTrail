@@ -29,7 +29,7 @@ import { loadPeople } from './people/body.js';
 import { Person } from './people/person.js';
 import { packFromGear } from './people/pack.js';
 import { defaultLook } from './people/looks.js';
-import { makePassers, GREETINGS } from './people/crowd.js';
+import { makePassers, GREETINGS, HYPNO_LINES } from './people/crowd.js';
 import { openCreator } from './people/creator.js';
 import B from '../data/blobs.js';
 import { countVisit, ownerChip } from './visits.js';
@@ -58,11 +58,11 @@ const fresh = () => ({ s: 0, hiked: 0, walkSec: 0, hikerSec: 0, restSec: 0, up: 
 let S = fresh(), started = false, townScene = null, townWalk = null;
 const tcam = { zoom: 1, px: 0, pz: 0 };                       // free camera outside a shop: zoom and pan
 const inTown = () => !!townScene && mode !== 'hike' && !townWalk && !bathSpot;
-const cfg = { pace: 1, hs: 1, autoQ: true, quality: matchMedia('(pointer: coarse)').matches ? 'med' : 'high', weather: 'auto', dayLen: 24, hpd: 8, view: 'third', camDist: 2.7, cine: 1 };
+const cfg = { pace: 1, hs: 1, autoQ: true, quality: matchMedia('(pointer: coarse)').matches ? 'med' : 'high', weather: 'auto', dayLen: 24, hpd: 8, view: 'third', camDist: 2.7, cine: 0, cineV: 2 };
 let hadQuality = false;
 try {
   const v = JSON.parse(localStorage.getItem('at-hike-v1'));
-  if (v) { S = Object.assign(fresh(), v.S); Object.assign(cfg, v.cfg); hadQuality = !!v.cfg?.quality; }
+  if (v) { S = Object.assign(fresh(), v.S); Object.assign(cfg, v.cfg); if ((v.cfg?.cineV || 0) < 2) cfg.cine = 0;   /* cinematic camera is now off by default, including for existing saves (they can turn it back on in the menu) */ hadQuality = !!v.cfg?.quality; }
 } catch {}
 Gear.ensure(S);
 if (!PACES.some((p) => p[0] === cfg.pace)) cfg.pace = cfg.pace > 4 ? 4 : 2;
@@ -1623,7 +1623,7 @@ function step(dt) {
     if (active && (mode === 'arrive' || mode === 'camp')) { const w = active.fire.getWorldPosition(new THREE.Vector3()); anchor = { x: w.x + 1.3, z: w.z + 0.6 }; }
     dog.tick(dt, { x: P.x, z: P.z, hx, hz, moving: walking && mode === 'hike', speed: curSpeed }, anchor, mode !== 'title' && !S.dogOut);
   }
-  if (passers && mode !== 'title' && mode !== 'camp') passers.tick(dt, { s: S.s, d: dir(), pace: cfg.pace, busy: mode !== 'hike' }, () => { if (toastT <= 0) toast(GREETINGS[Math.floor(Math.random() * GREETINGS.length)], 'a hiker passes', 3); });
+  if (passers && mode !== 'title' && mode !== 'camp') passers.tick(dt, { s: S.s, d: dir(), pace: cfg.pace, busy: mode !== 'hike' }, () => { if (toastT <= 0) toast(Math.random() < 0.12 ? HYPNO_LINES[Math.floor(Math.random() * HYPNO_LINES.length)] : GREETINGS[Math.floor(Math.random() * GREETINGS.length)], 'a hiker passes', 4); });
   if (window.__shot && (active || window.__shot.site)) { const sv = window.__shot, Gb = sv.site ? [...sites.values()].find((o) => o.site.kind === sv.site)?.G : active.G; if (Gb) { const e = Gb.localToWorld(new THREE.Vector3(sv.eye[0], 0, sv.eye[2])), a = Gb.localToWorld(new THREE.Vector3(sv.at[0], 0, sv.at[2])); if (sv.site) { e.y = groundH(e.x, e.z) + sv.eye[1]; a.y = groundH(a.x, a.z) + sv.at[1]; } else { e.y = Gb.localToWorld(new THREE.Vector3(0, sv.eye[1], 0)).y; a.y = Gb.localToWorld(new THREE.Vector3(0, sv.at[1], 0)).y; } camera.position.copy(e); camera.lookAt(a); } }   // test-only camera
   if (fall) fallTick(dt);
   if (rescue) rescueTick(dt);

@@ -362,7 +362,7 @@ export function buildShelter(scene, W, sh, dir = 1) {   // dir: -1 when hiking s
     dispose(sc_) {
       scene.remove(G, post);
       G.traverse((o) => { if (o.geometry) o.geometry.dispose(); });
-      const i = pads.findIndex((q) => q.x === cx && q.z === cz); if (i >= 0) pads.splice(i, 1);
+      const i = pads.findIndex((q) => q.x === cx && q.z === cz); if (i >= 0) { pads.splice(i, 1); W.reset(); }   // keep the terrain mesh in step with groundH
     }
   };
 }

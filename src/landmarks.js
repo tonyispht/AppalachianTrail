@@ -509,6 +509,7 @@ export function buildSite(scene, W, site) {
       for (const f of ctx.cleanup) { try { f(); } catch (e) {} }
       scene.remove(G); G.traverse((o) => { if (o.geometry) o.geometry.dispose(); });
       for (const q of mine) { const i = pads.indexOf(q); if (i >= 0) pads.splice(i, 1); }
+      if (mine.length) W.reset();                 // the ground shape changed back: rebuild the terrain so it matches groundH
     }
   };
 }
