@@ -1,0 +1,123 @@
+// Appalachian Trail game server (Cloudflare Worker "appalachian-trail", separate from the AI Showcase worker).
+//  POST /track   reads a public Garmin MapShare feed (or finds the feed ID on a SPOT share page) for the player's own browser. Only those two sites can be
+//                asked for, nothing is stored, and a MapShare password is passed on and forgotten.
+//  GET  /room    WebSocket: players on the trail see each other. No free chat, only emotes. Names are filtered.
+//  /log          the registers at the shelters, signed by players. Filtered, rate limited, reportable; the owner can delete.
+import { DurableObject } from 'cloudflare:workers';
+
+const ORIGINS = /^https:\/\/tonyispht\.github\.io$|^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/;
+const cors = (o) => ({ 'Access-Control-Allow-Origin': ORIGINS.test(o || '') ? o : 'https://tonyispht.github.io', 'Access-Control-Allow-Headers': 'content-type, authorization', 'Access-Control-Allow-Methods': 'GET, POST, DELETE, OPTIONS', Vary: 'Origin' });
+const json = (v, o, status = 200) => new Response(JSON.stringify(v), { status, headers: { 'content-type': 'application/json', 'cache-control': 'no-store', ...cors(o) } });
+
+/* ---------- names and entries ---------- */
+const BAD = ['fuck', 'shit', 'cunt', 'nigg', 'faggot', 'fag', 'bitch', 'whore', 'slut', 'rape', 'rapist', 'nazi', 'hitler', 'penis', 'vagina', 'dick', 'cock', 'pussy', 'porn', 'asshole', 'bastard', 'retard', 'kike', 'spic', 'chink', 'tranny', 'molest', 'pedo', 'cum', 'jizz', 'dildo', 'kkk', 'killyourself', 'kys', 'suicide'];
+const FINE = /cockatoo|peacock|hancock|dickens|dickey|grape|drape|scrape|cucumber|document|circumference|scunthorpe|spice|spicy|cocktail|shitake|therapist|raccoon|moby/g;
+const plain = (t) => String(t).toLowerCase().normalize('NFKD').replace(/[\u0300-\u036f]/g, '');
+export function rude(t) {
+  const a = plain(t).replace(FINE, ' '), leet = a.replace(/[@4]/g, 'a').replace(/3/g, 'e').replace(/[1!|]/g, 'i').replace(/0/g, 'o').replace(/[$5]/g, 's').replace(/7/g, 't');
+  const words = leet.split(/[^a-z]+/), run = leet.replace(/[^a-z]/g, ''), short = new Set(['cum', 'kys', 'kkk', 'fag', 'spic', 'rape', 'dick', 'cock', 'pedo', 'kike']);
+  return BAD.some((b) => (short.has(b) ? words.some((w) => w === b || w === b + 's' || w === b + 'e' + 'd') : run.includes(b)));
+}
+const cleanName = (n) => { const t = String(n || '').replace(/[\u0000-\u001f<>]/g, '').trim().slice(0, 24); return !t || rude(t) || /https?:|www\.|\.com|@/i.test(t) ? 'Hiker' : t; };
+export function badEntry(t) { return rude(t) ? 'Keep it friendly: that entry has a word the register will not take.' : /https?:|www\.|\.(com|net|org|io|gg|tv)\b|@\w/i.test(t) ? 'No links or handles in the register, please.' : t.replace(/\D/g, '').length >= 7 ? 'No phone numbers in the register, please.' : null; }
+
+const lastHit = new Map();                                // a light per-address brake; good enough inside one isolate
+function tooFast(key, n, ms) { const now = Date.now(), a = (lastHit.get(key) || []).filter((t) => now - t < ms); a.push(now); lastHit.set(key, a); if (lastHit.size > 4000) lastHit.clear(); return a.length > n; }
+
+async function track(req, origin) {
+  let q; try { q = JSON.parse((await req.text()).slice(0, 2000)); } catch { return json({ error: 'bad request' }, origin, 400); }
+  const ask = (url, headers = {}) => fetch(url, { headers: { 'User-Agent': 'AppalachianTrailGame/1.0 (+https://github.com/tonyispht/AppalachianTrail)', ...headers }, redirect: 'manual', signal: AbortSignal.timeout(15000) });
+  try {
+    if (q.kind === 'garmin' && /^[A-Za-z0-9_.-]{1,60}$/.test(q.id || '')) {
+      const host = { eur: 'eur-share.inreach.garmin.com', aus: 'aus-share.inreach.garmin.com' }[q.region] || 'share.garmin.com', days = Math.min(30, Math.max(0, +q.days || 0));
+      const url = `https://${host}/Feed/Share/${encodeURIComponent(q.id)}${days ? `?d1=${new Date(Date.now() - days * 864e5).toISOString().slice(0, 16)}z` : ''}`;
+      const pass = typeof q.pass === 'string' && q.pass ? { Authorization: 'Basic ' + btoa(unescape(encodeURIComponent(':' + q.pass.slice(0, 80)))) } : {};
+      const r = await ask(url, pass); if (r.status === 401 || r.status === 403) return json({ error: 'password' }, origin); if (!r.ok) return json({ error: 'garmin', status: r.status }, origin);
+      const t = await r.text(); if (!t.includes('<kml')) return json({ error: 'notfound' }, origin); return json({ kml: t.slice(0, 4e6) }, origin);
+    }
+    if (q.kind === 'spotpage' && /^[A-Za-z0-9_-]{2,40}$/.test(q.id || '')) {
+      const r = await ask(`https://maps.findmespot.com/s/${q.id}`), t = r.ok ? (await r.text()).slice(0, 2e6) : '', m = t.match(/\b0[A-Za-z0-9]{32}\b/); return json(m ? { feed: m[0] } : { error: 'nofeed' }, origin);
+    }
+  } catch { return json({ error: 'unreachable' }, origin); }
+  return json({ error: 'bad request' }, origin, 400);
+}
+
+// The owner key is the one the AI Showcase worker already checks; this worker never learns or stores it.
+async function isOwner(req) { const a = req.headers.get('Authorization') || ''; if (!/^Bearer .{6,200}$/.test(a)) return false; try { const r = await fetch('https://ai-showcase-api.tonyispht.workers.dev/api/admin/pulse?site=appalachian', { headers: { Authorization: a } }); return r.status === 200; } catch { return false; } }
+
+export default {
+  async fetch(req, env) {
+    const u = new URL(req.url), o = req.headers.get('Origin') || '', ip = req.headers.get('CF-Connecting-IP') || '';
+    if (req.method === 'OPTIONS') return new Response(null, { headers: cors(o) });
+    if (u.pathname === '/health') return json({ ok: true }, o);
+    if (!ORIGINS.test(o)) return json({ error: 'origin' }, o, 403);
+    if (u.pathname === '/track' && req.method === 'POST') return tooFast('t' + ip, 20, 60000) ? json({ error: 'slow' }, o, 429) : track(req, o);
+    if (u.pathname === '/room') { if (req.headers.get('Upgrade') !== 'websocket') return json({ error: 'websocket' }, o, 426); if (tooFast('r' + ip, 20, 60000)) return json({ error: 'slow' }, o, 429); return env.TRAIL.getByName('trail').fetch(req); }
+    if (u.pathname === '/log') {
+      const log = env.TRAIL.getByName('log');
+      if (req.method === 'GET') { const m = parseFloat(u.searchParams.get('m')); return Number.isFinite(m) ? json({ entries: await log.entries(m) }, o) : u.searchParams.get('all') && (await isOwner(req)) ? json({ entries: await log.recent() }, o) : json({ error: 'bad request' }, o, 400); }
+      if (tooFast('l' + ip, 12, 60000)) return json({ error: 'slow' }, o, 429);
+      let b; try { b = JSON.parse((await req.text()).slice(0, 1500)); } catch { return json({ error: 'bad request' }, o, 400); }
+      if (req.method === 'DELETE') return (await isOwner(req)) ? json(await log.wipe(+b.id), o) : json({ error: 'owner only' }, o, 403);
+      if (b.report) return json(await log.report(+b.report, String(b.who || '').slice(0, 64)), o);
+      const text = String(b.text || '').replace(/[\u0000-\u001f<>]/g, ' ').trim().slice(0, 140), m = +b.m; if (!text || !Number.isFinite(m) || m < 0 || m > 2300) return json({ error: 'bad request' }, o, 400);
+      const no = badEntry(text); return no ? json({ error: no }, o) : json(await log.sign(Math.round(m * 10) / 10, cleanName(b.name), text, String(b.who || '').slice(0, 64), ip), o);
+    }
+    return json({ error: 'not found' }, o, 404);
+  }
+};
+
+const NEAR = 1600, MAX = 250;                             // metres of trail within which players see each other; players at once
+export class TrailRoom extends DurableObject {
+  constructor(ctx, env) {
+    super(ctx, env);
+    ctx.blockConcurrencyWhile(async () => { ctx.storage.sql.exec(`CREATE TABLE IF NOT EXISTS looks (id TEXT PRIMARY KEY, look TEXT NOT NULL); CREATE TABLE IF NOT EXISTS log (id INTEGER PRIMARY KEY AUTOINCREMENT, m REAL NOT NULL, name TEXT NOT NULL, text TEXT NOT NULL, who TEXT NOT NULL, at INTEGER NOT NULL, reports INTEGER NOT NULL DEFAULT 0); CREATE INDEX IF NOT EXISTS log_m ON log (m, id); CREATE TABLE IF NOT EXISTS reported (id INTEGER, who TEXT, PRIMARY KEY (id, who));`); });
+  }
+
+  /* ---- registers ---- */
+  entries(m) { return this.ctx.storage.sql.exec('SELECT id, name, text, at FROM log WHERE m = ? AND reports < 2 ORDER BY id DESC LIMIT 30', Math.round(m * 10) / 10).toArray(); }
+  recent() { return this.ctx.storage.sql.exec('SELECT id, m, name, text, at, reports FROM log ORDER BY id DESC LIMIT 200').toArray(); }
+  async sign(m, name, text, who, ip) {
+    if (who.length < 16) return { error: 'bad request' }; const h = [...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode('at-log|' + who)))].slice(0, 10).map((x) => x.toString(16).padStart(2, '0')).join(''), day = Date.now() - 864e5, q = this.ctx.storage.sql;
+    if (q.exec('SELECT COUNT(*) n FROM log WHERE who = ? AND at > ?', h, day).one().n >= 15) return { error: 'That is a lot of ink for one day. Try again tomorrow.' };
+    if (q.exec('SELECT COUNT(*) n FROM log WHERE who = ? AND m = ? AND at > ?', h, m, day).one().n >= 2) return { error: 'You already signed this one today.' };
+    q.exec('INSERT INTO log (m, name, text, who, at) VALUES (?, ?, ?, ?, ?)', m, name, text, h, Date.now()); q.exec('DELETE FROM log WHERE m = ? AND id NOT IN (SELECT id FROM log WHERE m = ? ORDER BY id DESC LIMIT 200)', m, m); return { ok: true };
+  }
+  report(id, who) { if (!Number.isInteger(id) || who.length < 16) return { error: 'bad request' }; const q = this.ctx.storage.sql; if (q.exec('SELECT 1 FROM reported WHERE id = ? AND who = ?', id, who).toArray().length) return { ok: true }; q.exec('INSERT INTO reported VALUES (?, ?)', id, who); q.exec('UPDATE log SET reports = reports + 1 WHERE id = ?', id); return { ok: true }; }
+  wipe(id) { if (Number.isInteger(id)) this.ctx.storage.sql.exec('DELETE FROM log WHERE id = ?', id); return { ok: true }; }
+
+  /* ---- players ---- */
+  async fetch(req) {
+    const all = this.ctx.getWebSockets(), ip = req.headers.get('CF-Connecting-IP') || ''; if (all.length >= MAX) return new Response('full', { status: 503 });
+    if (all.filter((w) => this.at(w)?.ip === ip).length >= 6) return new Response('too many', { status: 429 });
+    const [client, server] = Object.values(new WebSocketPair()); this.ctx.acceptWebSocket(server); this.keep(server, { id: crypto.randomUUID().slice(0, 8), ip, n: '', s: 0, d: 1, v: 0, st: 0, g: '', r: 0, c: 0, w: 0 }); return new Response(null, { status: 101, webSocket: client });
+  }
+  at(ws) { try { return ws.deserializeAttachment(); } catch { return null; } }
+  keep(ws, a) { ws.serializeAttachment(a); }
+  send(ws, m) { try { ws.send(JSON.stringify(m)); } catch { /* gone */ } }
+  others(ws, me, all) { const r = []; for (const w of this.ctx.getWebSockets()) { if (w === ws) continue; const a = this.at(w); if (a?.n && (all || Math.abs(a.s - me.s) < NEAR || (me.g && a.g === me.g))) r.push([w, a]); } return r; }
+  pub(a, me) { return [a.id, a.n, Math.round(a.s), a.d, a.v, a.st, me.g && a.g === me.g ? 1 : 0]; }
+  webSocketMessage(ws, raw) {
+    if (typeof raw !== 'string' || raw.length > 9000) return; const me = this.at(ws); if (!me) return; const now = Date.now();
+    if (now - me.w > 10000) { me.w = now; me.c = 0; } if (++me.c > 30) { if (me.c > 90) ws.close(1008, 'too fast'); else this.keep(ws, me); return; }        // at most 30 messages in 10 s
+    let m; try { m = JSON.parse(raw); } catch { return; } const num = (v, a, b) => (Number.isFinite(+v) ? Math.min(b, Math.max(a, +v)) : a);
+    const code = (g) => (/^[A-Z0-9]{4,8}$/.test(String(g || '')) ? String(g) : '');
+    if (m.t === 'hi') {
+      me.n = cleanName(m.name); me.s = num(m.s, 0, 4e6); me.d = +m.d < 0 ? -1 : 1; me.g = code(m.g); me.r = now; const look = JSON.stringify(m.look || {}); if (look.length < 8000) this.ctx.storage.sql.exec('INSERT OR REPLACE INTO looks VALUES (?, ?)', me.id, look);
+      this.keep(ws, me); this.send(ws, { t: 'w', id: me.id, name: me.n }); this.roster(ws, me); for (const [w, a] of this.others(ws, me)) this.send(w, { t: 'p', p: [this.pub(me, a)] }); return;
+    }
+    if (!me.n) return;
+    if (m.t === 'p') {
+      me.s = num(m.s, 0, 4e6); me.d = +m.d < 0 ? -1 : 1; me.v = Math.round(num(m.v, 0, 40) * 100) / 100; me.st = Math.round(num(m.st, 0, 9)); const due = now - me.r > 20000; if (due) me.r = now; this.keep(ws, me);
+      for (const [w, a] of this.others(ws, me)) this.send(w, { t: 'p', p: [this.pub(me, a)] }); if (due) this.roster(ws, me); return;
+    }
+    if (m.t === 'g') { me.g = code(m.g); this.keep(ws, me); this.roster(ws, me); return; }
+    if (m.t === 'look') { const look = JSON.stringify(m.look || {}); if (look.length < 8000) this.ctx.storage.sql.exec('INSERT OR REPLACE INTO looks VALUES (?, ?)', me.id, look); me.n = cleanName(m.name || me.n); this.keep(ws, me); for (const [w] of this.others(ws, me)) this.send(w, { t: 'l', id: me.id, look: JSON.parse(look) }); return; }
+    if (m.t === 'need' && typeof m.id === 'string') { const r = this.ctx.storage.sql.exec('SELECT look FROM looks WHERE id = ?', m.id.slice(0, 8)).toArray()[0]; if (r) this.send(ws, { t: 'l', id: m.id.slice(0, 8), look: JSON.parse(r.look) }); return; }
+    if (m.t === 'e') { const k = Math.round(num(m.k, 0, 11)); for (const [w] of this.others(ws, me)) this.send(w, { t: 'e', id: me.id, k }); this.keep(ws, me); }
+  }
+  roster(ws, me) { const r = this.others(ws, me, true); this.send(ws, { t: 'r', p: r.map(([, a]) => this.pub(a, me)) }); }
+  bye(ws) { const me = this.at(ws); if (!me) return; this.ctx.storage.sql.exec('DELETE FROM looks WHERE id = ?', me.id); if (me.n) for (const w of this.ctx.getWebSockets()) if (w !== ws) this.send(w, { t: 'x', id: me.id }); }
+  webSocketClose(ws, code) { this.bye(ws); try { ws.close(code === 1005 || code === 1006 ? 1000 : code, 'bye'); } catch { /* already closed */ } }
+  webSocketError(ws) { this.bye(ws); }
+}

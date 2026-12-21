@@ -14,7 +14,7 @@ function route() {
   return (cache = { pts, minLat, maxLat, minLon, maxLon });
 }
 
-export function drawTrailMap(cv, { s, dirN, shelters, towns, landmarks, states, startS }) {
+export function drawTrailMap(cv, { s, dirN, shelters, towns, landmarks, states, startS, marks = [] }) {
   const R = route(), dpr = Math.min(2, window.devicePixelRatio || 1);
   const kx = Math.cos(((R.minLat + R.maxLat) / 2) * Math.PI / 180);
   const wUnits = (R.maxLon - R.minLon) * kx, hUnits = R.maxLat - R.minLat;
@@ -49,6 +49,9 @@ export function drawTrailMap(cv, { s, dirN, shelters, towns, landmarks, states, 
   const [sx, sy] = at(0), [ex, ey] = at(D.META.total);
   g.font = 'bold 11px sans-serif'; g.fillStyle = '#f4efdc'; g.textAlign = 'left';
   g.fillText('Springer', sx + 6, sy + 12); g.textAlign = 'right'; g.fillText('Katahdin', ex - 6, ey + 4);
+  // real hikers you follow (blue) and players (green, gold for your group)
+  marks.filter((q) => q.kind === 'player' && !q.mate).forEach((q) => { const [x, y] = [X(D.lonAt(q.s)), Y(D.latAt(q.s))]; g.fillStyle = 'rgba(160,240,170,.9)'; g.beginPath(); g.arc(x, y, 3, 0, 7); g.fill(); });
+  marks.filter((q) => q.kind === 'real' || q.mate).forEach((q) => { const [x, y] = [X(D.lonAt(q.s)), Y(D.latAt(q.s))], c = q.kind === 'real' ? '#4fc3ff' : '#ffd27a'; g.fillStyle = c; g.strokeStyle = '#0c1a22'; g.lineWidth = 2; g.beginPath(); g.arc(x, y, 5.5, 0, 7); g.fill(); g.stroke(); g.textAlign = x > W * 0.6 ? 'right' : 'left'; g.font = 'bold 12px sans-serif'; g.lineWidth = 3; g.strokeText(q.name, x + (x > W * 0.6 ? -10 : 10), y + 4); g.fillText(q.name, x + (x > W * 0.6 ? -10 : 10), y + 4); });
   // you are here
   const [px, py] = [X(D.lonAt(s)), Y(D.latAt(s))];
   g.fillStyle = 'rgba(255,90,60,.28)'; g.beginPath(); g.arc(px, py, 12, 0, 7); g.fill();

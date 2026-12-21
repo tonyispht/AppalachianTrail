@@ -20,8 +20,10 @@ import { PIECES, atPiece } from './pieces.js';
 import { HIKER_PRESETS, presetById } from './presets.js';
 import { track } from './telemetry.js';
 import { town, inDamascus } from './damascus.js';
+import * as N from './net.js';
 import { makeFestival } from './festival.js';
 import { DRINKS, buzzWord, BAR_LINE, PURIST, SHENANDOAH, NO_RUSH_TOWNS, NO_RUSH_TALK, NO_RUSH_HELLO, TENT_SAYINGS } from './townlife.js';
+const PREVIEWLOG = () => PREVIEW || (!!navigator.webdriver && !/[?&]net=/.test(location.search));                  // the preview build reads the shared registers but never writes in them
 
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
@@ -54,7 +56,7 @@ export function createTrail(G) {
   const prog = () => J.progress(S(), mile(), TOTAL);
   const day = () => J.trailDay(S(), mile(), TOTAL);
   let fest = null;
-  const dateRaw = () => J.dateFor(S().start, day()), date = () => (fest ? fest.date() : dateRaw());
+  const dateRaw = () => J.dateFor(S().start, day()), date = () => (S().visit?.key ? today() : fest ? fest.date() : dateRaw()), today = () => { const d = new Date(); return new Date(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate())); };
   const temp = (rain = 0) => J.temperature(date(), D.latAt(S().s), D.eleAt(S().s), S().hour, rain);
   const season = () => J.season(date(), D.latAt(S().s), D.eleAt(S().s));
   const sun = () => J.sun(date(), D.latAt(S().s));
@@ -659,14 +661,16 @@ export function createTrail(G) {
   }
   function logbook(sh) {
     const st = S(), mine = st.logs[sh.m];
-    sheet(`<h2>📖 ${esc(sh.n)}</h2><p>The register, in a plastic bag nailed to the wall. Entries are written for the game.</p>
+    sheet(`<h2>📖 ${esc(sh.n)}</h2><p>The register, in a plastic bag nailed to the wall. Some entries were written for the game; the ones marked 🥾 were left by real players.</p>
       ${C.logbook(sh.m).map((x) => `<p class="entry">“${esc(x.t)}” <b>— ${esc(x.n)}</b></p>`).join('')}
+      <div id="lg_real"><p class="note">Looking for entries by real players…</p></div>
       ${mine ? `<p class="entry mine">“${esc(mine)}” <b>— ${esc(you())}</b></p>` : `<p><input id="lg_text" maxlength="120" placeholder="Write your entry…" style="width:100%"></p>`}
       <div class="choices">${mine ? '' : '<button data-s="sign">✍️ Sign the logbook</button>'}<button data-s="close">Close the book</button></div>`);
     sacts = {
-      sign: () => { const t = $('lg_text').value.trim() || `${you()} was here.`; st.logs[sh.m] = t; note(`Signed the register at ${sh.n}: “${t}”`); G.save(); logbook(sh); },
+      sign: async () => { const t = $('lg_text').value.trim() || `${you()} was here.`; if (N.wanted() && !PREVIEWLOG()) { try { const r = await N.signLog(sh.m, you(), t); if (r.error) { G.toast('The pen skips', r.error, 6); return; } } catch { /* offline: it stays in your own book */ } } st.logs[sh.m] = t; note(`Signed the register at ${sh.n}: “${t}”`); G.save(); logbook(sh); },
       close: closeSheet
     };
+    const box = $('lg_real'); N.readLog(sh.m).then((r) => { if (!box.isConnected) return; box.innerHTML = (r.entries || []).map((x) => `<p class="entry">🥾 “${esc(x.text)}” <b>— ${esc(x.name)}</b> <small>${new Date(x.at).toLocaleDateString()}</small> <button data-rep="${x.id}" style="min-height:28px;padding:2px 8px;font-size:11px;opacity:.65">${N.isOwner() ? '🗑 delete' : '⚑ report'}</button></p>`).join(''); box.onclick = (e) => { const id = +e.target.dataset?.rep; if (!id) return; (N.isOwner() ? N.eraseLog(id) : N.reportLog(id)).catch(() => {}); e.target.closest('p').remove(); G.toast(N.isOwner() ? 'Entry deleted' : 'Thanks, reported', '', 2.5); }; }).catch(() => { if (box.isConnected) box.innerHTML = ''; });
   }
   function journal() {
     const st = S(), items = [...st.journal].reverse();

@@ -1,0 +1,9 @@
+// npx wrangler deploy  (from this folder)
+{
+  "name": "appalachian-trail",
+  "main": "trail.js",
+  "compatibility_date": "2026-11-01",
+  "observability": { "enabled": true },
+  "durable_objects": { "bindings": [{ "name": "TRAIL", "class_name": "TrailRoom" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["TrailRoom"] }]
+}
