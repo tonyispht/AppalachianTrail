@@ -619,6 +619,7 @@ export function createTrail(G) {
           m.position.x += rx * dt * 3.2; m.position.z += rz * dt * 3.2; m.position.y = groundH(m.position.x, m.position.z);
           m.rotation.y = Math.atan2(rx, rz);
         }
+        if (m.userData.beast) m.userData.beast.update(dt, { speed: o.leaving ? 3.2 : 0, graze: !o.leaving && Math.sin(t * 0.33 + e.s) > 0.1 ? 0.9 : 0, alert: 0.5, lookY: Math.sin(t * 0.5) * 0.7 }, Math.abs(e.s - s));
         if (m.userData.tail) m.userData.tail.rotation.z = Math.sin(t * 70) * 0.35;
         if (m.userData.head) m.userData.head.rotation.x = Math.sin(t * 0.8) * 0.18 + 0.08;
         if (m.userData.person) m.userData.person.update(dt, { speed: 0, talk: Math.abs(e.s - s) < 8 && !!S().met });

@@ -1,6 +1,7 @@
 // People, animals and trail-side things you meet, built from simple shapes.
 import * as THREE from 'three';
 import { atmo } from './sky.js';
+import * as B from './beast.js';
 
 const mats = new Map();
 const mat = (color, rough = 0.9) => { const k = color + ':' + rough; if (!mats.has(k)) mats.set(k, atmo(new THREE.MeshStandardMaterial({ color, roughness: rough }), 'flat')); return mats.get(k); };
@@ -34,39 +35,8 @@ export function hiker(coat, pack) {
   add(g, rollGeo, 0x6d7f8c, 0, 1.56, -0.25, 1, 1, 1, 0, 0, Math.PI / 2);
   return g;
 }
-export function bear() {
-  const g = new THREE.Group(), fur = 0x15120f, muzzle = 0x6b4c33;
-  add(g, ball, fur, 0, 0.72, -0.05, 0.4, 0.42, 0.68);
-  add(g, ball, fur, 0, 0.82, 0.32, 0.34, 0.36, 0.34);
-  const head = new THREE.Group(); head.position.set(0, 0.9, 0.66); g.add(head);
-  add(head, ball, fur, 0, 0, 0, 0.23, 0.22, 0.22);
-  add(head, ball, muzzle, 0, -0.06, 0.2, 0.11, 0.1, 0.15);
-  add(head, ball, 0x050404, 0, -0.04, 0.34, 0.035, 0.03, 0.025);
-  for (const s of [-1, 1]) { add(head, ball, fur, s * 0.16, 0.19, -0.02, 0.075, 0.09, 0.045); add(head, ball, 0x3a2410, s * 0.09, 0.04, 0.19, 0.022, 0.022, 0.018); }
-  for (const x of [-0.24, 0.24]) for (const z of [-0.45, 0.36]) add(g, tube, fur, x, 0.27, z, 0.12, 0.54, 0.13);
-  g.userData.head = head;
-  return g;
-}
-export function moose() {
-  const g = new THREE.Group(), fur = 0x2e2118, leg = 0x57432f, horn = 0xb59a72;
-  add(g, ball, fur, 0, 1.55, -0.1, 0.46, 0.55, 1.0);
-  add(g, ball, fur, 0, 1.8, 0.45, 0.42, 0.55, 0.45);                                        // shoulder hump
-  add(g, tube, fur, 0, 1.82, 0.93, 0.19, 0.62, 0.23, 1.0);
-  const head = new THREE.Group(); head.position.set(0, 2.02, 1.27); g.add(head);
-  add(head, ball, fur, 0, 0, 0.05, 0.19, 0.2, 0.26);
-  add(head, tube, fur, 0, -0.14, 0.28, 0.14, 0.42, 0.16, 2.0);
-  add(head, ball, leg, 0, -0.25, 0.45, 0.15, 0.13, 0.14);
-  add(head, ball, fur, 0, -0.32, 0.02, 0.05, 0.19, 0.05);                                   // dewlap
-  for (const s of [-1, 1]) {
-    add(head, ball, fur, s * 0.17, 0.2, -0.1, 0.05, 0.14, 0.035, 0, 0, -s * 0.5);
-    add(head, tube, horn, s * 0.24, 0.2, -0.02, 0.035, 0.3, 0.035, 0, 0, -s * 1.15);
-    add(head, ball, horn, s * 0.56, 0.34, -0.03, 0.27, 0.045, 0.2, 0, 0, s * 0.45);
-    for (let i = 0; i < 4; i++) add(head, cone, horn, s * (0.4 + i * 0.12), 0.45 + i * 0.045, -0.12 + i * 0.07, 0.03, 0.16, 0.03, 0, 0, -s * 0.35);
-  }
-  for (const x of [-0.27, 0.27]) for (const z of [-0.72, 0.52]) { add(g, tube, fur, x, 1.05, z, 0.11, 0.6, 0.13); add(g, tube, leg, x, 0.45, z, 0.07, 0.9, 0.07); }
-  g.userData.head = head;
-  return g;
-}
+export function bear() { const b = B.bear(), g = new THREE.Group(); g.add(b.group); g.userData.beast = b; b.update(0.01, {}); return g; }
+export function moose() { const b = B.moose(), g = new THREE.Group(); g.add(b.group); g.userData.beast = b; b.update(0.01, {}); return g; }
 export function cooler() {
   const g = new THREE.Group();
   add(g, cube, 0x1f5fa8, 0, 0.23, 0, 0.75, 0.42, 0.45);

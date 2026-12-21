@@ -7,6 +7,7 @@ import { makeTextures, loadPhoto, loadAmbient, loadGenerated } from './textures.
 import { loadScans } from './flora.js';
 import * as BUILD from './build.js';
 import { makeHikers } from './hikers.js';
+import * as BEAST from './beast.js';
 const { loadTown } = BUILD;
 import { buildShelter } from './shelter.js';
 import { makeSocial, isEvening, CHAT, fireTalk } from './social.js';
@@ -330,7 +331,7 @@ let dog = null;
 function ensureDog() {
   const k = S.dog?.kind;
   if (!k || !DOGS[k]) { if (dog) { dog.dispose(); dog = null; } return; }
-  if (!dog || dog.kind !== k) { dog?.dispose(); dog = new Dog(scene, k, groundH); }
+  if (!dog || dog.kind !== k) { dog?.dispose(); dog = new Dog(scene, k, groundH); dog.camera = camera; }
 }
 function dogRules() {
   if (!S.dog) return;
@@ -1834,6 +1835,7 @@ async function boot() {
   const photo = await loadPhoto();
   let amb = null;                                                       // real bark, rock, leaves and snow (ambientCG); Low keeps the painted set
   try { amb = await loadAmbient(cfg.quality, (f) => { $('loadBar').style.width = (40 + f * 18) + '%'; $('loadMsg').textContent = 'Loading real bark, rock and leaves…'; }); } catch { amb = null; }
+  BEAST.beastQuality(cfg.quality);
   const [gen] = await Promise.all([loadGenerated(cfg.quality, (f) => { $('loadBar').style.width = (46 + f * 13) + '%'; $('loadMsg').textContent = 'Gathering leaves, ferns and stones…'; }), loadScans(), loadTown(cfg.quality).catch(() => {})]);
   const T = makeTextures(photo, amb, gen);
   await lp(60, 'Growing the forest…');
@@ -1863,6 +1865,7 @@ async function boot() {
   fx = makeFx({ scene, camera, groundH, audio, dotTex: T.dot });
   lakes = makeLakes({ scene, D, groundH }); fontanaLake = makeFontanaLake({ scene, world });
   creeks = makeCreeks({ scene, D, groundH, world, getS: () => S.s, getDir: () => dir(), points: trail.points.filter((e) => e.kind === 'water' && e.src === 'stream'), falls: D.META.vistas.filter(([, n]) => /falls|cascade/i.test(n || '')), dotTex: T.dot });
+  await lp(90, 'Waking the wildlife…'); BEAST.warmBeasts(S.dog?.kind, DOGS[S.dog?.kind]);
   wildlife = makeWildlife({ scene, camera, groundH });
   initDev({
     total: D.META.total, mile, dir, toast, close: closeAll, go: devGo, restore: devRestore, snapshot: () => JSON.stringify(S),
@@ -1918,7 +1921,7 @@ async function boot() {
   $('goFest').onclick = () => { kickoff(); const title = !(S.hiked > 1); if (title) { S.mode = 'peaceful'; S.name ||= 'Wanderer'; } begin(); trail.fest.visit(2, 12.7, title); };
   $('goPeace').onclick = () => fresh0('peaceful'); $('goReal').onclick = () => fresh0('challenge');
   if (TEST) {
-    window.__game = { B: BUILD, scene, D, get hikers() { return hikers; },
+    window.__game = { B: BUILD, A: BEAST, scene, D, get hikers() { return hikers; },
       get shelter() { return active; }, get sites() { return sites; },
       world, probe: { nearest: (x, z, r) => { const t = nearest(x, z, r); return t && { x: t.x, z: t.z, s: t.s }; }, path: (s) => D.pathPos(s, {}), ground: groundH },
       force: FORCE, atm: ATM, fx, creeks, get lakes() { return lakes; }, wildlife, cine: { get k() { return cineK; }, input() { lastInput = t; }, idle() { lastInput = -99; } },
@@ -1935,7 +1938,7 @@ async function boot() {
       get trailer() { return trailer; }, get town() { return town.live; },
       tscene(i) { trailer.setup(i); trailer.pose(i, 0); for (let k = 0; k < 6; k++) { t += 0.2; step(0.05); } shadowT = 0; step(0.0001); },
       tframe(i, ts, sim = 0.1) { trailer.pose(i, ts); noRender = true; t += sim; step(sim); noRender = false; shadowT = 0; step(0.0001); },
-      get dog() { return dog; }, finish, finishCard, walk(v) { setWalking(v); }, turn: turnAround, setRun: setRunning, view: setView, get player() { return player; }, get passers() { return passers; }, creator, ensurePlayer,
+      get dog() { return dog; }, DOGS, finish, finishCard, walk(v) { setWalking(v); }, turn: turnAround, setRun: setRunning, view: setView, get player() { return player; }, get passers() { return passers; }, creator, ensurePlayer,
       steer(v) { steerL = v > 0; steerR = v < 0; }, get roam() { return roam; }, setRoam(x, z, yaw) { roam = null; mode = 'hike'; P.x = x; P.z = z; startRoam(yaw); }, get fall() { return fall; }, startFall, get rescue() { return rescue; }, get noRush() { return noRush; }, collapse, healthTick, arrive, setNoRush, noRushTick, drinkTick, yellowTo, bathroom, eat, get bath() { return bath; }, privyNear, needsTick
     };
     window.__booted = true;
