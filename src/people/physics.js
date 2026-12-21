@@ -29,6 +29,8 @@ const SPRINGS = {
   braid: [10, 0.22, 0.8, 0.3, [-0.06, -0.04, -0.09], [0.06, 0.05, 0.02]],
   beard: [12, 0.3, 0.7, 0.2, [-0.03, -0.035, -0.012], [0.03, 0.03, 0.04]],
   breast: [16, 0.16, 1.4, 0, [-0.008, -0.02, -0.012], [0.008, 0.02, 0.014]],
+  buttL: [21, 0.24, 1.4, 0, [-0.005, -0.013, -0.008], [0.005, 0.013, 0.008]],
+  buttR: [23, 0.24, 1.6, 0, [-0.005, -0.013, -0.008], [0.005, 0.013, 0.008]],
   cloth: [8, 0.4, 0.6, 0.45, [-0.03, -0.03, -0.045], [0.03, 0.03, 0.03]]
 };
 const SWAY_KIND = { 'hair-curtain': 'hair', ponytail: 'tail', braid: 'braid', 'beard-hang': 'beard' };
@@ -51,7 +53,7 @@ export class Physics {
   buildSoft(spring) {
     const P = this.p, look = this.look, piv = P.piv, D = P.D, body = P.P;
     if (!piv || !body) return;
-    const female = look.sex === 'f' && (look.age ?? 30) >= 16, bra = female && !look.braless;
+    const female = look.sex === 'f' && (look.age ?? 30) >= 18, bra = female && !look.braless;
     // breast centres on this body: the body vertex nearest the neutral nipple
     const tips = [];
     if (female && D) {
@@ -62,6 +64,13 @@ export class Physics {
         if (best >= 0) tips.push([body[best * 3], body[best * 3 + 1], body[best * 3 + 2]]);
       }
     }
+    // the fullest point behind each hip, adult women only
+    const seat = [];
+    if (female && D) for (const sx of [-1, 1]) {
+      let best = -1; for (let i = 0; i < D.NB; i++) { const c = D.feat.chain[i], x = body[i * 3] * sx, y = body[i * 3 + 1] - piv.hips.y; if ((c === 0 || c >= 4) && x > 0.045 && x < 0.13 && y > -0.13 && y < 0.05 && (best < 0 || body[i * 3 + 2] < body[best * 3 + 2])) best = i; }
+      if (best >= 0) seat.push([body[best * 3], body[best * 3 + 1], body[best * 3 + 2]]);
+    }
+    const seatSize = clamp(0.7 + (look.butt || 0) * 0.5, 0.3, 1.2);
     const size = clamp(0.75 + (look.chest ?? 0) * 0.55, 0.3, 1.5) * (bra ? 0.4 : 1);
     const loose = { shell: 1, fleece: 0.9, hoody: 0.8, buttonup: 0.9, tee: 0.7, crop: 0.5, tank: 0.5, longsleeve: 0.3 }[look.top?.kind || 'shell'] ?? 0.7;
     const bk = look.bottom?.kind || 'pants', legLoose = { baggy: 1, cargo: 0.85, pants: 0.6, convertible: 0.65, capri: 0.55, shorts: 0.55, runshorts: 0.35, leggings: 0 }[bk] ?? 0.5;
@@ -86,6 +95,11 @@ export class Physics {
       }
       const entry = (w, kind, scale, mapper) => { const idx = []; for (let i = 0; i < n; i++) if (w[i] > 0.015) idx.push(i); if (!idx.length) return; this.soft.push({ pos, rest: Float32Array.from(pos.array), idx: Uint32Array.from(idx), w, spring: spring(kind), scale, mapper }); };
       if (tips.length && (isBody || isTop)) entry(wBreast, 'breast', size, (s, k) => [s[0] * 0.6, s[1], s[2] * 0.7]);
+      seat.forEach((t, side) => {
+        const w = new Float32Array(n);
+        for (let i = 0; i < n; i++) { const x = pos.getX(i), y = pos.getY(i), z = pos.getZ(i); if (z > t[2] + 0.13) continue; const own = smooth(-0.008, 0.02, x * Math.sign(t[0])); w[i] = own * Math.exp(-((x - t[0]) ** 2 + (y - t[1]) ** 2 + ((z - t[2]) * 0.8) ** 2) / (2 * 0.058 * 0.058)); }
+        entry(w, side ? 'buttR' : 'buttL', seatSize, (s) => [s[0] * 0.6, s[1], s[2] * 0.7]);
+      });
       if (wCloth.some((v) => v > 0.015)) entry(wCloth, 'cloth', 1, (s, k, i) => [s[0], s[1] * 0.7, s[2]]);
     }
   }
@@ -120,12 +134,13 @@ export class Physics {
       }
       e.pos.needsUpdate = true;
     }
+    for (const e of this.soft) { const a = e.pos.array, r = e.rest; for (const i of e.idx) { a[i * 3] = r[i * 3]; a[i * 3 + 1] = r[i * 3 + 1]; a[i * 3 + 2] = r[i * 3 + 2]; } }   // several springs may share a vertex, so they add up
     const flutter = Math.min(speed, 3) * 0.004;
     for (const e of this.soft) {
       const o = e.mapper(e.spring.s, 0), a = e.pos.array, r = e.rest, w = e.w, cloth = e.spring === this.sp.cloth;
       for (let q = 0; q < e.idx.length; q++) {
         const i = e.idx[q], k = w[i] * e.scale, fl = cloth ? Math.sin(this.t * 9 + r[i * 3 + 1] * 24 + r[i * 3] * 6) * flutter * w[i] : 0;
-        a[i * 3] = r[i * 3] + o[0] * k; a[i * 3 + 1] = r[i * 3 + 1] + o[1] * k; a[i * 3 + 2] = r[i * 3 + 2] + o[2] * k + fl;
+        a[i * 3] += o[0] * k; a[i * 3 + 1] += o[1] * k; a[i * 3 + 2] += o[2] * k + fl;
       }
       e.pos.needsUpdate = true;
     }
