@@ -54,7 +54,7 @@ const SHELTERS = D.META.shelters;
 const fresh = () => ({ s: 0, hiked: 0, walkSec: 0, hikerSec: 0, restSec: 0, up: 0, down: 0, nights: 0, meals: 0, visited: [], done: {}, energy: 100, hour: 7.6, day: 1, wet: 0,
   name: '', route: 'nobo', leg: 1, back: false, retraced: 0, start: J.DEFAULT_START.nobo, mpd: 16, gear: null, custom: [], waterCap: 3, gearFx: true, sick: 0, water: 3, food: 8, blisters: 0, moleskin: 0, kits: 2, zeros: 0, met: {}, past: {}, journal: [], logs: {}, look: null, mode: 'challenge', type: 'hiker', cash: 1500, cash0: 1500, fktStop: 0, fkt: null, bw: 0, bw0: 0, bwT: null, bwFood: 0, bonusKcal: 0, bwShown: 0, bwMark: 0, dog: null, dogOut: false, boxes: {}, legsMark: 0,
   pee: 15, poo: 10, gutP: 0, gutB: 0, needT: null, wLast: 3, fLast: 8, needMark: {}, eatDay: 0, eatN: {}, privies: 0, catholes: 0, lnt: 0,
-  buzz: 0, buzzT: null, buzzPeak: 0, hang: 0, stumbleMi: 0, yellow: 0, aqua: 0, skips: [], offMi: 0, falls: 0, noRush: 0, parch: 0, spent: 0, chill: 0, collapses: 0, cid: '' });
+  mice: 0, buzz: 0, buzzT: null, buzzPeak: 0, hang: 0, stumbleMi: 0, yellow: 0, aqua: 0, skips: [], offMi: 0, falls: 0, noRush: 0, parch: 0, spent: 0, chill: 0, collapses: 0, cid: '' });
 let S = fresh(), started = false, townScene = null, townWalk = null;
 const tcam = { zoom: 1, px: 0, pz: 0 };                       // free camera outside a shop: zoom and pan
 const inTown = () => !!townScene && mode !== 'hike' && !townWalk && !bathSpot;
@@ -920,7 +920,7 @@ $('arrive').addEventListener('click', (ev) => {
 });
 $('camp').addEventListener('click', (ev) => {
   if (ev.target.id !== 'campGo' || !camp || camp.leaving) return;
-  if (camp.type === 'sleep' && !camp.sleeping) { camp.sleeping = true; camp.t = 0; ev.target.disabled = true; $('campText').textContent = 'Sleeping… the stars wheel over the ridge.'; return; }
+  if (camp.type === 'sleep' && !camp.sleeping) { camp.sleeping = true; camp.t = 0; ev.target.disabled = true; camp.night = rollNight(); startMice(camp.night); $('campText').textContent = camp.night.sleepLine || 'Sleeping… the stars wheel over the ridge.'; return; }
   if (camp.type === 'eat') U.eat(S, 0.5, 55);
   if (camp.type === 'fire') { camp.leaving = true; $('fade').style.opacity = 1; setTimeout(() => { if (active) active.lit = false; camp = null; mode = 'hike'; show('camp', false); show('hud'); $('fade').style.opacity = 0; save(); }, 600); return; }
   leaveCamp();
@@ -985,6 +985,63 @@ $('camp').addEventListener('click', (ev) => {
   $('campText').textContent = (n ? 'The conversation drifts…' : 'The fire pops. Stars start to show.') + ` (${clockText(S.hour)})`; if (n) $('fireTalk').innerHTML = (n > 1 ? fireTalk() : [['A hiker', CHAT[Math.floor(Math.random() * CHAT.length)].replace(/[“”]/g, '')]]).map(([w, l]) => `<p class="fireLine"><b>${w}:</b> “${l}”</p>`).join('');
   camp.from = S.hour;
 });
+
+/* ---------- night visitors at the shelter: mice mostly, now and then something bigger ---------- */
+const NIGHT_FLAVOR = [
+  'A barred owl asks who cooks for you, three times, then goes quiet.', 'A whippoorwill starts up at midnight and does not stop until two.', 'Something big walks past the shelter in the dark. Leaves crunch. You hold your breath. It moves on.',
+  'Coyotes yip somewhere down the valley, close and then far.', 'A flying squirrel glides from the roof beam to a tree. You only see a shadow.', 'Spring peepers sing all night. It sounds like sleigh bells.'
+];
+function rollNight() {
+  const calm = S.mode === 'peaceful', safe = Gear.has(S, 'bear') && S.gear.bear.v === 'can', hung = !!active?.hung, n = { mice: 0, bag: false, bagCall: false, pole: false, extra: null, calm, flavor: NIGHT_FLAVOR[Math.floor(Math.random() * NIGHT_FLAVOR.length)] };
+  const busy = Math.min(0.7, 0.28 + (active?.social?.count || 0) * 0.06);          // a busy shelter means crumbs, and crumbs mean mice
+  if (!safe && Math.random() < (hung ? 0.12 : busy)) {
+    n.mice = 1 + Math.floor(Math.random() * 3);
+    const r = Math.random();
+    if (r < 0.4) n.bag = true; else if (r < 0.7) n.bagCall = true; else if (r < 0.85) n.pole = true;
+    n.sleepLine = 'Sleeping… something small scrabbles across the shelter floor in the dark.';
+  } else if (!calm && !safe && Math.random() < 0.06) n.extra = Math.random() < 0.5 ? 'raccoon' : 'skunk';
+  return n;
+}
+function nightResult(n) {
+  let t = '';
+  if (n.mice) {
+    S.mice = (S.mice || 0) + 1;
+    if (n.bag && !n.calm && S.food > 0) { const lost = Math.min(S.food, Math.max(0.2, S.food * (0.1 + Math.random() * 0.15))); S.food -= lost; t += ` Mice chewed a hole in your food bag and ate through ${lost.toFixed(1)} lb of food.`; trail.note('Mice got into my food bag at ' + active.data.n + '.'); }
+    else if (n.bagCall && !n.calm) { S.energy = Math.max(30, S.energy - 12); t += ' A mouse crawled into your sleeping bag around 2 a.m. and you did not sleep much after that.'; trail.note('A mouse got into my sleeping bag at ' + active.data.n + '.'); }
+    else if (n.pole && !n.calm) { t += ' A mouse chewed the salty grips on your trekking poles. They are a little wetter and a lot gnawed.'; trail.note('Mice chewed my trekking pole grips.'); }
+    else t += ' A mouse ran across the shelter all night. It found nothing, and you slept anyway.';
+    if (!n.calm) t += active?.hung ? '' : ' (Hanging your food on the mouse line would have helped.)';
+  } else if (n.extra === 'raccoon' && S.food > 0) { const lost = S.food * 0.15; S.food -= lost; t += ` A raccoon unzipped a pocket on your pack and made off with ${lost.toFixed(1)} lb of food.`; }
+  else if (n.extra === 'skunk') t += ' A skunk wandered through camp at 3 a.m. Nobody moved. Nobody breathed.';
+  else t += ' ' + n.flavor;
+  return t;
+}
+// little mice that scurry on the shelter floor while you sleep
+let miceG = null;
+function startMice(n) {
+  stopMice(); if (!n.mice || !active?.fire) return;
+  const w = active.fire.getWorldPosition(new THREE.Vector3()); miceG = new THREE.Group();
+  const mat = new THREE.MeshStandardMaterial({ color: 0x8a7863, roughness: 0.9 });
+  for (let i = 0; i < n.mice + 1; i++) {
+    const m = new THREE.Group(), body = new THREE.Mesh(new THREE.SphereGeometry(0.045, 10, 8), mat); body.scale.set(1, 0.8, 1.8); m.add(body);
+    const tail = new THREE.Mesh(new THREE.CylinderGeometry(0.004, 0.004, 0.09, 4), new THREE.MeshStandardMaterial({ color: 0xc9a79b })); tail.rotation.x = Math.PI / 2; tail.position.z = -0.1; m.add(tail);
+    const ear = new THREE.Mesh(new THREE.SphereGeometry(0.018, 6, 6), mat); ear.position.set(0.03, 0.04, 0.05); m.add(ear); const e2 = ear.clone(); e2.position.x = -0.03; m.add(e2);
+    m.userData = { a: Math.random() * 6.28, r: 1.2 + Math.random() * 2.2, v: 0.5 + Math.random() * 0.9, ph: Math.random() * 9, cx: w.x, cz: w.z };
+    miceG.add(m);
+  }
+  scene.add(miceG);
+}
+function stopMice() { if (miceG) { scene.remove(miceG); miceG = null; } }
+function miceTick(dt) {
+  if (!miceG) return;
+  for (const m of miceG.children) {
+    const u = m.userData; u.ph += dt; u.a += (Math.sin(u.ph * 1.3) * 1.6) * dt; const sp = Math.max(0, Math.sin(u.ph * 0.9) + 0.35) * u.v;     // dash, freeze, dash
+    const nx = m.position.x + Math.sin(u.a) * sp * dt, nz = m.position.z + Math.cos(u.a) * sp * dt;
+    if (!u.init || Math.hypot(nx - u.cx, nz - u.cz) > u.r) { u.init = 1; m.position.x = u.cx + Math.sin(u.a + 2) * u.r * 0.5; m.position.z = u.cz + Math.cos(u.a + 2) * u.r * 0.5; }
+    else { m.position.x = nx; m.position.z = nz; }
+    m.position.y = groundH(m.position.x, m.position.z) + 0.04; m.rotation.y = u.a;
+  }
+}
 function morning() {
   camp.sleeping = false; camp.type = 'done'; S.nights++;
   const fed = U.eat(S, 0.8, 0); settleBody();
@@ -996,6 +1053,8 @@ function morning() {
     const lost = S.food * 0.6; S.food -= lost; text = `A bear got your food in the night: ${lost.toFixed(1)} lb gone.`;
     trail.note('A bear raided my food bag in the night.');
   } else trail.note(`Slept at ${active.data.n}.`);
+  if (camp.night) text += nightResult(camp.night);
+  stopMice();
   if (rough) text += ' ' + rough;
   $('campText').textContent = text; const b = $('campGo'); b.disabled = false; b.textContent = 'Hit the trail'; save();
   const hot = Gear.has(S, 'stove'), row = document.createElement('div'); row.className = 'choices'; row.id = 'campMorning';
@@ -1630,6 +1689,7 @@ function step(dt) {
   }
   if (passers && mode !== 'title' && mode !== 'camp') passers.tick(dt, { s: S.s, d: dir(), pace: cfg.pace, busy: mode !== 'hike' }, () => { if (toastT <= 0) toast(Math.random() < 0.12 ? HYPNO_LINES[Math.floor(Math.random() * HYPNO_LINES.length)] : GREETINGS[Math.floor(Math.random() * GREETINGS.length)], 'a hiker passes', 4); });
   if (window.__shot && (active || window.__shot.site)) { const sv = window.__shot, Gb = sv.site ? [...sites.values()].find((o) => o.site.kind === sv.site)?.G : active.G; if (Gb) { const e = Gb.localToWorld(new THREE.Vector3(sv.eye[0], 0, sv.eye[2])), a = Gb.localToWorld(new THREE.Vector3(sv.at[0], 0, sv.at[2])); if (sv.site) { e.y = groundH(e.x, e.z) + sv.eye[1]; a.y = groundH(a.x, a.z) + sv.at[1]; } else { e.y = Gb.localToWorld(new THREE.Vector3(0, sv.eye[1], 0)).y; a.y = Gb.localToWorld(new THREE.Vector3(0, sv.at[1], 0)).y; } camera.position.copy(e); camera.lookAt(a); } }   // test-only camera
+  miceTick(dt);
   if (fall) fallTick(dt);
   if (rescue) rescueTick(dt);
   if (noRush) noRushTick(dt);
