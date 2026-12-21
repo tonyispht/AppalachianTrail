@@ -6,7 +6,8 @@ import * as Gear from './gear.js';
 import { gearSheet } from './gearui.js';
 import * as C from './culture.js';
 import { itinerary, toCSV } from './planner.js';
-import { bear, moose, cooler, post } from './critters.js';
+import { bear, moose, cooler, post, snake, patch, blowdown } from './critters.js';
+import { makeMoments, MOMENTS, wild } from './moments.js';
 import { hiker } from './people/crowd.js';
 import { groundH } from './world.js';
 import { clamp } from './util.js';
@@ -26,8 +27,8 @@ const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 const row = (a, b) => `<div class="row"><span>${a}</span><b>${b}</b></div>`;
 const LEVEL = ['limited resupply', 'partial resupply', 'full resupply'], FOOD_CAP = [4, 8, 14];
-const SKIP_CALM = new Set(['bear', 'moose', 'fork']);
-const STANDOFF = { town: 11, hiker: 3.2, magic: 3.4, fork: 4.5, bear: 12, moose: 17, piece: 8 };
+const SKIP_CALM = new Set(['bear', 'moose', 'fork', 'snake']);
+const STANDOFF = { town: 11, hiker: 3.2, magic: 3.4, fork: 4.5, bear: 12, moose: 17, piece: 8, snake: 4.2, forage: 2.6, crew: 5 };
 
 export function createTrail(G) {
   const { D, scene } = G, MI = D.MI, TOTAL = D.META.total;
@@ -41,7 +42,7 @@ export function createTrail(G) {
     if (src !== 'end') water.push([m, name, src]);
     prev = m;
   }
-  const points = [...towns, ...water.map(([m, name, src]) => ({ kind: 'water', m, name, src })), ...C.encounters(TOTAL).filter((e) => !inDamascus(e.m)), ...PIECES.map((p) => ({ ...p, pick: 0.2 + 0.6 * (p.m % 1) }))]
+  const points = [...towns, ...water.map(([m, name, src]) => ({ kind: 'water', m, name, src })), ...C.encounters(TOTAL).filter((e) => !inDamascus(e.m)), ...wild(TOTAL).filter((e) => !inDamascus(e.m)), ...[...PIECES, ...MOMENTS].map((p) => ({ ...p, pick: 0.2 + 0.6 * (p.m % 1) }))]
     .map((e) => Object.assign(e, { s: (e.kind === 'town' ? SNAP[e.m] ?? e.m : e.m) * MI })).sort((a, b) => a.s - b.s);
   const roadOnly = ROADS.filter(([m]) => (m < 166.3 || m > 167.9) && !inDamascus(m)).map(([m, name]) => ({ kind: 'road', m, name, s: m * MI }));   // crossings with nothing to do there, but the road is still drawn
   for (let i = points.length - 1; i >= 0; i--) if (points[i].kind === 'water' && inDamascus(points[i].m)) points.splice(i, 1);
@@ -239,7 +240,7 @@ export function createTrail(G) {
     }
     function thumb() {
       const hr = st.hour, dark = hr < 6 || hr > 20.5;
-      const p = clamp(0.58 - T.to * 0.011 - (dark ? 0.3 : 0) - G.rain() * 0.15, 0.1, 0.8), wait = 6 + Math.random() * 22;
+      const p = clamp(0.58 - T.to * 0.011 - (dark ? 0.3 : 0) - G.rain() * 0.15 - (calmMode ? 0 : (st.smell || 0) * 0.0015), 0.1, 0.8), wait = 6 + Math.random() * 22;
       G.passTime(wait / 60);
       if (Math.random() < p) { ride0 = wait; enter('hitch'); }
       else crossing(`${Math.round(wait)} minutes of passing cars${dark ? ' in the dark' : ''}. Nobody stops.`);
@@ -269,6 +270,7 @@ export function createTrail(G) {
         [`🌭 Chili cheese dogs (${usd(9)})`, () => { if (!pay(9)) return hub('Not enough cash.'); lk = 'meal'; st.energy = Math.min(100, st.energy + 25); st.bonusKcal = (st.bonusKcal || 0) + 900; G.passTime(0.4); G.eat('chili'); hub((st.eatN?.chili || 0) > 1 ? 'More chili dogs. Your stomach makes a sound you have never heard before.' : 'Two chili cheese dogs with onions. Glorious. Possibly a mistake.'); }],
         [`🍽️ All-you-can-eat buffet (${usd(18)})`, () => { if (!pay(18)) return hub('Not enough cash.'); lk = 'meal'; st.energy = 100; st.meals++; st.bonusKcal = (st.bonusKcal || 0) + 3000; G.passTime(1.3); G.eat('buffet'); note(`Hit the all-you-can-eat buffet in ${name}. The staff looked worried.`); hub('Four plates of fried chicken, mac and cheese, greens, cornbread and a pudding you could not identify. The staff look worried.'); }],
         ['🛏️ Hostel or motel', () => lodging()],
+        ...moments.town(e, T, { hub, pay, usd, name, cap }),
         ...(T.janet ? [['🚐 Visit Miss Janet’s (trail angel)', () => janets()]] : []),
         ...(T.outfit ? [[`🏬 ${esc(T.outfit[0])}`, () => outfitter()]] : []),
         ['🍺 Grab a drink', () => bar()],
@@ -342,7 +344,7 @@ export function createTrail(G) {
     }
     function stay(hostel, price) {
       if (!pay(price)) return lodging('Not enough cash for a bed there.');
-      st.nights++; st.energy = 100; st.sick = 0; U.rest(st, 45); st.zeros++; st.hour = 7.5; st.day++; st.wet = 0;
+      st.nights++; st.energy = 100; st.sick = 0; U.rest(st, 45); st.zeros++; st.hour = 7.5; st.day++; st.wet = 0; st.smell = 0; st.tickOn = 0;
       note(`Stayed at ${hostel} in ${name}. Shower, laundry, a real bed.`);
       hub('Showered, laundry done, slept like a log. You feel almost human.');
     }
@@ -352,7 +354,7 @@ export function createTrail(G) {
       const buy = (label, cost, fn, ok = true) => s.push([`${label} (${usd(cost)})`, () => { if (!ok) return outfitter('You already have that.'); if (!pay(cost)) return outfitter('Not enough cash.'); fn(); }]);
       buy('🩹 Moleskin and tape', 8, () => { st.kits = Math.min(6, st.kits + 3); outfitter('Three patches in the hip belt.'); });
       buy('🧦 Fresh wool socks', 22, () => { U.rest(st, 20); outfitter('Dry wool socks. Your feet cheer.'); });
-      buy('👟 New trail runners', 140, () => { st.blisters = 0; outfitter('Fresh shoes. The hot spots are gone.'); });
+      buy('👟 New trail runners', 140, () => { st.blisters = 0; st.shoeMi = 0; outfitter('Fresh shoes. The hot spots are gone.'); });
       buy('🥾 Trekking poles', 90, () => { st.gear.poles = { on: true, v: 'alu' }; outfitter('Poles tied to the pack.'); }, !Gear.has(st, 'poles'));
       buy('🧥 Rain jacket', 130, () => { st.gear.rain = { on: true, v: 'jacket' }; outfitter('A proper rain jacket.'); }, !Gear.has(st, 'rain'));
       buy('🔥 Fuel canister and snacks', 12, () => { st.food = Math.min(cap, st.food + 0.6); outfitter('A bit more food in the bag.'); });
@@ -493,6 +495,7 @@ export function createTrail(G) {
     ask(`🥾 ${h.name}`, `<p><i>“${esc(line)}”</i></p>`, [
       ...(Gear.canShoot(st) ? [['📷 Photo together', () => { snapshot(`${you()} and ${h.name}`); done(); }]] : []),
       ['Share a snack', () => { st.food = Math.max(0, st.food - 0.2); st.energy = Math.min(100, st.energy + 8); done([`${h.name} grins`, 'good company helps']); }],
+      ...(met && moments.canJoin(h) ? [[`🤝 Hike together for a while`, () => { moments.join(h); const o = objs.get(e); if (o) o.gone = 1; done([`${h.name} falls in beside you`, 'you have a tramily now']); }]] : []),
       ['See you up the trail', () => { leave(e); done(); }]
     ]);
   }
@@ -548,14 +551,14 @@ export function createTrail(G) {
       }]] : [])
     ]);
   }
-  const HANDLE = { water: atWater, town: atTown, hiker: atHiker, magic: atMagic, fork: atFork, bear: atBear, moose: atMoose, piece: (e) => atPiece(e, { S, calm, ask, done, note, G, season, MI }) };
+  const HANDLE = { water: atWater, town: atTown, hiker: atHiker, magic: atMagic, fork: atFork, bear: atBear, moose: atMoose, piece: (e) => (moments.has(e.id) ? moments.handle(e) : atPiece(e, { S, calm, ask, done, note, G, season, MI })), snake: (e) => moments.encounter(e), forage: (e) => moments.encounter(e), crew: (e) => moments.encounter(e) };
 
   // the first thing within `move` metres of walking: how far to go before stopping for it
   function next(move) {
     const s = S().s, d = dir();
     let best = null;
     for (const e of points) {
-      if (calm() && SKIP_CALM.has(e.kind)) continue;
+      if ((calm() && SKIP_CALM.has(e.kind)) || (Math.abs(e.s - s) < move + 60 && moments.offSeason(e))) continue;
       const ahead = (e.s - s) * d, stop = STANDOFF[e.kind] || 0;
       if (ahead > move + 20 || ahead <= stop - 6 || (stop === 0 && ahead <= 1e-6)) continue;
       if (stop && S().past[key(e)]) continue;
@@ -564,10 +567,11 @@ export function createTrail(G) {
     }
     return best;
   }
+  const moments = makeMoments({ G, S, ask, done, note, calm, MI, date, esc, snapshot, sheet, setSacts: (o) => { sacts = o; }, closeSheet, dir, HIKERS: C.HIKERS, points, prog, total: TOTAL, leave, fade: (e) => { const o = objs.get(e); if (o) o.gone = 1; }, crossings: () => [...roadPts] });
   const roads = makeRoads({ scene, D, groundH, world: G.world, getS: () => S().s, getDir: () => dir(), crossText: (e) => (TOWNS[e.m]?.cross || e.name).replace(/\s*·.*/, ''), hasDepot: (e) => (TOWNS[e.m] ? (TOWNS[e.m].depot ? 'depot' : (TOWNS[e.m].name || e.name)) : null) });
   const roadPts = [...points.filter((e) => e.kind === 'town' && e.m !== 471), ...roadOnly].sort((a, b) => a.s - b.s);
   const townD = points.find((e) => e.kind === 'town' && e.m === 471);
-  fest = makeFestival({ G, S, ask, done, note, calm, MI, dateRaw, esc, snapshot, hikers: C.HIKERS, shops: () => atTown(townD, true) });
+  fest = makeFestival({ G, S, ask, done, note, calm, MI, dateRaw, esc, snapshot, hikers: C.HIKERS, tag: (back) => moments.tagRow(back), shops: () => atTown(townD, true) });
   const tapTown = (ray) => roads.hit(ray), openTown = (e) => { delete S().past[key(e)]; G.setWalking(false); HANDLE.town(e); };
   function fire(e) { if (STANDOFF[e.kind]) S().past[key(e)] = 1; HANDLE[e.kind](e); }
 
@@ -585,6 +589,9 @@ export function createTrail(G) {
     if (e.kind === 'fork') { const l = e.pick < 0.5; put(post(l ? 0xf4f2ea : 0x2b63c4), -1.05); put(post(l ? 0x2b63c4 : 0xf4f2ea), 1.05); }
     if (e.kind === 'bear') put(bear(), 0.3, 0, 0.55);
     if (e.kind === 'moose') put(moose(), 0.2, 0, 1.25);
+    if (e.kind === 'snake') { const sn = snake(); sn.scale.setScalar(1.35); put(sn, -0.3, 0.3, 0.1); }
+    if (e.kind === 'forage') { put(patch(e.food), 1.55, 0); put(patch(e.food), 2.6, 1.1, 1); }
+    if (e.kind === 'crew') { put(blowdown(), 0.4, 0); for (const [id, al, t] of [[8, 1.25, 0], [9, -1.25, Math.PI]]) { const p = hiker(id); p.group.userData.person = p; put(p.group, -0.5, al, t); } }
     return { g, leaving: 0 };
   }
   const drop = (o) => o.g.forEach((x) => scene.remove(x.o));
@@ -597,7 +604,7 @@ export function createTrail(G) {
       if (!STANDOFF[e.kind] || e.kind === 'town' || e.kind === 'piece' || (calm() && SKIP_CALM.has(e.kind))) continue;
       const ahead = (e.s - s) * d;
       let o = objs.get(e);
-      const want = ahead < 90 && ahead > -25 && (!o || o.leaving < (o.g[0]?.o.userData.person ? 25 : 6));
+      const want = ahead < 90 && ahead > -25 && (o || !moments.offSeason(e)) && !o?.gone && (!o || o.leaving < (o.g[0]?.o.userData.person ? 25 : 6));
       if (o && !want) { drop(o); objs.delete(e); continue; }
       if (!o && want && !S().past[key(e)]) { o = build(e); objs.set(e, o); }
       if (!o) continue;
@@ -610,6 +617,7 @@ export function createTrail(G) {
           m.position.x += rx * dt * 3.2; m.position.z += rz * dt * 3.2; m.position.y = groundH(m.position.x, m.position.z);
           m.rotation.y = Math.atan2(rx, rz);
         }
+        if (m.userData.tail) m.userData.tail.rotation.z = Math.sin(t * 70) * 0.35;
         if (m.userData.head) m.userData.head.rotation.x = Math.sin(t * 0.8) * 0.18 + 0.08;
         if (m.userData.person) m.userData.person.update(dt, { speed: 0, talk: Math.abs(e.s - s) < 8 && !!S().met });
       }
@@ -630,7 +638,7 @@ export function createTrail(G) {
     const st = S(), a = ahead2();
     return `${row('Pack weight', `${U.weight(st).toFixed(1)} lb (${Gear.totals(st).lb.toFixed(1)} lb base)`)}${row('Water', `${st.water.toFixed(1)} of ${U.cap(st)} L`)}
       ${row('Food', `${st.food.toFixed(1)} lb · about ${(st.food / U.FOOD_PER_MILE).toFixed(0)} miles`)}${row('Feet', st.blisters < 15 ? 'fine' : st.blisters < 45 ? `hot spots (${Math.round(st.blisters)}%)` : `blistered (${Math.round(st.blisters)}%)`)}
-      ${st.bw ? row('Body weight', `${Math.round(st.bw)} lb (${st.bw >= st.bw0 ? '+' : '−'}${Math.abs(Math.round(st.bw - st.bw0))} since the start)`) : ''}${row('Moleskin', `${st.kits} patches`)}${row('Energy', `${Math.round(st.energy)}%`)}${row('Temperature', `${Math.round(temp(G.rain()))}°F`)}${st.sick > 0 ? row('Stomach', `upset for ${st.sick.toFixed(0)} more miles`) : ''}
+      ${st.bw ? row('Body weight', `${Math.round(st.bw)} lb (${st.bw >= st.bw0 ? '+' : '−'}${Math.abs(Math.round(st.bw - st.bw0))} since the start)`) : ''}${row('Moleskin', `${st.kits} patches`)}${moments.packRow(row)}${row('Energy', `${Math.round(st.energy)}%`)}${row('Temperature', `${Math.round(temp(G.rain()))}°F`)}${st.sick > 0 ? row('Stomach', `upset for ${st.sick.toFixed(0)} more miles`) : ''}
       ${a.water ? row('Next water', `${a.water.mi.toFixed(1)} mi · ${esc(a.water.name)}`) : ''}${a.town ? row('Next town', `${a.town.mi.toFixed(1)} mi · ${esc(a.town.name)} (${LEVEL[a.town.level]})`) : ''}
       <p>Walking speed ${Math.round(U.speedFactor(st) * 100)}% of normal. Extra pounds and blisters slow you.</p>`;
   }
@@ -692,5 +700,5 @@ export function createTrail(G) {
     sacts = { csv: () => download('AT itinerary.csv', 'text/csv', toCSV(days)), close: closeSheet };
   }
 
-  return { fest, tapTown, openTown, next, fire, tick, refresh, reset, turn, focus, setup, packSheet, logbook, journal, planner, snapshot, note, ahead: ahead2, day, date, temp, season, sun, prog, dir, points, water, ask, done };
+  return { fest, moments, tapTown, openTown, next, fire, tick, refresh, reset, turn, focus, setup, packSheet, logbook, journal, planner, snapshot, note, ahead: ahead2, day, date, temp, season, sun, prog, dir, points, water, ask, done };
 }

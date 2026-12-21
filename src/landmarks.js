@@ -7,9 +7,11 @@ import { rng, noise2, smooth } from './util.js';
 import { buildFontana } from './fontana.js';
 import { hiker } from './people/crowd.js';
 import { buildDamascus } from './damascus.js';
+import { PLACES, REAL } from './realplaces.js';
 
 // mile = position on the published trail scale (checked against each place's map coordinates)
 export const SITES = [
+  ...PLACES,                                            // src/realplaces.js
   { m: 0.004, kind: 'springer', name: 'Springer Mountain plaque' },
   { m: 200.0, kind: 'kuwohi', name: 'Kuwohi observation tower' },
   { m: 212.0, kind: 'bunion', name: 'Charlies Bunion' },
@@ -35,19 +37,19 @@ export const SITES = [
 function finish(mesh) { mesh.castShadow = mesh.receiveShadow = true; return mesh; }
 function paint(g) { g.setAttribute('color', new THREE.Float32BufferAttribute(new Float32Array(g.attributes.position.count * 3).fill(1), 3)); return g; }
 function scaleUV(g, u, v) { const a = g.attributes.uv; for (let i = 0; i < a.count; i++) a.setXY(i, a.getX(i) * u, a.getY(i) * v); return g; }
-const tinted = (base, color, rough = 0.9) => atmo(new THREE.MeshStandardMaterial({ map: base.map, normalMap: base.normalMap, color, roughness: rough, vertexColors: true }), 'lm');
-const plain = (color, rough = 0.85) => atmo(new THREE.MeshStandardMaterial({ color, roughness: rough, vertexColors: true }), 'lmp');
+export const tinted = (base, color, rough = 0.9) => atmo(new THREE.MeshStandardMaterial({ map: base.map, normalMap: base.normalMap, color, roughness: rough, vertexColors: true }), 'lm');
+export const plain = (color, rough = 0.85) => atmo(new THREE.MeshStandardMaterial({ color, roughness: rough, vertexColors: true }), 'lmp');
 
-function box(G, mat, w, h, d, x, y, z, ry = 0, rz = 0, rx = 0) {
+export function box(G, mat, w, h, d, x, y, z, ry = 0, rz = 0, rx = 0) {
   const m = finish(new THREE.Mesh(paint(scaleUV(new THREE.BoxGeometry(w, h, d), Math.max(w, d) * 0.4, Math.max(h, 0.4) * 0.4)), mat));
   m.position.set(x, y, z); m.rotation.set(rx, ry, rz); G.add(m); return m;
 }
-function cyl(G, mat, rt, rb, h, x, y, z, seg = 20) {
+export function cyl(G, mat, rt, rb, h, x, y, z, seg = 20) {
   const m = finish(new THREE.Mesh(paint(scaleUV(new THREE.CylinderGeometry(rt, rb, h, seg), rb * 2.4, h * 0.4)), mat));
   m.position.set(x, y, z); G.add(m); return m;
 }
 // a fractured block: a lumpy solid with flat facets
-function crag(G, mat, sx, sy, sz, x, y, z, seed, rough = 0.45, yaw = 0, lean = 0) {
+export function crag(G, mat, sx, sy, sz, x, y, z, seed, rough = 0.45, yaw = 0, lean = 0) {
   const g = new THREE.IcosahedronGeometry(1, 2).toNonIndexed(), p = g.attributes.position, uv = g.attributes.uv, v = new THREE.Vector3();
   for (let i = 0; i < p.count; i++) {
     v.fromBufferAttribute(p, i);
@@ -58,7 +60,7 @@ function crag(G, mat, sx, sy, sz, x, y, z, seed, rough = 0.45, yaw = 0, lean = 0
   g.computeVertexNormals();
   const m = finish(new THREE.Mesh(paint(g), mat)); m.position.set(x, y, z); m.rotation.set(lean, yaw, lean * 0.6); G.add(m); return m;
 }
-function label(lines, w, h, bg, fg) {
+export function label(lines, w, h, bg, fg) {
   const c = document.createElement('canvas'); c.width = 512; c.height = Math.round(512 * h / w);
   const g = c.getContext('2d'); g.fillStyle = bg; g.fillRect(0, 0, c.width, c.height);
   g.strokeStyle = fg; g.lineWidth = 6; g.strokeRect(10, 10, c.width - 20, c.height - 20);
@@ -480,7 +482,7 @@ export function buildSite(scene, W, site) {
   const mine = [];
   const ctx = {
     G, s, W, M: W.M, rock: W.M.rock, ticks: [], R: rng(Math.round(site.m * 7) + 99), animals: [], glows: [],
-    h: (x, z) => groundH(...toWorld(x, z)),
+    h: (x, z) => groundH(...toWorld(x, z)), gy: groundH,
     // a point beside the real tread, `off` metres further up the trail
     trail: (off, lat) => {
       const q = D.pathPos(s + off, {}), r = D.pathPos(s + off + 3, {}), l = Math.hypot(r.x - q.x, r.z - q.z) || 1;
@@ -501,7 +503,7 @@ export function buildSite(scene, W, site) {
     flat: (x, z, r, y) => { const [wx, wz] = toWorld(x, z); const pad = { x: wx, z: wz, y, r }; pads.push(pad); mine.push(pad); return y; },
     clear: (x, z, r) => { const [wx, wz] = toWorld(x, z); const pad = { x: wx, z: wz, y: 0, r, clear: true }; pads.push(pad); mine.push(pad); }
   };
-  BUILD[site.kind](ctx);
+  (BUILD[site.kind] || REAL[site.kind])(ctx);
   G.traverse((o) => { if (o.userData.text) o.scale.x = side; });    // keep lettering readable when mirrored
   scene.add(G);
   if (mine.length) W.reset();

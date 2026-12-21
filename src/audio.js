@@ -74,6 +74,7 @@ export function makeAudio() {
         this._nx += B;
       }
     },
+    rattle() { if (ctx) for (let i = 0; i < 34; i++) { const t = ctx.currentTime + i * 0.024, s = ctx.createBufferSource(), f = ctx.createBiquadFilter(), g = ctx.createGain(); s.buffer = noise; f.type = 'highpass'; f.frequency.value = 5200; const v = 0.5 * Math.min(1, i / 5) * (1 - i / 36); g.gain.setValueAtTime(v, t); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.018); s.connect(f).connect(g).connect(master); s.start(t, Math.random() * 2, 0.02); } },
     thud(v = 1) { if (ctx) { burst(140, 0.7, 0.35, 0.8 * v); tone(90, 40, 0.3, 0.35 * v, 'sine'); } },
     fall() { if (ctx) { burst(900, 0.5, 0.25, 0.4); burst(400, 0.6, 0.4, 0.5); } },
     drip() { if (ctx) tone(1500 + Math.random() * 1400, 700, 0.07, 0.03 + Math.random() * 0.03, 'sine', 0, Math.random() * 1.2 - 0.6); },

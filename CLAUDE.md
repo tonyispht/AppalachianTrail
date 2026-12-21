@@ -159,3 +159,10 @@ hostels, groceries and outfitters is in `src/towns.js` (keyed by the town mile i
 - Town mile 471 no longer uses roads.js/depot.js: its scene is `town.live`. `data.js` straightens the trail line along Laurel Avenue and drops the "The Place" shelter (it is a hostel on the street). `inDamascus(mi)` filters encounters, water and extra roads.
 - `anim.js` has `st.cheer` (arms overhead). `G.townWalk(path, cb, {v, ground})`; `G.townWalk(null)` cancels.
 - Test: `?test`, `__game.S.fest={day:2,visit:true,back:'{}'}`, `__game.at(470.66)`, `__game.stepOnly(.05)`, `__game.town.finish()`. Headless Chrome with `--use-angle=swiftshader` renders fine.
+
+## Traditions, logistics, hazards, more real places (2026-12-21)
+- `src/moments.js`: `makeMoments(X)` (as `trail.moments`): `MOMENTS` = extra `piece` stops (handlers in `AT`), `wild()` = new encounter kinds `snake`/`forage`/`crew` (dates in `offSeason`), `buttons()/act()` = shelter-panel buttons (Priest confession at mile 830, work-for-stay at `HUTS`, tick check), `town()` = extra town-menu rows (shower, post office, slackpack, doctor), `walk(miles)` = everything that builds up (called from `advance`), `morning()`, `people()` = tramily walking ahead of you, `passer()`, `finale()`, `packRow()`.
+- New `S` fields (all optional, read with `|| 0`): stone, tag, hq, four, badges, slack, slacks, mail, sentWarm, shoeMi, smell, tickOn, tickDay, ticks, lyme, lymeAt, flies, tram, crew, wfs, wfsDay, confess, cards, mm.
+- `supplies.js`: `weight` knows slackpacking; `shoeWear` raises blisters past 400 miles; Lyme, blackflies and the tramily change `drainFactor`.
+- `src/realplaces.js`: `PLACES`/`REAL` builders merged into `SITES`; `band()` = flat ribbon along the trail (marsh, zoo path). `critters.js` gained `snake`, `patch`, `blowdown`, `reedClump`. `hangTag()` in main.js puts the tag on the pack.
+- Fuzz check used: fire every stop, press every button with Math.random forced low and high, and assert the mode returns to `hike`.

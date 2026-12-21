@@ -29,6 +29,9 @@ Bodies come from the [MakeHuman](http://www.makehumancommunity.org/) base mesh, 
 - **A drink in town:** beer, a shared pitcher, moonshine or porch wine. Back on the trail a buzz sways the world and causes funny trouble (lost socks, serenaded chipmunks, wandering off after a birch tree); too much and you wake up somewhere odd with a hangover.
 - **Yellow blazing:** ride ahead to a later town by car, or aqua-blaze the Shenandoah by canoe. The miles you ride are not counted as miles hiked or as calendar days, and your stats (and the purists) will remember.
 - **Trail Days:** the whole main street of Damascus, Virginia, built on the real trail line: brick sidewalk, storefronts, church, red caboose, A.T. arch and Town Park. In mid-May (Thursday to Sunday around the third Saturday) it becomes the Trail Days festival: march in or soak the Saturday 2 pm hiker parade, enter the talent show, browse the vendors and food trucks, and camp in Tent City with a bonfire and drum circle. Arrive on the right dates, catch a ride from another town, or go any time from the title screen or the menu; your hike waits for you.
+- **Traditions:** carry a stone from one end to the other, hang a numbered A.T. tag on your pack, confess in the logbook at the Priest, get your numbered photo at Harpers Ferry, and try the Four State Challenge (about 44 miles, four states, 24 hours).
+- **Thru-hiker life:** slackpack between towns, mail yourself food or shoes and send winter gear home (post offices close on Sundays), wear out shoes after about 400 miles, shower before the day hikers notice, work for your stay at the White Mountain huts, and hike with a tramily of up to three friends who camp with you, talk to you and sometimes leave.
+- **Hazards and small joys:** ticks (check every night), timber rattlesnakes, blackflies in the north in late spring, ramps in April and May, wild blueberries in July and August, and trail crews who could use a hand.
 - **No Rush:** the trail legend who started in 2017 and never means to finish hangs around popular hostels (Neels Gap, Hot Springs, Erwin, Roan Mountain, Damascus, Harpers Ferry) with his coffee, his theories about aliens and a tent written all over in marker. The alien talk and the tent are the game's fun, not his words.
 - **Nature calls:** a bladder and bowels that fill with what you drink and eat (eat three plates of chili dogs and you will find out fast). Use the real privies from the ATC's official inventory (at shelters, campsites and gaps), step off the trail to pee, or walk 200 ft into the woods, dig a cat hole and squat over it. Wait too long in a Real Hike and there may be an accident.
 - **Leave the trail:** hold ◀ ▶ (or A and D) to steer into the woods and explore. Let go on the trail and you follow the white blazes again; ↩ Trail walks you back. Walk off a cliff and a rescue helicopter flies in: a Real Hike costs you days of recovery, a Peaceful Walk has you back the next morning.
@@ -63,7 +66,9 @@ so treat them as recognisable likenesses.
 - **Landmarks:** Springer plaque, Kuwohi tower, Charlies Bunion, Max Patch, the
   Grayson Highlands ponies, Dragon's Tooth, McAfee Knob, the Washington Monument in
   Maryland, the Lemon Squeezer, Mount Greylock's tower, Mount Washington's summit,
-  Mahoosuc Notch and the Katahdin sign.
+  Mahoosuc Notch, the Katahdin sign, the Albert Mountain and Wesser fire towers, the Audie Murphy Monument, the Guillotine,
+  Knife Edge and Lehigh Gap in Pennsylvania, the Pochuck boardwalk and bridge, the Trailside Zoo at Bear Mountain, A.T.C.
+  headquarters, and the Nolichucky River crossing in Erwin, where Hurricane Helene took the bridge.
 - **Matched to reference photos:** McAfee Knob's overhanging ledge, Moosilauke's
   snowy summit, Killington's bedrock and stunted fir, Baldpate's granite dome, the
   Pinnacle's stacked ledges over farmland, the Kuwohi tower and Max Patch's golden

@@ -22,7 +22,7 @@ const T0 = -140, T1 = 620;                              // the street, metres ea
 const TEX = {};
 function canvas(w, h, fn) { const c = document.createElement('canvas'); c.width = w; c.height = h; fn(c.getContext('2d'), w, h, rng(w * 7 + h)); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 8; return t; }
 const speck = (g, w, h, R, n, a, b, al, s = 3) => { for (let i = 0; i < n; i++) { g.fillStyle = `rgba(${R() < 0.5 ? a : b},${R() * al})`; const q = 1 + R() * s; g.fillRect(R() * w, R() * h, q, q); } };
-const tex = {
+export const tex = {
   brick: () => TEX.brick ||= canvas(256, 256, (g, w, h, R) => { g.fillStyle = '#b9ada0'; g.fillRect(0, 0, w, h); for (let j = 0; j < 16; j++) for (let i = -1; i < 9; i++) { const v = 0.8 + R() * 0.32; g.fillStyle = `rgb(${235 * v | 0},${228 * v | 0},${224 * v | 0})`; g.fillRect(i * 32 + (j % 2) * 16 + 1, j * 16 + 1, 30, 13.5); } speck(g, w, h, R, 900, '40,30,25', '255,240,230', 0.12); }),
   siding: () => TEX.siding ||= canvas(64, 256, (g, w, h, R) => { g.fillStyle = '#f6f4ee'; g.fillRect(0, 0, w, h); for (let j = 0; j < 16; j++) { g.fillStyle = 'rgba(0,0,0,.28)'; g.fillRect(0, j * 16, w, 1.8); g.fillStyle = 'rgba(0,0,0,.07)'; g.fillRect(0, j * 16 + 2, w, 4); } speck(g, w, h, R, 200, '90,85,75', '255,255,255', 0.08); }),
   roof: () => TEX.roof ||= canvas(256, 256, (g, w, h, R) => { for (let j = 0; j < 16; j++) for (let i = 0; i < 16; i++) { const v = 150 + R() * 70 | 0; g.fillStyle = `rgb(${v},${v},${v})`; g.fillRect(i * 16 + (j % 2) * 8, j * 16, 16, 16); g.fillStyle = 'rgba(0,0,0,.35)'; g.fillRect(0, j * 16, w, 1.5); } }),
@@ -39,12 +39,12 @@ const tex = {
 /* ---------- every sign in town, in one texture ---------- */
 const SIGNS = [], signAt = new Map();
 let signTex = null, signCtx = null;
-const SC = 4, SRW = 24;                                 // 4 columns x 24 rows of 512 x 85
-function sign(lines, bg, fg, o = {}) {
+const SC = 4, SRW = 30;                                 // 4 columns x 30 rows of 512 x 85
+export function sign(lines, bg, fg, o = {}) {
   const key = JSON.stringify([lines, bg, fg, o]); if (signAt.has(key)) return signAt.get(key);
-  if (!signTex) { const c = document.createElement('canvas'); c.width = 2048; c.height = 2048; signCtx = c.getContext('2d'); signTex = new THREE.CanvasTexture(c); signTex.colorSpace = THREE.SRGBColorSpace; signTex.anisotropy = 8; }
+  if (!signTex) { const c = document.createElement('canvas'); c.width = 2048; c.height = 2560; signCtx = c.getContext('2d'); signTex = new THREE.CanvasTexture(c); signTex.colorSpace = THREE.SRGBColorSpace; signTex.anisotropy = 8; }
   const i = SIGNS.length; SIGNS.push(key); signAt.set(key, i);
-  const W = 2048 / SC, H = 2048 / SRW, x = (i % SC) * W, y = Math.floor(i / SC) * H, g = signCtx; if (i >= SC * SRW) { console.warn('sign atlas full'); return 0; }
+  const W = 2048 / SC, H = 2560 / SRW, x = (i % SC) * W, y = Math.floor(i / SC) * H, g = signCtx; if (i >= SC * SRW) { console.warn('sign atlas full'); return 0; }
   g.save(); g.beginPath(); g.rect(x, y, W, H); g.clip(); g.fillStyle = bg; g.fillRect(x, y, W, H); g.fillStyle = fg; g.strokeStyle = fg;
   if (!o.plain) { g.lineWidth = 3; g.strokeRect(x + 5, y + 5, W - 10, H - 10); }
   if (o.blaze) { g.fillStyle = '#fff'; g.fillRect(x + 16, y + H * 0.2, H * 0.26, H * 0.6); g.fillRect(x + W - 16 - H * 0.26, y + H * 0.2, H * 0.26, H * 0.6); g.fillStyle = fg; }
@@ -55,7 +55,7 @@ function sign(lines, bg, fg, o = {}) {
 
 /* ---------- geometry buckets: hundreds of pieces, a handful of draw calls ---------- */
 const C = new THREE.Color(), M = new THREE.Matrix4(), Q = new THREE.Quaternion(), E = new THREE.Euler(), V = new THREE.Vector3(), ONE = new THREE.Vector3(1, 1, 1);
-class Kit {
+export class Kit {
   constructor() { this.b = {}; this.frame = new THREE.Matrix4(); }
   at(x, y, z, yaw) { this.frame.compose(V.set(x, y, z), Q.setFromEuler(E.set(0, yaw, 0)), ONE); return this; }
   add(k, g, color, x = 0, y = 0, z = 0, ry = 0, rx = 0, rz = 0) {
@@ -87,7 +87,7 @@ class Kit {
   build(mats, group, shadow = true) { for (const [k, l] of Object.entries(this.b)) { const m = new THREE.Mesh(mergeGeometries(l), mats[k]); m.castShadow = shadow && k !== 'sign' && k !== 'bulb'; m.receiveShadow = true; m.name = 'dam-' + k; group.add(m); for (const g of l) g.dispose(); } this.b = {}; return group; }
 }
 let MATS = null;
-function mats() {
+export function mats() {
   if (MATS) return MATS;
   const s = (o, k) => atmo(new THREE.MeshStandardMaterial({ roughness: 0.9, vertexColors: true, side: THREE.DoubleSide, ...o }), 'dam');       // one shared key: three keeps a program per feature set, so the town compiles only a few
   return (MATS = {
@@ -117,7 +117,7 @@ function shop(K, o) {
 }
 function win(K, x, y, z, w = 0.95, h = 1.5, trim = TRIM, g = 0x3a4c54) { K.box('paint', trim, w + 0.24, h + 0.24, 0.08, x, y, z + 0.02); K.box('glass', 0x71878f, w, h, 0.06, x, y, z + 0.05); K.box('paint', trim, w, 0.06, 0.04, x, y, z + 0.09); K.box('paint', trim, 0.05, h, 0.04, x, y, z + 0.09); K.box('paint', trim, w + 0.4, 0.09, 0.2, x, y - h / 2 - 0.12, z + 0.1); }
 // a frame house with a porch, the kind that line the east end of Laurel Avenue
-function house(K, o) {
+export function house(K, o) {
   const { w, d = 9, fl = 2, col, roof = 0x5a5250, trim = TRIM, sg, door = 0x7a2f28 } = o, h = fl === 2 ? 5.8 : 3.3, z0 = -2.6;
   K.box('conc', 0xb8b2a4, w + 0.1, 1.6, d + 0.1, 0, -0.25, z0 - d / 2); K.box('siding', col, w, h, d, 0, 0.55 + h / 2, z0 - d / 2, 0, 0, 0, 2.6);
   if (o.cross) { K.gable('roof', roof, w, d, 2.6, 0, 0.55 + h, z0 - d / 2, 0.45, 'siding', col); }

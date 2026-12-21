@@ -58,7 +58,7 @@ function tent(color, R) {
 }
 
 // shelter: the object buildShelter returned; hour: time of day; groundH: terrain height; seed: for variety
-export function makeSocial(scene, shelter, hour, groundH, seed = 1) {
+export function makeSocial(scene, shelter, hour, groundH, seed = 1, friends = []) {
   const R = rng(Math.round(shelter.data.m * 10) + seed * 17), eve = isEvening(hour), G = shelter.G;
   const group = new THREE.Group(); scene.add(group);
   const world = (x, y, z) => G.localToWorld(new THREE.Vector3(x, y, z));
@@ -89,6 +89,7 @@ export function makeSocial(scene, shelter, hour, groundH, seed = 1) {
     const a = (i / nPeople) * Math.PI * 2 + R() * 0.5, r = 1.5 + R() * 0.5, lx = fireL.x + Math.cos(a) * r, lz = fireL.z + Math.sin(a) * r;
     queue.push({ id: 20 + Math.floor(R() * 40), lx, lz, face: Math.atan2(fireL.x - lx, fireL.z - lz), phase: R() * 6.28, bed: 19.6 + R() * 4.4, wake: 30.2 + R() * 1.3, tent: i < tents.length ? tents[i] : null });
   }
+  friends.forEach((id, i) => { const a = 0.7 + i * 1.3, lx = fireL.x + Math.cos(a) * 2.15, lz = fireL.z + Math.sin(a) * 2.15; queue.unshift({ id, lx, lz, face: Math.atan2(fireL.x - lx, fireL.z - lz), phase: R() * 6.28, bed: 21.5, wake: 30.2, tent: tents[tents.length - 1 - i] || null }); });     // your tramily
   const people = [];
   const evOf = (h) => (h >= 12 ? h : h + 24);                               // hours since noon, so midnight is 24
   return {
