@@ -64,6 +64,8 @@ export function nearest(x, z, R) {
 }
 
 /* ---------- ground height ---------- */
+let meshing = false;                                 // true while terrain meshes are built: solid structures (Fontana Dam) keep the drawn ground well under their deck
+export const farBed = { fn: null };                  // lowers the distant terrain under big lakes (src/fontana.js)
 export const pads = [];                              // flattened shelter sites {x,z,y,r}
 const demXZ = (x, z) => D.demNear(D.latOf(z), D.lonOf(x));
 export function groundH(x, z, info) {
@@ -83,7 +85,7 @@ export function groundH(x, z, info) {
     h += (noise2(x * 0.02, z * 0.02) - 0.5) * 6;
   }
   for (const p of pads) {
-    if (p.shape) { h = p.shape(x, z, h); continue; }   // creek beds sink the ground to the water
+    if (p.shape) { h = (meshing && p.under ? p.under : p.shape)(x, z, h); continue; }   // creek beds sink the ground to the water
     if (p.carve) { h -= p.carve(x, z); continue; }   // cliffs cut below a viewpoint
     if (p.clear) continue;                      // cleared of plants only
     const q = Math.hypot(x - p.x, z - p.z);
@@ -94,7 +96,8 @@ export function groundH(x, z, info) {
 }
 
 /* ---------- materials ---------- */
-const uHole = { value: new THREE.Vector4() }, uHoleB = { value: new THREE.Vector4() };
+const uHole = { value: new THREE.Vector4() };
+export const uHoleB = { value: new THREE.Vector4() };
 export function makeMaterials(T) {
   const wind = (sh, amt) => {
     // a prevailing wind with gust fronts that sweep across the forest: whole bands of trees lean together, then ease back
@@ -520,7 +523,8 @@ export class World {
     return false;
   }
 
-  buildChunk(cx, cz) {
+  buildChunk(cx, cz) { meshing = true; try { return this.buildChunk0(cx, cz); } finally { meshing = false; } }
+  buildChunk0(cx, cz) {
     const VN = this.q.vn || VN0, x0 = cx * CH, z0 = cz * CH, step = CH / (VN - 1);
     const g = gridGeo(VN), P = g.attributes.position.array, col = g.attributes.color.array;
     const trail = new Float32Array(VN * VN), mix = new Float32Array(VN * VN * 3), fx = new Float32Array(VN * VN * 4), info = {};
@@ -834,7 +838,8 @@ export class World {
     }
   }
 
-  buildMid(px, pz) {
+  buildMid(px, pz) { meshing = true; try { this.buildMid0(px, pz); } finally { meshing = false; } }
+  buildMid0(px, pz) {
     const cx = Math.round(px / 120) * 120, cz = Math.round(pz / 120) * 120, n = this.nb, g = this.mid.geometry;
     const P = g.attributes.position.array, C = g.attributes.color.array, F = g.attributes.aForest.array, info = {};
     for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
@@ -882,7 +887,7 @@ export class World {
     for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
       const k = j * n + i, ox = map(i / (n - 1) * 2 - 1), oz = map(j / (n - 1) * 2 - 1), x = cx + ox, z = cz + oz;
       const lat = D.latOf(z), lon = D.lonOf(x), d = Math.hypot(ox, oz);
-      const h = D.trueY(d < 2000 ? D.demNear(lat, lon) : D.demFar(lat, lon));
+      let h = D.trueY(d < 2000 ? D.demNear(lat, lon) : D.demFar(lat, lon)); if (farBed.fn) h = farBed.fn(x, z, h);
       P[k * 3] = x; P[k * 3 + 1] = D.rY(Math.max(h, 0)) - d * d / 12.8e6 - 2; P[k * 3 + 2] = z;     // earth curvature
       const { c, f } = farColor(COL, x, z, h, this.playerMile, lat, d);
       C[k * 3] = c.r; C[k * 3 + 1] = c.g; C[k * 3 + 2] = c.b; F[k] = f;
@@ -923,4 +928,4 @@ export class World {
   }
 }
 function onRoad(x, z) { for (const p of pads) if (p.road && Math.hypot(x - p.x, z - p.z) < p.r + 0.5) return true; return false; }
-function onPad(x, z, m) { for (const p of pads) if (Math.hypot(x - p.x, z - p.z) < p.r + m) return true; return false; }
+function onPad(x, z, m) { for (const p of pads) if (p.avoid ? p.avoid(x, z, m) : Math.hypot(x - p.x, z - p.z) < p.r + m) return true; return false; }

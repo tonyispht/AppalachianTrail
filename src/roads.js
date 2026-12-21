@@ -8,7 +8,7 @@ import { roadsAt, buildingsAt, cached } from './osm.js';
 import { ambientAsphalt } from './textures.js';
 
 let roadTex, signCache = new Map();
-function roadTexture() {
+export function roadTexture() {
   if (roadTex) return roadTex;
   const W = 128, H = 128, c = document.createElement('canvas'); c.width = W; c.height = H;
   const g = c.getContext('2d');
@@ -39,7 +39,7 @@ function signMat(text) {
   signCache.set(text, m); return m;
 }
 const CAR = [0x9a2b2b, 0x2d4f8a, 0xd8d8d2, 0x222428, 0x6d7b6a, 0xb59a3c];
-function car(color) {
+export function car(color) {
   const g = new THREE.Group(), body = atmo(new THREE.MeshStandardMaterial({ color, roughness: 0.4, metalness: 0.3 })), dark = atmo(new THREE.MeshStandardMaterial({ color: 0x15171a, roughness: 0.5 }));
   const b = new THREE.Mesh(new THREE.BoxGeometry(1.8, 0.65, 4.3), body); b.position.y = 0.6; g.add(b);
   const t = new THREE.Mesh(new THREE.BoxGeometry(1.6, 0.55, 2.2), dark); t.position.set(0, 1.1, -0.2); g.add(t);
@@ -90,17 +90,30 @@ export function makeRoads({ scene, D, groundH, world, getS, getDir, crossText, h
     }
     if (!best || best.d > 45) return null;
     // resample every 4 m, then run the ends on straight so the road always reaches past the draw distance
-    let q = best.q; const pl = [q[0]]; let carry = 0;
+    let q = best.q;
+    // the map cuts one road into many pieces: carry on along whichever piece leaves the end most nearly straight ahead
+    const used = new Set([best.w]), all = ways.filter((w) => !/^(service|living_street)$/.test(w.c) || /^(service|living_street)$/.test(best.w.c)).map((w) => [w, w.p.map(tw)]);
+    for (let side = 0; side < 2; side++) {
+      for (let n = 0; n < 6; n++) {
+        const e = q[q.length - 1], b = q[q.length - 2], hx = e.x - b.x, hz = e.z - b.z, hl = Math.hypot(hx, hz) || 1; let go = null, gc = 0.3;
+        for (const [w, r] of all) if (!used.has(w)) r.forEach((v, i) => { if (Math.hypot(v.x - e.x, v.z - e.z) > 1.5) return; for (const part of [r.slice(i), r.slice(0, i + 1).reverse()]) if (part.length > 1) { const l = Math.hypot(part[1].x - part[0].x, part[1].z - part[0].z) || 1, c = ((part[1].x - part[0].x) * hx + (part[1].z - part[0].z) * hz) / l / hl; if (c > gc) { gc = c; go = [w, part]; } } });
+        if (!go) break; used.add(go[0]); q = q.concat(go[1].slice(1));
+      }
+      q = q.slice().reverse();
+    }
+    const pl = [q[0]]; let carry = 0;
     for (let i = 0; i < q.length - 1; i++) { const l = Math.hypot(q[i + 1].x - q[i].x, q[i + 1].z - q[i].z); let u = 4 - carry; while (u <= l) { const t = u / l; pl.push({ x: q[i].x + (q[i + 1].x - q[i].x) * t, z: q[i].z + (q[i + 1].z - q[i].z) * t }); u += 4; } carry = l - (u - 4); }
     pl.push(q[q.length - 1]);
     const ext = (a, b) => { const l = Math.hypot(a.x - b.x, a.z - b.z) || 1; return { x: a.x + (a.x - b.x) / l * 4, z: a.z + (a.z - b.z) / l * 4 }; };
     while (pl.length < 8) pl.push(ext(pl[pl.length - 1], pl[pl.length - 2]));
     let near = 0, nd = 1e9; pl.forEach((a, i) => { const d = Math.hypot(a.x - p.x, a.z - p.z); if (d < nd) { nd = d; near = i; } });
-    while (pl.length - 1 - near < 30) pl.push(ext(pl[pl.length - 1], pl[pl.length - 2]));
-    while (near < 30) { pl.unshift(ext(pl[0], pl[1])); near++; }
-    // heights: start where the trail meets it and follow the ground at no more than about 5.5 % grade
+    // where the map runs out, follow the hillside instead of driving straight into it
+    const run = (a, b, n) => { const t = trace(a.x, a.z, groundH(a.x, a.z), Math.atan2(a.x - b.x, a.z - b.z), 0, 0), o = []; for (let i = 1; i < t.length && o.length < n; i++) o.push({ x: (t[i - 1].x + t[i].x) / 2, z: (t[i - 1].z + t[i].z) / 2 }, { x: t[i].x, z: t[i].z }); return o; };
+    if (pl.length - 1 - near < 30) pl.push(...run(pl[pl.length - 1], pl[pl.length - 2], 30 - (pl.length - 1 - near)));
+    if (near < 30) { const o = run(pl[0], pl[1], 30 - near); pl.unshift(...o.reverse()); near += o.length; }
+    // heights: start where the trail meets it and follow the ground at no more than about 6 % true grade (heights are drawn 1.6 times)
     const ys = new Array(pl.length); ys[near] = p.y;
-    for (let dir = -1; dir <= 1; dir += 2) { let y = p.y; for (let i = near + dir; i >= 0 && i < pl.length; i += dir) { const g = groundH(pl[i].x, pl[i].z); y += Math.max(-0.22, Math.min(0.22, g - y)); ys[i] = y; } }
+    for (let dir = -1; dir <= 1; dir += 2) { let y = p.y; for (let i = near + dir; i >= 0 && i < pl.length; i += dir) { const g = groundH(pl[i].x, pl[i].z); y += Math.max(-0.4, Math.min(0.4, g - y)); ys[i] = y; } }
     return { chain: pl.map((a, i) => ({ x: a.x, z: a.z, y: ys[i] })), name: best.w.n };
   }
   function build(e) {

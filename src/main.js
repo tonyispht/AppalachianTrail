@@ -12,6 +12,7 @@ import { Post } from './post.js';
 import { makeFx, dress } from './fx.js';
 import { makeCreeks } from './creeks.js';
 import { makeLakes } from './lakes.js';
+import { makeFontanaLake } from './fontana.js';
 import { makeWildlife } from './wildlife.js';
 import { makeAudio } from './audio.js';
 import { statsHTML, estimates, fmtHours } from './stats.js';
@@ -129,7 +130,7 @@ headlamp.position.set(0.1, 0.12, 0); camera.add(headlamp, headlamp.target); head
 scene.add(camera);
 const post = new Post(renderer);
 const audio = makeAudio();
-let world, trail, fx, creeks, lakes, wildlife, nightNow = 0, sunNow = { rise: 6.1, set: 20.4, high: 0.92 }, tempNow = 60, seasonNow = { bare: 0, fresh: 0, autumn: 0, snow: 0 };
+let world, trail, fx, creeks, lakes, fontanaLake, wildlife, nightNow = 0, sunNow = { rise: 6.1, set: 20.4, high: 0.92 }, tempNow = 60, seasonNow = { bare: 0, fresh: 0, autumn: 0, snow: 0 };
 
 // drifting motes by day, fireflies by night
 const MOTES = 640, moteGeo = new THREE.BufferGeometry(), motePos = new Float32Array(MOTES * 3);
@@ -252,7 +253,7 @@ function rebase() {
   for (const o of sites.values()) o.dispose();
   sites.clear();
   trail.reset();
-  pads.length = 0;
+  pads.length = 0; fontanaLake?.reset();
   D.setFrame(S.s); world.reset(); buildPathIndex(S.s); world.setVistas(S.s);
   heading = dirAt(S.s);
   if (ro) { const q = D.pathPos(S.s, {}); roam.x = q.x + ro[0]; roam.z = q.z + ro[1]; heading = roam.yaw; }
@@ -261,6 +262,7 @@ function rebase() {
 let ambT = 6, ambTalk = [];
 const sites = new Map();
 function ensureSites() {
+  if (fontanaLake?.tick(S.s)) { world.update(P.x, P.z, S.s, 25); world.compose(P.x, P.z); }
   for (const site of SITES) {
     const ahead = (site.m * D.MI - S.s) * dir(), sp = site.span || 0, want = ahead < 300 + sp && ahead > -130 - sp;
     let o = sites.get(site);
@@ -420,6 +422,10 @@ function roamWalk(dt) {
   const slope = (hAt(1.5) - h0) / 1.5; roam.slope = slope;
   const drop1 = h0 - hAt(1.1), drop4 = h0 - hAt(4);
   if (drop4 > 6.4 && t - edgeT > 12 && drop1 < 1.4) { edgeT = t; toast('⚠️ Cliff edge', 'the ground falls away right in front of you. Turn back!', 5); }
+  for (const p of pads) {
+    const no = p.block?.(x, z, x + fx * 0.6, z + fz * 0.6) || (p.lake && p.avoid(x + fx * 1.2, z + fz * 1.2, 0) && hAt(1.2) < h0 && 'The water gets deep here');
+    if (no) { setWalking(false); toast(no, 'turn around or tap ↩ Trail', 3); return; }
+  }
   if (drop1 > 1.4 && drop4 > 6.4) return startFall(fx, fz, h0);                  // over the edge
   if (slope > 1.7) { setWalking(false); toast('Too steep to climb', 'find another way up', 3); return; }
   const slope6 = (hAt(6) - h0) / 6;                                               // judge the pace by the lie of the land over a few strides, not every bump (the off-trail ground is bumpy)
@@ -1822,7 +1828,7 @@ async function boot() {
   });
   await lp(78, 'Filling the shelters…');
   fx = makeFx({ scene, camera, groundH, audio, dotTex: T.dot });
-  lakes = makeLakes({ scene, D, groundH });
+  lakes = makeLakes({ scene, D, groundH }); fontanaLake = makeFontanaLake({ scene, world });
   creeks = makeCreeks({ scene, D, groundH, world, getS: () => S.s, getDir: () => dir(), points: trail.points.filter((e) => e.kind === 'water' && e.src === 'stream'), falls: D.META.vistas.filter(([, n]) => /falls|cascade/i.test(n || '')), dotTex: T.dot });
   wildlife = makeWildlife({ scene, camera, groundH });
   initDev({

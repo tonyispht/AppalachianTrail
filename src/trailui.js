@@ -41,7 +41,7 @@ export function createTrail(G) {
   }
   const points = [...towns, ...water.map(([m, name, src]) => ({ kind: 'water', m, name, src })), ...C.encounters(TOTAL), ...PIECES.map((p) => ({ ...p, pick: 0.2 + 0.6 * (p.m % 1) }))]
     .map((e) => Object.assign(e, { s: (e.kind === 'town' ? SNAP[e.m] ?? e.m : e.m) * MI })).sort((a, b) => a.s - b.s);
-  const roadOnly = ROADS.map(([m, name]) => ({ kind: 'road', m, name, s: m * MI }));   // crossings with nothing to do there, but the road is still drawn
+  const roadOnly = ROADS.filter(([m]) => m < 166.3 || m > 167.9).map(([m, name]) => ({ kind: 'road', m, name, s: m * MI }));   // crossings with nothing to do there, but the road is still drawn
   G.world.keepClear(points.filter((e) => STANDOFF[e.kind]).map((e) => e.s));
 
   const S = () => G.S;

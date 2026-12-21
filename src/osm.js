@@ -27,12 +27,25 @@ export const roadsAt = (lat, lon, r = 260) => get(key('r', lat, lon, r), `[out:j
   (els) => els.filter((w) => w.type === 'way' && ROAD.test(w.tags?.highway || '') && w.geometry?.length > 1).map((w) => ({ n: w.tags.name || w.tags.ref || '', c: w.tags.highway, l: +(w.tags.lanes || 0), p: pts(w.geometry) })));
 export const buildingsAt = (lat, lon, r = 320) => get(key('b', lat, lon, r), `[out:json][timeout:20];way(around:${r},${lat},${lon})[building];out geom 90;`,
   (els) => els.filter((w) => w.type === 'way' && w.geometry?.length > 3).map((w) => ({ n: w.tags?.name || '', h: +(w.tags?.['building:levels'] || 0), p: pts(w.geometry) })));
-export const lakesAt = (lat, lon, r = 9000) => get(key('w', lat, lon, r), `[out:json][timeout:25];(way(around:${r},${lat},${lon})[natural=water];rel(around:${r},${lat},${lon})[natural=water][type=multipolygon];);out geom 80;`,
+// a big lake's shore is stored as many separate pieces: join them end to end, and keep only shores that really close
+function rings(parts) {
+  const left = parts.map((g) => pts(g)).filter((g) => g.length > 1), out = [], same = (a, b) => Math.abs(a[0] - b[0]) < 2e-6 && Math.abs(a[1] - b[1]) < 2e-6;
+  while (left.length) {
+    let r = left.pop();
+    for (let hit = true; hit && !same(r[0], r[r.length - 1]);) {
+      hit = false; const e = r[r.length - 1];
+      for (let i = 0; i < left.length; i++) { const g = left[i], f = same(g[0], e), b = same(g[g.length - 1], e); if (f || b) { r = r.concat((f ? g : g.slice().reverse()).slice(1)); left.splice(i, 1); hit = true; break; } }
+    }
+    if (r.length > 3 && same(r[0], r[r.length - 1])) out.push(r);
+  }
+  return out;
+}
+export const lakesAt = (lat, lon, r = 9000) => get(key('w2', lat, lon, r), `[out:json][timeout:25];(way(around:${r},${lat},${lon})[natural=water];rel(around:${r},${lat},${lon})[natural=water][type=multipolygon];);out geom 80;`,
   (els) => {
     const out = [];
     for (const w of els) {
-      if (w.type === 'way' && w.geometry?.length > 3) out.push({ n: w.tags?.name || '', p: pts(w.geometry) });
-      else if (w.type === 'relation') for (const m of w.members || []) if (m.role === 'outer' && m.geometry?.length > 3) out.push({ n: w.tags?.name || '', p: pts(m.geometry) });
+      if (w.type === 'way') for (const p of rings([w.geometry])) out.push({ n: w.tags?.name || '', p });
+      else if (w.type === 'relation') for (const p of rings((w.members || []).filter((m) => m.role === 'outer').map((m) => m.geometry))) out.push({ n: w.tags?.name || '', p });
     }
     return out.filter((q) => area(q.p) > 9000).slice(0, 60);                 // ponds below about 1 hectare are not worth drawing
   });
