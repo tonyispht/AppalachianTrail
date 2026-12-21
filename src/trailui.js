@@ -10,7 +10,7 @@ import { bear, moose, cooler, post, snake, patch, blowdown } from './critters.js
 import { makeMoments, MOMENTS, wild } from './moments.js';
 import { hiker } from './people/crowd.js';
 import { groundH } from './world.js';
-import { clamp } from './util.js';
+import { clamp, PREVIEW, KEYX } from './util.js';
 import { TOWNS, PRICE } from './towns.js';
 import { fktLook } from './people/looks.js';
 import { makeRoads } from './roads.js';
@@ -64,7 +64,7 @@ export function createTrail(G) {
 
   /* ---------- journal ---------- */
   let photos = {};
-  try { photos = JSON.parse(localStorage.getItem('at-hike-photos')) || {}; } catch {}
+  try { photos = JSON.parse(localStorage.getItem('at-hike-photos' + KEYX) || (PREVIEW && localStorage.getItem('at-hike-photos')) || 'null') || {}; } catch {}
   function note(text, photo) {
     const e = { day: day(), date: J.fmtDate(date()), mile: +mile().toFixed(1), text };
     if (photo) {
@@ -72,7 +72,7 @@ export function createTrail(G) {
       photos[e.photo] = photo;
       const ids = Object.keys(photos);
       while (ids.length > 30) delete photos[ids.shift()];
-      try { localStorage.setItem('at-hike-photos', JSON.stringify(photos)); } catch {}
+      try { localStorage.setItem('at-hike-photos' + KEYX, JSON.stringify(photos)); } catch {}
     }
     S().journal.push(e);
     if (S().journal.length > 300) S().journal.splice(0, S().journal.findIndex((x) => !x.photo) + 1 || 1);

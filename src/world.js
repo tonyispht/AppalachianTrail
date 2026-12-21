@@ -2,21 +2,23 @@ import { zoneAt, zoneFade } from './places.js';
 // Terrain (three levels of detail), streamed vegetation and distant tree impostors.
 import * as THREE from 'three';
 import * as D from './data.js';
-import { atmo, ATM } from './sky.js';
+import { ATM } from './sky.js';
+import { makeMaterials, bakeTrees, impostorMaterial, uHole, uHoleB, uGndR, uImp, uOpen, uNorth, VIEWS } from './materials.js';
+export { uHoleB, uOpen };
 import { biomeAt, isBald, rockiness } from './biome.js';
 import { sectionAt } from './sections.js';
-import { makeSpecies } from './plants.js';
-import { PHOTO2 } from './textures.js';
+import { makeFlora } from './flora.js';
 import { rng, hash2, noise2, clamp, lerp, smooth } from './util.js';
 
 const CH = 24, VN0 = 17, HALF_B = 1200, CELL_B = 12;
+// r: how far real plants are grown (m); lod: stretches the distances at which plants change to simpler versions; imp: density of the distant woods, impR: how far they reach
 export const QUALITY = {
-  low: { r: 62, ground: 26, density: 0.6, imp: 0.45, shadow: 1024, pr: 0.85, msaa: 0 },
-  med: { r: 84, ground: 40, density: 0.85, imp: 0.8, shadow: 2048, pr: 1.15, msaa: 4 },
-  high: { r: 108, ground: 56, density: 1, imp: 1, shadow: 2048, pr: 1.7, msaa: 4 },
+  low: { r: 62, ground: 20, density: 0.62, imp: 0.5, impR: 520, lod: 0.62, shadow: 1024, pr: 1, msaa: 0, det: 0 },
+  med: { r: 84, ground: 32, density: 0.85, imp: 0.85, impR: 700, lod: 0.72, shadow: 1536, pr: 1.35, msaa: 2, det: 1 },
+  high: { r: 108, ground: 48, density: 1, imp: 1.1, impR: 900, lod: 1, shadow: 2048, pr: 1.8, msaa: 4, det: 1 },
   // Ultra: for flagship phones and gaming PCs. Wider and denser woods (pack < 1 packs the scatter grids tighter), finer terrain mesh (vn),
-  // 4K sun shadows over a wider box, volumetric fog and light shafts, sharper AO and soft focus (see post.js), sun flare, richer leaf light.
-  ultra: { r: 132, ground: 84, density: 1.3, imp: 1.3, shadow: 4096, pr: 2.2, msaa: 4, ultra: true, vn: 25, pack: 0.86, shadowExt: 42 }
+  // 4K sun shadows over a wider box, volumetric fog and light shafts, sharper AO and soft focus (see post.js), sun flare.
+  ultra: { r: 132, ground: 84, density: 1.25, imp: 1.6, impR: 1100, lod: 1.7, shadow: 4096, pr: 2.2, msaa: 4, ultra: true, vn: 25, pack: 0.86, shadowExt: 42, det: 2 }
 };
 
 /* ---------- where is the trail? ---------- */
@@ -95,252 +97,6 @@ export function groundH(x, z, info) {
   return h;
 }
 
-/* ---------- materials ---------- */
-const uHole = { value: new THREE.Vector4() };
-export const uHoleB = { value: new THREE.Vector4() };
-export function makeMaterials(T) {
-  const wind = (sh, amt) => {
-    // a prevailing wind with gust fronts that sweep across the forest: whole bands of trees lean together, then ease back
-    sh.vertexShader = 'uniform float uTime, uWind; uniform vec2 uWindDir; varying vec3 vRest;\n' + sh.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
-      // the leaf's position before the wind moves it: the seasonal leaf-fall and snow patterns hash this, so they stay put while the foliage sways
-      vRest = (modelMatrix*vec4(position,1.0)).xyz;
-      #ifdef USE_INSTANCING
-        vRest = (modelMatrix*(instanceMatrix*vec4(position,1.0))).xyz;
-      #endif
-      vec3 ip = vec3(0.0);
-      #ifdef USE_INSTANCING
-        ip = instanceMatrix[3].xyz;
-      #endif
-      vec3 ipw = (modelMatrix*vec4(ip,1.0)).xyz;
-      float sway = clamp(length(position.xz)*0.3+position.y*0.07, 0.0, 1.3);
-      float ph = uTime*1.25 + ipw.x*0.31 + ipw.z*0.23 + position.x*0.8 + position.z*0.7;
-      float gp = dot(ipw.xz, uWindDir)*0.035 - uTime*(0.8 + uWind*1.3);
-      float gust = pow(max(0.5 + 0.5*sin(gp) * (0.65 + 0.35*sin(gp*0.41 + ipw.x*0.004)), 0.0), 1.6);
-      float W = (0.55 + 1.0*uWind) * (0.5 + 1.1*gust);
-      vec2 wd = uWindDir, wn = vec2(-wd.y, wd.x);
-      float lean = (gust*0.6 + uWind*0.4) * sway;
-      transformed.xz += wd * (sin(ph)*0.55 + 0.45 + lean*1.4) * ${amt.toFixed(3)} * sway * W;
-      transformed.xz += wn * cos(ph*1.3) * ${(amt * 0.5).toFixed(3)} * sway * W;
-      transformed.y += sin(ph*1.7) * ${(amt * 0.45).toFixed(3)} * sway * W;`);
-  };
-  const leaf = (map, amt, glow = 1, season = '', fade = season === 'ground') => atmo(new THREE.MeshStandardMaterial({
-    map, vertexColors: true, side: THREE.DoubleSide, alphaTest: 0.42, roughness: 0.78, metalness: 0, alphaToCoverage: true
-  }), 'leaf' + amt + glow + season + (fade ? 'f' : ''), (sh) => {
-    wind(sh, amt);
-    if (fade) {             // ground cover thins out smoothly with distance, rather than a whole block of it blinking off
-      sh.uniforms.uGndR = uGndR;
-      sh.vertexShader = 'uniform float uGndR;\n' + sh.vertexShader.replace('#include <project_vertex>', 'transformed *= 1.0 - smoothstep(uGndR - 12.0, uGndR, distance(vRest.xz, cameraPosition.xz));\n#include <project_vertex>');
-    }
-    sh.fragmentShader = 'varying vec3 vRest;\n' + sh.fragmentShader
-      .replace('#include <alphatest_fragment>', `
-        { vec2 tc = vMapUv*vec2(textureSize(map,0)); vec2 dx=dFdx(tc), dy=dFdy(tc);
-          diffuseColor.a *= 1.0 + max(0.0, 0.5*log2(max(dot(dx,dx),dot(dy,dy))))*0.3; }
-        #include <alphatest_fragment>`)
-      .replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\n normal *= faceDirection;')
-      .replace('#include <color_fragment>', `#include <color_fragment>
-        { float l = dot(diffuseColor.rgb, vec3(0.3,0.59,0.11));
-          float v = sin(vRest.x*0.37)*sin(vRest.z*0.41+vRest.y*0.23);
-          diffuseColor.rgb = mix(vec3(l), diffuseColor.rgb, 0.84) * vec3(1.03+0.13*v, 1.0, 0.86-0.07*v);
-          ${season === 'laurel' ? `if (uBloom < 0.5 && diffuseColor.r > diffuseColor.g*0.93) diffuseColor.rgb = l*vec3(0.32,0.55,0.2);` : ''}
-          ${season === 'broad' || season === 'keep' ? `float h = fract(sin(dot(floor(vRest.xz*0.34), vec2(41.3,289.1)))*43758.5);
-          vec3 fallC = h < 0.3 ? vec3(2.9,0.55,0.25) : h < 0.55 ? vec3(2.7,1.35,0.2) : h < 0.8 ? vec3(2.3,1.9,0.3) : vec3(1.3,0.8,0.45);
-          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(l)*fallC, uFall*(h < 0.92 ? 0.95 : 0.2));
-          diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb*vec3(1.25,1.35,0.8), uFresh);
-          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(l)*vec3(1.35,0.85,0.45), uBare);
-          vec3 bn = floor(vRest*1.6);
-          if (uBare > 0.01 && fract(sin(dot(bn, vec3(12.99,78.23,37.71)))*43758.5) < uBare*${season === 'keep' ? '0.75' : '1.001'}) discard;` : ''}
-          ${season === 'ground' ? `diffuseColor.rgb = mix(diffuseColor.rgb, vec3(l)*vec3(0.95,0.85,0.42), max(uBare*0.85, uFall*0.55));
-          if (uBare > 0.01 && fract(sin(dot(floor(vRest.xz*1.4), vec2(39.34,11.13)))*43758.5) < uBare*0.6) discard;
-          if (uSnow > 0.01 && fract(sin(dot(floor(vRest.xz*3.0), vec2(12.99,78.23)))*43758.5) < uSnow*0.85) discard;` : ''}
-          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.6,0.66,0.74), uSnow*0.45*smoothstep(0.1,0.6,sin(vRest.x*3.1+vRest.y*5.0)*sin(vRest.z*2.7)+0.4)); }`)
-      .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
-        { vec3 sv = normalize((viewMatrix*vec4(uSunDir,0.0)).xyz);
-          float back = pow(max(dot(-normalize(vViewPosition), sv),0.0),3.0);
-          totalEmissiveRadiance += diffuseColor.rgb*uSunCol*(1.0-uNight)*(0.04+back*0.6*(1.0+0.4*uUltra))*${glow.toFixed(2)};
-          // Ultra: sun through a leaf comes out warmer and greener (subsurface glow), with a soft fill from the bright sky
-          totalEmissiveRadiance += uUltra*diffuseColor.rgb*vec3(0.5,0.85,0.12)*uSunCol*(1.0-uNight)*back*0.34*${glow.toFixed(2)};
-          totalEmissiveRadiance += uUltra*diffuseColor.rgb*uHorizon*0.035*(1.0-uNight); }`);
-  });
-  const solid = (t, rough, ns, extra) => atmo(new THREE.MeshStandardMaterial({
-    map: t.map, normalMap: t.normal, normalScale: new THREE.Vector2(ns, ns), roughness: rough, vertexColors: true
-  }), 'solid' + (extra || ''), extra === 'moss' ? (sh) => {
-    sh.uniforms.tMoss = { value: T.moss.map };
-    sh.fragmentShader = 'uniform sampler2D tMoss;\n' + sh.fragmentShader.replace('#include <map_fragment>', `#include <map_fragment>
-      { float up = smoothstep(0.05,0.6, normalize((vec4(vNormal,0.0)*viewMatrix).xyz).y + (texture2D(map, vW.xz*0.9).g-0.3));
-        diffuseColor.rgb = mix(diffuseColor.rgb, texture2D(tMoss, vW.xz*0.8+vW.y).rgb*1.25, up); }`);
-  } : undefined);
-  const M = {
-    oak: leaf(T.oak, 0.05, 1, 'broad'), beech: leaf(T.beech, 0.06, 1.4, 'broad'), beechKeep: leaf(T.beech, 0.06, 1.4, 'keep'), evfern: leaf(T.fern, 0.04, 0.35, '', true), rhodo: leaf(T.rhodo, 0.035, 0.7), laurel: leaf(T.laurel, 0.035, 0.7, 'laurel'),
-    azalea: leaf(T.azalea, 0.035, 0.9, 'broad'), needle: leaf(T.needle, 0.03, 0.5), fern: leaf(T.fern, 0.05, 0.45, 'ground'), grass: leaf(T.grass, 0.07, 1, 'ground'),
-    herb: leaf(T.herb, 0.05, 1, 'ground'), drygrass: leaf(T.drygrass, 0.09, 1.2, '', true), meadow: leaf(T.meadow, 0.09, 1.2, '', true), pinklaurel: leaf(T.pinklaurel, 0.03, 0.9), twig: leaf(T.twig, 0.012, 0.1),
-    bark: solid(T.bark, 0.92, 1.2), barkPale: solid(T.barkPale, 0.85, 1.0), barkFir: solid(T.amb ? T.barkFir : T.bark, 0.95, 1.5, ''),
-    rock: solid(T.rock, 0.82, 1.1), mossrock: solid(T.rock2, 0.88, 1.1, 'moss'), mosslog: solid(T.bark, 0.9, 1.2, 'moss'),
-    plank: solid(T.plank, 0.8, 1.0, ''), stonewall: solid(T.stonewall, 0.9, 1), metal: solid(T.metal, 0.5, 1),
-    shingle: solid(T.shingle, 0.85, 1), barkBirch: solid(T.barkBirch, 0.8, 1),
-    blaze: atmo(new THREE.MeshStandardMaterial({ color: 0xf4f2ea, roughness: 0.6, emissive: 0x34332f }), 'blaze')
-  };
-  // terrain: blends litter, moss, dirt and rock in the shader
-  M.ground = atmo(new THREE.MeshStandardMaterial({ roughness: 0.93, vertexColors: true, map: T.litter.map }), 'ground', (sh) => {
-    Object.assign(sh.uniforms, { tMoss: { value: T.moss.map }, tSoil: { value: T.soil.map }, tDirt: { value: T.dirt.map }, tRock: { value: T.rock.map }, tLit2: { value: T.lit2.map }, tSnow: { value: T.snow.map }, uPhoto: PHOTO2.on,
-      nLit: { value: T.litter.normal }, nDirt: { value: T.dirt.normal }, nRock: { value: T.rock.normal } });
-    sh.vertexShader = 'attribute float aTrail; attribute vec3 aMix; attribute vec4 aFx; varying float vTrail; varying vec3 vMix; varying vec4 vFx;\n' +
-      sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vTrail=aTrail; vMix=aMix; vFx=aFx;');
-    sh.uniforms.uOpen = uOpen;
-    sh.fragmentShader = `uniform float uOpen; vec3 pudN = vec3(0.0,1.0,0.0); uniform sampler2D tSoil,tMoss,tDirt,tRock,nLit,nDirt,nRock,tLit2,tSnow; uniform float uPhoto; varying float vTrail; varying vec3 vMix; varying vec4 vFx;
-      float gh(vec2 p){ return fract(sin(dot(p,vec2(127.1,311.7)))*43758.55); }
-      float gn(vec2 p){ vec2 i=floor(p),f=fract(p); f=f*f*(3.-2.*f); return mix(mix(gh(i),gh(i+vec2(1,0)),f.x),mix(gh(i+vec2(0,1)),gh(i+vec2(1,1)),f.x),f.y); }
-      float joint(vec2 p){ vec2 i=floor(p),f=fract(p); float a=8.,b=8.;      // distance to the nearest cell edge: rock joints
-        for(int y=-1;y<=1;y++) for(int x=-1;x<=1;x++){ vec2 c=vec2(x,y); float d=length(c+vec2(gh(i+c),gh(i+c+17.3))-f); if(d<a){b=a;a=d;} else if(d<b) b=d; }
-        return b-a; }
-    ` + sh.fragmentShader
-      .replace('#include <map_fragment>', `
-        vec2 w = vW.xz;
-        float nz = gn(w*0.35)*0.65 + gn(w*1.9)*0.35;
-        vec3 lit = texture2D(map, w*0.5).rgb, moss = texture2D(tMoss, w*0.55).rgb;
-        lit = mix(lit, texture2D(map, vec2(w.y, -w.x)*0.37 + 0.31).rgb, smoothstep(0.35,0.65, gn(w*0.55+21.0)));   // hides the repeat
-        lit *= 0.82 + 0.36*gn(w*0.19+2.0);
-        // a second kind of fallen leaf in broad drifts, so the floor changes character as you walk
-        lit = mix(lit, texture2D(tLit2, w*0.43 + 7.0).rgb*0.95, uPhoto*smoothstep(0.56,0.76, gn(w*0.09+31.0))*0.55);
-        vec3 wn = abs(normalize((vec4(vNormal,0.0)*viewMatrix).xyz));
-        float steep = smoothstep(0.86, 0.66, wn.y);
-        if (steep > 0.0) lit = mix(lit, texture2D(map, (wn.x > wn.z ? vec2(w.y, vW.y) : vec2(w.x, vW.y))*0.5).rgb*(0.82+0.36*gn(w*0.19+2.0)), steep);
-        vec3 soil = texture2D(tSoil, w*0.3).rgb;
-        lit = mix(lit, soil*0.7, smoothstep(0.62,0.85, gn(w*0.23+4.0))*0.7);
-        float wm = smoothstep(0.42,0.68, vMix.x + (nz-0.5)*1.1) * (1.0 - 0.55*smoothstep(0.3,0.7, gn(w*3.7+8.0)));
-        float wr = smoothstep(0.4,0.6, vMix.y + (gn(w*0.8)-0.5)*0.8);
-        float wg = vMix.z;
-        vec3 g = mix(lit, mix(moss*0.85, soil, 0.45*gn(w*0.9)), wm);
-        g = mix(g, mix(soil*1.25, moss*vec3(1.15,1.0,0.8), 0.4)*(0.75+0.5*gn(w*3.0)), wg);
-        g = mix(g, texture2D(tRock, w*0.3).rgb*0.95, wr);
-        float tw = 0.56 + (gn(w*1.3)-0.5)*0.6 + (gn(w*5.0)-0.5)*0.42 + (gn(w*13.0)-0.5)*0.22;
-        float trail = 1.0 - smoothstep(tw-0.13, tw+0.13, abs(vTrail));
-        vec3 dirt = texture2D(tDirt, w*0.5).rgb*(0.8+0.4*gn(w*0.23));
-        // leaves drifted over the edges of the tread and lying here and there down the middle
-        float strew = smoothstep(0.56,0.7, gn(w*2.3+3.0)*0.62 + gn(w*7.0)*0.38 + smoothstep(0.15, tw, abs(vTrail))*0.2 - 0.06);
-        dirt = mix(dirt, lit*1.05, strew*0.9);
-        dirt = mix(dirt, soil*vec3(0.75,0.6,0.5), smoothstep(0.4,0.75,gn(w*0.7+11.0))*0.8);
-        dirt = mix(dirt, texture2D(tRock, w*0.45).rgb*0.9, wr*0.8);
-        // golden meadow with a mown grass path
-        float sz = abs(vFx.z), gr = step(vFx.z, -0.0001);                       // negative = lush green meadow (Beauty Spot)
-        vec3 gold = mix(vec3(0.23,0.17,0.075), vec3(0.12,0.24,0.04), gr)*(0.55+0.9*gn(w*2.7))*(0.8+0.4*gn(w*0.4));
-        g = mix(g, gold, sz);
-        dirt = mix(dirt, mix(vec3(0.2,0.17,0.045), vec3(0.1,0.2,0.04), gr)*(0.75+0.5*gn(w*4.0)), sz);
-        vec3 surf = mix(g, dirt, trail);
-        if (vFx.y > 0.001) {                                   // cracked bedrock, lichen and quartz veins
-          float lum = texture2D(tRock, w*0.19).g*0.7 + texture2D(tRock, w*0.71).g*0.3;
-          vec3 bed = vec3(0.27,0.265,0.245)*(0.25+2.6*lum)*(0.7+0.5*gn(w*0.4)+0.2*gn(w*7.0));
-          bed = mix(bed, moss*0.8, smoothstep(0.62,0.78,gn(w*1.1+7.0))*(0.3+0.4*gn(w*9.0)));
-          bed *= 0.5 + 0.5*smoothstep(0.0,0.08, joint(vec2(w.x*0.42, w.y*0.7) + vec2(gn(w*1.3), gn(w*1.1+9.0))*0.22) + (gn(w*0.7)-0.4)*0.07);
-          bed = mix(bed, vec3(0.7,0.69,0.66), (1.0-smoothstep(0.006,0.02,abs(fract(w.x*0.23+w.y*0.11+gn(w*0.45)*0.35+gn(w*2.1)*0.06)-0.5)))*smoothstep(0.62,0.8,gn(w*0.21+5.0))*vFx.w*0.4);
-          float cover = smoothstep(0.34,0.46, gn(w*0.13+3.0)*0.55 + vFx.y*0.45);
-          surf = mix(surf, bed, cover*vFx.y);
-        }
-        if (vFx.w < -0.001) {                                  // Katahdin: granite rubble, crowberry mats, gravel tread
-          vec3 stone = texture2D(tRock, w*0.34).rgb*vec3(0.8,0.82,0.85)*(0.55+0.7*smoothstep(0.3,0.7,gn(w*2.1)));
-          vec3 mat = vec3(0.022,0.045,0.016)*(0.45+1.1*gn(w*5.5))*(0.7+0.6*gn(w*1.4));
-          vec3 ground = mix(stone, mat, smoothstep(0.40,0.52, gn(w*0.23+5.0)*0.62 + gn(w*1.1)*0.38));
-          float wide = 1.0 - smoothstep(tw-0.02, tw+0.3, abs(vTrail) + (gn(w*3.1)-0.5)*0.35);
-          vec3 gravel = vec3(0.29,0.23,0.155)*(0.75+0.45*gn(w*0.9))*(0.65+0.7*gn(w*13.0));
-          gravel = mix(gravel, stone*1.1, smoothstep(0.62,0.7,gn(w*2.6+7.0)));   // granite breaking through the tread
-          surf = mix(surf, mix(ground, gravel, wide), -vFx.w);
-        }
-        if (vFx.x > 0.001) {                                   // wind-packed snow and ice
-          surf = mix(surf, surf*vec3(0.75,0.6,0.5), vFx.x);
-          float sn = smoothstep(0.4,0.56, gn(w*0.33)*0.55 + gn(w*1.7)*0.3 + gn(w*6.0)*0.15 + 0.04);
-          surf = mix(surf, mix(vec3(0.72,0.76,0.84)*(0.88+0.2*gn(w*3.0)), texture2D(tSnow, w*0.3).rgb*0.86, uPhoto*0.8), sn*vFx.x);
-          surf = mix(surf, vec3(0.55,0.63,0.75)*(0.85+0.25*gn(w*2.2)), trail*vFx.x);
-        }
-        if (uSnow > 0.001) {                                   // season's snow, packed to ice on the tread
-          float sc = smoothstep(0.62-0.62*uSnow, 0.8-0.55*uSnow, gn(w*0.21)*0.55 + gn(w*1.3)*0.3 + gn(w*5.0)*0.15);
-          surf = mix(surf, mix(vec3(0.74,0.77,0.83)*(0.9+0.18*gn(w*3.0)), texture2D(tSnow, w*0.35).rgb*0.86, uPhoto*0.8), sc*(1.0-0.45*trail));
-        }
-        diffuseColor.rgb *= surf*(0.86+0.28*gn(w*0.06));
-        if (uDapple > 0.001) {                               // small sun patches through the leaves, shimmering in the wind
-          vec2 dq = w + uWindDir*uTime*0.28;
-          float dap = gn(dq*2.1)*0.55 + gn(dq*5.3 - uTime*0.15)*0.3 + gn(dq*11.0 + uTime*0.4)*0.15;
-          diffuseColor.rgb *= 1.0 - uDapple*0.22 + uDapple*0.7*smoothstep(0.52,0.7,dap);
-        }
-        // standing water: collects in the low, flat parts of the tread
-        float pud = 0.0, damp = 0.0;
-        if (uPool > 0.01) {
-          float flatness = smoothstep(0.975, 0.996, normalize((vec4(vNormal,0.0)*viewMatrix).xyz).y);
-          float depth = gn(w*0.62+13.0)*0.62 + gn(w*1.7)*0.26 + gn(w*4.1)*0.12 + trail*0.2 - 0.1;
-          float th = 0.90 - 0.13*uPool;                 // only the deepest dips on the tread hold water
-          pud = smoothstep(th-0.01, th+0.05, depth)*flatness*(1.0-vFx.x)*smoothstep(0.35,0.8,trail);
-          damp = smoothstep(th-0.16, th+0.02, depth)*uPool;
-          diffuseColor.rgb *= 1.0 - 0.3*damp - 0.3*pud;
-        }`)
-      .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
-        roughnessFactor = mix(roughnessFactor*(1.0-0.35*damp), 0.07, pud);`)
-      .replace('#include <normal_fragment_maps>', `
-        { vec3 tn = mix(texture2D(nLit, w*0.5).xyz, texture2D(nDirt, w*0.5).xyz, trail);
-          tn = mix(tn, texture2D(nRock, w*0.3).xyz, wr*(1.0-trail*0.6))*2.0-1.0;
-          if (vFx.y > 0.001) tn.xy += (texture2D(nRock, w*0.71).xy*2.0-1.0)*vFx.y;
-          vec2 lump = vec2(gn(w*1.6+vec2(0.12,0.0))-gn(w*1.6-vec2(0.12,0.0)), gn(w*1.6+vec2(0.0,0.12))-gn(w*1.6-vec2(0.0,0.12))) * (1.0-trail);
-          normal = normalize(normal + (viewMatrix*vec4(tn.x*1.3 - lump.x*1.4, 0.0, tn.y*1.3 - lump.y*1.4, 0.0)).xyz*(1.0-pud));
-          if (pud > 0.001) {                                 // still water, ringed by raindrops while it rains
-            vec2 rip = vec2(0.0);
-            if (uRain > 0.01) for (int k=0;k<2;k++) {
-              vec2 q = w*3.2 + float(k)*17.7, id = floor(q), f = fract(q)-0.5-(vec2(gh(id),gh(id+5.1))-0.5)*0.5;
-              float a = fract(uTime*1.3 + gh(id+2.7)), d = length(f);
-              rip += f/max(d,1e-3) * sin((d-a*0.45)*55.0) * smoothstep(0.07,0.0,abs(d-a*0.45)) * (1.0-a) * uRain;
-            }
-            pudN = normalize(vec3(rip.x*0.35, 1.0, rip.y*0.35));
-            normal = normalize(mix(normal, (viewMatrix*vec4(pudN,0.0)).xyz, pud));
-          } }`)
-      .replace('#include <opaque_fragment>', `#include <opaque_fragment>
-        if (pud > 0.001) {                                   // sky in the water; the screen pass adds the trees
-          vec3 V = normalize(cameraPosition - vW);
-          float F = clamp(0.1 + 1.4*pow(1.0-max(dot(pudN,V),0.0), 4.0), 0.0, 0.85)*pud;
-          gl_FragColor.rgb = mix(gl_FragColor.rgb, skyBase(reflect(-V,pudN))*uOpen, F);
-          gl_FragColor.a = 2.0 + F;
-        }`);
-  });
-  // far terrain: forest canopy painted with noise
-  const distant = (key, hole, inner, drop) => atmo(new THREE.MeshStandardMaterial({ roughness: 1, vertexColors: true }), key, (sh) => {
-    sh.uniforms.uHole = hole;
-    sh.vertexShader = 'uniform vec4 uHole; attribute float aForest; varying float vForest; varying vec3 vP;\n' + sh.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
-      vForest=aForest; vP=(modelMatrix*vec4(position,1.0)).xyz;
-      if(vP.x>uHole.x-${inner}. && vP.x<uHole.z+${inner}. && vP.z>uHole.y-${inner}. && vP.z<uHole.w+${inner}.) transformed.y -= ${drop}.0;`);
-    sh.fragmentShader = `uniform vec4 uHole; varying float vForest; varying vec3 vP;
-      float gh(vec2 p){ return fract(sin(dot(p,vec2(127.1,311.7)))*43758.55); }
-      float gn(vec2 p){ vec2 i=floor(p),f=fract(p); f=f*f*(3.-2.*f); return mix(mix(gh(i),gh(i+vec2(1,0)),f.x),mix(gh(i+vec2(0,1)),gh(i+vec2(1,1)),f.x),f.y); }
-    ` + sh.fragmentShader
-      .replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>
-        if(vP.x>uHole.x+${inner}. && vP.x<uHole.z-${inner}. && vP.z>uHole.y+${inner}. && vP.z<uHole.w-${inner}.) discard;`)
-      .replace('#include <color_fragment>', `#include <color_fragment>
-        { float fo = max(vForest, 0.0), stony = max(-vForest, 0.0); float c1 = gn(vP.xz*0.11), c2 = gn(vP.xz*0.027+9.0), c3=gn(vP.xz*0.004);
-          diffuseColor.rgb *= mix(0.92+0.16*c2, (0.45+0.9*c1)*(0.75+0.5*c2), fo)*(0.82+0.36*c3);
-          float lum = dot(diffuseColor.rgb, vec3(0.3,0.59,0.11));
-          vec3 fc = c2 < 0.45 ? vec3(2.3,0.8,0.35) : c2 < 0.62 ? vec3(2.2,1.4,0.35) : vec3(1.4,1.5,0.6);
-          diffuseColor.rgb = mix(diffuseColor.rgb, lum*fc, uFall*fo*0.85);
-          diffuseColor.rgb = mix(diffuseColor.rgb, lum*vec3(1.35,1.1,0.95)*(0.8+0.5*c1), uBare*fo*0.8*(1.0-0.8*smoothstep(0.5,0.68,gn(vP.xz*0.012+31.0))));
-          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.62,0.66,0.74)*(0.75+0.35*c1), uSnow*(0.75-0.4*fo));
-          diffuseColor.rgb *= mix(1.0, (0.62+0.76*smoothstep(0.4,0.6,gn(vP.xz*0.3)))*(0.8+0.4*gn(vP.xz*0.07+4.0)), stony); }`);
-  });
-  M.mid = distant('mid', uHole, 14, 4);
-  M.far = distant('far', uHoleB, 90, 30);
-  M.impostor = atmo(new THREE.MeshStandardMaterial({ map: T.impostor, alphaTest: 0.45, side: THREE.DoubleSide, roughness: 1, alphaToCoverage: true }), 'impostor', (sh) => {
-    sh.uniforms.uImp = uImp;
-    sh.vertexShader = 'uniform float uImp; varying float vHard; varying float vEver;\n' + sh.vertexShader
-      .replace('#include <uv_vertex>', '#include <uv_vertex>\n vMapUv.x = vMapUv.x*0.5 + step(0.5, instanceColor.b)*0.5;')
-      .replace('#include <begin_vertex>', `#include <begin_vertex>
-        vEver = step(0.68, fract(sin(dot(instanceMatrix[3].xz, vec2(12.9898,78.233)))*43758.5453));
-        if(distance(instanceMatrix[3].xz, cameraPosition.xz) < uImp) transformed *= 0.0;`)
-      // instanceColor.b carries the species, so keep it out of the tint
-      .replace('#include <color_vertex>', '#include <color_vertex>\n vColor.b = vColor.g*0.7; vHard = 1.0 - step(0.5, instanceColor.b);');
-    sh.fragmentShader = 'varying float vHard; varying float vEver;\n' + sh.fragmentShader;
-    sh.fragmentShader = sh.fragmentShader
-      .replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\n normal *= faceDirection;')
-      .replace('#include <alphatest_fragment>', 'diffuseColor.a *= 1.25;\n #include <alphatest_fragment>')
-      .replace('#include <color_fragment>', '#include <color_fragment>\n diffuseColor.rgb = mix(vec3(dot(diffuseColor.rgb, vec3(0.3,0.59,0.11))), diffuseColor.rgb, 0.88)*vec3(1.0,1.06,0.86);\n if (vHard > 0.5) { float l = dot(diffuseColor.rgb, vec3(0.3,0.59,0.11)); diffuseColor.rgb = mix(diffuseColor.rgb, l*vec3(2.1,1.0,0.3), uFall*0.85); diffuseColor.rgb = mix(diffuseColor.rgb, l*vec3(1.4,1.1,0.9), uBare*0.8*(1.0-vEver)); } diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.6,0.65,0.73), uSnow*0.3);')
-      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n totalEmissiveRadiance += diffuseColor.rgb*uSunCol*(1.0-uNight)*0.07;');
-  });
-  return M;
-}
-const uImp = { value: 70 }, uGndR = { value: 40 };
-export const uOpen = { value: 0.5 };          // how much sky a puddle can see
-
 /* ---------- vertex colouring shared by distant terrain ---------- */
 const COL = new THREE.Color();
 const calm = (c) => { const l = c.r * 0.3 + c.g * 0.59 + c.b * 0.11; return c.setRGB(lerp(l, c.r, 0.75), lerp(l, c.g, 0.75), lerp(l, c.b, 0.8)); };
@@ -414,27 +170,38 @@ export function regionRock(mi) {
 }
 
 /* ---------- the world ---------- */
-const CAP = { oak: 640, beech: 540, maple: 390, sapling: 1500, spruce: 620, fir: 620, tallspruce: 360, krumm: 260, pole: 520, rhodo: 420,
-  laurel: 3000, azalea: 260, bush: 1600, greenrhodo: 2600, galax: 2600, evfern: 1800, fern: 4600, grass: 7600, herb: 4200, rock: 1600, mossrock: 420, stone: 1500,
-  log: 90, hemlock: 520, whitepine: 300, pitchpine: 360, step: 260, root: 200, stick: 1400, blaze: 40, post: 30, trunk: 30, snag: 200, drygrass: 13000, meadow: 13000, birch: 420, slab: 900, bogboard: 500 };
-for (const k of Object.keys(CAP)) CAP[k] = Math.round(CAP[k] * 1.5);   // room for Ultra's denser planting; draw cost follows `count`, not CAP
-const SPTINT = { hemlock: [0.6, 0.78, 0.62], whitepine: [0.8, 0.95, 0.92], pitchpine: [1.05, 1.0, 0.68] };
+const SPTINT = { hemlock: [0.92, 1.0, 0.95], whitepine: [0.95, 1.04, 1.06], pitchpine: [1.12, 1.0, 0.78], spruce: [0.82, 0.92, 0.98], tallspruce: [0.8, 0.9, 0.96], fir: [0.95, 1.05, 0.98], krumm: [0.95, 1.0, 0.95] };
 const FOREST = new Set(['hardwood', 'laurel', 'rhodo', 'pine']);
-const SHADOWLESS = new Set(['grass', 'herb', 'drygrass', 'meadow', 'blaze', 'stick', 'galax']);
+const SHADOWLESS = new Set(['grass', 'drygrass', 'meadow', 'blaze', 'galax']);
+const COVERS = new Set(['grass', 'herb', 'fern', 'evfern', 'galax', 'stone', 'stick', 'drygrass', 'meadow']);          // only drawn close by
+const BROADLEAF = new Set(['oak', 'maple', 'beech', 'birch', 'azalea', 'bush']);
 export const CLEAR = { half: 1.1, low: 0.85, high: 2.9 };   // metres the walker needs free of branches
 const TALL = ['oak', 'beech', 'maple', 'birch', 'sapling', 'spruce', 'fir', 'tallspruce', 'krumm', 'rhodo', 'laurel', 'azalea', 'bush', 'greenrhodo', 'pole', 'snag', 'hemlock', 'whitepine', 'pitchpine'];
+const CC = new THREE.PerspectiveCamera(), FR = new THREE.Frustum(), SP = new THREE.Sphere();
+// add plant i of a packed group to a level's instance buffers (they double in size when full)
+function put(l, g, i) {
+  const a0 = l.meshes[0]; if (!a0) return; let cap = a0.instanceMatrix.count;
+  if (l.n >= cap) for (const m of l.meshes) { const nm = new Float32Array(cap * 32), nc = new Float32Array(cap * 6); nm.set(m.instanceMatrix.array); nc.set(m.instanceColor.array); m.dispose(); m.instanceMatrix = new THREE.InstancedBufferAttribute(nm, 16); m.instanceColor = new THREE.InstancedBufferAttribute(nc, 3); }
+  const M = a0.instanceMatrix.array, C = a0.instanceColor.array, s = g.m, o = l.n * 16, e = i * 16; for (let q = 0; q < 16; q++) M[o + q] = s[e + q];
+  C[l.n * 3] = g.t[i * 3]; C[l.n * 3 + 1] = g.t[i * 3 + 1]; C[l.n * 3 + 2] = g.t[i * 3 + 2]; l.n++;
+}
+function flush(l) {
+  const a = l.meshes[0]; if (!a) return;
+  l.meshes.forEach((m, j) => { if (j && m.instanceMatrix !== a.instanceMatrix) { m.instanceMatrix = a.instanceMatrix; m.instanceColor = a.instanceColor; } m.count = l.n; m.visible = l.n > 0; });   // bark and leaves share one buffer
+  if (l.n) for (const b of [a.instanceMatrix, a.instanceColor]) { b.clearUpdateRanges(); b.addUpdateRange(0, l.n * b.itemSize); b.needsUpdate = true; }
+}
 const V3 = new THREE.Vector3(), M4 = new THREE.Matrix4(), Q = new THREE.Quaternion(), E = new THREE.Euler(), P3 = new THREE.Vector3(), S3 = new THREE.Vector3();
 
 export class World {
-  constructor(scene, farScene, T) {
+  constructor(scene, farScene, T, renderer, quality) {
     this.scene = scene; this.farScene = farScene;
     this.M = makeMaterials(T);
-    this.species = makeSpecies();
+    const F = makeFlora(); this.species = F.S;
     this.samples = {};
     for (const name of TALL) {
       const pts = []; let reach = 0;
-      for (const { geo } of this.species[name]) {
-        const P = geo.attributes.position, step = Math.max(1, Math.floor(P.count / 260));
+      for (const v of this.species[name].v) for (const { geo } of v.lods[0]) {
+        const P = geo.attributes.position, step = Math.max(1, Math.floor(P.count / (260 / this.species[name].v.length)));
         for (let i = 0; i < P.count; i++) {
           reach = Math.max(reach, Math.hypot(P.getX(i), P.getZ(i)));
           if (i % step === 0) pts.push(P.getX(i), P.getY(i), P.getZ(i));
@@ -445,40 +212,41 @@ export class World {
       for (let i = 0; i < n; i++) { const j = (i * 97) % n; mixed.set(pts.slice(j * 3, j * 3 + 3), i * 3); }
       this.samples[name] = { pts: mixed, reach };
     }
-    this.inst = {};
-    for (const [name, parts] of Object.entries(this.species)) {
-      this.inst[name] = parts.map((p) => {
-        const m = new THREE.InstancedMesh(p.geo, this.M[p.mat], CAP[name]);
-        m.castShadow = !SHADOWLESS.has(name); m.receiveShadow = true; m.frustumCulled = false; m.count = 0;
-        m.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(CAP[name] * 3).fill(1), 3);
-        scene.add(m);
-        return m;
+    // one instanced mesh per variant, level and material, plus simpler stand-ins that only the sun sees (they cast the shadows)
+    this.kinds = []; this.kindOf = {};
+    for (const [name, sp] of Object.entries(this.species)) sp.v.forEach((v, vi) => {
+      const mk = (parts, shadow) => parts.map((p) => {
+        const m = new THREE.InstancedMesh(p.geo, this.M[p.mat], 1); m.instanceMatrix = new THREE.InstancedBufferAttribute(new Float32Array(16 * 32), 16); m.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(3 * 32).fill(1), 3);
+        m.frustumCulled = false; m.count = 0; m.visible = false; m.castShadow = shadow; m.receiveShadow = !shadow;
+        if (shadow) { m.onBeforeShadow = () => { m.count = m.userData.n; }; m.onBeforeRender = () => { m.count = 0; }; m.userData.broad = BROADLEAF.has(p.mat); }
+        scene.add(m); return m;
       });
-    }
-    this.broad = new Set(['oak', 'beech', 'azalea'].map((n) => this.M[n]));
+      const k = { name, v: vi, far: sp.far, h: v.h, reach: v.reach, cell: v.cell, cover: COVERS.has(name), lods: v.lods.map((l) => ({ meshes: mk(l, false), n: 0 })), sh: SHADOWLESS.has(name) ? null : { meshes: mk(v.lods[Math.min(v.lods.length - 1, sp.imp || !COVERS.has(name) ? 1 : v.lods.length - 1)], true), n: 0 } };
+      this.kinds.push(k); (this.kindOf[name] ||= []).push(k);
+    });
     this.chunks = new Map(); this.queue = []; this.q = QUALITY.med; this.dirty = true; this.vistas = [];
     // mid terrain
     const nb = HALF_B * 2 / CELL_B + 1;
     this.nb = nb;
     const gb = gridGeo(nb);
     gb.setAttribute('aForest', new THREE.BufferAttribute(new Float32Array(nb * nb), 1));
-    this.mid = new THREE.Mesh(gb, this.M.mid); this.mid.receiveShadow = false; this.mid.frustumCulled = false; scene.add(this.mid);
+    this.mid = new THREE.Mesh(gb, this.M.mid); this.mid.receiveShadow = false; this.mid.frustumCulled = false; this.mid.renderOrder = 6; scene.add(this.mid);       // after everything near, so hidden hillsides cost nothing
     // far terrain: spacing grows with distance
     this.nf = 221;
     const gf = gridGeo(this.nf);
     gf.setAttribute('aForest', new THREE.BufferAttribute(new Float32Array(this.nf * this.nf), 1));
     this.far = new THREE.Mesh(gf, this.M.far); this.far.frustumCulled = false; farScene.add(this.far);
-    // impostor forest
-    const ig = new THREE.BufferGeometry();
-    ig.setAttribute('position', new THREE.Float32BufferAttribute([-0.5, 0, 0, 0.5, 0, 0, 0.5, 1, 0, -0.5, 1, 0, 0, 0, -0.5, 0, 0, 0.5, 0, 1, 0.5, 0, 1, -0.5], 3));
-    ig.setAttribute('uv', new THREE.Float32BufferAttribute([0, 0, 1, 0, 1, 1, 0, 1, 0, 0, 1, 0, 1, 1, 0, 1], 2));
-    ig.setAttribute('normal', new THREE.Float32BufferAttribute(Array(8).fill([0, 1, 0]).flat(), 3));
-    ig.setIndex([0, 1, 2, 0, 2, 3, 4, 5, 6, 4, 6, 7]);
-    this.imp = new THREE.InstancedMesh(ig, this.M.impostor, 12000);
-    this.imp.frustumCulled = false; this.imp.count = 0;
-    this.imp.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(36000), 3);
-    scene.add(this.imp);
-    this.midC = null; this.farC = null;
+    // distant trees: baked pictures of the trees above, lit live. near = the grown trees past their last level, wide = the woods beyond
+    this.bake = bakeTrees(renderer, F.S, this.M, 2048);
+    this.bake.broad = Math.max(...['oak', 'maple', 'beech', 'birch', 'sapling'].flatMap((n) => F.S[n].v.map((v) => v.cell))) + 1;
+    this.M.impostor = impostorMaterial(this.bake, F.S.oak.far[1]);
+    const card = (cap) => {
+      const g = new THREE.InstancedBufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute([-0.5, 0, 0, 0.5, 0, 0, 0.5, 1, 0, -0.5, 1, 0], 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute([0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0], 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute([0, 0, 1, 0, 1, 1, 0, 1], 2)); g.setIndex([0, 1, 2, 0, 2, 3]);
+      g.setAttribute('iA', new THREE.InstancedBufferAttribute(new Float32Array(cap * 4), 4)); g.setAttribute('iB', new THREE.InstancedBufferAttribute(new Float32Array(cap * 4), 4)); g.setAttribute('iC', new THREE.InstancedBufferAttribute(new Float32Array(cap * 3), 3)); g.instanceCount = 0;
+      const m = new THREE.Mesh(g, this.M.impostor); m.frustumCulled = false; m.receiveShadow = false; m.userData.cap = cap; scene.add(m); return m;
+    };
+    this.imp = card(16000); this.impNear = card(3000); this.imp.renderOrder = 4; this.impNear.renderOrder = 3;
+    this.midC = null; this.farC = null; this.camKey = null; this.shKey = null;
   }
 
   reset() {
@@ -494,10 +262,9 @@ export class World {
   setBare(bare) {
     const shade = bare < 0.6;
     if (shade === this.leafShade) return;
-    this.leafShade = shade;
-    for (const parts of Object.values(this.inst)) for (const m of parts) if (this.broad.has(m.material)) m.castShadow = shade;
+    this.leafShade = shade; this.shKey = null;
   }
-  setQuality(q) { this.q = QUALITY[q]; this.reset(); }
+  setQuality(q) { this.q = QUALITY[q]; ATM.uLodK.value = this.q.lod; ATM.uDet.value = this.q.det; ATM.uShR.value = this.q.shadowExt || 32; this.reset(); }
   drop(c) { if (c.mesh) { this.scene.remove(c.mesh); c.mesh.geometry.dispose(); } }
 
   // cleared viewpoints at the Park Service's official vistas
@@ -570,7 +337,7 @@ export class World {
     g.computeBoundingSphere();
     this.scene.add(mesh);
     const c = { cx, cz, mesh, items: {} };
-    this.plant(c, bio, rk, mid);
+    this.plant(c, bio, rk, mid); this.pack(c);
     return c;
   }
 
@@ -579,12 +346,13 @@ export class World {
     const R = rng((Math.imul(Math.round(D.latOf(z0) * 4000), 73856093) ^ Math.imul(Math.round(D.lonOf(x0) * 4000), 19349663)) >>> 0);
     const info = {}, items = c.items;
     const add = (name, x, y, z, yaw, s, sy = s, rx = 0, rz = 0, tint) => {
-      let a = items[name]; if (!a) a = items[name] = { m: [], c: [] };
+      let a = items[name]; if (!a) a = items[name] = { m: [], c: [], v: [] };
+      a.v.push(hash2(Math.round(x * 13), Math.round(z * 13)) * this.species[name].v.length | 0);
       M4.compose(P3.set(x, y, z), Q.setFromEuler(E.set(rx, yaw, rz, 'YXZ')), S3.set(s, sy, s));
       for (let i = 0; i < 16; i++) a.m.push(M4.elements[i]);
       if (!tint && SPTINT[name]) { const t = SPTINT[name], j = 0.9 + R() * 0.2; tint = [t[0] * j, t[1] * j, t[2] * j]; }
       if (tint) a.c.push(tint[0], tint[1], tint[2]);
-      else { const h = R(); a.c.push(0.82 + h * 0.34, 0.86 + R() * 0.26, 0.8 + R() * 0.24); }
+      else { const h = R(); a.c.push(0.78 + h * 0.4, 0.82 + h * 0.2 + R() * 0.16, 0.78 + R() * 0.26); }
     };
     // anything whose branches would reach into the walking space is stood further back, or left out
     const stand = (name, x, h, z, d, yaw, s, sy, rx, rz) => {
@@ -704,7 +472,7 @@ export class World {
     const COVER = {
       hardwood: [['galax', south ? 0.22 : 0.08], ['evfern', 0.12], ['herb', south ? 0.26 : 0.32], ['fern', 0.2], ['grass', 0.22]], laurel: [['herb', 0.28], ['fern', 0.2], ['grass', 0.3]],
       rhodo: [['fern', 0.45], ['herb', 0.26], ['grass', 0.1]], sprucefir: [['fern', 0.42], ['herb', 0.18], ['grass', 0.1]], pine: [['herb', 0.24], ['fern', 0.28], ['grass', 0.18]],
-      bald: [['grass', 0.72], ['herb', 0.2]], alpine: [['grass', 0.16]],
+      bald: [['grass', 0.5], ['meadow', 0.36], ['herb', 0.12]], alpine: [['grass', 0.16]],
       ledge: [['drygrass', 0.1]], snow: [['drygrass', 0.14]]
     };
     if (sec.cover && FOREST.has(bio)) COVER[bio] = sec.cover;
@@ -716,10 +484,10 @@ export class World {
         for (let i = 0; i < 3; i++) { const s = 0.55 + R() * 0.6, t = R(); add(zone.green ? 'meadow' : 'drygrass', x + (R() - 0.5) * 1.1, h - 0.03, z + (R() - 0.5) * 1.1, R() * 7, s, s * (d < 2 ? 0.8 : 1.1 + R() * 0.5), (R() - 0.5) * 0.25, (R() - 0.5) * 0.25, zone.green ? [0.9 + t * 0.2, 0.95 + t * 0.2, 0.85 + R() * 0.2] : [0.8 + t * 0.35, 0.8 + t * 0.32, 0.78 + R() * 0.3]); }
         return;
       }
-      if (r > dens * (0.45 + patch * 1.1)) return;
+      if (r > dens * (0.45 + patch * 1.1) + (bio === 'bald' ? 0.35 : 0)) return;
       let n = pick(COVER[bio]); if (!n) return;
       if (d < 2.6 && (bio === 'hardwood' || bio === 'laurel') && R() < 0.5) n = 'grass';
-      const s = (0.5 + R() * 0.75) * (d < 1.4 ? 0.55 : 1) * (open ? 0.62 : 1);
+      const s = (0.5 + R() * 0.75) * (d < 1.4 ? 0.55 : 1) * (bio === 'bald' ? 1.15 : open ? 0.62 : 1);
       add(n, x, h - 0.02, z, R() * 7, n === 'drygrass' ? s * 1.3 : n === 'galax' || n === 'evfern' ? s * 1.5 : s, n === 'drygrass' ? s * 0.45 : n === 'galax' || n === 'evfern' ? s * 1.3 : s, 0, 0, n === 'drygrass' ? (bio === 'snow' ? [0.62, 0.55, 0.46] : [0.55, 0.52, 0.45]) : n === 'herb' && sec.bloom && R() < 0.45 ? sec.bloom : undefined);
       if (n === 'fern' && d > 1.8 && d < 16) for (let i = 0; i < (lush ? 2 : 1); i++) {
         const fx = x + (R() - 0.5) * 1.1, fz = z + (R() - 0.5) * 1.1, k = s * (0.45 + R() * 0.45);
@@ -734,7 +502,7 @@ export class World {
         const s = 0.25 + R() * R() * (d > 4 ? 1.9 : 0.6);
         add(rock.sharp ? 'slab' : open ? 'rock' : 'mossrock', x, h + s * 0.12, z, R() * 7, s, s * (0.6 + R() * 0.7), 0, (R() - 0.5) * 0.3, rock.tint);
       } else if (r < 0.085 + rk * 0.14 && d > 3.6 && !open) {
-        add('log', x, h + 0.16, z, R() * 7, 0.6 + R() * 0.7, undefined, 0, (R() - 0.5) * 0.15);
+        { const st = hash2(Math.round(x * 7), Math.round(z * 7)) < 0.28, ls = 0.6 + R() * 0.7; add(st ? 'stump' : 'log', x, h + (st ? 0.3 * ls : 0.16 * ls), z, R() * 7, ls, undefined, 0, (R() - 0.5) * 0.15); }
       }
     });
     if (zone?.hunt) {
@@ -747,7 +515,7 @@ export class World {
         if (d < 1.7 || onPad(x, z, 1) || noise2(x * 0.075 + 21, z * 0.075) < 0.45) return;
         const s = 0.45 + R() * 0.6;
         if (R() < 0.1) { for (let i = 0; i < 5; i++) add('stick', x + R() - 0.5, h + 0.12 + R() * 0.15, z + R() - 0.5, R() * 7, 0.5 + R() * 0.5, undefined, (R() - 0.5) * 0.8, (R() - 0.5) * 0.8, [1.9, 1.85, 1.8]); return; }
-        add('greenrhodo', x, h - 0.06, z, R() * 7, s, s * (0.2 + R() * 0.16), 0, 0, [0.55, 0.68, 0.45]);
+        add('bush', x, h - 0.08, z, R() * 7, s * 0.95, s * (0.32 + R() * 0.2), 0, 0, [0.62, 0.7, 0.55]);
       });
     }
     // fallen branches and small stones, so no bank is ever smooth
@@ -816,27 +584,63 @@ export class World {
     }
   }
 
-  // copy chunk instances into the shared instanced meshes, nearest first
-  compose(px, pz) {
-    const list = [...this.chunks.values()].map((c) => [Math.hypot((c.cx + 0.5) * CH - px, (c.cz + 0.5) * CH - pz), c]).sort((a, b) => a[0] - b[0]);
-    const count = {};
-    for (const [dist, c] of list) {
-      for (const [name, a] of Object.entries(c.items)) {
-        if ((name === 'grass' || name === 'herb' || name === 'fern' || name === 'evfern' || name === 'galax' || name === 'stone' || name === 'drygrass' || name === 'meadow') && dist > this.q.ground + CH * 1.25) continue;
-        const have = count[name] || 0, n = Math.min(a.c.length / 3, CAP[name] - have);
-        if (n <= 0) continue;
-        if (!a.fm) { a.fm = new Float32Array(a.m); a.fc = new Float32Array(a.c); }
-        for (const mesh of this.inst[name]) {
-          mesh.instanceMatrix.array.set(a.fm.subarray(0, n * 16), have * 16);
-          mesh.instanceColor.array.set(a.fc.subarray(0, n * 3), have * 3);
+  // pack one chunk's plants per kind: matrices, tints and the spheres used for culling
+  pack(c) {
+    c.packed = []; let lo = 1e9, hi = -1e9;
+    for (const [name, a] of Object.entries(c.items)) this.kindOf[name].forEach((k, vi) => {
+      const ids = []; for (let i = 0; i < a.v.length; i++) if (a.v[i] === vi) ids.push(i);
+      if (!ids.length) return;
+      const n = ids.length, m = new Float32Array(n * 16), t = new Float32Array(n * 3), w = new Float32Array(n * 6);
+      ids.forEach((i, j) => {
+        for (let q = 0; q < 16; q++) m[j * 16 + q] = a.m[i * 16 + q]; for (let q = 0; q < 3; q++) t[j * 3 + q] = a.c[i * 3 + q];
+        const o = i * 16, s = Math.hypot(a.m[o], a.m[o + 1], a.m[o + 2]), sy = Math.hypot(a.m[o + 4], a.m[o + 5], a.m[o + 6]), h = k.h * sy, x = a.m[o + 12], y = a.m[o + 13], z = a.m[o + 14];
+        w[j * 6] = x; w[j * 6 + 1] = y + h * 0.5; w[j * 6 + 2] = z; w[j * 6 + 3] = Math.hypot(h * 0.5, k.reach * s) + 0.2; w[j * 6 + 4] = s; w[j * 6 + 5] = sy; lo = Math.min(lo, y); hi = Math.max(hi, y + h);
+      });
+      c.packed.push({ k, n, m, t, w });
+    });
+    c.items = null; if (lo > hi) lo = hi = 0; c.cy = (lo + hi) / 2; c.rad = Math.hypot(CH * 0.72, (hi - lo) / 2) + 5;
+  }
+  compose() { this.camKey = null; this.shKey = null; }
+
+  // choose what this view needs: drop everything outside the picture, and pick a level of detail for the rest
+  cull(cam, force) {
+    const K = this.camKey, p = cam.position, q = cam.quaternion, fov = cam.fov;
+    if (!force && K && Math.hypot(p.x - K.x, p.y - K.y, p.z - K.z) < 0.6 && Math.abs(q.x * K.qx + q.y * K.qy + q.z * K.qz + q.w * K.qw) > 0.99985 && K.fov === fov && K.a === cam.aspect) return;
+    this.camKey = { x: p.x, y: p.y, z: p.z, qx: q.x, qy: q.y, qz: q.z, qw: q.w, fov, a: cam.aspect };
+    CC.fov = Math.min(150, fov + 9); CC.aspect = cam.aspect * 1.06; CC.near = 0.1; CC.far = 400; CC.updateProjectionMatrix(); CC.position.copy(p); CC.quaternion.copy(q); CC.updateMatrixWorld(); CC.matrixWorldInverse.copy(CC.matrixWorld).invert();
+    FR.setFromProjectionMatrix(M4.multiplyMatrices(CC.projectionMatrix, CC.matrixWorldInverse));
+    const pl = FR.planes, LK = this.q.lod, gmax = this.q.ground + 1, iA = this.impNear.geometry.attributes.iA.array, iB = this.impNear.geometry.attributes.iB.array, iC = this.impNear.geometry.attributes.iC.array, icap = this.impNear.userData.cap; let ni = 0;
+    for (const k of this.kinds) for (const l of k.lods) l.n = 0;
+    const list = []; for (const c of this.chunks.values()) { SP.center.set((c.cx + 0.5) * CH, c.cy, (c.cz + 0.5) * CH); SP.radius = c.rad; if (FR.intersectsSphere(SP)) list.push([(SP.center.x - p.x) ** 2 + (SP.center.z - p.z) ** 2, c]); }
+    list.sort((a, b) => a[0] - b[0]);                                            // near first: early depth rejection saves the most work
+    for (const [d2, c] of list) for (const g of c.packed) {
+      const k = g.k, far = k.far, L = k.lods.length, w = g.w, max = k.cover ? gmax : k.cell >= 0 ? 1e9 : far[L - 1] * LK + 2;
+      if (d2 > (max + CH) ** 2) continue;
+      for (let i = 0, o = 0; i < g.n; i++, o += 6) {
+        const x = w[o], y = w[o + 1], z = w[o + 2], r = w[o + 3], d = Math.hypot(x - p.x, z - p.z); if (d > max) continue;
+        let out = false; for (let j = 0; j < 5; j++) { const P = pl[j]; if (P.normal.x * x + P.normal.y * y + P.normal.z * z + P.constant < -r) { out = true; break; } } if (out) continue;
+        for (let l = 0; l < L; l++) {                                            // both levels are drawn while one melts into the other
+          if (l && d < far[l - 1] * LK - 2.3) break; if (d > far[l] * LK + 2.3) continue;
+          put(k.lods[l], g, i);
         }
-        count[name] = have + n;
+        if (k.cell >= 0 && d > far[L - 1] * LK - 2.3 && ni < icap) {
+          const D2 = this.bake.dims[k.cell], q4 = ni * 4, m = g.m, e = i * 16; iA[q4] = x; iA[q4 + 1] = m[e + 13]; iA[q4 + 2] = z; iA[q4 + 3] = Math.atan2(-m[e + 2], m[e]); iB[q4] = D2[0] * w[o + 4]; iB[q4 + 1] = D2[1] * w[o + 5]; iB[q4 + 2] = k.cell; iB[q4 + 3] = 0; iC[ni * 3] = g.t[i * 3]; iC[ni * 3 + 1] = g.t[i * 3 + 1]; iC[ni * 3 + 2] = g.t[i * 3 + 2]; ni++;
+        }
       }
     }
-    for (const [name, meshes] of Object.entries(this.inst)) for (const m of meshes) {
-      m.count = count[name] || 0; m.instanceMatrix.needsUpdate = true; m.instanceColor.needsUpdate = true;
-    }
+    for (const k of this.kinds) for (const l of k.lods) flush(l);
+    const ig = this.impNear.geometry; ig.instanceCount = ni; for (const n of ['iA', 'iB', 'iC']) { const a = ig.attributes[n]; a.clearUpdateRanges(); a.addUpdateRange(0, ni * a.itemSize); a.needsUpdate = true; }
   }
+  // the plants inside the sun's shadow box, whether or not you are looking at them
+  cullShadow(x, z) {
+    if (this.shKey && Math.hypot(x - this.shKey[0], z - this.shKey[1]) < 3) return; this.shKey = [x, z];
+    const R = (this.q.shadowExt || 32) + 5, low = this.q.det === 0, near = low ? 0 : 14 * this.q.lod;
+    for (const k of this.kinds) if (k.sh) k.sh.n = 0;
+    for (const c of this.chunks.values()) { if (Math.abs((c.cx + 0.5) * CH - x) > R + CH || Math.abs((c.cz + 0.5) * CH - z) > R + CH) continue;
+      for (const g of c.packed) { if (!g.k.sh) continue; const lim = g.k.cover ? near : R + 4; if (!lim) continue; for (let i = 0; i < g.n; i++) if (Math.hypot(g.w[i * 6] - x, g.w[i * 6 + 2] - z) < lim + (g.k.cover ? 0 : g.w[i * 6 + 3] * 0.5)) put(g.k.sh, g, i); } }
+    for (const k of this.kinds) if (k.sh) { flush(k.sh); for (const m of k.sh.meshes) { m.userData.n = m.count; if (m.userData.broad && this.leafShade === false) m.visible = false; m.count = 0; } }
+  }
+  shadowPass(on) { for (const k of this.kinds) if (k.sh) for (const m of k.sh.meshes) m.visible = on && m.userData.n > 0 && !(m.userData.broad && this.leafShade === false); }
 
   buildMid(px, pz) { meshing = true; try { this.buildMid0(px, pz); } finally { meshing = false; } }
   buildMid0(px, pz) {
@@ -856,12 +660,18 @@ export class World {
   }
 
   buildImpostors(cx, cz) {
-    const S = 13 / Math.sqrt(this.q.imp), half = 760, m = this.imp.instanceMatrix.array, col = this.imp.instanceColor.array, info = {};
-    let n = 0;
+    const S = 11.5 / Math.sqrt(this.q.imp), half = this.q.impR, G = this.imp.geometry, A = G.attributes.iA.array, B = G.attributes.iB.array, C = G.attributes.iC.array, cap = this.imp.userData.cap, info = {};
+    const cells = (names) => names.flatMap((n) => this.kindOf[n]), BL = { south: cells(['oak', 'maple', 'beech', 'oak']), north: cells(['birch', 'maple', 'beech', 'maple']) }, CO = { high: cells(['spruce', 'fir', 'tallspruce', 'fir']), low: cells(['hemlock', 'whitepine', 'tallspruce']) }, DV = this.playerMile > 469.7 && this.playerMile < 471.4;
+    let n = 0; const list = [];
     const i0 = Math.floor((cx - half) / S), i1 = Math.floor((cx + half) / S), j0 = Math.floor((cz - half) / S), j1 = Math.floor((cz + half) / S);
-    for (let j = j0; j <= j1 && n < 12000; j++) for (let i = i0; i <= i1 && n < 12000; i++) {
-      const x = (i + hash2(i, j)) * S, z = (j + hash2(j, i + 7)) * S;
-      if ((x - cx) ** 2 + (z - cz) ** 2 > half * half) continue;
+    for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
+      const x = (i + hash2(i, j)) * S, z = (j + hash2(j, i + 7)) * S, d2 = (x - cx) ** 2 + (z - cz) ** 2;
+      if (d2 > half * half || (d2 > 360 * 360 && hash2(i + 3, j + 9) < 0.35)) continue;       // thinner far out, where crowns overlap anyway
+      list.push([d2, x, z, i, j]);
+    }
+    list.sort((a, b) => a[0] - b[0]);
+    for (const [d2, x, z, i, j] of list) {
+      if (n >= cap) break;
       const h = groundH(x, z, info);
       const e = D.trueY(h);
       if (info.d < 6 || e < 2 || onPad(x, z, 4)) continue;
@@ -869,15 +679,13 @@ export class World {
       let b = biomeAt(mi, e, D.latOf(z));
       if (b === 'alpine' && e < 1080 && zoneAt(mi)?.hunt) b = 'sprucefir';
       if (b === 'alpine' || (b === 'bald' && info.d < 420) || ((b === 'snow' || b === 'ledge') && info.d < 110) || (farmland && e < 235 && noise2(x * 0.0016 + 31, z * 0.0016) < 0.66) || this.openedByVista(x, z, info.d)) continue;
-      const con = b === 'sprucefir' || b === 'pine' ? hash2(i, j + 3) < 0.85 : hash2(i, j + 3) < 0.12;
-      const s = (0.7 + hash2(i + 5, j) * 0.7) * (this.playerMile > 469.7 && this.playerMile < 471.4 ? 1.5 : 1), w = (con ? 6 : 10) * s, ht = (con ? 13 : 10.5) * s;
-      M4.compose(P3.set(x, h - 1.2, z), Q.setFromEuler(E.set(0, hash2(i, j + 11) * 7, 0)), S3.set(w, ht, w));
-      M4.toArray(m, n * 16);
-      const t = 0.48 + hash2(i + 2, j + 2) * 0.3;
-      col[n * 3] = t; col[n * 3 + 1] = t * 1.05; col[n * 3 + 2] = con ? 0.9 : 0.1;
-      n++;
+      const con = b === 'sprucefir' || b === 'pine' ? hash2(i, j + 3) < 0.85 : hash2(i, j + 3) < 0.13 + 0.25 * smooth(0.6, 0.8, noise2(x * 0.006, z * 0.006));
+      const set = con ? (b === 'sprucefir' ? CO.high : CO.low) : mi > 1513 ? BL.north : BL.south, k = set[hash2(i + 9, j + 4) * set.length | 0], D2 = this.bake.dims[k.cell];
+      const s = (0.78 + hash2(i + 5, j) * 0.55) * (1 + Math.min(0.35, Math.sqrt(d2) / 2600)) * (DV ? 1.3 : 1), t = 0.82 + hash2(i + 2, j + 2) * 0.34, tw = SPTINT[k.name] || [1, 1, 1], wm = 0.92 + 0.2 * noise2(x * 0.02 + 5, z * 0.02);
+      A[n * 4] = x; A[n * 4 + 1] = h - 0.5; A[n * 4 + 2] = z; A[n * 4 + 3] = hash2(i, j + 11) * 6.283; B[n * 4] = D2[0] * s * 1.42; B[n * 4 + 1] = D2[1] * s * 0.94; B[n * 4 + 2] = k.cell; B[n * 4 + 3] = 1;
+      C[n * 3] = t * tw[0] * wm; C[n * 3 + 1] = t * tw[1]; C[n * 3 + 2] = t * tw[2]; n++;
     }
-    this.imp.count = n; this.imp.instanceMatrix.needsUpdate = true; this.imp.instanceColor.needsUpdate = true;
+    G.instanceCount = n; for (const a of ['iA', 'iB', 'iC']) G.attributes[a].needsUpdate = true;
   }
 
   buildFar(px, pz) {
@@ -916,14 +724,14 @@ export class World {
     ring: for (; r <= k; r++) for (let j = -r; j <= r; j++) for (let i = -r; i <= r; i++) if (!this.chunks.has((pcx + i) + ',' + (pcz + j))) { break ring; }
     r--;
     if (r >= 1) uHole.value.set((pcx - r) * CH, (pcz - r) * CH, (pcx + r + 1) * CH, (pcz + r + 1) * CH); else uHole.value.set(0, 0, 0, 0);
-    uImp.value = Math.max(20, r * CH);
+    uImp.value = Math.max(20, r * CH + 6);
     let did = want.length > 0;
     if (!this.midC || Math.hypot(px - this.midC[0], pz - this.midC[1]) > 170) { this.buildMid(px, pz); did = true; }
     else if (!this.farC || Math.hypot(px - this.farC[0], pz - this.farC[1]) > 800) { this.buildFar(px, pz); did = true; }
     if (!this.farC) this.buildFar(px, pz);
     uGndR.value = this.q.ground;
-    if (!this.dirty && (!this.cmpAt || Math.hypot(px - this.cmpAt[0], pz - this.cmpAt[1]) > 9)) this.dirty = true;     // keep the near ground cover current as you walk
-    if (this.dirty && (want.length <= budget || (this.tick = (this.tick || 0) + 1) % 6 === 0)) { this.compose(px, pz); this.cmpAt = [px, pz]; this.dirty = false; }
+    uNorth.value = smooth(1150, 1600, this.playerMile);
+    if (this.dirty) { this.compose(); this.dirty = false; }
     return Math.max(0, want.length - budget) + (did ? 0 : 0);
   }
 }

@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { people } from './body.js';
 import { canvasTex, detail } from './paint.js';
-import { atmo } from '../sky.js';
+import { atmo, clothFx } from '../sky.js';
 
 // what the pack looks like, from the hike's gear list (or a made-up one for other hikers)
 // gear: { kind, liters, pad, poles, bottles, can, uke, chair, rope }
@@ -63,7 +63,7 @@ function ribbon(D, P, N, ids, width, thick, lift, out) {
 export function buildStraps(D, P, N, M, spec, top, bust = 0, cloth = null) {
   if (!spec || spec.kind === 'none') return null;
   const pr = probe(D), pt = probeTop(D), L = M.L, out = { pos: [], uv: [], idx: [], b: [] };
-  const pad = spec.kind === 'frame' || spec.kind === 'hauler', jacket = cloth ? 0.009 : top === 'shell' || top === 'fleece' ? 0.032 : top === 'hoody' ? 0.016 : 0.011;
+  const pad = spec.kind === 'frame' || spec.kind === 'hauler', jacket = cloth ? 0.0145 : top === 'shell' || top === 'fleece' ? 0.032 : top === 'hoody' ? 0.016 : 0.011;
   const N0 = N;
   if (cloth) {                                                        // straps and belt lie on the clothes themselves
     const S = P.slice(), under = top === 'shell' || top === 'fleece' ? 0.016 : 0.009; bust = 0;
@@ -124,7 +124,7 @@ function packMat(col, acc, kind) {
   if (kind === 'frameless') { g.strokeStyle = 'rgba(0,0,0,.12)'; g.lineWidth = 1; for (let i = 0; i < 256; i += 10) { g.beginPath(); g.moveTo(i, 0); g.lineTo(i, 256); g.stroke(); g.beginPath(); g.moveTo(0, i); g.lineTo(256, i); g.stroke(); } }
   // no ripstop normal map and a high roughness: a fine normal map under the hard sun sparkled and shimmered on the moving pack
   const tex = canvasTex(c); tex.wrapS = THREE.RepeatWrapping;
-  const m = atmo(new THREE.MeshStandardMaterial({ map: tex, roughness: 0.92, envMapIntensity: 0.5, side: THREE.DoubleSide }), 'pack');
+  const m = atmo(new THREE.MeshStandardMaterial({ map: tex, roughness: 0.92, envMapIntensity: 0.5, side: THREE.DoubleSide }), 'pack', (sh) => clothFx(sh, { depth: 0.8, size: 0.85, grain: 1.6 }));
   packMats.set(key, m); return m;
 }
 const plain = new Map();
@@ -195,7 +195,7 @@ export function buildPack(spec, lay, origin) {
   if (!spec || spec.kind === 'none') return g;
   const { w, h, d, front, bottom, k } = lay, kind = spec.kind;
   const [c0, c1] = PACK_COLORS[kind] || PACK_COLORS.frame, col = spec.color || c0, acc = spec.accent || c1;
-  const add = (geo, m, x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0) => { const o = new THREE.Mesh(geo, m); o.position.set(x, y, z); o.rotation.set(rx, ry, rz); o.castShadow = true; o.receiveShadow = false; for (const mm of [].concat(m)) if (mm.side !== THREE.DoubleSide) mm.shadowSide = THREE.BackSide; g.add(o); return o; };
+  const add = (geo, m, x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0) => { const o = new THREE.Mesh(geo, m); o.position.set(x, y, z); o.rotation.set(rx, ry, rz); o.castShadow = true; o.receiveShadow = true; for (const mm of [].concat(m)) if (mm.side !== THREE.DoubleSide) mm.shadowSide = THREE.BackSide; g.add(o); return o; };
   const M = packMat(col, acc, kind), side = packMat(acc, acc, kind), webbing = flat('#1d1f22', 0.95), piping = flat('#33373c', 0.85), buckle = flat('#101113', 0.45);
   const shape = bagShape(w, h, d, front, bottom, { taper: kind === 'frameless' ? 0.05 : 0.11 });
   const at = (th, t, lift = 0) => shape(th, t, lift);

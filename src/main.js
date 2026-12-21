@@ -3,7 +3,8 @@ import * as D from './data.js';
 import { ATM, SEE, makeSky, makeLights, applyTime, tuneShadow } from './sky.js';
 import { World, buildPathIndex, groundH, nearest, pads, QUALITY, uOpen } from './world.js';
 import { biomeAt, rockiness, BIOME_NAME } from './biome.js';
-import { makeTextures, loadPhoto, loadAmbient } from './textures.js';
+import { makeTextures, loadPhoto, loadAmbient, loadGenerated } from './textures.js';
+import { loadScans } from './flora.js';
 import { buildShelter } from './shelter.js';
 import { makeSocial, isEvening, CHAT, fireTalk } from './social.js';
 import { Dog, DOGS, bannedAt, petWords } from './dog.js';
@@ -26,7 +27,7 @@ import { createTrail } from './trailui.js';
 import { initDev, forgetHome } from './dev.js';
 import { town, inDamascus } from './damascus.js';
 import { drawTrailMap } from './trailmap.js';
-import { clamp, lerp, smooth, noise2 } from './util.js';
+import { clamp, lerp, smooth, noise2, PREVIEW, BASE, KEYX } from './util.js';
 import { loadPeople, loadFaces } from './people/body.js';
 import { Person } from './people/person.js';
 import { packFromGear } from './people/pack.js';
@@ -63,13 +64,13 @@ const inTown = () => !!townScene && mode !== 'hike' && !townWalk && !bathSpot;
 const cfg = { pace: 1, hs: 1, autoQ: true, quality: matchMedia('(pointer: coarse)').matches ? 'med' : 'high', weather: 'auto', dayLen: 24, hpd: 8, view: 'third', camDist: 2.7, cine: 0, cineV: 2 };
 let hadQuality = false;
 try {
-  const v = JSON.parse(localStorage.getItem('at-hike-v1'));
+  const v = JSON.parse(localStorage.getItem('at-hike-v1' + KEYX) || (PREVIEW && localStorage.getItem('at-hike-v1')) || 'null');
   if (v) { S = Object.assign(fresh(), v.S); Object.assign(cfg, v.cfg); if ((v.cfg?.cineV || 0) < 2) cfg.cine = 0;   /* cinematic camera is now off by default, including for existing saves (they can turn it back on in the menu) */ hadQuality = !!v.cfg?.quality; }
 } catch {}
 Gear.ensure(S);
 if (!PACES.some((p) => p[0] === cfg.pace)) cfg.pace = cfg.pace > 4 ? 4 : 2;
 if (!HSPEEDS.some((p) => p[0] === cfg.hs)) cfg.hs = 1;
-const save = () => { if (TEST || TRAILER) return; try { localStorage.setItem('at-hike-v1', JSON.stringify({ S, cfg })); } catch {} };
+const save = () => { if (TEST || TRAILER) return; try { localStorage.setItem('at-hike-v1' + KEYX, JSON.stringify({ S, cfg })); } catch {} };
 
 /* ---------- renderer and scenes ---------- */
 const renderer = new THREE.WebGLRenderer({ canvas: $('view'), antialias: false, powerPreference: 'high-performance', preserveDrawingBuffer: TEST });
@@ -93,14 +94,22 @@ const QORDER = ['ultra', 'high', 'med', 'low'], QNAME = { ultra: 'Ultra', high: 
 const tipSeen = () => { try { return !!localStorage.getItem('at-ultra-tip'); } catch { return true; } };
 // watch real frame times while hiking. Auto: two slow windows in a row step the graphics down one level, and a long run at full speed on High
 // earns a one-time hint about Ultra. A fixed Ultra choice is never changed behind your back: it only suggests High if it is choppy.
+let resK = 1;                 // adaptive resolution (automatic graphics only): a few pixels fewer keeps it smooth long before anything looks different
+function watchRes(fps) {
+  if (!cfg.autoQ) { if (resK !== 1) { resK = 1; resize(); } return false; }
+  if (fps < 45 && resK > 0.71) { resK = Math.max(0.7, resK - (fps < 34 ? 0.15 : 0.08)); perf.up = 0; perf.tried = (perf.tried || 0) + 1; perf.grace = 0.6; resize(); return true; }
+  if (fps > 57 && resK < 1 && (perf.tried || 0) < 6) { if (++perf.up >= 3) { perf.up = 0; resK = Math.min(1, resK + 0.08); perf.grace = 0.6; resize(); } } else perf.up = 0;
+  return false;
+}
 function watchPerf(dt) {
   perf.since += dt;
-  const ultraFixed = cfg.quality === 'ultra' && !cfg.autoQ, auto = cfg.autoQ && cfg.quality !== 'low', tip = cfg.autoQ && cfg.quality === 'high' && !tipSeen();
+  const ultraFixed = cfg.quality === 'ultra' && !cfg.autoQ, auto = cfg.autoQ, tip = cfg.autoQ && cfg.quality === 'high' && !tipSeen();
   if (TEST || TRAILER || !started || mode !== 'hike' || document.hidden || !(auto || ultraFixed)) { perf.n = perf.sum = 0; return; }
   if (perf.grace > 0) { perf.grace -= dt; perf.n = perf.sum = 0; return; }
   perf.n++; perf.sum += dt;
-  if (perf.sum < 4 && perf.n < 150) return;                 // a window is 4 real seconds (or 150 frames on a fast screen)
+  if (perf.sum < 3 && perf.n < 150) return;                 // a window is 3 real seconds (or 150 frames on a fast screen)
   const fps = perf.n / perf.sum; perf.n = perf.sum = 0;
+  if (watchRes(fps)) return;
   if (tip) {
     perf.fast = fps >= 57 ? perf.fast + 1 : 0;
     if (perf.fast >= 5) { try { localStorage.setItem('at-ultra-tip', '1'); } catch {} perf.fast = 0; toast('Your device is running High at full speed', 'want it even prettier? Menu › Graphics › Ultra', 8); }
@@ -110,8 +119,8 @@ function watchPerf(dt) {
     return;
   }
   if (fps >= 27) { perf.slow = 0; return; }
-  if (++perf.slow < 2 || perf.since < 12) return;
-  perf.slow = 0; perf.since = 0; perf.grace = 3;
+  if (cfg.quality === 'low' || ++perf.slow < 2 || perf.since < 12) return;
+  perf.slow = 0; perf.since = 0; perf.grace = 3; resK = 0.85; perf.tried = 0;
   cfg.quality = QORDER[Math.min(3, QORDER.indexOf(cfg.quality) + 1)];
   applyQuality(); save(); track('lowfps', { to: cfg.quality });
   toast('Graphics lowered for smoother play', `now ${QNAME[cfg.quality]} · change under Menu › Graphics`, 5);
@@ -187,7 +196,7 @@ const snowNow = () => cfg.weather === 'snow' ? 0.8 : cfg.weather === 'blizzard' 
 
 function resize() {
   const q = QUALITY[cfg.quality], w = innerWidth, h = innerHeight;
-  let pr = Math.min(window.devicePixelRatio || 1, q.pr);
+  let pr = Math.min(window.devicePixelRatio || 1, q.pr) * resK;
   if (q.ultra) pr = Math.max(1, Math.min(pr, Math.sqrt(4.6e6 / (w * h))));      // Ultra never draws more than ~4.6 megapixels (but never below native)
   renderer.setPixelRatio(pr); renderer.setSize(w, h, false);
   post.setSize(Math.round(w * pr), Math.round(h * pr), q.msaa, cfg.quality !== 'low', !!q.ultra);
@@ -220,7 +229,7 @@ const shelterAhead = (back) => dir() > 0 ? SHELTERS.find((h) => h.m * D.MI > S.s
 /* ---------- you, seen from behind ---------- */
 let gazeY = 0, gazeP = 0;
 let player = null, playerKey = '', running = false, passers = null, camY = null, shoulder = 0, playerYaw = null;
-const playerSpec = () => { const pk = packFromGear(S, Gear), c = S.look?.pack || {}; if (S.slack && pk.kind !== 'none') { pk.kind = 'frameless'; pk.liters = 18; pk.pad = null; }   // slackpacking: a day pack if (pk.liters) pk.liters = Math.round(pk.liters / 3) * 3;   // steps, so eating and drinking do not rebuild the hiker every few seconds
+const playerSpec = () => { const pk = packFromGear(S, Gear), c = S.look?.pack || {}; if (S.slack && pk.kind !== 'none') { pk.kind = 'frameless'; pk.liters = 18; pk.pad = null; }   /* slackpacking: a day pack */ if (pk.liters) pk.liters = Math.round(pk.liters / 3) * 3;   // steps, so eating and drinking do not rebuild the hiker every few seconds
   return { ...pk, color: c.color || undefined, accent: c.accent || undefined }; };
 function ensurePlayer(force) {
   if (!S.look) S.look = defaultLook();
@@ -1137,7 +1146,7 @@ async function finishCard(where) {
   // up to three of your own journal photos, or a line about the trail when there are none
   let pics = [];
   try {
-    const store = JSON.parse(localStorage.getItem('at-hike-photos')) || {}, have = S.journal.filter((e) => e.photo && store[e.photo]);
+    const store = JSON.parse(localStorage.getItem('at-hike-photos' + KEYX) || (PREVIEW && localStorage.getItem('at-hike-photos')) || 'null') || {}, have = S.journal.filter((e) => e.photo && store[e.photo]);
     const pick = have.length <= 3 ? have : [have[0], have[Math.floor(have.length / 2)], have[have.length - 1]];
     pics = (await Promise.all(pick.map((e) => loadImg(store[e.photo])))).filter(Boolean);
   } catch {}
@@ -1463,6 +1472,7 @@ const SHOTS = [
   [45, (u) => [5 - 1.5 * u, -0.5 + u, 0.95]]              // low hero angle looking up the trail
 ];
 const cineP = {};
+let expoNow = -1;
 
 /* ---------- frame ---------- */
 let noRender = false;
@@ -1560,6 +1570,7 @@ function step(dt) {
   ATM.uWindDir.value.set(Math.cos(wa), Math.sin(wa));
   const sunK = clamp(sunUp * 2.5, 0, 1) * (1 - night) * (1 - storm) * (1 - fogNow * 0.8);
   ATM.uDapple.value = open || lastBio === 'snow' ? 0 : sunK * 0.85;
+  ATM.uGlow.value = sunK * (open ? 0.12 : 0.42); if (!open) lights.hemi.intensity *= 1 + 0.3 * (1 - night);
   ATM.uCloudSh.value = sunK * (zoneAt(m)?.hunt ? 0.25 : 1) * (cfg.weather === 'clear' ? 0.8 : 1);
   ridgeT -= dt;
   if (ridgeT <= 0) { ridgeT = 0.7; let mn = 1e9; for (const [ax, az] of [[260, 0], [-260, 0], [0, 260], [0, -260], [190, 190], [-190, -190]]) mn = Math.min(mn, groundH(P.x + ax, P.z + az)); ridgeDrop = ele - mn; }
@@ -1773,8 +1784,11 @@ function step(dt) {
   PU.flash.value = ATM.uFlash.value;
   gradeAt(m, gradeNow); PU.tint.value.set(gradeNow[0], gradeNow[1], gradeNow[2]); PU.sat.value = gradeNow[3]; PU.contrast.value = gradeNow[4];
   PU.clock.value = t;
+  // the eye adapts: brighter under the trees, less so out on a bald or in snow, and slowly when you walk from one to the other
+  { const inWoods = open || lastBio === 'snow' ? 0 : 1, ex = lerp(1.35, 2.05, inWoods) * lerp(1, 0.86, ATM.uSnow.value * (1 - night)) * lerp(1, 1.45, night), k = TEST || expoNow < 0 ? 1 : Math.min(1, dt * 0.6);
+    expoNow = expoNow < 0 ? ex : lerp(expoNow, ex, k); PU.expo.value = expoNow; ATM.uForest.value = lerp(ATM.uForest.value, inWoods * (1 - 0.8 * seasonNow.bare), k); }
   const overlook = !third && open && !walking;
-  const dofT = cineK > 0.05 ? 1 : cfg.quality === 'low' ? 0 : third ? 0.4 : overlook ? 1 : 0.12;
+  const dofT = cineK > 0.05 ? 1 : QUALITY[cfg.quality].msaa < 4 ? 0 : third ? 0.3 : overlook ? 1 : 0.12;     // (phones on Medium keep everything sharp and save the work)
   PU.dof.value = lerp(PU.dof.value, cfg.quality === 'low' ? 0 : dofT, Math.min(1, dt * 2));
   const focusT = third && player ? Math.max(1.5, camera.position.distanceTo(headV)) : overlook ? 300 : 9;
   PU.focus.value = lerp(PU.focus.value, cineK > 0.05 ? Math.max(1.5, cineFocus) : focusT, Math.min(1, dt * 3));
@@ -1785,11 +1799,11 @@ function step(dt) {
   post.volOn = !!QUALITY[cfg.quality].ultra;
   if (post.volOn) {                                               // Ultra: volumetric fog. Thin by day, thick and golden when the sun is low, thick in mist, calmer in the open and at night.
     const V = post.volMat.uniforms, golden = 1 - smooth(0.04, 0.4, sunUp), woods = lastBio === 'sprucefir' || lastBio === 'rhodo' || lastBio === 'hardwood' || lastBio === 'laurel';
-    V.dens.value = (0.0032 + 0.0046 * golden * (1 - night) + fogNow * 0.012 + rainA * 0.003 + snowA * 0.002 + blizA * 0.008) * (1 - night * 0.55) * (open ? 0.6 : 1) * (woods ? 1.15 : 1);
+    V.dens.value = 0.7 * (0.0026 + 0.005 * golden * (1 - night) + fogNow * 0.012 + rainA * 0.003 + snowA * 0.002 + blizA * 0.008) * (1 - night * 0.55) * (open ? 0.6 : 1) * (woods ? 1.15 : 1);
     V.baseY.value = groundH(P.x, P.z) - 1; V.hScale.value = 34 + fogNow * 40 + golden * 20; V.clock.value = t; V.wind.value.copy(ATM.uWindDir.value);
     V.sunDir.value.copy(lights.dir);
-    const lc = lights.sun.color, hc = ATM.uHorizon.value, ak = 0.42 * (1 - night * 0.8) * (1 - rainA * 0.3);
-    V.sunCol.value.set(lc.r, lc.g, lc.b).multiplyScalar(lights.sun.intensity * 0.3 * (1 - fogNow * 0.5));
+    const lc = lights.sun.color, hc = ATM.uHorizon.value, ak = 0.17 * (1 - night * 0.85) * (1 - rainA * 0.3);
+    V.sunCol.value.set(lc.r, lc.g, lc.b).multiplyScalar(lights.sun.intensity * 0.24 * (1 - fogNow * 0.5));
     V.ambCol.value.set(hc.r, hc.g, hc.b).multiplyScalar(ak);
   }
   if (!noRender) post.render(scene, camera, farScene, farCam, night);
@@ -1810,21 +1824,23 @@ function warm() {
 
 const lp = async (pct, msg) => { $('loadBar').style.width = pct + '%'; $('loadMsg').textContent = msg; await new Promise((r) => setTimeout(r, 16)); };   // paint the bar between the heavy steps
 async function boot() {
-  if (!TEST && !TRAILER) { countVisit(); ownerChip(); startStats(() => ({ mile: started ? mile() : 0, mode: started ? S.mode : '', q: cfg.quality }), () => ({ name: S.name || '', cid: S.cid || '', day: started ? trail.day() : 0, hiked: S.hiked || 0, at: started ? mile() : 0 }));
+  if (!TEST && !TRAILER && !PREVIEW) { countVisit(); ownerChip(); startStats(() => ({ mile: started ? mile() : 0, mode: started ? S.mode : '', q: cfg.quality }), () => ({ name: S.name || '', cid: S.cid || '', day: started ? trail.day() : 0, hiked: S.hiked || 0, at: started ? mile() : 0 }));
     startBoard({ ensureCid: () => { if (!S.cid) { S.cid = (crypto.randomUUID ? crypto.randomUUID() : 'c' + Math.random().toString(36).slice(2) + Date.now().toString(36)); save(); } return S.cid; }, snapshot: boardSnapshot }); }
   await lp(4, 'Reading the trail…');
   await D.loadData(B);
   await lp(22, 'Meeting your fellow hikers…');
   await loadPeople(B.people);
   // face and body sliders: a small separate file, and the hike still starts without it
-  try { const r = await fetch('data/faces.bin'); if (r.ok) await loadFaces(await r.arrayBuffer()); } catch (e) { console.warn('face sliders unavailable', e); }
+  try { const r = await fetch(BASE + 'data/faces.bin'); if (r.ok) await loadFaces(await r.arrayBuffer()); } catch (e) { console.warn('face sliders unavailable', e); }
   await lp(40, 'Painting bark, rock and moss…');
   const photo = await loadPhoto();
   let amb = null;                                                       // real bark, rock, leaves and snow (ambientCG); Low keeps the painted set
   try { amb = await loadAmbient(cfg.quality, (f) => { $('loadBar').style.width = (40 + f * 18) + '%'; $('loadMsg').textContent = 'Loading real bark, rock and leaves…'; }); } catch { amb = null; }
-  const T = makeTextures(photo, amb);
+  const [gen] = await Promise.all([loadGenerated(cfg.quality, (f) => { $('loadBar').style.width = (46 + f * 13) + '%'; $('loadMsg').textContent = 'Gathering leaves, ferns and stones…'; }), loadScans()]);
+  const T = makeTextures(photo, amb, gen);
   await lp(60, 'Growing the forest…');
-  world = new World(scene, farScene, T);
+  world = new World(scene, farScene, T, renderer, cfg.quality);
+  post.before = (cam) => { world.cull(cam, TEST); const sh = renderer.shadowMap.needsUpdate; if (sh) world.cullShadow(lights.sun.target.position.x, lights.sun.target.position.z); world.shadowPass(sh); };
   world.dot = T.dot;
   moteMat.map = T.dot; moteMat.needsUpdate = true;
   flakeMat.map = T.dot; flakeMat.size = 0.075;
