@@ -1,3 +1,4 @@
+import { PREVIEW } from './util.js';
 // Public leaderboard: every hiker who has walked a little is listed automatically by trail name, with their best mile.
 // The same worker as the visitor counter. A player can hide themselves with one switch; the owner can remove any row.
 // The owner's own browser (adminKey saved), bots, ?test and ?trailer never post.
@@ -36,10 +37,12 @@ export function post(force = false) {
   const s = cfg.snapshot();
   if (!s || !s.name || s.mile < 0.5) return;
   last = now; dirty = false;
+  if (PREVIEW) return;
   try { fetch(`${API}/api/board`, { method: 'POST', keepalive: true, body: JSON.stringify({ site: SITE, visitor: visitorId(), ...s }) }).catch(() => {}); } catch {}
 }
 
 export function setHidden(on) {
+  if (PREVIEW) return;
   put('at-board-hide', on ? '1' : '0');
   try { fetch(`${API}/api/board`, { method: 'POST', body: JSON.stringify({ site: SITE, visitor: visitorId(), cid: cfg?.ensureCid?.() || 'none-none-none', hide: !!on }) }).catch(() => {}); } catch {}
   if (!on) setTimeout(() => post(true), 300);

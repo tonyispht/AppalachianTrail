@@ -145,3 +145,6 @@ Copyright (c) 2026 tonyispht. All rights reserved. Free to play at the link abov
 
 ## Credits
 Photo textures (bark, rock, leaves, moss, soil, snow, asphalt, wood, metal) are from [ambientCG](https://ambientcg.com), released under CC0 (no attribution required, thank you anyway). Assets used: Bark001, Bark006, Bark007, Bark014, Rock030, Rock051, Rock064, Moss002, Ground037, ScatteredLeaves009, Snow014, Asphalt031, CorrugatedSteel009, WoodSiding010, Planks040.
+
+## Graphics assets
+`assets/gen/` is made by the generators in `tools/foundry/` from CC0 scans: leaves, grasses and pine from [ambientCG](https://ambientcg.com) (LeafSet, Foliage), ferns, plants, rocks, dead wood and ground from [Poly Haven](https://polyhaven.com) (fern_02, weed_plant_02, nettle_plant, rock_moss_set_01/02, dead_tree_trunk/_02, tree_stump_01, dry_branches_medium_01, stony_dirt_path, forest_ground_04, forest_leaves_02/04, rock_face_04). Trees themselves are grown by `src/flora.js` when the game starts.

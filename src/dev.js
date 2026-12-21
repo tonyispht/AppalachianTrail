@@ -1,9 +1,10 @@
 // Developer mode: unlocked on a device by opening the game once with #dev=<key>. Only the key's fingerprint is in the code.
+import { KEYX } from './util.js';
 import { ZONES } from './places.js';
 import { SITES } from './landmarks.js';
 
 const HASH = 'a9b5835dd1a8165b828deb20487a840e336051b4a170f139160c3aadf98568c1';
-const ON = 'at-dev', HOME = 'at-dev-home';
+const ON = 'at-dev', HOME = 'at-dev-home' + KEYX;
 const ZONE_NAMES = { kuwohi: 'Kuwohi summit woods', maxpatch: 'Max Patch', beauty: 'Beauty Spot', mcafee: 'McAfee Knob', pinnacle: 'The Pinnacle', killington: 'Killington Peak', moosilauke: 'Mount Moosilauke', baldpate: 'Baldpate Mountain', hunt: 'Katahdin Hunt Trail ridge', baxter: 'Baxter Peak summit' };
 const $ = (id) => document.getElementById(id);
 const get = (k) => { try { return localStorage.getItem(k); } catch { return null; } };

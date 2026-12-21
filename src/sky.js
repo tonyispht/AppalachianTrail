@@ -1,10 +1,16 @@
 // Sky dome, day/night colours, lights and the shared atmosphere (aerial haze + mist).
 import * as THREE from 'three';
-import { clamp, lerp, smooth } from './util.js';
+import { clamp, lerp, smooth, rng } from './util.js';
 
 const C = (h) => new THREE.Color(h);
+// value noise read from a small texture: one lookup where the shaders used to run four sine hashes (a big saving on phones)
+function noiseTex() {
+  const n = 256, d = new Uint8Array(n * n), r = rng(99); for (let i = 0; i < d.length; i++) d[i] = r() * 256;
+  const t = new THREE.DataTexture(d, n, n, THREE.RedFormat); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.minFilter = t.magFilter = THREE.LinearFilter; t.needsUpdate = true; return t;
+}
 export const ATM = {
-  uTime: { value: 0 }, uSunDir: { value: new THREE.Vector3(1, 0.5, 0) }, uSunCol: { value: C(0xffe2b0) },
+  uTime: { value: 0 }, uSunDir: { value: new THREE.Vector3(1, 0.5, 0) }, uLitDir: { value: new THREE.Vector3(1, 0.5, 0) },     // uLitDir: whichever is casting the shadows, sun or moon
+  uSunCol: { value: C(0xffe2b0) },
   uHorizon: { value: C(0xbfd4e4) }, uZenith: { value: C(0x4f84c4) }, uAir: { value: C(0x6f93bd) },
   uHaze: { value: 1 / 17000 }, uMist: { value: 0.001 }, uMistY: { value: 0 }, uNight: { value: 0 },
   uWet: { value: 0 }, uPool: { value: 0 }, uRain: { value: 0 },
@@ -12,14 +18,16 @@ export const ATM = {
   // wind (strength 0..1, direction on the ground plane), lightning flash, rainbow, cloud shadows, valley cloud sea, leaf-gap light
   uWind: { value: 0.3 }, uWindDir: { value: new THREE.Vector2(0.8, 0.6) }, uFlash: { value: 0 }, uRainbow: { value: 0 },
   uCloudSh: { value: 0 }, uInv: { value: 0 }, uInvY: { value: -9999 }, uDapple: { value: 0 },
+  // detail: 0 low .. 1 .. 2 Ultra; how far the detail levels stretch; where the sun's shadow map ends; 1 in the woods, 0 in the open; shared noise
+  uDet: { value: 1 }, uLodK: { value: 1 }, uShR: { value: 32 }, uForest: { value: 1 }, uGlow: { value: 0 }, tNoise: { value: noiseTex() },
   uUltra: { value: 0 }       // 1 on the Ultra graphics setting: richer leaf light, sharper detail
 };
 
 export const SKY_GLSL = `
 uniform vec3 uSunDir, uSunCol, uHorizon, uZenith, uAir; uniform float uHaze, uMist, uMistY, uNight, uTime, uWet, uPool, uRain, uFall, uFresh, uBare, uSnow, uBloom, uCloud;
-uniform float uWind, uFlash, uRainbow, uCloudSh, uInv, uInvY, uDapple, uUltra; uniform vec2 uWindDir;
-float cs_h(vec2 p){ return fract(sin(dot(p,vec2(127.1,311.7)))*43758.55); }
-float cs_n(vec2 p){ vec2 i=floor(p),f=fract(p); f=f*f*(3.-2.*f); return mix(mix(cs_h(i),cs_h(i+vec2(1,0)),f.x),mix(cs_h(i+vec2(0,1)),cs_h(i+vec2(1,1)),f.x),f.y); }
+uniform float uWind, uFlash, uRainbow, uCloudSh, uInv, uInvY, uDapple, uUltra, uDet, uForest, uShR, uGlow; uniform vec2 uWindDir; uniform highp sampler2D tNoise;
+float cs_h(vec2 p){ return textureLod(tNoise, (floor(p)+0.5)/256.0, 0.0).r; }
+float cs_n(vec2 p){ vec2 i=floor(p),f=fract(p); f=f*f*(3.-2.*f); return textureLod(tNoise, (i+f+0.5)/256.0, 0.0).r; }
 float cloudField(vec2 p){ return cs_n(p)*0.62 + cs_n(p*2.3+7.1)*0.38; }
 vec3 skyBase(vec3 d){
   float up = clamp(d.y,0.0,1.0);
@@ -72,7 +80,12 @@ export function atmo(mat, key, extra) {
           wp = instanceMatrix*wp;
         #endif
         vW = (modelMatrix*wp).xyz; }`);
-    sh.fragmentShader = 'varying vec3 vW;\n' + SKY_GLSL + '\n' + sh.fragmentShader.replace('#include <fog_fragment>', 'gl_FragColor.rgb = atmosphere(gl_FragColor.rgb, vW, cameraPosition);');
+    sh.fragmentShader = sh.fragmentShader.replace('#include <fog_fragment>', 'gl_FragColor.rgb = atmosphere(gl_FragColor.rgb, vW, cameraPosition);');
+    // People and packs take the shade of the woods but not of themselves: the lookup starts a little way towards the sun or moon.
+    // (The shadow map is a few frames old while they walk; their own stale shadow used to flicker across their backs.)
+    if (/^(person|pack|gear|net|band|hair|strand)/.test(key)) sh.vertexShader = 'uniform vec3 uLitDir;\n' + sh.vertexShader.replace('#include <shadowmap_vertex>', '#if defined(USE_SHADOWMAP)\n worldPosition.xyz += uLitDir*1.25;\n#endif\n#include <shadowmap_vertex>');
+    // a soft edge of sky light on people and gear, which lifts them off the background the way it does in a photo
+    if (/^(person|pack|gear|net|band|hair|strand)/.test(key)) sh.fragmentShader = sh.fragmentShader.replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\n { vec3 wnR = normalize((vec4(normal,0.0)*viewMatrix).xyz); float fr = pow(1.0 - clamp(dot(normal, normalize(vViewPosition)), 0.0, 1.0), 3.5); reflectedLight.indirectSpecular += mix(uHorizon, uZenith, 0.3)*fr*(0.35+0.65*clamp(wnR.y*0.6+0.5,0.0,1.0))*0.16; }');
     if (seeThru) sh.fragmentShader = 'uniform vec3 uSeeP; uniform float uSee;\n' + sh.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
       { vec3 ab = uSeeP - cameraPosition; float L = length(ab); vec3 dn = ab/max(L,0.001);
         float t = dot(vW - cameraPosition, dn);
@@ -87,6 +100,7 @@ export function atmo(mat, key, extra) {
       .replace('#include <color_fragment>', '#include <color_fragment>\n diffuseColor.rgb *= 1.0 - 0.3*uWet;')     // wet things are darker
       .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n roughnessFactor *= 1.0 - 0.42*uWet;');   // and glossier
     if (extra) extra(sh);
+    sh.fragmentShader = 'varying vec3 vW;\n' + SKY_GLSL + '\n' + sh.fragmentShader;
   };
   mat.customProgramCacheKey = () => key;
   return mat;
@@ -98,8 +112,7 @@ export function makeSky() {
     vertexShader: 'varying vec3 d; void main(){ d=position; vec4 p=projectionMatrix*vec4(mat3(viewMatrix)*position,1.0); gl_Position=p.xyww; }',
     fragmentShader: `${SKY_GLSL}
     varying vec3 d;
-    float h2(vec2 p){ return fract(sin(dot(p,vec2(127.1,311.7)))*43758.55); }
-    float n2(vec2 p){ vec2 i=floor(p),f=fract(p); f=f*f*(3.-2.*f); return mix(mix(h2(i),h2(i+vec2(1,0)),f.x),mix(h2(i+vec2(0,1)),h2(i+vec2(1,1)),f.x),f.y); }
+    #define n2 cs_n
     float fbm(vec2 p){ float a=0.5,s=0.; for(int i=0;i<5;i++){ s+=a*n2(p); p=p*2.03+7.1; a*=0.5; } return s; }
     void main(){
       vec3 v = normalize(d);
@@ -151,6 +164,7 @@ export function makeSky() {
       }
       c = mix(c, atmosphere(c, cameraPosition+v*400.0, cameraPosition), 0.75*exp(-max(v.y,0.0)*9.0));
       c += vec3(0.7,0.78,1.0)*uFlash*(0.25+0.5*fbm(v.xz*3.0/(v.y+0.4)));       // lightning lights the cloud deck
+      { float day = 1.0-uNight, l = dot(c,vec3(0.3,0.59,0.11)); float bl = smoothstep(0.0,0.5,v.y)*(1.0-uRain); c = max(mix(vec3(l), c, 1.0 + 0.42*day*bl), 0.0)*mix(1.0, 0.78, day*(0.35+0.65*bl)); }
       gl_FragColor = vec4(c,1.0);
     }`
   });
@@ -160,7 +174,7 @@ export function makeSky() {
 }
 
 const KEYS = [ // sun height -> horizon, zenith, air, sun colour, sun power, sky light
-  [-0.3, 0x0a1226, 0x02050f, 0x0a1020, 0x8899cc, 0.0, 0.10],
+  [-0.3, 0x0d1830, 0x040916, 0x0c1426, 0x8899cc, 0.0, 4.6],
   [-0.08, 0x41395c, 0x121c3f, 0x2a2e50, 0xff7a5a, 0.0, 0.2],
   [0.02, 0xf2a071, 0x45609a, 0x6c6a94, 0xff8840, 1.6, 0.5],
   [0.16, 0xf6d3a4, 0x5b8cc8, 0x7b94b8, 0xffbd72, 3.9, 0.85],
@@ -210,7 +224,7 @@ export function applyTime(hour, fog, L, farL, rain = 0, sunT = { rise: 6.1, set:
   ATM.uHorizon.value.multiplyScalar(1 - rain * 0.3); ATM.uAir.value.lerp(ATM.uHorizon.value, rain * 0.6);
   for (const l of [L, farL]) {
     if (night > 0.5) { // moonlight
-      l.sun.color.set(0x8ea8e0); l.sun.intensity = 0.55 * (night - 0.5) * 2 * (1 - fog * 0.6);
+      l.sun.color.set(0x8ea8e0); l.sun.intensity = 0.8 * (night - 0.5) * 2 * (1 - fog * 0.6);
       l.dir = l.dir || new THREE.Vector3();
       l.dir.set(-ATM.uSunDir.value.x, Math.abs(y) * 0.8 + 0.3, -ATM.uSunDir.value.z + 0.3).normalize();
     } else {
@@ -219,8 +233,27 @@ export function applyTime(hour, fog, L, farL, rain = 0, sunT = { rise: 6.1, set:
       l.dir.copy(ATM.uSunDir.value); l.dir.y = Math.max(0.06, l.dir.y); l.dir.normalize();
     }
     l.hemi.color.copy(ATM.uHorizon.value).lerp(ATM.uZenith.value, 0.4).lerp(B.set(0xffffff), 0.35 * (1 - night));
-    l.hemi.groundColor.set(0x807866).multiplyScalar(0.4 + sky * 0.8);
-    l.hemi.intensity = sky * (1.75 + fog * 0.5 + rain * 0.35) + 0.12 + 0.55 * smooth(-0.1, 0.05, y) * (1 - smooth(0.1, 0.45, y));
+    l.hemi.groundColor.set(0x6f6450).multiplyScalar((0.4 + sky * 0.8) * 0.62 * (1 - night)).lerp(B.set(0x222b3a), night);     // by night the ground throws back almost nothing, and what it does is cool
+    l.hemi.intensity = sky * (1.95 + fog * 0.5 + rain * 0.35) + 0.12 + 0.55 * smooth(-0.1, 0.05, y) * (1 - smooth(0.1, 0.45, y));
   }
+  ATM.uLitDir.value.copy(L.dir);
   return { night, sunUp: y };
+}
+
+// Cloth: folds and creases, fabric grain, wear and trail dirt, all worked out per pixel from where the point sits on the garment
+export function clothFx(sh, { size = 1, depth = 1, dirt = 0, grain = 1 } = {}) {
+  sh.vertexShader = 'varying vec3 vBP;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vBP = position;');
+  sh.fragmentShader = `varying vec3 vBP;
+    float cl3(vec3 p){ float z = floor(p.z), f = p.z - z; f = f*f*(3.0-2.0*f); return mix(cs_n(p.xy + z*vec2(37.0,17.0)), cs_n(p.xy + (z+1.0)*vec2(37.0,17.0)), f); }
+    float folds(vec3 p){ p = mat3(0.36,0.48,-0.8, -0.8,0.6,0.0, 0.48,0.64,0.6)*p; p *= ${size.toFixed(2)}; vec3 q = p*vec3(7.0,11.0,8.0); q += vec3(cl3(p*6.0+3.0), cl3(p*6.0+19.0), cl3(p*5.0+31.0))*3.4; float a = 1.0 - abs(cl3(q)*2.0-1.0), b = cl3(p*vec3(21.0,30.0,21.0)+a*1.5); return a*a*0.72 + b*0.28; }
+  ` + sh.fragmentShader
+    .replace('#include <map_fragment>', `#include <map_fragment>
+      float fdH = folds(vBP), fdD = distance(vW, cameraPosition), fdK = 1.0 - smoothstep(9.0, 22.0, fdD);
+      diffuseColor.rgb *= mix(1.0, 0.76 + 0.34*smoothstep(0.1,0.75,fdH), fdK*${Math.min(1, depth).toFixed(2)});
+      diffuseColor.rgb *= 1.0 + (cs_n(vBP.xy*620.0+vBP.z*410.0)-0.5)*${(0.22 * grain).toFixed(2)}*(1.0-smoothstep(1.5,5.0,fdD));
+      { float worn = cl3(vBP*4.3+11.0); vec3 g3 = vec3(dot(diffuseColor.rgb, vec3(0.3,0.59,0.11))); diffuseColor.rgb = mix(diffuseColor.rgb, g3*1.12, 0.07 + 0.13*worn); }
+      ${dirt ? `{ float dk = smoothstep(-0.38, -0.86, vBP.y)*${dirt.toFixed(2)}; dk *= smoothstep(0.3,0.75, cl3(vBP*13.0)*0.6 + cl3(vBP*41.0)*0.4 + dk*0.35); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.085,0.055,0.034), dk); }` : ''}`)
+    .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+      if (fdK > 0.01) { vec3 sx = dFdx(-vViewPosition), sy = dFdy(-vViewPosition); float hh = fdH*${(0.011 * depth / size).toFixed(4)}*fdK; vec2 dh = vec2(dFdx(hh), dFdy(hh)); vec3 r1 = cross(sy, normal), r2 = cross(normal, sx); float dt = dot(sx, r1);
+        vec3 gr = sign(dt)*(dh.x*r1 + dh.y*r2); float gl = length(gr)/max(abs(dt),1e-9); gr *= min(1.0, 0.75/max(gl,1e-4)); normal = normalize(abs(dt)*normal - gr); }`);
 }

@@ -43,9 +43,9 @@ export class Post {
       up: { value: new THREE.Vector3() }, sun: { value: new THREE.Vector2() }, shaft: { value: 0 }, col: { value: new THREE.Color() }, night: { value: 0 }, rain: { value: 0 },
       tBloom: { value: null }, tBloom2: { value: null }, bloomAmt: { value: 0 }, flash: { value: 0 }, tint: { value: new THREE.Vector3(1, 1, 1) }, sat: { value: 1 }, contrast: { value: 1 },
       dof: { value: 0 }, focus: { value: 5 }, lens: { value: 0 }, clock: { value: 0 }, aspect: { value: 1 },
-      ultra: { value: 0 }, tVol: { value: null }, volOn: { value: 0 }, dofN: { value: 12 }, shaftN: { value: 28 }
+      ultra: { value: 0 }, expo: { value: 1.4 }, sharp: { value: 0.22 }, tShaft: { value: null }, px: { value: new THREE.Vector2() }, tVol: { value: null }, volOn: { value: 0 }, dofN: { value: 12 }, shaftN: { value: 28 }
     }, `${DEPTH}
-      uniform sampler2D t, tAO, tBloom, tBloom2, tVol; uniform float useAO, shaft, night, rain, bloomAmt, flash, sat, contrast, dof, focus, lens, clock, aspect, ultra, volOn, dofN, shaftN; uniform vec2 sun, aoTexel; uniform vec3 col, up, tint;
+      uniform sampler2D t, tAO, tBloom, tBloom2, tVol, tShaft; uniform vec2 px; uniform float expo, sharp, useAO, shaft, night, rain, bloomAmt, flash, sat, contrast, dof, focus, lens, clock, aspect, ultra, volOn, dofN, shaftN; uniform vec2 sun, aoTexel; uniform vec3 col, up, tint;
       float hsh(vec2 p){ return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453); }
       vec2 lensDrops(vec2 uv, out float m){                     // raindrops and spray on the lens: each bends the picture behind it
         m = 0.0; vec2 off = vec2(0.0);
@@ -106,13 +106,23 @@ export class Post {
         float edge = 1.0 - smoothstep(0.55, 1.15, length(s));
         return f*vis*(0.35 + 0.65*edge);
       }
-      vec3 filmic(vec3 x){ return clamp((x*(2.51*x+0.03))/(x*(2.43*x+0.59)+0.14),0.0,1.0); }
+      // AgX film curve (Troy Sobotka): bright greens and sunsets roll off to white like film instead of turning neon
+      vec3 film(vec3 c, float punch, float sa){
+        c = mat3(0.842479062253094,0.0423282422610123,0.0423756549057051, 0.0784335999999992,0.878468636469772,0.0784336, 0.0792237451477643,0.0791661274605434,0.879142973793104)*c;
+        vec3 x = (clamp(log2(max(c,vec3(1e-6))), -12.47393, 4.026069) + 12.47393)/16.5, x2 = x*x, x4 = x2*x2;
+        x = 15.5*x4*x2 - 40.14*x4*x + 31.96*x4 - 6.868*x2*x + 0.4298*x2 + 0.1191*x - 0.00232;
+        x = pow(max(x,0.0), vec3(punch)); float l = dot(x, vec3(0.2126,0.7152,0.0722)); x = l + sa*(x-l);
+        return clamp(mat3(1.19687900512017,-0.0528968517574562,-0.0529716355144438, -0.0980208811401368,1.15190312990417,-0.0980434501171241, -0.0990297440797205,-0.0989611768448433,1.15107367264116)*x, 0.0, 1.0);
+      }
       void main(){
         float lm = 0.0; vec2 uvL = vUv;
         if(lens > 0.01){ uvL += lensDrops(vUv, lm); }
         vec4 s0 = texture2D(t,uvL);
         if(ultra > 0.5){ vec2 ca = (vUv-0.5)*0.0018; s0.r = texture2D(t, uvL + ca).r; s0.b = texture2D(t, uvL - ca).b; }     // faint colour fringing toward the corners
         vec3 c = s0.rgb;
+        if(sharp > 0.0){                                 // crisp detail back after smoothing, held in check around bright edges
+          vec3 a = texture2D(t, uvL+vec2(px.x,0.0)).rgb, b = texture2D(t, uvL-vec2(px.x,0.0)).rgb, e = texture2D(t, uvL+vec2(0.0,px.y)).rgb, f = texture2D(t, uvL-vec2(0.0,px.y)).rgb;
+          vec3 mn = min(c,min(min(a,b),min(e,f))), mx = max(c,max(max(a,b),max(e,f))); c = clamp(c + (c - (a+b+e+f)*0.25)*sharp*1.6, mn*0.85, mx*1.08); }
         if(dof > 0.01) c = dofGather(uvL, c, texture2D(tDepth,vUv).x < 0.99999 ? -viewPos(vUv).z : 400.0);
         if(s0.a > 1.95) c = reflection(c, clamp(s0.a-2.0, 0.0, 0.85));
         if(useAO > 0.5){                                // depth-aware blur of the half-size AO
@@ -129,26 +139,16 @@ export class Post {
           vec4 vv = texture2D(tVol, vUv)*0.36 + (texture2D(tVol, vUv+vec2(vt.x,0.0)) + texture2D(tVol, vUv-vec2(vt.x,0.0)) + texture2D(tVol, vUv+vec2(0.0,vt.y)) + texture2D(tVol, vUv-vec2(0.0,vt.y)))*0.16;
           c = c*vv.a + vv.rgb;
         }
-        if(shaft>0.001){
-          vec2 d = (sun-vUv)/shaftN; vec2 p = vUv; float acc=0.0, w=1.0;
-          p += d*ign(gl_FragCoord.xy);
-          for(int i=0;i<48;i++){ if(float(i) >= shaftN) break; p+=d; vec3 s=texture2D(t,clamp(p,0.001,0.999)).rgb; acc += clamp(dot(s,vec3(0.33))-0.6,0.0,1.5)*w; w*=0.95; }
-          c += col*acc*shaft*0.07*(1.0 - 0.35*ultra);
-        }
+        if(shaft>0.001) c += texture2D(tShaft,vUv).rgb*(1.0 - 0.35*ultra);
         if(bloomAmt > 0.001){ c += (texture2D(tBloom,vUv).rgb*0.6 + texture2D(tBloom2,vUv).rgb*0.7)*bloomAmt; }
         if(ultra > 0.5 && shaft > 0.001) c += sunFlare(vUv)*shaft;
         c += vec3(0.62,0.7,1.0)*flash*0.16;
         if(lm > 0.0) c = mix(c, c*0.82 + vec3(0.05,0.06,0.07)*lm, lm*0.5);
-        c *= 0.95;
+        c *= expo*tint;
         float lum = dot(c,vec3(0.3,0.59,0.11));
-        c = mix(vec3(lum), c, (0.93 - night*0.3 - rain*0.18)*sat);
-        c *= tint;
-        c = max((c-0.18)*contrast+0.18, 0.0);
-        c *= mix(vec3(0.95,0.99,1.07), vec3(1.05,1.0,0.94), smoothstep(0.02,0.5,lum));   // cool shade, warm sun
-        c = filmic(c);
-        c = mix(vec3(0.0075,0.0085,0.0095), vec3(1.0), c);                               // lifted, soft blacks
-        c *= 1.0 - dot(vUv-0.5,vUv-0.5)*0.3;
-        c = mix(c*12.92, 1.055*pow(c,vec3(1.0/2.4))-0.055, step(0.0031308,c));
+        c *= mix(vec3(0.98,0.99,1.03), vec3(1.05,1.0,0.93), smoothstep(0.03,0.6,lum));   // cool shade, warm sun
+        c = film(c, 1.0 + (contrast-1.0)*1.2 + 0.32 - 0.24*night, (1.26 - night*0.35 - rain*0.24)*sat);
+        c *= 1.0 - dot(vUv-0.5,vUv-0.5)*0.34;
         c += (ign(gl_FragCoord.xy+17.0)-0.5)/160.0;
         gl_FragColor = vec4(c,1.0);
       }`);
@@ -156,13 +156,12 @@ export class Post {
     this.volMat = mat({
       ...cam, camWorld: { value: new THREE.Matrix4() }, shMat: { value: new THREE.Matrix4() }, tShadow: { value: null }, shOn: { value: 0 },
       camPos: { value: new THREE.Vector3() }, sunDir: { value: new THREE.Vector3(0, 1, 0) }, sunCol: { value: new THREE.Vector3() }, ambCol: { value: new THREE.Vector3() },
-      dens: { value: 0.004 }, baseY: { value: 0 }, hScale: { value: 40 }, clock: { value: 0 }, wind: { value: new THREE.Vector2(1, 0) }, maxD: { value: 64 }
+      tNoise: ATM.tNoise, dens: { value: 0.004 }, baseY: { value: 0 }, hScale: { value: 40 }, clock: { value: 0 }, wind: { value: new THREE.Vector2(1, 0) }, maxD: { value: 64 }
     }, `#include <packing>
       ${DEPTH}
       uniform mat4 camWorld, shMat; uniform sampler2D tShadow; uniform vec3 camPos, sunDir, sunCol, ambCol; uniform vec2 wind;
       uniform float shOn, dens, baseY, hScale, clock, maxD;
-      float vh(vec2 p){ return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453); }
-      float vn(vec2 p){ vec2 i=floor(p), f=fract(p); f=f*f*(3.0-2.0*f); return mix(mix(vh(i),vh(i+vec2(1,0)),f.x), mix(vh(i+vec2(0,1)),vh(i+vec2(1,1)),f.x), f.y); }
+      uniform sampler2D tNoise; float vn(vec2 p){ vec2 i=floor(p), f=fract(p); f=f*f*(3.0-2.0*f); return textureLod(tNoise,(i+f+0.5)/256.0,0.0).r; }
       float fogAt(vec3 p){                                // thickest low in the valleys, drifting in banks
         float hf = exp(-max(p.y - baseY, 0.0)/hScale);
         vec2 q = p.xz*0.034 + wind*clock*0.35*0.03;
@@ -206,6 +205,12 @@ export class Post {
       a += (texture2D(t,vUv+dir*1.385).rgb + texture2D(t,vUv-dir*1.385).rgb)*0.3162;
       a += (texture2D(t,vUv+dir*3.231).rgb + texture2D(t,vUv-dir*3.231).rgb)*0.0702;
       gl_FragColor = vec4(a,1.0); }`);
+    // sun shafts, gathered at quarter size: the picture's bright parts smeared away from the sun
+    this.shaftMat = new THREE.ShaderMaterial({ depthTest: false, depthWrite: false, uniforms: { t: { value: null }, tDepth: { value: null }, sun: { value: new THREE.Vector2() }, col: { value: new THREE.Color() }, k: { value: 0 }, n: { value: 24 } }, vertexShader: VS, fragmentShader: `uniform sampler2D t, tDepth; uniform vec2 sun; uniform vec3 col; uniform float k, n; varying vec2 vUv; void main(){
+      vec2 d = (sun-vUv)/n, p = vUv + d*fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(0.06711056,0.00583715)))); float acc = 0.0, w = 1.0;
+      for(int i=0;i<40;i++){ if(float(i) >= n) break; p += d; vec2 q = clamp(p,0.001,0.999); acc += clamp(dot(texture2D(t,q).rgb,vec3(0.33))-0.6,0.0,1.5)*step(0.9999,texture2D(tDepth,q).x)*w; w *= 0.955; }
+      gl_FragColor = vec4(col*acc*k*0.055*28.0/n, 1.0); }` });
+    this.sq = new FullScreenQuad(this.shaftMat); this.sh = [];
     this.bq = new FullScreenQuad(this.brightMat); this.blq = new FullScreenQuad(this.blurMat);
     this.bl = []; this.bloomOn = false;
     this.quad = new FullScreenQuad(this.mat);
@@ -216,20 +221,20 @@ export class Post {
   setSize(w, h, samples, ao, ultra = false) {
     this.rt?.depthTexture?.dispose(); this.rt?.dispose(); this.ao?.dispose(); this.vl?.dispose();
     this.vl = ultra ? new THREE.WebGLRenderTarget(Math.max(1, w >> 1), Math.max(1, h >> 1), { type: THREE.HalfFloatType, depthBuffer: false }) : null;
-    const U = this.mat.uniforms; U.ultra.value = ultra ? 1 : 0; U.dofN.value = ultra ? 18 : 12; U.shaftN.value = ultra ? 40 : 28;
+    const U = this.mat.uniforms; U.ultra.value = ultra ? 1 : 0; U.dofN.value = ultra ? 18 : 12; 
     this.aoMat.uniforms.aoN.value = ultra ? 20 : 12; this.aoMat.uniforms.aoR.value = ultra ? 1.0 : 0.85;
     this.rt = new THREE.WebGLRenderTarget(w, h, { type: THREE.HalfFloatType, samples, depthTexture: new THREE.DepthTexture(w, h) });
     const as = ultra ? 0.66 : 0.5, hw = Math.max(1, Math.round(w * as)), hh = Math.max(1, Math.round(h * as));   // Ultra: AO at two-thirds size
     this.ao = ao ? new THREE.WebGLRenderTarget(hw, hh, { type: THREE.HalfFloatType, depthBuffer: false }) : null;
-    this.bl.forEach((x) => x.dispose());
+    this.bl.forEach((x) => x.dispose()); this.sh.forEach((x) => x.dispose()); this.mat.uniforms.px.value.set(1 / w, 1 / h); this.shaftMat.uniforms.n.value = ultra ? 40 : ao ? 24 : 14;
     const mk = (d) => new THREE.WebGLRenderTarget(Math.max(1, w >> d), Math.max(1, h >> d), { type: THREE.HalfFloatType, depthBuffer: false });
     this.bl = ao ? [mk(2), mk(2), mk(3), mk(3)] : [];                     // glow is skipped on the low setting
-    this.mat.uniforms.aspect.value = w / h;
+    this.sh = [mk(2), mk(2)]; this.mat.uniforms.aspect.value = w / h;
     this.aoMat.uniforms.texel.value.set(1 / hw, 1 / hh);
     this.mat.uniforms.aoTexel.value.set(1 / hw, 1 / hh);
   }
   render(scene, camera, farScene, farCam, night) {
-    const r = this.r;
+    const r = this.r; this.before?.(camera);
     r.setRenderTarget(this.rt); r.clear();
     r.info.autoReset = false; r.info.reset();
     const shadows = r.shadowMap.needsUpdate; r.shadowMap.needsUpdate = false;
@@ -254,6 +259,10 @@ export class Post {
     u.sun.value.set(this.v.x * 0.5 + 0.5, this.v.y * 0.5 + 0.5);
     u.shaft.value = ahead > 0.2 ? Math.min(1, (ahead - 0.2) * 1.6) * (1 - night) * (1 - ATM.uRain.value) : 0;
     u.col.value.copy(ATM.uSunCol.value); u.night.value = night; u.rain.value = ATM.uRain.value; u.t.value = this.rt.texture;
+    if (u.shaft.value > 0.001) {
+      const S = this.shaftMat.uniforms, [a, b] = this.sh; S.t.value = this.rt.texture; S.tDepth.value = this.rt.depthTexture; S.sun.value.copy(u.sun.value); S.col.value.copy(u.col.value); S.k.value = u.shaft.value; r.setRenderTarget(a); this.sq.render(r);
+      const B = this.blurMat.uniforms; B.t.value = a.texture; B.dir.value.set(1 / a.width, 1 / a.height); r.setRenderTarget(b); this.blq.render(r); u.tShaft.value = b.texture;
+    }
     if (this.bl.length && u.bloomAmt.value > 0.001) {                     // bright things glow: threshold, then blur at 1/4 and 1/8 size
       const [a, b, c2, d2] = this.bl, blur = (src, dst, x, y, w, h) => { this.blurMat.uniforms.t.value = src.texture; this.blurMat.uniforms.dir.value.set(x / w, y / h); r.setRenderTarget(dst); this.blq.render(r); };
       this.brightMat.uniforms.thr.value = 1; this.brightMat.uniforms.t.value = this.rt.texture; r.setRenderTarget(a); this.bq.render(r);

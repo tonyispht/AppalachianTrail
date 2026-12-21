@@ -29,7 +29,7 @@ function flyers(scene, max, wing, flapRate) {
         }
       }
       im.instanceMatrix.needsUpdate = true; if (im.instanceColor) im.instanceColor.needsUpdate = true;
-      m.color.setScalar(1 - night * 0.8);
+      m.color.setScalar(0.42 * (1 - night * 0.85));
     }
   };
 }
@@ -37,7 +37,7 @@ function flyers(scene, max, wing, flapRate) {
 export function makeFx({ scene, camera, groundH, audio, dotTex }) {
   /* ---------- falling leaves and blossom petals ---------- */
   const LEAVES = 160;
-  const lg = new THREE.PlaneGeometry(0.08, 0.055), lm = new THREE.MeshBasicMaterial({ side: THREE.DoubleSide });
+  const lg = new THREE.CircleGeometry(0.034, 7).scale(1.25, 0.8, 1), lm = new THREE.MeshBasicMaterial({ side: THREE.DoubleSide });
   const leaves = new THREE.InstancedMesh(lg, lm, LEAVES); leaves.frustumCulled = false; leaves.count = 0; leaves.visible = false;
   const ld = Array.from({ length: LEAVES }, (_, i) => ({ x: Math.random() * 20 - 10, y: Math.random() * 12 - 3, z: Math.random() * 20 - 10, ph: Math.random() * 6.28, sp: 0.5 + Math.random() * 0.8, hue: Math.random() }));
   scene.add(leaves);
@@ -107,7 +107,7 @@ export function makeFx({ scene, camera, groundH, audio, dotTex }) {
         leaves.setMatrixAt(i, _o.matrix); leaves.setColorAt(i, _c.set(pal[Math.floor(d.hue * pal.length) % pal.length]));
       }
       leaves.instanceMatrix.needsUpdate = true; if (leaves.instanceColor) leaves.instanceColor.needsUpdate = true;
-      lm.color.setScalar(1 - night * 0.85);
+      lm.color.setScalar(0.34 * (1 - night * 0.9));
     }
 
     // butterflies: warm, dry daylight only

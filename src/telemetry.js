@@ -1,3 +1,4 @@
+import { PREVIEW } from './util.js';
 // Anonymous play stats for the owner dashboard (same worker as the visitor counter, site "appalachian").
 // A ping every 30 s while the game is open (that is "players online") plus a few named events.
 // Nothing personal is sent: a random browser ID (hashed by the worker), device type, graphics level, mile, character looks,
@@ -20,7 +21,7 @@ export function deviceKind() {
   const coarse = matchMedia('(pointer: coarse)').matches;
   return coarse && small < 600 ? 'phone' : coarse ? 'tablet' : 'desktop';
 }
-const send = (path, body) => { try { fetch(`${API}/api/${path}`, { method: 'POST', body: JSON.stringify({ site: SITE, sid, ...body }), keepalive: true }).catch(() => {}); } catch {} };
+const send = (path, body) => { if (PREVIEW) return; try { fetch(`${API}/api/${path}`, { method: 'POST', body: JSON.stringify({ site: SITE, sid, ...body }), keepalive: true }).catch(() => {}); } catch {} };
 
 function ping() {
   if (!on || document.hidden) return;
