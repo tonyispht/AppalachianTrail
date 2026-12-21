@@ -1810,7 +1810,7 @@ function warm() {
 
 const lp = async (pct, msg) => { $('loadBar').style.width = pct + '%'; $('loadMsg').textContent = msg; await new Promise((r) => setTimeout(r, 16)); };   // paint the bar between the heavy steps
 async function boot() {
-  if (!TEST && !TRAILER) { countVisit(); ownerChip(); startStats(() => ({ mile: started ? mile() : 0, mode: started ? S.mode : '', q: cfg.quality }));
+  if (!TEST && !TRAILER) { countVisit(); ownerChip(); startStats(() => ({ mile: started ? mile() : 0, mode: started ? S.mode : '', q: cfg.quality }), () => ({ name: S.name || '', cid: S.cid || '', day: started ? trail.day() : 0, hiked: S.hiked || 0, at: started ? mile() : 0 }));
     startBoard({ ensureCid: () => { if (!S.cid) { S.cid = (crypto.randomUUID ? crypto.randomUUID() : 'c' + Math.random().toString(36).slice(2) + Date.now().toString(36)); save(); } return S.cid; }, snapshot: boardSnapshot }); }
   await lp(4, 'Reading the trail…');
   await D.loadData(B);

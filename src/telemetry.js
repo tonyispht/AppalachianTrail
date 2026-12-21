@@ -1,13 +1,14 @@
 // Anonymous play stats for the owner dashboard (same worker as the visitor counter, site "appalachian").
 // A ping every 30 s while the game is open (that is "players online") plus a few named events.
-// Nothing personal is sent: a random browser ID (hashed by the worker), device type, graphics level, mile, and character looks.
+// Nothing personal is sent: a random browser ID (hashed by the worker), device type, graphics level, mile, character looks,
+// and (with events) the hiker's trail name, day, miles and the referring site's name.
 // The owner's own browser (adminKey saved), bots, ?test and ?trailer are never counted.
 const API = 'https://ai-showcase-api.tonyispht.workers.dev', SITE = 'appalachian';
 const get = (k) => { try { return localStorage.getItem(k); } catch { return null; } };
 const put = (k, v) => { try { localStorage.setItem(k, v); } catch {} };
 const rid = () => (crypto.randomUUID ? crypto.randomUUID() : Math.random().toString(36).slice(2) + Date.now().toString(36) + Math.random().toString(36).slice(2));
 
-let on = false, sid = '', snap = null, timer = 0;
+let on = false, sid = '', snap = null, who = null, timer = 0;
 
 function visitorId() {
   let id = get('at-visitor');
@@ -28,9 +29,9 @@ function ping() {
 }
 
 // snapshot() returns { mile, mode, q } for the current moment
-export function startStats(snapshot) {
+export function startStats(snapshot, hiker) {
   if (on || get('adminKey') || navigator.webdriver) return;
-  on = true; snap = snapshot; sid = rid();
+  on = true; snap = snapshot; who = hiker; sid = rid();
   ping();
   timer = setInterval(ping, 30000);
   document.addEventListener('visibilitychange', () => { if (!document.hidden) ping(); });
@@ -39,7 +40,9 @@ export function startStats(snapshot) {
 // kinds the worker accepts: start, resume, char, preset, finish, hospital, fall, lowfps
 export function track(kind, data = {}) {
   if (!on) return;
-  send('event', { kind, data });            // the first ping went out at start-up, so the session already exists
+  let from = '';
+  try { const host = new URL(document.referrer).hostname; if (host !== location.hostname) from = host; } catch {}
+  send('event', { kind, data, who: { ...((who && who()) || {}), from } });            // the first ping went out at start-up, so the session already exists
 }
 
 // a short, anonymous summary of a hiker's look (no names, no photos)

@@ -12,7 +12,7 @@ const CSS = `
 #ownerDash{position:fixed;inset:0;z-index:60;background:#0a0e0b;color:#e8e2cf;font:14px/1.4 system-ui,sans-serif;overflow:auto;-webkit-overflow-scrolling:touch}
 #ownerDash *{box-sizing:border-box}
 #ownerDash .wrap{max-width:1080px;margin:0 auto;padding:max(12px,env(safe-area-inset-top)) 14px 40px}
-#ownerDash header{display:flex;flex-wrap:wrap;gap:8px;align-items:center;position:sticky;top:0;background:rgba(10,14,11,.96);padding:8px 0;z-index:2}
+#ownerDash header{display:flex;flex-wrap:wrap;gap:8px;align-items:center;position:sticky;top:0;background:#0a0e0b;padding:8px 0;z-index:2}
 #ownerDash h1{font-size:18px;margin:0 auto 0 0}
 #ownerDash h2{font-size:13px;letter-spacing:.06em;text-transform:uppercase;color:#a9b58f;margin:22px 0 8px}
 #ownerDash button{font:600 12px system-ui,sans-serif;color:#e8e2cf;background:#243024;border:1px solid #3d4d3d;border-radius:8px;padding:7px 11px;cursor:pointer}
@@ -34,6 +34,7 @@ const CSS = `
 #ownerDash th{color:#a9b58f;font-weight:600}
 #ownerDash .feed{list-style:none;margin:0;padding:0;font-size:12.5px}
 #ownerDash .feed li{padding:4px 0;border-bottom:1px solid #243024;display:flex;gap:8px}
+#ownerDash .feed li>div{min-width:0;overflow-wrap:anywhere}
 #ownerDash .feed time{margin-left:auto;color:#8a9677;white-space:nowrap}
 #ownerDash .muted{color:#8a9677;font-size:12px}
 #ownerDash svg{width:100%;height:auto;display:block}
@@ -54,20 +55,39 @@ function barChart(values, labels, { every = 1, color = '#7fae4f', h = 90, ticks:
   return `<svg viewBox="0 0 ${W} ${H}" role="img">${bars}${ticks}<text x="2" y="10" font-size="10" fill="#8a9677">max ${max}</text></svg>`;
 }
 
+const STATES = { peaceful: 'Peaceful', challenge: 'Real Hike' };
+const join = (a) => a.filter(Boolean).join(' · ');
+const when = (t) => new Date(t).toLocaleString(undefined, { month: 'numeric', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+// a trail name, or a short tag so the same unnamed browser can still be told apart
+const who = (name, row) => `<b>${esc(name || row.hiker?.name || `Unnamed #${row.tag || '?'}`)}</b>${!name && row.hiker?.guess ? ' <span class="muted">(likely)</span>' : ''}`;
+
+// everything the leaderboard knows about a hiker's progress
+function totals(h) {
+  if (!h) return '';
+  const s = h.stats || {}, some = (v, t) => (v ? `${n0(Math.round(v))} ${t}` : '');
+  return join([`mile ${Number(h.mile).toFixed(1)}`, `day ${h.days}`, h.finished ? 'finished' : '', STATES[h.mode], h.route && nice(h.route), h.type === 'fkt' ? 'FKT runner' : '',
+    some(s.hiked, 'mi walked'), some(s.up, 'ft climbed'), some(s.walkH, 'h walking'), some(s.nights, 'nights'), some(s.shelters, 'shelters'), some(s.meals, 'meals'), some(s.drinks, 'drinks'),
+    some(s.falls, s.falls === 1 ? 'cliff fall' : 'cliff falls'), some(s.hospital, 'hospital'), some(s.privies, 'privies'), some(s.catholes, 'catholes'), some(s.yellow, 'mi yellow-blazed'), some(s.aqua, 'mi by canoe'), some(s.offMi, 'mi off trail'), some(s.noRush, 'No Rush visits')]);
+}
+
 function describe(e) {
   let d = {}; try { d = JSON.parse(e.data || '{}'); } catch {}
-  const who = [d.sex && nice(d.sex), d.age && nice(d.age).split(' ')[0], d.hair].filter(Boolean).join(', ');
-  switch (e.kind) {
-    case 'start': return `🥾 New hike: ${nice(d.mode)}, ${nice(d.route)}${d.type === 'fkt' ? ', FKT runner' : ''}${d.preset ? `, preset ${esc(d.preset)}` : ''}`;
-    case 'resume': return `▶️ Came back to a hike at mile ${d.mile ?? '?'}`;
-    case 'char': return `🙂 Character saved${who ? ` (${esc(who)})` : ''}`;
-    case 'preset': return `🧑‍🤝‍🧑 Picked preset ${esc(d.id || '')}`;
-    case 'finish': return `🏔️ Finished the trail${d.days ? ` in ${d.days} days` : ''}`;
-    case 'hospital': return `🚑 Hospital (${esc(d.why || '')}) at mile ${d.mile ?? '?'}`;
-    case 'fall': return `🪂 Fell off a cliff at mile ${d.mile ?? '?'}`;
-    case 'lowfps': return `🐌 Graphics lowered to ${esc(nice(d.to))} (slow device)`;
-    default: return esc(e.kind);
-  }
+  const look = join([d.sex && nice(d.sex), d.age && nice(d.age), d.size && `${nice(d.size)} build`, d.hair && `${d.hair} hair`, d.beard && d.beard !== 'none' && `${d.beard} beard`, d.top && `${d.top} top`, d.hat && d.hat !== 'none' && `${d.hat} hat`]);
+  const at = d.mile ?? (d.at != null ? Math.round(d.at) : '?');
+  const what = {
+    start: () => `🥾 started a new hike: ${esc(nice(d.mode))}, ${esc(nice(d.route))}${d.type === 'fkt' ? ', FKT runner' : ''}`,
+    resume: () => `▶️ came back to a hike at mile ${esc(at)}`,
+    char: () => '🙂 saved a character',
+    preset: () => `🧑‍🤝‍🧑 picked preset ${esc(d.id || '')}`,
+    finish: () => `🏔️ finished the trail${d.days ? ` in ${esc(d.days)} days` : ''}`,
+    hospital: () => `🚑 went to hospital (${esc(d.why || '')}) at mile ${esc(at)}`,
+    fall: () => `🪂 fell off a cliff at mile ${esc(at)}`,
+    lowfps: () => `🐌 graphics lowered to ${esc(nice(d.to))} (slow device)`,
+  }[e.kind];
+  const then = join([d.day && `day ${d.day}`, d.hiked >= 1 && `${Math.round(d.hiked)} mi walked`, d.preset && `preset ${d.preset}`, d.dog && d.dog !== 'none' && `with ${d.dog}`, look]);
+  const session = join([e.device && nice(e.device), e.q && `${nice(e.q)} graphics`, e.first_at && `session ${dur(e.last_at - e.first_at)}`, e.mile ? `reached mile ${Number(e.mile).toFixed(1)}` : '', d.from && `from ${d.from}`]);
+  return `<div>${who(d.name, e)} ${what ? what() : esc(e.kind)}</div>`
+    + [then && esc(then), session && esc(session), e.hiker && `Now: ${esc(totals(e.hiker))}`].filter(Boolean).map((l) => `<div class="muted">${l}</div>`).join('');
 }
 
 export function openDashboard(ctx) {
@@ -78,7 +98,8 @@ export function openDashboard(ctx) {
   root.innerHTML = '<div class="wrap"><header><h1>🥾 Appalachian Trail · owner dashboard</h1><button data-a="chime"></button><button data-a="chip"></button><button data-a="refresh">↻ Refresh</button><button data-a="close" class="x">✕ Close</button></header><div id="odBody"><p class="muted">Loading…</p></div></div>';
   document.body.appendChild(root);
   let timer = 0, alive = true, last = null, boardRows = null;
-  const boardHTML = () => !boardRows ? '<p class="muted">Loading…</p>' : boardRows.length ? `<ul class="feed">${boardRows.map((r) => `<li><span><b>${esc(r.name)}</b> · mile ${r.mile.toFixed(0)} · day ${r.days}${r.finished ? ' · finished' : ''}${r.hidden ? ' · hid themselves' : ''}${r.removed ? ' · REMOVED' : ''}</span><span><time>${ago(r.updated_at)}</time> <button data-rm="${esc(r.cid)}" data-undo="${r.removed ? 1 : 0}">${r.removed ? 'Restore' : 'Remove'}</button></span></li>`).join('')}</ul>` : '<p class="muted">Nobody is listed yet.</p>';
+  const parse = (t) => { try { return JSON.parse(t || '{}'); } catch { return {}; } };
+  const boardHTML = () => !boardRows ? '<p class="muted">Loading…</p>' : boardRows.length ? `<ul class="feed">${boardRows.map((r) => `<li><span><b>${esc(r.name)}</b>${r.hidden ? ' · hid themselves' : ''}${r.removed ? ' · REMOVED' : ''}<div class="muted">${esc(totals({ ...r, stats: parse(r.stats) }))}${r.first_at ? esc(` · first seen ${when(r.first_at)}`) : ''}</div></span><span><time>${ago(r.updated_at)}</time> <button data-rm="${esc(r.cid)}" data-undo="${r.removed ? 1 : 0}">${r.removed ? 'Restore' : 'Remove'}</button></span></li>`).join('')}</ul>` : '<p class="muted">Nobody is listed yet.</p>';
   const paintBtns = () => {
     root.querySelector('[data-a=chime]').textContent = ctx.chime.on() ? '🔔 Chime on' : '🔕 Chime off';
     root.querySelector('[data-a=chip]').textContent = ctx.chip.hidden() ? '👁 Show corner counter' : '📸 Hide corner counter';
@@ -128,7 +149,7 @@ export function openDashboard(ctx) {
         <div class="tile"><b>${n0(k('finish', 'total'))}</b><span>finished the whole trail (ever)</span></div>
       </div>
       <h2>Playing right now</h2>
-      <div class="card">${live.length ? `<table><tr><th>Device</th><th>Mode</th><th>Mile</th><th>Graphics</th><th>On for</th></tr>${live.map((s) => `<tr><td>${esc(nice(s.device))}</td><td>${esc(s.mode ? nice(s.mode) : 'title screen')}</td><td>${s.mile ? s.mile.toFixed(1) : '-'}</td><td>${esc(nice(s.q))}</td><td>${s.mins} min</td></tr>`).join('')}</table>` : '<p class="muted">Nobody is playing at the moment. A player counts as online for 2 minutes after their last ping.</p>'}</div>
+      <div class="card">${live.length ? `<ul class="feed">${live.map((p) => `<li><div><div>${who('', p)} · ${esc(p.mode ? nice(p.mode) : 'title screen')}${p.mile ? ` · mile ${p.mile.toFixed(1)}` : ''}</div><div class="muted">${esc(join([nice(p.device), `${nice(p.q)} graphics`]))}</div>${p.hiker ? `<div class="muted">${esc(totals(p.hiker))}</div>` : ''}</div><time>on ${p.mins} min</time></li>`).join('')}</ul>` : '<p class="muted">Nobody is playing at the moment. A player counts as online for 2 minutes after their last ping.</p>'}</div>
       <h2>Trends</h2>
       <div class="grid">
         <div class="card"><h3>People online today (10-minute steps)</h3>${barChart(d.series, d.series.map((x, i) => `${String(Math.floor(i / 6)).padStart(2, '0')}:${String((i % 6) * 10).padStart(2, '0')}`), { color: '#8fe388', ticks: false, h: 80 })}<div class="muted" style="display:flex;justify-content:space-between"><span>midnight</span><span>noon</span><span>now</span></div></div>
@@ -166,7 +187,7 @@ export function openDashboard(ctx) {
         <div class="card"><h3>Where visitors came from</h3>${barRows(v.sources, { label: (x) => x.name || '(direct or unknown)' })}</div>
       </div>
       <h2>Latest activity</h2>
-      <div class="card"><ul class="feed">${d.recent.length ? d.recent.map((e) => `<li><span>${describe(e)}</span><time>${ago(e.at)}</time></li>`).join('') : '<li class="muted">Nothing yet. Events show up as people play.</li>'}</ul></div>
+      <div class="card"><ul class="feed">${d.recent.length ? d.recent.map((e) => `<li><div>${describe(e)}</div><time>${ago(e.at)}<br><span class="muted">${when(e.at)}</span></time></li>`).join('') : '<li class="muted">Nothing yet. Events show up as people play.</li>'}</ul></div>
       <h2>Leaderboard entries</h2>
       <div class="card" id="odBoard">${boardHTML()}</div>
       <p class="muted" style="margin-top:18px">Updated ${new Date(d.now).toLocaleTimeString()}. Refreshes every 10 seconds. Play stats keep only a salted hash of a random browser ID. The leaderboard shows trail names publicly; Remove hides any entry. Your own plays (with your admin key saved) are not counted.</p>`;
