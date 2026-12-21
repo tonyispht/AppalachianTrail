@@ -27,7 +27,7 @@ import { initDev, forgetHome } from './dev.js';
 import { town, inDamascus } from './damascus.js';
 import { drawTrailMap } from './trailmap.js';
 import { clamp, lerp, smooth, noise2 } from './util.js';
-import { loadPeople } from './people/body.js';
+import { loadPeople, loadFaces } from './people/body.js';
 import { Person } from './people/person.js';
 import { packFromGear } from './people/pack.js';
 import { defaultLook } from './people/looks.js';
@@ -1816,6 +1816,8 @@ async function boot() {
   await D.loadData(B);
   await lp(22, 'Meeting your fellow hikers…');
   await loadPeople(B.people);
+  // face and body sliders: a small separate file, and the hike still starts without it
+  try { const r = await fetch('data/faces.bin'); if (r.ok) await loadFaces(await r.arrayBuffer()); } catch (e) { console.warn('face sliders unavailable', e); }
   await lp(40, 'Painting bark, rock and moss…');
   const photo = await loadPhoto();
   let amb = null;                                                       // real bark, rock, leaves and snow (ambientCG); Low keeps the painted set

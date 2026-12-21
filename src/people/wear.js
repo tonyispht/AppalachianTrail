@@ -30,7 +30,7 @@ export function region(kind, look, M) {
   switch (kind) {
     case 'top': {
       const sleeve = { shell: M.wrist - 0.012, fleece: M.wrist - 0.015, hoody: M.wrist + 0.004, tee: M.elbow * 0.48, tank: -1, buttonup: M.wrist - 0.004, longsleeve: M.wrist + 0.002, crop: M.elbow * 0.48 }[top];
-      const collar = { shell: 0.055, fleece: 0.045, hoody: 0.035, tee: -0.035, tank: -0.045, buttonup: 0.042, longsleeve: -0.03, crop: -0.035 }[top];
+      const collar = { shell: 0.048, fleece: 0.045, hoody: 0.035, tee: -0.035, tank: -0.045, buttonup: 0.042, longsleeve: -0.03, crop: -0.035 }[top];
       const hem = M.L.hips.y + { shell: -0.065, fleece: -0.045, hoody: -0.03, tee: -0.01, tank: -0.005, buttonup: -0.045, longsleeve: -0.02, crop: 0.1 }[top];
       return (x, y, z, c, s, a) => {
         if (c === 0 || c >= 4) {
@@ -39,7 +39,7 @@ export function region(kind, look, M) {
           if ((top === 'tee' || top === 'tank' || top === 'crop' || top === 'longsleeve') && z > 0) f = Math.min(f, (M.neckY - 0.06 - y) + Math.abs(x) * 0.6);
           return c >= 4 ? Math.min(f, 0.25 - s) : f;
         }
-        if (c === 1) { let f = M.neckY + collar - y; if (z > 0.02 && top !== 'shell') f = Math.min(f, M.neckY + collar - 0.025 - y + Math.abs(x) * 0.5); return f; }
+        if (c === 1) { let f = M.neckY + collar - y; if (z > 0.02) f = Math.min(f, M.neckY + collar - 0.025 - y + Math.abs(x) * 0.5); return f; }
         if (sleeve < 0) return -1;
         return sleeve - s;
       };
@@ -62,10 +62,10 @@ export function region(kind, look, M) {
       return (x, y, z, c) => {
         if (c !== 1) return -1;
         const { qx, qy, qz } = headQ(x, y, z, M);
-        if (Math.abs(qx) > 0.083) return -1;                               // ears stay out
-        if (k === 'headband') return Math.min(qy - (-0.03 + 0.2 * qz), 0.032 + 0.2 * qz - qy);
+        const ears = Math.max(0.0835 - Math.abs(qx), qy - 0.012, qz - 0.028);                                // ears stay out
+        if (k === 'headband') return Math.min(qy - (-0.03 + 0.2 * qz), 0.032 + 0.2 * qz - qy, ears);
         const line = k === 'outdoor76' ? -0.04 + 0.2 * qz : k === 'beanie' ? -0.022 + 0.2 * qz : k === 'bucket' ? -0.012 + 0.22 * qz : -0.006 + 0.28 * qz;
-        return qy - line;
+        return Math.min(qy - line, ears);
       };
     }
     case 'hair': {
@@ -103,6 +103,18 @@ export function region(kind, look, M) {
   return () => -1;
 }
 
+/* ---------- folds: where worn cloth creases. Metres out from the cloth, used for both the shape and its shading ---------- */
+export function folds(part, c, s, ang, y, M) {
+  const bump = (d, w) => Math.max(0, 1 - Math.abs(d) / w);
+  if (part === 'top') {
+    if (c === 2 || c === 3) return Math.sin(s * 95 + Math.sin(ang * 2) * 1.6) * (0.0045 * bump(s - M.elbow, 0.1) + 0.004 * bump(s - M.wrist + 0.05, 0.05) + 0.002 * bump(s - 0.07, 0.07));
+    if (c === 0) return Math.sin(y * 105 + Math.sin(ang * 3) * 2 + Math.sin(y * 31) * 2) * 0.0038 * bump(y - M.waistY, 0.11);
+    return 0;
+  }
+  if (c >= 4) return Math.sin(s * 80 + Math.sin(ang * 2 + 1) * 1.8) * (0.0042 * bump(s - M.knee, 0.11) + 0.005 * bump(s - M.ankle + 0.07, 0.08) + 0.0028 * bump(s - 0.1, 0.09));
+  return 0;
+}
+
 /* ---------- painting helpers ---------- */
 const lum = (c) => c[0] * 0.3 + c[1] * 0.59 + c[2] * 0.11;
 function shade(o, c, k) { o[0] = c[0] * k; o[1] = c[1] * k; o[2] = c[2] * k; }
@@ -112,11 +124,11 @@ const blend = (o, c, t) => { o[0] += (c[0] - o[0]) * t; o[1] += (c[1] - o[1]) * 
 export function skinPainter(look, M, tattoos) {
   const L = M.L, base = rgb(look.skin || '#c69072'), red = [178, 70, 62], hairC = rgb(look.hair?.color || '#3a2a1e');
   const old = smooth(45, 85, look.age), kid = 1 - smooth(12, 18, look.age);
-  const brow = mix3(mix3(hairC, [40, 30, 24], 0.25), [190, 190, 186], (look.hair?.grey || 0) * 0.8);
+  const brow = look.browColor ? rgb(look.browColor) : mix3(mix3(hairC, [40, 30, 24], 0.25), [190, 190, 186], (look.hair?.grey || 0) * 0.8);
   const lipC = mix3(mix3(base, red, 0.38), [120, 60, 60], look.sex === 'f' ? 0.12 : 0.05), dark = lum(base) < 110;
   const beardRegion = region('beard', { ...look, beard: { style: 'full' } }, M);
   const bs = look.beard?.style || 'none', stub = bs === 'stubble' ? 0.8 : bs === 'none' ? (look.sex === 'm' && look.age > 17 ? 0.25 : 0) : 0.6;
-  const freck = look.freckles || 0;
+  const freck = look.freckles || 0, bStyle = look.brows || 'natural';
   return (i, T, o) => {
     const x = T.x[i], y = T.y[i], z = T.z[i], c = T.ch[i];
     shade(o, base, 1);
@@ -140,28 +152,37 @@ export function skinPainter(look, M, tattoos) {
     if (c === 1) {
       // lips
       const dl = Math.hypot(x / 0.026, (y - L.mouth.y - 0.001) / (0.0085 + Math.max(0, 0.012 - Math.abs(x)) * 0.25));
-      if (z > L.mouth.z - 0.02) blend(o, lipC, (1 - smooth(0.75, 1.05, dl)) * 0.85);
-      if (z > L.mouth.z - 0.02 && Math.abs(y - L.mouth.y) < 0.0012 && Math.abs(x) < 0.024) shade(o, o, 0.55);
-      // eyebrows
+      if (z > L.mouth.z - 0.02) blend(o, look.lips ? rgb(look.lips) : lipC, (1 - smooth(0.7, 1.1, dl)) * (look.lips ? 0.82 : 0.7));
+      if (z > L.mouth.z - 0.02 && Math.abs(x) < 0.024) shade(o, o, 1 - 0.38 * (1 - smooth(0.0002, 0.0018, Math.abs(y - L.mouth.y))));
       for (const e of [L.eyeL, L.eyeR]) {
-        const dx = (x - e.x) * Math.sign(e.x), u = dx / 0.026;
-        if (u > -0.75 && u < 1.1 && z > e.z - 0.03) {
-          const arc = e.y + 0.0185 + 0.0045 * Math.cos(u * 1.4) + (u < -0.4 ? (u + 0.4) * 0.006 : 0);
-          const th = (look.sex === 'f' ? 0.0022 : 0.0034) * (1 - Math.max(0, u - 0.2) * 0.7) * (1 - kid * 0.3) * (u < -0.5 ? 1 + (u + 0.5) * 1.2 : 1);
-          const d = Math.abs(y - arc + (u < 0 ? 0.0006 : 0)) - th;
-          const strand = hash3(x * 4000, y * 900 + x * 2000, z * 100);
-          if (d < 0.0015) blend(o, brow, (1 - smooth(-0.0012, 0.0015, d)) * (strand > 0.35 ? 0.75 : 0.25));
+        const side = Math.sign(e.x), dx = (x - e.x) * side, u = dx / 0.026, dy = y - e.y;
+        // eyebrows: many short hairs, soft at the edges, fading into the tail
+        if (bStyle !== 'none' && u > -0.8 && u < 1.15 && z > e.z - 0.03) {
+          const lift = bStyle === 'arched' ? 0.0085 : bStyle === 'straight' ? 0.0012 : 0.0045;
+          const arc = e.y + 0.0188 + lift * Math.cos((u - 0.15) * 1.4) - lift * 0.5 + 0.0022 + (u < -0.4 ? (u + 0.4) * 0.004 : 0);
+          const th = (look.sex === 'f' ? 0.0026 : 0.0038) * (bStyle === 'thick' ? 1.55 : bStyle === 'thin' ? 0.55 : 1) * (1 - Math.max(0, u - 0.3) * 0.65) * (1 - kid * 0.3);
+          const d = Math.abs(y - arc) / th, ends = smooth(-0.8, -0.5, u) * (1 - smooth(0.85, 1.15, u));
+          const hair = vnoise3((dx - dy * 1.6) * 1500, (dy + dx * 0.45) * 420, z * 200);
+          if (d < 1.6) blend(o, brow, (1 - smooth(0.35, 1.6, d)) * ends * (0.28 + hair * 0.55));
+          if (look.scar === 'brow' && side > 0 && Math.abs(dx - 0.008 - dy * 0.3) < 0.0011 && d < 2.4) blend(o, mix3(base, [200, 140, 130], 0.5), 0.9);
         }
-        // lid shadow and lash line
-        const r = Math.hypot(x - e.x, (y - e.y) * 1.25), front = z - e.z;
-        if (front > -0.012) {
-          if (r < 0.0175 && y > e.y - 0.004) shade(o, o, 0.86 - (1 - smooth(0.0125, 0.0165, r)) * (y > e.y + 0.001 ? 0.45 : 0.1));
-          if (y < e.y - 0.006 && r < 0.022) shade(o, o, 0.95 - old * 0.06);
-          if (r < 0.0195 && r > 0.0152 && y > e.y - 0.002) shade(o, o, 0.62);                    // lash line
+        const r = Math.hypot(x - e.x, dy * 1.3), front = z - e.z;
+        if (front > -0.012 && r < 0.03) {
+          if (look.shadow) blend(o, rgb(look.shadow), 0.6 * smooth(0.001, 0.006, dy) * (1 - smooth(0.014, 0.025, r)));
+          shade(o, o, 1 - 0.1 * (1 - smooth(0.012, 0.022, r)));                                          // the socket, gently
+          shade(o, o, 1 - 0.09 * (1 - smooth(0.0004, 0.0022, Math.abs(r - 0.0196))) * smooth(0.0, 0.006, dy));   // lid crease
+          const lash = 1 - smooth(0.0006, 0.0028 + (look.liner || 0) * 0.0016, Math.abs(r - 0.0158));
+          if (dy > -0.001) blend(o, [34, 24, 20], lash * smooth(-0.001, 0.003, dy) * (0.34 + (look.sex === 'f' ? 0.12 : 0) + (look.liner || 0) * 0.5));
+          else blend(o, [60, 40, 34], lash * (0.12 + (look.liner || 0) * 0.45));
+          if (dy < -0.008 && r < 0.023) shade(o, o, 0.98 - old * 0.06);
         }
-        // crow's feet and a softer under-eye with age
-        if (old > 0 && dx > 0.016 && dx < 0.03 && Math.abs(y - e.y) < 0.012) shade(o, o, 1 - old * 0.12 * Math.max(0, Math.sin((y - e.y + dx * 0.4) * 1400)));
+        // crow's feet with age
+        if (old > 0 && dx > 0.016 && dx < 0.03 && Math.abs(dy) < 0.012) shade(o, o, 1 - old * 0.12 * Math.max(0, Math.sin((dy + dx * 0.4) * 1400)));
+        // blush
+        if (look.blush && z > L.nose.z - 0.06) blend(o, [196, 76, 84], look.blush * 0.38 * (1 - smooth(0.008, 0.034, Math.hypot(x - side * 0.045, y - L.nose.y + 0.004))));
       }
+      if (look.scar === 'cheek' && z > 0 && x < 0) { const u = (x + 0.046) * 0.8 + (y - L.nose.y + 0.012) * 0.6, v = (x + 0.046) * -0.6 + (y - L.nose.y + 0.012) * 0.8; if (Math.abs(u) < 0.0013 && Math.abs(v) < 0.016) blend(o, [190, 122, 114], 0.75); }
+      if (look.scar === 'chin' && z > L.mouth.z - 0.03 && Math.abs(y - (L.mouth.y - 0.027) - x * 0.25) < 0.0012 && Math.abs(x - 0.008) < 0.012) blend(o, [190, 122, 114], 0.75);
       for (const sx of [-1, 1]) { const nd = Math.hypot(x - sx * 0.0085, (y - (L.nose.y - 0.0075)) * 1.3, (z - L.nose.z - 0.004) * 1.2); if (nd < 0.0042) shade(o, o, 0.5 + nd * 90); }   // nostrils
       // forehead lines, smile lines
       if (old > 0 && y > M.eyeY + 0.032 && y < M.eyeY + 0.06 && Math.abs(x) < 0.04 && z > L.skull.z + 0.05) shade(o, o, 1 - old * 0.1 * Math.max(0, Math.sin(y * 1100 + vnoise3(x * 40, 0, 0) * 3)) ** 4);
@@ -174,6 +195,8 @@ export function skinPainter(look, M, tattoos) {
         blend(o, mix3(hairC, [30, 26, 24], 0.5), stub * smooth(-0.004, 0.008, bf) * (dots > 0.55 ? 0.55 : 0.12) * shadowK * (look.sex === 'm' ? 1 : 0));
       }
     }
+    // moles
+    if (look.moles && (c === 1 && z > L.skull.z || c <= 3) && hash3(Math.floor(x * 190), Math.floor(y * 190), Math.floor(z * 190)) > 1 - look.moles * 0.012) blend(o, mix3(base, [70, 40, 26], 0.75), 0.75);
     // age spots and freckles
     if (old > 0.2 && (c === 1 || c === 2 || c === 3) && vnoise3(x * 140, y * 140, z * 140) > 0.82) blend(o, [120, 80, 55], old * 0.25);
     if (freck > 0 && (c === 1 && z > L.skull.z || c <= 3 && T.ny[i] > -0.2) && hash3(x * 700, y * 700, z * 700) > 1 - freck * 0.22) blend(o, mix3(base, [120, 60, 30], 0.55), 0.5);
@@ -286,6 +309,7 @@ export function topPainter(look, M) {
     shade(o, o, 0.9 + n * 0.16);
     if (kind === 'fleece') shade(o, o, 0.92 + vnoise3(x * 300, y * 300, z * 300) * 0.12);
     if (c === 0 && y < M.hemY + 0.04) shade(o, o, 0.9 + smooth(M.hemY, M.hemY + 0.04, y) * 0.1);
+    shade(o, o, 1 + folds('top', c, s, Math.atan2(T.sa[i], T.ca[i]), y, M) * 26);
     // front zip
     const zipTop = kind === 'shell' || kind === 'fleece' ? 1 : 0;
     if (zipTop && z > 0 && Math.abs(x) < 0.0042 && (c === 0 || c === 1)) {
@@ -342,6 +366,7 @@ export function bottomPainter(look, M) {
       if (s > M.knee) blend(o, [120, 100, 75], smooth(M.knee, M.ankle, s) * 0.18);
       if (kind === 'leggings') shade(o, o, 0.95 + sa * 0.05);
     }
+    if (kind !== 'leggings') shade(o, o, 1 + folds('bottom', c, s, Math.atan2(sa, ca), y, M) * 26);
     if (c === 0) {
       if (y > M.waistY - 0.035) shade(o, o, 0.8);                                     // waistband
       if (z > 0 && Math.abs(x - 0.012) < 0.002 && y < M.waistY - 0.035 && y > M.L.hips.y - 0.08) shade(o, o, 0.75); // fly

@@ -9,19 +9,25 @@ import { buildPack, buildPoles, buildStraps, packLayout, buildHipKit } from './p
 import { buildHair } from './hair.js';
 import { Gait } from './anim.js';
 import { atmo } from '../sky.js';
-import { OLD_HAIR } from './looks.js';
+import { OLD_HAIR, ADULT_KEYS } from './looks.js';
+import { buildShoes } from './shoes.js';
 
 export const FACES = [[0.06, 0.04, 0.9], [0.1, 0.55, 0.35], [0.8, 0.05, 0.15], [0.33, 0.33, 0.34], [0.2, 0.1, 0.7], [0.05, 0.85, 0.1], [0.92, 0.04, 0.04], [0.45, 0.1, 0.45]];
 export function shapeOf(look) {
   return { sex: look.sex === 'f' ? 0.03 : 0.97, age: look.age ?? 30, muscle: 0.25 + (look.muscle ?? 0.5) * 0.55, size: 0.15 + (look.size ?? 0.5) * 1.4,
     // detail sliders; chest and buttocks are for adult women only
     detail: { bicep: (look.bicep || 0) * 1.6, legs: (look.legs || 0) * 1.4, chest: look.sex === 'f' && (look.age ?? 30) >= 18 ? look.chest || 0 : 0, butt: look.sex === 'f' ? look.butt || 0 : 0 },
+    fx: (look.age ?? 30) >= 18 ? look.fx : Object.fromEntries(Object.entries(look.fx || {}).filter(([k]) => !ADULT_KEYS.includes(k))),
     height: look.cm ? 0.5 : 0.33 + (look.height ?? 0.5) * 0.32, face: FACES[look.face ?? 0] || FACES[0] };
 }
 
 /* ---------- materials ---------- */
 const DETAIL_REPEAT = { skin: 70, ripstop: 60, twill: 220, knit: 200, fleece: 90, mesh: 160, leather: 90, hair: 40 };
 function detailMap(kind) { const t = detail(kind); t.repeat.set(DETAIL_REPEAT[kind] || 100, DETAIL_REPEAT[kind] || 100); return t; }
+function cutShader(sh) {
+  sh.vertexShader = 'attribute float aCut;\nvarying float vCut;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vCut = aCut;');
+  sh.fragmentShader = 'varying float vCut;\n' + sh.fragmentShader.replace('void main() {', 'void main() {\n if (vCut < 0.0) discard;');
+}
 function hideShader(sh) {
   sh.vertexShader = 'attribute float aHide;\nvarying float vHide;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vHide = aHide;');
   sh.fragmentShader = 'varying float vHide;\n' + sh.fragmentShader.replace('void main() {', 'void main() {\n if (vHide > 0.995) discard;');
@@ -69,11 +75,15 @@ function shell(D, P, N, val, thick, o = {}) {
     const dx = Q[i * 3] - P[i * 3], dy = Q[i * 3 + 1] - P[i * 3 + 1], dz = Q[i * 3 + 2] - P[i * 3 + 2], d = dx * N[i * 3] + dy * N[i * 3 + 1] + dz * N[i * 3 + 2], want = T[i] * 0.7;
     if (d < want) for (let k = 0; k < 3; k++) Q[i * 3 + k] += N[i * 3 + k] * (want - d);
   }
+  if (o.drape) drape(D, P, Q, inside, o.drape);
+  // folds are added after smoothing, so they survive it
+  if (o.fold) for (let i = 0; i < NB; i++) if (inside[i]) { const f = o.fold(i); for (let k = 0; k < 3; k++) Q[i * 3 + k] += N[i * 3 + k] * f; }
   // triangles and render vertices
   const tri = [], rmap = new Map(), verts = [], rverts = [], edges = new Map();
   for (let t = 0; t < D.tri.length; t += 3) {
     const a = D.btri[t], b = D.btri[t + 1], c = D.btri[t + 2];
     if (!inside[a] || !inside[b] || !inside[c]) continue;
+    if (o.cut && val[a] <= 0 && val[b] <= 0 && val[c] <= 0) continue;
     for (let k = 0; k < 3; k++) { const r = D.tri[t + k]; if (!rmap.has(r)) { rmap.set(r, verts.length); verts.push(D.map[r]); rverts.push(r); } tri.push(rmap.get(r)); }
     for (const [u, v] of [[a, b], [b, c], [c, a]]) { const key = u < v ? u * NB + v : v * NB + u; const e = edges.get(key); if (e) e.n++; else edges.set(key, { n: 1, u, v, t: tri.length - 3 }); }
   }
@@ -88,6 +98,7 @@ function shell(D, P, N, val, thick, o = {}) {
   const geo = new THREE.BufferGeometry();
   geo.setAttribute('position', new THREE.BufferAttribute(pos, 3)); geo.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
   geo.setIndex(tri); geo.computeVertexNormals();
+  if (o.cut) geo.setAttribute('aCut', new THREE.BufferAttribute(Float32Array.from(all, (b) => Math.max(-0.02, val[b])), 1));
   // smooth normals across UV seams
   const acc = new Float32Array(NB * 3), nn = geo.attributes.normal.array;
   verts.forEach((b, k) => { for (let c = 0; c < 3; c++) acc[b * 3 + c] += nn[k * 3 + c]; });
@@ -110,7 +121,7 @@ function braWeight(i) {
   const NP0 = people().neutral; if (NP0[i * 3 + 2] < 0.03) return 0;
   return Math.hypot(Math.abs(NP0[i * 3]) - NIPPLE[0], NP0[i * 3 + 1] - NIPPLE[1], NP0[i * 3 + 2] - NIPPLE[2]) < 0.07 ? 1 : 0;
 }
-function smoothNormals(D, N, weight = chestWeight) {
+function smoothNormals(D, N, weight = chestWeight) {   // returns nothing new: N is changed in place
   const tmp = new Float32Array(N.length), w = new Float32Array(D.NB);
   for (let i = 0; i < D.NB; i++) w[i] = weight(i) > 0 ? 1 : 0;
   for (let it = 0; it < 20; it++) {
@@ -172,6 +183,29 @@ function smoothChest(D, P) {
   }
 }
 
+// cloth hangs from its widest point instead of following every hollow of the body underneath
+function drape(D, P, Q, inside, strength) {
+  const F = D.feat, ids = [];
+  for (let i = 0; i < D.NB; i++) if (inside[i] && F.chain[i] === 0 && D.neutral[i * 3 + 1] < F.L.chest.y + 0.05) ids.push(i);
+  ids.sort((a, b) => Q[b * 3 + 1] - Q[a * 3 + 1]);
+  let cz = 0; for (const i of ids) cz += Q[i * 3 + 2]; cz /= ids.length || 1;
+  const BIN = 40, r0 = new Float32Array(BIN), y0 = new Float32Array(BIN);
+  for (const i of ids) {
+    const x = Q[i * 3], y = Q[i * 3 + 1], z = Q[i * 3 + 2] - cz, r = Math.hypot(x, z), b = Math.floor((Math.atan2(x, z) / (2 * Math.PI) + 0.5) * BIN) % BIN;
+    let env = 0; for (let d = -1; d <= 1; d++) { const j = (b + d + BIN) % BIN; if (r0[j]) env = Math.max(env, r0[j] - (y0[j] - y) * 0.22); }
+    const want = r + Math.min(0.045, Math.max(0, env - r)) * strength;
+    if (want > r && r > 1e-4) { Q[i * 3] = x * want / r; Q[i * 3 + 2] = cz + z * want / r; }
+    if (want >= r0[b] - (y0[b] - y) * 0.22) { r0[b] = want; y0[b] = y; }
+  }
+  // even out what is left, so nothing small underneath prints through
+  const tmp = new Float32Array(D.NB * 3);
+  for (let it = 0; it < 14; it++) {
+    for (const i of ids) { let n = 0, x = 0, y = 0, z = 0; for (let k = D.adjStart[i]; k < D.adjStart[i + 1]; k++) { const j = D.adj[k]; if (!inside[j]) continue; x += Q[j * 3]; y += Q[j * 3 + 1]; z += Q[j * 3 + 2]; n++; } tmp.set(n ? [x / n, y / n, z / n] : [Q[i * 3], Q[i * 3 + 1], Q[i * 3 + 2]], i * 3); }
+    const lam = it % 2 ? -0.5 : 0.55;
+    for (const i of ids) for (let c = 0; c < 3; c++) Q[i * 3 + c] += (tmp[i * 3 + c] - Q[i * 3 + c]) * lam;
+  }
+}
+
 /* ---------- the person ---------- */
 export class Person {
   constructor(look, opts = {}) {
@@ -204,7 +238,9 @@ export class Person {
     const N = bodyNormals(P);
     if (young) smoothNormals(D, N);
     else if (smoothBra) smoothNormals(D, N, braWeight);
+    let Nc = N; if (!smoothBra && !young) { Nc = Float32Array.from(N); smoothNormals(D, Nc, braWeight); }   // what clothes are laid over
     this.P = P; this.D = D;
+    let Pc = P; if (!young && !smoothBra) { Pc = P.slice(); if (look.sex === 'm') smoothChest(D, Pc); else smoothNipples(D, Pc); }   // nothing prints through a jacket
     const rig = this.rig = new THREE.Group(); this.group.add(rig);
     // skeleton: every bone starts unrotated at its joint, so poses are plain rotations
     const piv = D.bones.map((b) => pivot(P, b.name, new THREE.Vector3()));
@@ -224,34 +260,44 @@ export class Person {
     const texRegion = (fn, margin = 0.006) => (i, T) => fn(T.x[i], T.y[i], T.z[i], T.ch[i], T.s[i], Math.atan2(T.sa[i], T.ca[i])) > -margin;
     const hide = new Float32Array(D.NB);
     const layer = (name, fn, thick, painter, m, o = {}) => {
-      const val = evalRegion(fn), { geo, inside } = shell(D, P, N, val, thick, o);
+      const val = evalRegion(fn), { geo, inside } = shell(D, Pc, Nc, val, thick, o.cut ? { grow: 0.02, rim: false, ...o } : o);
       if (!geo.index.count) return null;
       const keep = texRegion(fn, o.margin);
+      if (o.cut) m.side = THREE.DoubleSide;
       const tex = canvasTex(paint(o.res || res, (i, T, out) => { if (!keep(i, T)) return false; painter(i, T, out); }, { alpha: o.alpha }));
       m.map = tex; m.needsUpdate = true;
-      if (!o.see) for (let i = 0; i < D.NB; i++) if (inside[i] && !hide[i]) { let all = true; for (let k = D.adjStart[i]; k < D.adjStart[i + 1]; k++) if (!inside[D.adj[k]]) { all = false; break; } if (all) hide[i] = 1; }
+      if (!o.see) for (let i = 0; i < D.NB; i++) if (inside[i] && !hide[i]) { let all = true; for (let k = D.adjStart[i]; k < D.adjStart[i + 1]; k++) if (!inside[D.adj[k]] || (o.cut && val[D.adj[k]] <= 0.03)) { all = false; break; } if (all && (!o.cut || val[i] > 0.03) && !(name === 'top' && F.chain[i] === 1 && NP0[i * 3 + 1] > M.neckY - 0.025)) hide[i] = 1; }
       return addSkinned(geo, m, name);
     };
-    const fabric = (kind, rough = 0.85, key = kind, ns = 0.16) => mat('standard', { roughness: rough, normalMap: detailMap(kind), normalScale: new THREE.Vector2(ns, ns), side: THREE.DoubleSide }, null, key);
+    const fabric = (kind, rough = 0.85, key = kind, ns = 0.16, cut = true) => mat('standard', { roughness: rough, normalMap: detailMap(kind), normalScale: new THREE.Vector2(ns, ns), side: THREE.DoubleSide }, cut ? cutShader : null, key + (cut ? '-cut' : ''));
+    const ease = { snug: 0, regular: 1, loose: 2 }[look.fit] ?? 1;                     // how roomy the clothes are
     // clothes, inside out
     const top = look.top?.kind || 'shell', bot0 = look.bottom?.kind || 'pants', bot = W.baseBottom(bot0), shoes = look.shoes?.kind || 'boots';
     const pack = this.packSpec = opts.pack || null;
     const loose = (look.size ?? 0.5) * 0.004;
-    if (bot === 'shorts' || look.socks) layer('socks', W.region('socks', look, M), () => 0.0018, W.flatPainter(look.socks || '#8a8478', 0.08, 300), fabric('knit', 0.95, 'socks'), { smooth: 1 });
-    layer('shoes', W.region('shoes', look, M), (i) => { const low = NP0[i * 3 + 1] - (M.L.hips.y - 0.87), toe = Math.max(0, F.s[i] - M.ball); return (shoes === 'boots' ? 0.012 : 0.008) + Math.max(0, 0.035 - low) * 0.35 + toe * 0.12; }, W.shoePainter(look, M), fabric('leather', 0.75, 'shoes', 0.1), { smooth: 12 });
+    const shoeTop = M.ankle - (shoes === 'boots' ? 0.135 : 0.045);
+    if (bot === 'shorts' || look.socks) { const sr = W.region('socks', look, M); layer('socks', (x, y, z, c, s, a) => Math.min(sr(x, y, z, c, s, a), shoeTop + 0.085 - s), () => 0.0018, W.flatPainter(look.socks || '#8a8478', 0.08, 300), fabric('knit', 0.95, 'socks'), { smooth: 1, cut: true }); }
+    for (let i = 0; i < D.NB; i++) if (F.chain[i] >= 4 && F.s[i] > shoeTop + 0.07) hide[i] = 1;
     const baggy = bot0 === 'baggy' ? 0.011 : bot0 === 'runshorts' ? -0.003 : bot0 === 'cargo' ? 0.006 : 0;
     const bottomThick = (i) => { const c = F.chain[i]; if (bot === 'leggings') return 0.0025; return c >= 4 ? baggy + 0.007 + loose + Math.max(0, F.s[i] - M.knee) * (bot === 'shorts' ? 0 : 0.035) + (bot === 'shorts' ? 0.006 : 0) : 0.006 + loose; };
-    layer('bottom', W.region('bottom', look, M), bottomThick, W.bottomPainter(look, M), fabric(bot === 'leggings' ? 'knit' : 'twill', 0.9, 'bottom'), { smooth: bot === 'leggings' ? 2 : 6, bridge: bot === 'leggings' ? 1 : 3 });
-    if (look.gaiters) layer('gaiters', W.region('gaiters', look, M), () => 0.02, W.flatPainter(look.gaiterColor || '#2b2f2c', 0.1, 40), fabric('ripstop', 0.7, 'gaiters'), { smooth: 6 });
+    const tight = bot === 'leggings';
+    const br = W.region('bottom', look, M), long = !tight && bot !== 'shorts' && bot !== 'kilt';
+    const over = (i) => long && F.chain[i] >= 4 ? Math.min(1, Math.max(0, (F.s[i] - (shoeTop - 0.11)) / 0.07)) * 0.012 : 0;
+    layer('bottom', long ? (x, y, z, c, s, a) => (c >= 4 ? Math.min(br(x, y, z, c, s, a), shoeTop + 0.068 - s) : br(x, y, z, c, s, a)) : br, (i) => over(i) + bottomThick(i) + (tight || F.chain[i] < 4 ? 0 : (ease - 1) * 0.006), W.bottomPainter(look, M), fabric(tight ? 'knit' : 'twill', 0.9, 'bottom'), { smooth: tight ? 2 : 6, bridge: tight ? 1 : 3, cut: true,
+      fold: tight ? null : (i) => W.folds('bottom', F.chain[i], F.s[i], F.ang[i], NP0[i * 3 + 1], M) * (0.6 + ease * 0.4) });
+    if (look.gaiters) layer('gaiters', W.region('gaiters', look, M), () => 0.02, W.flatPainter(look.gaiterColor || '#2b2f2c', 0.1, 40), fabric('ripstop', 0.7, 'gaiters'), { smooth: 6, cut: true });
     const topThick = (i) => {
-      const c = F.chain[i], base = { shell: 0.015, fleece: 0.017, hoody: 0.01, tee: 0.009, tank: 0.008, buttonup: 0.009, longsleeve: 0.006, crop: 0.008 }[top] + loose * 2;
+      const c = F.chain[i], slack = (ease - 1) * (c === 2 || c === 3 ? 0.005 : 0.004);
+      const base = slack + { shell: 0.015, fleece: 0.017, hoody: 0.01, tee: 0.009, tank: 0.008, buttonup: 0.009, longsleeve: 0.006, crop: 0.008 }[top] + loose * 2;
       if (c === 1) return base * 0.8 + (top === 'hoody' && NP0[i * 3 + 2] < M.L.neck.z ? 0.02 : 0);
-      if (c === 0 && NP0[i * 3 + 1] < M.waistY) return base + 0.004;
+      if ((c === 0 || c >= 4) && NP0[i * 3 + 1] < M.waistY + 0.03 && top !== 'crop') return Math.max(base + 0.004, bottomThick(i) + Math.max(0, ease - 1) * 0.006 + 0.011);
       return base;
     };
-    layer('top', W.region('top', look, M), topThick, W.topPainter(look, M), fabric(top === 'fleece' ? 'fleece' : top === 'shell' ? 'ripstop' : 'knit', top === 'shell' ? 0.62 : 0.92, 'top-' + top), { smooth: 9, bridge: (look.age ?? 30) < 18 ? 0 : 4 });
-    if (look.bandana) layer('bandana', W.region('bandana', look, M), () => 0.026, W.flatPainter(look.bandana, 0.12, 60), fabric('twill', 0.9, 'bandana'), { smooth: 6 });
-    if (look.gloves) layer('gloves', W.region('gloves', look, M), () => 0.0035, W.flatPainter(look.gloveColor || '#3b3a36', 0.1, 120), fabric('knit', 0.9, 'gloves'), { smooth: 1 });
+    layer('top', W.region('top', look, M), topThick, W.topPainter(look, M), fabric(top === 'fleece' ? 'fleece' : top === 'shell' ? 'ripstop' : 'knit', top === 'shell' ? 0.62 : 0.92, 'top-' + top), { smooth: 9, bridge: (look.age ?? 30) < 18 ? 0 : 4, cut: true,
+      drape: 0.001 + ({ tank: 0, crop: 0, longsleeve: 0.35 }[top] ?? 0.75) * [0.35, 1, 1.25][ease],
+      fold: (i) => W.folds('top', F.chain[i], F.s[i], F.ang[i], NP0[i * 3 + 1], M) * (top === 'tank' || top === 'crop' ? 0.3 : 0.6 + ease * 0.4) });
+    if (look.bandana) layer('bandana', W.region('bandana', look, M), () => 0.026, W.flatPainter(look.bandana, 0.12, 60), fabric('twill', 0.9, 'bandana'), { smooth: 6, cut: true });
+    if (look.gloves) layer('gloves', W.region('gloves', look, M), () => 0.0035, W.flatPainter(look.gloveColor || '#3b3a36', 0.1, 120), fabric('knit', 0.9, 'gloves'), { smooth: 1, cut: true });
     const strapGeo = buildStraps(D, P, N, M, pack, top, look.sex === 'f' && (look.age ?? 30) >= 18 ? 0.006 + Math.max(0, look.chest || 0) * 0.03 + Math.max(0, (look.size ?? 0.5) - 0.4) * 0.015 : 0);
     if (strapGeo) addSkinned(strapGeo, mat('standard', { color: new THREE.Color(pack.strap || '#24272b'), roughness: 0.85, normalMap: detailMap('mesh'), normalScale: new THREE.Vector2(0.4, 0.4), polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 }, null, 'straps'), 'straps');
     // hair and beard
@@ -277,7 +323,7 @@ export class Person {
     if (hat && hat !== 'none') {
       const hm = fabric(hat === 'beanie' || hat === 'outdoor76' ? 'knit' : 'twill', 0.9, 'hat-' + hat);
       const hairBulk = style === 'bald' || style === 'buzz' ? 0 : Math.max(0.004 + hl * 0.004, hairT * 0.9);
-      layer('hat', W.region('hat', look, M), () => (hat === 'beanie' || hat === 'outdoor76' ? 0.009 : 0.005) + hairBulk * (hat === 'headband' ? 1.1 : 0.7), W.hatPainter(look, M), hm, { smooth: 3 });
+      layer('hat', W.region('hat', look, M), () => (hat === 'beanie' || hat === 'outdoor76' ? 0.009 : 0.005) + hairBulk * (hat === 'headband' ? 1.1 : 0.7), W.hatPainter(look, M), hm, { smooth: 3, cut: true });
       const brim = hatBrim(look, M, P, this.piv.head, hm.clone());
       if (brim) this.bones.head.add(brim);
     }
@@ -293,6 +339,9 @@ export class Person {
     bg.setAttribute('uv', new THREE.BufferAttribute(D.uv, 2)); bg.setAttribute('aHide', new THREE.BufferAttribute(bh, 1)); bg.setIndex(new THREE.BufferAttribute(D.tri, 1));
     skinAttrs(bg, D, verts);
     this.body = addSkinned(bg, skinMat, 'body'); tick('skin');
+    // shoes
+    for (const m of buildShoes(D, P, look, M)) addSkinned(m.geo, mat('standard', { vertexColors: true, roughness: m.rough, side: THREE.DoubleSide, normalMap: detailMap('leather'), normalScale: new THREE.Vector2(0.12, 0.12) }, null, 'shoe-' + m.name), m.name);
+    if (look.earrings && look.earrings !== 'none') this.bones.head.add(earrings(D, P, look, this.piv.head));
     // eyes
     this.bones.head.add(eyes(D, P, look, this.piv.head));
     if (look.glasses?.style && look.glasses.style !== 'none') this.bones.head.add(shades(P, look, this.piv.head));
@@ -345,12 +394,27 @@ function eyeTexture(hex) {
 function eyes(D, P, look, head) {
   const eL = point(P, 'eye.L', new THREE.Vector3()), eR = point(P, 'eye.R', new THREE.Vector3());
   const n0 = point(D.neutral, 'eye.L', new THREE.Vector3()).distanceTo(point(D.neutral, 'eye.R', new THREE.Vector3()));
-  const k = eL.distanceTo(eR) / n0, n = D.eyeSide.length, pos = new Float32Array(n * 3);
+  const k = eL.distanceTo(eR) / n0 * (1 - (look.fx?.eyeSpace || 0) * 0.05) * (1 + (look.fx?.eyeSize || 0) * 0.1), n = D.eyeSide.length, pos = new Float32Array(n * 3);
   for (let i = 0; i < n; i++) { const c = D.eyeSide[i] ? eL : eR; pos[i * 3] = D.eyeP[i * 3] * k + c.x - head.x; pos[i * 3 + 1] = D.eyeP[i * 3 + 1] * k + c.y - head.y; pos[i * 3 + 2] = D.eyeP[i * 3 + 2] * k + c.z - head.z; }
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.BufferAttribute(D.eyeUV, 2)); g.setIndex(new THREE.BufferAttribute(D.eyeTri, 1)); g.computeVertexNormals();
   const m = new THREE.Mesh(g, mat('physical', { map: eyeTexture(look.eyes || '#5b3b22'), alphaTest: 0.5, roughness: 0.25, clearcoat: 1, clearcoatRoughness: 0.05 }, null, 'eye'));
   m.name = 'eyes'; m.castShadow = false;
   return m;
+}
+
+/* ---------- earrings: hung from the lowest point of each ear lobe ---------- */
+function earrings(D, P, look, head) {
+  const grp = new THREE.Group(), F = D.feat, NP0 = D.neutral, L = F.L, gold = mat('standard', { color: 0xd8b458, metalness: 0.85, roughness: 0.3 }, null, 'gold');
+  for (const side of [1, -1]) {
+    let lobe = -1, low = 9;
+    for (let i = 0; i < D.NB; i++) if (F.chain[i] === 1 && NP0[i * 3] * side > 0.068 && NP0[i * 3 + 1] > L.nose.y - 0.02 && NP0[i * 3 + 1] < L.eyeL.y && NP0[i * 3 + 1] < low) { low = NP0[i * 3 + 1]; lobe = i; }
+    if (lobe < 0) continue;
+    const hoop = look.earrings === 'hoops', m = new THREE.Mesh(hoop ? new THREE.TorusGeometry(0.011, 0.0014, 6, 20) : new THREE.SphereGeometry(0.0038, 10, 8), gold);
+    m.position.set(P[lobe * 3] - head.x + side * 0.002, P[lobe * 3 + 1] - head.y + (hoop ? -0.008 : 0.004), P[lobe * 3 + 2] - head.z);
+    if (hoop) m.rotation.y = Math.PI / 2;
+    grp.add(m);
+  }
+  return grp;
 }
 
 /* ---------- headlamp: an elastic strap round the forehead with the lamp on the front ---------- */

@@ -53,6 +53,27 @@ export async function loadPeople(b64) {
 }
 export const people = () => DATA;
 
+// face and body-proportion sliders (data/faces.bin, built by tools/build_faces.py): optional, the game runs without them
+export const hasFaces = () => !!DATA?.faces;
+export async function loadFaces(buf) {
+  if (!DATA || DATA.faces) return;
+  const raw = new Uint8Array(await new Response(new Blob([buf]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
+  const n = new DataView(raw.buffer).getUint32(0, true), H = JSON.parse(new TextDecoder().decode(raw.subarray(4, 4 + n)));
+  if (H.NB !== DATA.NB || H.NP !== DATA.NP) return;
+  const at = 4 + n;
+  DATA.faces = {};
+  for (const [k, m] of Object.entries(H.d)) DATA.faces[k] = { idx: new Uint16Array(raw.buffer, at + m.at, m.n), d: new Int8Array(raw.buffer, at + m.at + m.n * 2, m.n * 3), scale: m.scale };
+}
+function applyFaces(P, fx) {
+  const F = DATA.faces; if (!F || !fx) return P;
+  for (const [k, v] of Object.entries(fx)) {
+    const t = v && F[k + (v > 0 ? '+' : '-')]; if (!t) continue;
+    const a = Math.min(1, Math.abs(v)) * t.scale * 0.65;   // full slider stays a believable face, even with all of them up
+    for (let j = 0; j < t.idx.length; j++) { const i = t.idx[j] * 3; P[i] += t.d[j * 3] * a; P[i + 1] += t.d[j * 3 + 1] * a; P[i + 2] += t.d[j * 3 + 2] * a; }
+  }
+  return P;
+}
+
 // a body description in friendly units
 export const neutralShape = () => ({ sex: 0.5, age: 30, muscle: 0.5, size: 0.5, height: 0.5, face: [0.34, 0.33, 0.33] });
 
@@ -71,6 +92,9 @@ function macro(sh) {
 
 // every vertex and landmark of a body shape, in metres (feet near y=0, facing +z)
 export function shapePoints(sh) {
+  return applyFaces(mixedPoints(sh), sh.fx);
+}
+function mixedPoints(sh) {
   const D = DATA, even = [1 / 3, 1 / 3, 1 / 3], f = sh.face || even;
   if (Math.abs(f[0] - f[1]) < 1e-6 && Math.abs(f[1] - f[2]) < 1e-6) return rawPoints(sh);
   // the face mix changes the head only; the rest of the body keeps an even mix, so height and build stay put

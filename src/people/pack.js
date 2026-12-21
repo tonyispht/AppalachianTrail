@@ -104,15 +104,15 @@ function packMat(col, acc, kind) {
   const key = col + acc + kind; if (packMats.has(key)) return packMats.get(key);
   const c = document.createElement('canvas'); c.width = 256; c.height = 256; const g = c.getContext('2d');
   g.fillStyle = col; g.fillRect(0, 0, 256, 256);
-  g.fillStyle = acc; g.fillRect(0, 216, 256, 40);                                 // tough bottom panel
-  g.strokeStyle = 'rgba(0,0,0,.28)'; g.lineWidth = 2;
-  for (const u of [32, 96, 160, 224]) { g.beginPath(); g.moveTo(u, 0); g.lineTo(u, 256); g.stroke(); }
-  g.beginPath(); g.moveTo(0, 214); g.lineTo(256, 214); g.stroke();
+  const shadeG = g.createLinearGradient(0, 0, 0, 256); shadeG.addColorStop(0, 'rgba(255,255,255,.07)'); shadeG.addColorStop(1, 'rgba(0,0,0,.16)'); g.fillStyle = shadeG; g.fillRect(0, 0, 256, 256);
+  g.strokeStyle = 'rgba(0,0,0,.2)'; g.lineWidth = 1.5; g.setLineDash([5, 3]);
+  for (const v of [62, 190]) { g.beginPath(); g.moveTo(0, v); g.lineTo(256, v); g.stroke(); }
+  g.setLineDash([]);
   for (let i = 0; i < 2500; i++) { g.fillStyle = `rgba(${Math.random() < 0.5 ? '0,0,0' : '255,255,255'},${Math.random() * 0.05})`; g.fillRect(Math.random() * 256, Math.random() * 256, 3, 3); }
   if (kind === 'frameless') { g.strokeStyle = 'rgba(0,0,0,.12)'; g.lineWidth = 1; for (let i = 0; i < 256; i += 10) { g.beginPath(); g.moveTo(i, 0); g.lineTo(i, 256); g.stroke(); g.beginPath(); g.moveTo(0, i); g.lineTo(256, i); g.stroke(); } }
-  g.fillStyle = 'rgba(240,236,224,.8)'; g.fillRect(118, 40, 20, 8);              // a small logo patch
   // no ripstop normal map and a high roughness: a fine normal map under the hard sun sparkled and shimmered on the moving pack
-  const m = atmo(new THREE.MeshStandardMaterial({ map: canvasTex(c), roughness: 0.92, envMapIntensity: 0.5 }), 'pack');
+  const tex = canvasTex(c); tex.wrapS = THREE.RepeatWrapping;
+  const m = atmo(new THREE.MeshStandardMaterial({ map: tex, roughness: 0.92, envMapIntensity: 0.5, side: THREE.DoubleSide }), 'pack');
   packMats.set(key, m); return m;
 }
 const plain = new Map();
@@ -127,34 +127,55 @@ function netMat(color) {
   return atmo(new THREE.MeshStandardMaterial({ map: t, side: THREE.DoubleSide, roughness: 0.85 }), 'net');
 }
 
-// a soft, slightly bulging bag: rings of rounded rectangles stacked up the back
-function bagGeo(w, h, d, front, bottom, o = {}) {
-  const R = 16, S = 32, pos = [], uv = [], idx = [];
-  const ring = (t) => {
-    const a = w / 2 * (0.88 + 0.12 * Math.sin(Math.PI * Math.min(1, t * 1.15)) - (o.taper || 0) * t);
-    const b = d / 2 * (0.72 + 0.28 * Math.sin(Math.PI * Math.pow(t, 0.75))) * (t > 0.92 ? 1 - (t - 0.92) * 4 : 1);
-    return [a, b];
+// A soft pack is one rounded, sagging surface. Everything sewn to it (pockets, lid, straps, seams) is laid on
+// that same surface, so nothing sticks out like a box. th goes round the bag (0 = right side, -PI/2 = the face
+// away from the body), t goes from the bottom (0) to the top (1).
+function bagShape(w, h, d, front, bottom, o = {}) {
+  const pw = (x, e) => Math.sign(x) * Math.pow(Math.abs(x), e);
+  return (th, t, lift = 0, out = new THREE.Vector3()) => {
+    const tt = Math.min(1, Math.max(0, t));
+    const end = Math.pow(Math.max(0, 1 - Math.pow(Math.abs(tt * 2 - 1), tt < 0.5 ? 3.2 : 2.6)), tt < 0.5 ? 0.34 : 0.42);   // rounded bottom and shoulders
+    const a = w / 2 * (0.93 + 0.09 * Math.sin(Math.PI * Math.min(1, tt * 1.3)) - (o.taper || 0.08) * tt) * (0.3 + 0.7 * end);
+    const belly = 0.7 + 0.36 * Math.exp(-Math.pow((tt - 0.34) / 0.3, 2)) - 0.08 * tt;                                    // the load settles low
+    const b = d / 2 * belly * (0.3 + 0.7 * end);
+    const c = Math.cos(th), sn = Math.sin(th);
+    const crease = (Math.sin(tt * 23 + th * 3) * Math.sin(th * 5 - tt * 9) * 0.0045 + Math.sin(tt * 47 + th * 11) * 0.0015) * end * (sn < 0.3 ? 1 : 0);
+    const x = a * pw(c, 0.62), z = sn > 0 ? front - d / 2 * 0.8 + (d / 2 * 0.8) * pw(sn, 0.4) * (0.55 + 0.45 * end)       // flat against the back
+      : front - d / 2 * 0.8 + pw(sn, 0.66) * (b * 2 - d / 2 * 0.8);
+    const k = lift + crease;
+    return out.set(x + pw(c, 0.62) * k, bottom + tt * h + (tt - 0.5) * 2 * Math.abs(tt - 0.5) * lift, z + (sn > 0 ? 0 : -k * Math.abs(pw(sn, 0.66))));
   };
-  for (let j = 0; j <= R; j++) {
-    const t = j / R, y = bottom + t * h, [a, b] = ring(t), cz = front - b;
-    for (let i = 0; i <= S; i++) {
-      const th = i / S * Math.PI * 2, cs = Math.cos(th), sn = Math.sin(th);
-      const ex = 0.35;                                                           // squarer than an ellipse
-      const x = a * Math.sign(cs) * Math.pow(Math.abs(cs), ex), z = cz + b * Math.sign(sn) * Math.pow(Math.abs(sn), ex) * (sn > 0 ? 0.92 : 1);
-      pos.push(x, y, z); uv.push(i / S, t * 0.84 + 0.16 * (j === 0 ? 0 : 1) * 0 + (1 - t) * 0.16);
-    }
-  }
-  for (let j = 0; j < R; j++) for (let i = 0; i < S; i++) { const a = j * (S + 1) + i; idx.push(a, a + S + 1, a + 1, a + 1, a + S + 1, a + S + 2); }
-  // caps
-  for (const [j, up] of [[0, false], [R, true]]) {
-    const c = pos.length / 3, t = j / R, [, b] = ring(t);
-    pos.push(0, bottom + t * h + (up ? 0.01 : -0.005), front - b); uv.push(0.5, up ? 0 : 1);
-    for (let i = 0; i < S; i++) { const a = j * (S + 1) + i; if (up) idx.push(a, a + 1, c); else idx.push(a + 1, a, c); }
-  }
+}
+function surface(nu, nv, fn, uvf) {
+  const pos = [], uv = [], idx = [], v = new THREE.Vector3();
+  for (let j = 0; j <= nv; j++) for (let i = 0; i <= nu; i++) { fn(i / nu, j / nv, v); pos.push(v.x, v.y, v.z); const q = uvf ? uvf(i / nu, j / nv) : [i / nu, j / nv]; uv.push(q[0], q[1]); }
+  for (let j = 0; j < nv; j++) for (let i = 0; i < nu; i++) { const a = j * (nu + 1) + i; idx.push(a, a + 1, a + nu + 1, a + 1, a + nu + 2, a + nu + 1); }
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(idx); g.computeVertexNormals();
   return g;
 }
+// a padded pocket or lid: a patch of the bag surface that swells in the middle and closes at its edges
+function pillow(shape, th0, th1, t0, t1, puff, round = 3) {
+  return surface(22, 16, (u, v, out) => {
+    const e = Math.pow(Math.abs(v * 2 - 1), 2.2), mid = (th0 + th1) / 2, half = (th1 - th0) / 2;
+    const th = mid + half * (u * 2 - 1) * (1 - 0.16 * e);                                            // rounded corners
+    const swell = Math.pow(Math.max(0, 1 - Math.pow(Math.abs(u * 2 - 1), round)), 0.5) * Math.pow(Math.max(0, 1 - Math.pow(Math.abs(v * 2 - 1), round)), 0.5);
+    shape(th, t0 + (t1 - t0) * v, 0.002 + puff * swell, out);
+  });
+}
+// webbing or piping that follows the surface
+function trim(path, r, flatten = 1) {
+  const curve = new THREE.CatmullRomCurve3(Array.from({ length: 24 }, (_, i) => path(i / 23)));
+  const g = new THREE.TubeGeometry(curve, 36, r, 6, false);
+  if (flatten !== 1) {
+    const p = g.attributes.position, c = new THREE.Vector3(), v = new THREE.Vector3();
+    for (let i = 0; i <= 36; i++) { curve.getPointAt(i / 36, c); for (let j = 0; j <= 6; j++) { const k = i * 7 + j; v.fromBufferAttribute(p, k).sub(c); v.z *= flatten; p.setXYZ(k, c.x + v.x, c.y + v.y, c.z + v.z); } }
+  }
+  return g;
+}
+const bottleGeo = (r, l) => new THREE.LatheGeometry([[0, 0], [r * 0.9, 0.004], [r, 0.018], [r, l * 0.34], [r * 0.9, l * 0.38], [r, l * 0.42], [r, l * 0.74], [r * 0.92, l * 0.8], [r * 0.46, l * 0.88], [r * 0.44, l * 0.93], [0, l * 0.93]].map(([x, y]) => new THREE.Vector2(x, y)), 18);
 const cyl = (r, l, seg = 14, r2 = r) => new THREE.CylinderGeometry(r2, r, l, seg);
+// a rolled sleeping pad or tent: soft round ends
+const rollGeo = (r, l) => new THREE.LatheGeometry([[0, -l / 2 + 0.008], [r * 0.3, -l / 2], [r * 0.55, -l / 2 + 0.008], [r * 0.7, -l / 2], [r * 0.92, -l / 2 + 0.006], [r, -l / 2 + 0.03], [r * 0.96, 0], [r, l / 2 - 0.03], [r * 0.92, l / 2 - 0.006], [r * 0.7, l / 2], [r * 0.55, l / 2 - 0.008], [r * 0.3, l / 2], [0, l / 2 - 0.008]].map(([x, y]) => new THREE.Vector2(x, y)), 22);
 const PACK_COLORS = { frame: ['#2b3a52', '#1c2230'], frameless: ['#d9d9d2', '#3a3d40'], hauler: ['#25324a', '#20242a'], thrift: ['#8a3b2e', '#3b302a'] };
 
 export function buildPack(spec, lay, origin) {
@@ -162,54 +183,93 @@ export function buildPack(spec, lay, origin) {
   if (!spec || spec.kind === 'none') return g;
   const { w, h, d, front, bottom, k } = lay, kind = spec.kind;
   const [c0, c1] = PACK_COLORS[kind] || PACK_COLORS.frame, col = spec.color || c0, acc = spec.accent || c1;
-  const add = (geo, m, x, y, z, rx = 0, ry = 0, rz = 0) => { const o = new THREE.Mesh(geo, m); o.position.set(x, y, z); o.rotation.set(rx, ry, rz); o.castShadow = true; o.receiveShadow = false; for (const mm of [].concat(m)) if (mm.side !== THREE.DoubleSide) mm.shadowSide = THREE.BackSide; g.add(o); return o; };
-  const M = packMat(col, acc, kind), dark = flat(acc, 0.9), webbing = flat('#1d1f22', 0.95);
-  add(bagGeo(w, h, d, front, bottom, { taper: kind === 'frameless' ? 0.05 : 0.08 }), M, 0, 0, 0);
+  const add = (geo, m, x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0) => { const o = new THREE.Mesh(geo, m); o.position.set(x, y, z); o.rotation.set(rx, ry, rz); o.castShadow = true; o.receiveShadow = false; for (const mm of [].concat(m)) if (mm.side !== THREE.DoubleSide) mm.shadowSide = THREE.BackSide; g.add(o); return o; };
+  const M = packMat(col, acc, kind), side = packMat(acc, acc, kind), webbing = flat('#1d1f22', 0.95), piping = flat('#33373c', 0.85), buckle = flat('#101113', 0.45);
+  const shape = bagShape(w, h, d, front, bottom, { taper: kind === 'frameless' ? 0.05 : 0.11 });
+  const at = (th, t, lift = 0) => shape(th, t, lift);
+  const BACK = -Math.PI / 2;                                                        // the face away from the hiker
+  add(surface(56, 32, (u, v, out) => shape(u * Math.PI * 2, v, 0, out), (u, v) => [u * 2, v]), M);
   const top = bottom + h, cz = front - d / 2;
-  if (kind === 'frameless') {
-    // roll-top closure
-    add(new THREE.CapsuleGeometry(0.03 * k, w * 0.72, 4, 12), M, 0, top - 0.005, cz + 0.01, 0, 0, Math.PI / 2);
-    add(new THREE.BoxGeometry(0.02, 0.07, 0.006), webbing, -w * 0.38, top - 0.03, cz - d * 0.48, 0.1);
-    add(new THREE.BoxGeometry(0.02, 0.07, 0.006), webbing, w * 0.38, top - 0.03, cz - d * 0.48, 0.1);
-  } else {
-    // floating lid over the top
-    const lid = add(new THREE.SphereGeometry(1, 24, 12), M, 0, top - 0.005, cz - 0.02, 0.12);
-    lid.scale.set(w * 0.47, 0.045 * k, d * 0.52);
-    add(new THREE.BoxGeometry(w * 0.6, 0.012, 0.012), webbing, 0, top - 0.03, cz - d * 0.55);
-  }
-  // stretchy front pocket
   if (!meshMat) meshMat = new Map();
   const nk = acc + kind; if (!meshMat.has(nk)) meshMat.set(nk, netMat(kind === 'frameless' ? '#3a3d40' : '#5a6068'));
-  const pocket = add(new THREE.SphereGeometry(1, 20, 10, 0, Math.PI * 2, 0, Math.PI * 0.5), meshMat.get(nk), 0, bottom + h * 0.36, front - d * 0.86);
-  pocket.scale.set(w * 0.44, 0.05 * k, h * 0.3); pocket.rotation.x = -Math.PI / 2;
-  // compression straps and a haul loop
-  for (const y of [bottom + h * 0.3, bottom + h * 0.68]) for (const s of [-1, 1]) add(new THREE.BoxGeometry(0.008, 0.02, d * 0.85), webbing, s * (w * 0.5 + 0.002), y, cz);
-  add(new THREE.TorusGeometry(0.02, 0.004, 6, 12, Math.PI), webbing, 0, top + 0.01, front - 0.02);
-  // side pockets with water bottles
+  const net = meshMat.get(nk);
+  // the tough bottom
+  add(surface(56, 8, (u, v, out) => shape(u * Math.PI * 2, v * 0.17, 0.0025, out)), side);
+  add(trim((u) => at(-u * Math.PI, 0.17, 0.004), 0.003), piping);
+  if (kind === 'frameless') {
+    // roll-top: the collar rolled over twice and clipped down at the sides
+    add(rollGeo(0.036 * k, w * 0.76), M, 0, top - 0.012, cz + 0.012, 0, 0, Math.PI / 2);
+    add(rollGeo(0.026 * k, w * 0.72), side, 0, top + 0.022, cz + 0.02, 0, 0, Math.PI / 2);
+    for (const s of [-1, 1]) add(trim((u) => new THREE.Vector3(s * w * 0.3, top + 0.045 - u * 0.13, cz + 0.02 - Math.sin(u * 2.4) * d * 0.34 - u * d * 0.16), 0.006, 0.4), webbing);
+  } else {
+    // a floating lid that drapes over the top, with its own zip pocket
+    const lid = (u, v, out) => {
+      const th = BACK + (u * 2 - 1) * Math.PI * 0.42, swell = Math.pow(Math.max(0, 1 - Math.pow(Math.abs(u * 2 - 1), 4)), 0.5);
+      const edge = shape(th, 0.83 - 0.03 * swell, 0.012), crown = new THREE.Vector3((u * 2 - 1) * w * 0.4, top + 0.028 * k * swell, cz - d * 0.08), hinge = new THREE.Vector3((u * 2 - 1) * w * 0.34, top - 0.035, front - 0.012);
+      const a = 1 - v;                                                              // front edge → crown → hinge, as one curve
+      out.set(0, 0, 0).addScaledVector(hinge, (1 - a) * (1 - a)).addScaledVector(crown.setY(crown.y + 0.035 * k), 2 * a * (1 - a)).addScaledVector(edge, a * a);
+      return out;
+    };
+    add(surface(24, 18, lid), M).material.side = THREE.DoubleSide;
+    add(trim((u) => lid(u, 0, new THREE.Vector3()), 0.005), piping);
+    add(trim((u) => lid(0.14 + u * 0.72, 0.42, new THREE.Vector3()).add(new THREE.Vector3(0, 0.003, -0.002)), 0.0025), buckle);
+    for (const s of [-1, 1]) {
+      add(trim((u) => at(BACK + s * 0.62, 0.84 - u * 0.2, 0.014), 0.006, 0.45), webbing);
+      const p = at(BACK + s * 0.62, 0.71, 0.02); add(new THREE.CapsuleGeometry(0.008, 0.016, 3, 8), buckle, p.x, p.y, p.z);
+    }
+  }
+  // stretch front pocket, a zipped pocket above it and their seams
+  add(pillow(shape, BACK - 0.82, BACK + 0.82, 0.1, 0.5, 0.03 * k), net);
+  add(trim((u) => at(BACK - 0.74 + u * 1.48, 0.5, 0.012), 0.005), webbing);
+  if (kind !== 'frameless') {
+    add(pillow(shape, BACK - 0.6, BACK + 0.6, 0.54, 0.75, 0.024 * k, 4), M);
+    add(trim((u) => at(BACK - 0.48 + u * 0.96, 0.69 + Math.sin(u * Math.PI) * 0.015, 0.027 * k), 0.0028), buckle);
+    const z = at(BACK + 0.36, 0.69, 0.035 * k); add(new THREE.BoxGeometry(0.005, 0.022, 0.004), flat('#c8462f', 0.6), z.x, z.y - 0.012, z.z);
+    const p = at(BACK, 0.615, 0.028 * k); add(new THREE.BoxGeometry(0.034, 0.012, 0.003), flat('#e8e4d8', 0.8), p.x, p.y, p.z);
+  } else {
+    // shock cord criss-crossed over the pocket
+    for (const s of [-1, 1]) add(trim((u) => at(BACK + s * (0.55 - Math.abs(((u * 3) % 2) - 1) * 1.1), 0.54 + u * 0.24, 0.006), 0.0022), webbing);
+  }
+  // side pockets, piping down the corners and compression straps
+  for (const s of [-1, 1]) {
+    const c = s > 0 ? 0 : Math.PI;
+    add(pillow(shape, c - 0.8, c + 0.62, 0.07, 0.36, 0.022 * k, 5), net);
+    add(trim((u) => at(c - 0.72 + u * 1.26, 0.355, 0.01), 0.0045), webbing);
+    add(trim((u) => at(BACK + s * 0.98, 0.1 + u * 0.74, 0.003), 0.0028), piping);
+    for (const t of [0.46, 0.66]) {
+      add(trim((u) => at(c - 0.95 + u * 1.7, t - (u - 0.5) * 0.05 * s, 0.006), 0.0055), webbing);
+      const p = at(c - 0.12, t, 0.012); add(new THREE.CapsuleGeometry(0.0065, 0.012, 3, 8), buckle, p.x, p.y, p.z);
+    }
+  }
+  add(new THREE.TorusGeometry(0.022, 0.0045, 6, 14, Math.PI), webbing, 0, top - 0.002, front - 0.022);
+  // bottles tucked into the side pockets
   for (let i = 0; i < (spec.bottles ?? 2); i++) {
-    const s = i ? -1 : 1, x = s * (w * 0.5 + 0.028 * k);
-    add(cyl(0.034 * k, 0.12 * k, 16), meshMat.get(nk), x, bottom + 0.07 * k, cz + 0.01);
-    add(cyl(0.032 * k, 0.21 * k, 16), flat('#a9d2e8', 0.15, 0), x, bottom + 0.12 * k, cz + 0.01).material.transparent = false;
-    add(cyl(0.015 * k, 0.03 * k, 10), flat('#2d6fb8', 0.4), x, bottom + 0.24 * k, cz + 0.01);
+    const s = i ? -1 : 1, p = at(s > 0 ? -0.08 : Math.PI + 0.08, 0.14, 0.02);
+    add(bottleGeo(0.031 * k, 0.24 * k), flat('#a9d2e8', 0.15, 0), p.x, p.y - 0.02, p.z, -0.05, 0, -s * 0.06);
+    add(cyl(0.016 * k, 0.022 * k, 14), flat('#2d6fb8', 0.4), p.x + s * 0.0135 * k, p.y + 0.208 * k, p.z - 0.011 * k, -0.05, 0, -s * 0.06);
   }
-  // foam pad rolled under the pack, or across the top of a hauler
+  // foam pad or tent bag strapped underneath (a hauler carries a pad on top as well)
+  const strapRound = (x, y, z, r) => add(new THREE.TorusGeometry(r, 0.006, 6, 24), webbing, x, y, z, 0, Math.PI / 2);
   if (spec.pad === 'foam') {
-    const pad = add(cyl(0.065 * k, w + 0.1, 20), flat(kind === 'frameless' ? '#4a6f8a' : '#5d6064', 0.95), 0, bottom - 0.06 * k, cz + 0.005, 0, 0, Math.PI / 2);
-    if (kind === 'hauler') { pad.position.set(0, top - 0.02, cz - 0.01); const pad2 = pad.clone(); pad2.position.y = bottom - 0.065; g.add(pad2); }
-    for (const s of [-1, 1]) add(new THREE.TorusGeometry(0.068 * k, 0.006, 6, 18), webbing, s * w * 0.3, pad.position.y, pad.position.z, 0, Math.PI / 2);
+    const r = 0.062 * k, m = flat(kind === 'frameless' ? '#4a6f8a' : '#5d6064', 0.95);
+    for (const y of kind === 'hauler' ? [top + r * 0.55, bottom - r * 0.75] : [bottom - r * 0.75]) {
+      add(rollGeo(r, w + 0.09), m, 0, y, cz + 0.005, 0, 0, Math.PI / 2);
+      for (const s of [-1, 1]) strapRound(s * w * 0.29, y, cz + 0.005, r + 0.003);
+    }
   } else if (spec.tent) {
-    add(new THREE.CapsuleGeometry(0.055 * k, w * 0.75, 4, 14), flat('#3b4a3c', 0.85), 0, bottom - 0.05 * k, cz, 0, 0, Math.PI / 2);
+    add(rollGeo(0.056 * k, w * 0.96), flat('#3b4a3c', 0.85), 0, bottom - 0.036 * k, cz, 0, 0, Math.PI / 2);
+    for (const s of [-1, 1]) strapRound(s * w * 0.27, bottom - 0.036 * k, cz, 0.058 * k);
   }
-  if (spec.can) add(cyl(0.11 * k, 0.21 * k, 22), flat('#202326', 0.4), 0, top + 0.09 * k, cz - 0.01);
-  if (spec.rope) { const r = add(new THREE.TorusGeometry(0.075 * k, 0.012, 8, 28), flat('#c9b48a', 0.9), 0, bottom + h * 0.55, front - d - 0.012); r.scale.set(1, 1.3, 1); add(new THREE.TorusGeometry(0.02, 0.004, 6, 14), flat('#c89b3c', 0.3, 0.8), w * 0.35, bottom + h * 0.8, front - d * 0.8, 0, 1.2); }
+  if (spec.can) { add(rollGeo(0.105 * k, 0.21 * k), flat('#202326', 0.4), 0, top + 0.085 * k, cz - 0.005); for (const s of [-1, 1]) add(trim((u) => new THREE.Vector3(s * 0.045, top - 0.06 + Math.sin(u * Math.PI) * 0.27 * k, cz - 0.005 + Math.cos(u * Math.PI) * 0.112 * k), 0.006), webbing); }
+  if (spec.rope) { const p = at(BACK, 0.42, 0.045); const r = add(new THREE.TorusGeometry(0.072 * k, 0.011, 8, 32), flat('#c9b48a', 0.9), p.x, p.y, p.z); r.scale.set(1, 1.3, 1); const c = add(new THREE.TorusGeometry(0.02, 0.004, 6, 14), flat('#c89b3c', 0.3, 0.8), w * 0.3, bottom + h * 0.8, at(BACK + 0.8, 0.8, 0.02).z, 0, 0.6); c.scale.y = 1.4; }
   if (spec.uke) {
     const u = new THREE.Group(); u.position.set(-w * 0.5 - 0.05, bottom + h * 0.45, cz - 0.02); u.rotation.set(0.05, 0, 0.12); g.add(u);
     const body = new THREE.Mesh(new THREE.SphereGeometry(1, 18, 12), flat('#a66d3a', 0.5)); body.scale.set(0.022, 0.11, 0.08); u.add(body);
     const neck = new THREE.Mesh(new THREE.BoxGeometry(0.018, 0.22, 0.03), flat('#5a3b22', 0.6)); neck.position.y = 0.19; u.add(neck);
   }
-  if (spec.chair) add(cyl(0.04 * k, 0.36 * k, 14), flat('#2f5f8f', 0.8), w * 0.5 + 0.04, bottom + h * 0.5, cz - 0.02);
-  // frame stays and load lifters reach above the shoulders on big packs
-  if (kind === 'hauler' || kind === 'frame') for (const s of [-1, 1]) add(new THREE.BoxGeometry(0.012, 0.012, 0.09), webbing, s * 0.08 * k, top - 0.07, front - 0.02, -0.6);
+  if (spec.chair) add(rollGeo(0.04 * k, 0.36 * k), flat('#2f5f8f', 0.8), w * 0.5 + 0.045, bottom + h * 0.5, cz - 0.02);
+  // load lifters from the top of the pack towards the shoulders
+  if (kind === 'hauler' || kind === 'frame') for (const s of [-1, 1]) add(trim((u) => new THREE.Vector3(s * 0.078 * k, top - 0.05 - (1 - u) * 0.05 + u * 0.015, front - 0.035 + u * 0.085), 0.005, 0.4), webbing);
   g.traverse((o) => { if (o.isMesh) o.castShadow = true; });
   g.position.copy(origin).negate();
   return g;

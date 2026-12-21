@@ -15,6 +15,27 @@ export const TOPS = { shell: 'Rain shell', fleece: 'Fleece', hoody: 'Sun hoody',
 export const BOTTOMS = { pants: 'Hiking pants', cargo: 'Cargo pants', convertible: 'Zip-off pants', capri: 'Capris', baggy: 'Baggy shorts', kilt: 'Kilt', shorts: 'Shorts', runshorts: 'Running shorts', leggings: 'Leggings' };
 export { PATTERNS } from './patterns.js';
 export const SHOES = { boots: 'Hiking boots', runners: 'Trail runners' };
+// shape sliders, -1..1 with 0 as the body's own shape: [key, label], grouped as the creator shows them
+export const FACE_SLIDERS = {
+  'Head': [['headW', 'Head width'], ['headH', 'Head length'], ['headFat', 'Face fullness'], ['forehead', 'Forehead height'], ['temples', 'Temples']],
+  'Brows and cheeks': [['browH', 'Brow height'], ['browAngle', 'Brow angle'], ['cheekbones', 'Cheekbones'], ['cheeks', 'Cheeks']],
+  'Eyes': [['eyeSize', 'Eye size'], ['eyeSpace', 'Eye spacing'], ['eyeHeight', 'Eye height'], ['eyeTilt', 'Eye tilt'], ['eyeOpen', 'Eye opening'], ['eyeBags', 'Under-eye bags']],
+  'Nose': [['noseSize', 'Nose size'], ['noseW', 'Nose width'], ['noseL', 'Nose length'], ['noseOut', 'Nose depth'], ['noseBridge', 'Bridge bump'], ['noseTip', 'Tip up or down'], ['nostrils', 'Nostril flare']],
+  'Mouth': [['mouthW', 'Mouth width'], ['mouthH', 'Mouth height'], ['mouthCorner', 'Mouth corners'], ['lipUpper', 'Upper lip'], ['lipLower', 'Lower lip']],
+  'Jaw and chin': [['jawW', 'Jaw width'], ['chinW', 'Chin width'], ['chinH', 'Chin length'], ['chinOut', 'Chin forward'], ['chinCleft', 'Chin cleft']],
+  'Ears': [['earSize', 'Ear size'], ['earOut', 'Ears stick out'], ['earLobe', 'Ear lobes']]
+};
+// the last value: adults only
+export const BODY_SLIDERS = [['shoulders', 'Shoulder width'], ['vshape', 'V shape', true], ['torsoL', 'Torso length'], ['waist', 'Waist', true], ['hips', 'Hips', true], ['belly', 'Belly', true],
+  ['neckW', 'Neck thickness'], ['neckL', 'Neck length'], ['armL', 'Arm length'], ['forearms', 'Forearms'], ['handSize', 'Hand size'], ['legL', 'Leg length'], ['thighs', 'Thighs'], ['calves', 'Calves'], ['footSize', 'Foot size']];
+export const SHAPE_KEYS = [...Object.values(FACE_SLIDERS).flat().map((s) => s[0]), ...BODY_SLIDERS.map((s) => s[0])];
+export const ADULT_KEYS = BODY_SLIDERS.filter((s) => s[2]).map((s) => s[0]);
+export const BROWS = { natural: 'Natural', thin: 'Thin', thick: 'Thick', arched: 'Arched', straight: 'Straight', none: 'None' };
+export const SCARS = { none: 'None', brow: 'Through the brow', cheek: 'Cheek', chin: 'Chin' };
+export const LIPS = ['#c4706a', '#a8434a', '#b3202c', '#8c3b5e', '#d97a7a', '#6e3b32', '#3a2228'];
+export const SHADOWS = ['#7a5a48', '#4a3a5a', '#35596b', '#4f6a3a', '#8a4a4a', '#b08a4a', '#2f3133'];
+export const EARRINGS = { none: 'None', studs: 'Studs', hoops: 'Hoops' };
+export const FITS = { snug: 'Snug', regular: 'Regular', loose: 'Loose' };
 export const HATS = { none: 'No hat', cap: 'Ball cap', beanie: 'Beanie', bucket: 'Bucket hat', outdoor76: 'Outdoor 76 gaiter', headband: 'Headband', cowboy: 'Straw cowboy hat' }
 export const GLASSES = { none: 'None', sport: 'Wraparound shades', specs: 'Everyday glasses' };
 export const LENS = ['#1f8fe0', '#2f3133', '#7a5a2a', '#c23b3b', '#3fae6a', '#c8c8c0'];
@@ -22,7 +43,8 @@ export const LENS = ['#1f8fe0', '#2f3133', '#7a5a2a', '#c23b3b', '#3fae6a', '#c8
 const base = { v: 1, sex: 'm', age: 32, cm: 178, size: 0.45, muscle: 0.5, face: 0, skin: SKIN[2], freckles: 0, eyes: EYES.Brown,
   hair: { style: 'short', len: 0.5, color: HAIR['Dark brown'], grey: 0 }, beard: { style: 'none', len: 0.4 },
   top: { kind: 'shell', color: '#b8572e', accent: '#4f6577' }, bottom: { kind: 'pants', color: '#55583f' }, shoes: { kind: 'boots', color: '#6b4a30', accent: '#3a2c22' },
-  socks: '#8a8478', gaiters: false, hat: { kind: 'cap', color: '#2f3133' }, gloves: false, bandana: null, pack: { color: null, accent: null }, tattoos: [] };
+  socks: '#8a8478', gaiters: false, hat: { kind: 'cap', color: '#2f3133' }, gloves: false, bandana: null, pack: { color: null, accent: null }, tattoos: [],
+  fx: {}, brows: 'natural', browColor: null, lips: null, shadow: null, liner: 0, blush: 0, moles: 0, scar: 'none', earrings: 'none', fit: 'regular' };
 export const fktLook = (look) => {                // a trail runner's kit: short shorts, a bright shirt, light shoes, a cap and a small vest
   const l = JSON.parse(JSON.stringify(look || base));
   Object.assign(l, { top: { kind: 'tank', color: '#ff9f1c', accent: '#2f3133', pattern: 'none' }, bottom: { kind: 'runshorts', color: '#1d3557', pattern: 'none' }, shoes: { kind: 'runners', color: '#2f3133', accent: '#e0683a' }, socks: '#e8e6df', hat: { kind: 'cap', color: '#f8f9fa' }, gaiters: false, gloves: false });
@@ -83,6 +105,7 @@ export function randomHiker(seed) {
   const kind = light ? 'frameless' : r() < 0.12 ? 'hauler' : 'frame';
   const pack = { kind, liters: kind === 'frameless' ? 30 + r() * 12 : kind === 'hauler' ? 70 + r() * 20 : 42 + r() * 20, pad: r() < 0.6 ? 'foam' : null, poles: r() < 0.82 ? pick(['alu', 'carbon', 'alu', 'stick']) : null, bottles: 1 + Math.floor(r() * 2), color: r() < 0.5 ? pick(CLOTH) : null, rope: kind === 'hauler', can: r() < 0.1 };
   if (kid) pack.liters = 28;
+  for (const k of ['headW', 'headH', 'jawW', 'chinH', 'noseSize', 'noseW', 'noseL', 'mouthW', 'eyeSpace', 'cheekbones', 'lipLower']) look.fx[k] = Math.round((r() - r()) * 70) / 100;
   return { look, pack };
 }
 
@@ -111,6 +134,9 @@ export function importBuild(text) {
     glasses: { style: key(obj(src.glasses).style, GLASSES, 'none'), lens: hex(obj(src.glasses).lens, '#1f8fe0'), frame: hex(obj(src.glasses).frame, '#15161a') },
     socks: hex(src.socks, '#8a8478'), gaiters: !!src.gaiters, gloves: !!src.gloves, braless: !!src.braless, hat: { kind: key(ha.kind, HATS, 'none'), color: hex(ha.color, '#2f3133') },
     bandana: hex(src.bandana, null), pack: { color: hex(pk.color, null), accent: hex(pk.accent, null) },
+    fx: Object.fromEntries(SHAPE_KEYS.map((k) => [k, num(obj(src.fx)[k], -1, 1, 0)]).filter((e) => e[1])),
+    brows: key(src.brows, BROWS, 'natural'), browColor: hex(src.browColor, null), lips: hex(src.lips, null), shadow: hex(src.shadow, null),
+    liner: num(src.liner, 0, 1, 0), blush: num(src.blush, 0, 1, 0), moles: num(src.moles, 0, 1, 0), scar: key(src.scar, SCARS, 'none'), earrings: key(src.earrings, EARRINGS, 'none'), fit: key(src.fit, FITS, 'regular'),
     tattoos: (Array.isArray(src.tattoos) ? src.tattoos : []).slice(0, 12).map((x) => { const o = {}; for (const [k, v] of Object.entries(obj(x))) if (['string', 'number', 'boolean'].includes(typeof v)) o[k] = v; return o; })
   };
   if (!Array.isArray(src.tattoos)) out.tattoos = [];

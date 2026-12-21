@@ -1,6 +1,7 @@
 // The hiker creator: a lit turntable and a panel of choices. Changes show on the model as you make them.
 import * as THREE from 'three';
 import { Person } from './person.js';
+import { hasFaces } from './body.js';
 import { ATM } from '../sky.js';
 import * as K from './looks.js';
 import { HIKER_PRESETS } from '../presets.js';
@@ -42,6 +43,7 @@ const CSS = `
 #creator .ink button{padding:4px;border-radius:10px;font-size:11px;display:flex;flex-direction:column;align-items:center;gap:2px}
 #creator .ink button.on{background:rgba(108,132,52,.92)}
 #creator .ink canvas{position:static;width:40px;height:40px;cursor:pointer;background:#e8dcc8;border-radius:6px}
+#creator .sec{margin:14px 0 0;padding-top:8px;border-top:1px solid rgba(240,232,200,.15);font:600 15px Georgia,serif;color:#e6cf85}
 #creator .note{font-size:12.5px;opacity:.78;margin:8px 0}
 #creator .foot{display:flex;gap:8px;padding:10px 14px max(12px,env(safe-area-inset-bottom));border-top:1px solid rgba(240,232,200,.15)}
 #creator .foot button{flex:1}
@@ -60,7 +62,7 @@ const PACK_NAME = { frame: 'Framed pack', frameless: 'Frameless pack', hauler: '
 
 export function openCreator({ look, pack, gear, Gear, onDone, tab: tab0 }) {
   if (!document.getElementById('creatorCss')) { const st = document.createElement('style'); st.id = 'creatorCss'; st.textContent = CSS; document.head.appendChild(st); }
-  let L = clone(look); L.pack ||= {}; L.tattoos ||= [];
+  let L = clone(look); L.pack ||= {}; L.tattoos ||= []; L.fx ||= {};
   let needCm = !L.cm;                                                // older saves: take the height they had and keep it from now on
   const root = document.createElement('div'); root.id = 'creator';
   root.innerHTML = `<div class="stage"><canvas></canvas><div class="busy">Tailoring…</div><div class="tag"></div>
@@ -170,6 +172,10 @@ export function openCreator({ look, pack, gear, Gear, onDone, tab: tab0 }) {
   const seg = (label, path, opts, after) => `<div class="row"><div class="lab">${label}</div><div class="seg" data-seg="${path}"${after ? ` data-after="${after}"` : ''}>${Object.entries(opts).map(([v, t]) => `<button data-v="${esc(v)}" class="${String(get(path) ?? (path.endsWith('pattern') ? 'none' : '')) === v ? 'on' : ''}">${t}</button>`).join('')}</div></div>`;
   const slider = (label, path, min, max, step, fmt) => { const v = get(path) ?? (min < 0 ? 0 : min); return `<div class="row"><div class="lab">${label}<i data-out="${path}">${fmt(v)}</i></div><div class="rng"><input type="range" data-range="${path}" min="${min}" max="${max}" step="${step}" value="${v}"></div></div>`; };
   const swatch = (label, path, colors, none) => `<div class="row"><div class="lab">${label}</div><div class="sw" data-sw="${path}">${none ? `<button data-v="" title="None" style="background:repeating-linear-gradient(45deg,#555 0 4px,#333 4px 8px)" class="${get(path) ? '' : 'on'}"></button>` : ''}${colors.map((c) => `<button data-v="${c}" title="${c}" style="background:${c}" class="${get(path) === c ? 'on' : ''}"></button>`).join('')}<input type="color" data-color="${path}" value="${/^#[0-9a-f]{6}$/i.test(get(path) || '') ? get(path) : '#888888'}" title="Any colour"></div></div>`;
+  const shape = (v) => (Math.abs(v) < 0.005 ? '0' : (v > 0 ? '+' : '−') + Math.round(Math.abs(v) * 100));
+  const sliders = (list) => list.map(([k, label]) => slider(label, 'fx.' + k, -1, 1, 0.01, shape)).join('');
+  const head = (t) => `<div class="sec">${t}</div>`;
+  const colorNone = (label, path, colors) => swatch(label, path, colors, true);
   const fmt = { age: (v) => `${Math.round(v)} years`, pct: (v) => ['very slim', 'slim', 'average', 'sturdy', 'heavy', 'very heavy'][Math.min(5, Math.floor(v * 6))],
     rel: (v) => Math.abs(v) < 0.05 ? 'average' : (v > 0 ? 'bigger ' : 'smaller ') + Math.round(Math.abs(v) * 100) + '%', mus: (v) => ['soft', 'average', 'fit', 'athletic'][Math.min(3, Math.floor(v * 4))], h: (v) => feet(v / 100), len: (v) => `${Math.round(v * 100)}%`, grey: (v) => v < 0.05 ? 'none' : `${Math.round(v * 100)}%`, f: (v) => v < 0.05 ? 'none' : v < 0.5 ? 'a few' : 'lots' };
   let tab = tab0 || 'Body', spot = 'forearmL';
@@ -180,11 +186,16 @@ export function openCreator({ look, pack, gear, Gear, onDone, tab: tab0 }) {
       + slider('Body size', 'size', 0, 1, 0.01, fmt.pct) + slider('Muscle', 'muscle', 0, 1, 0.01, fmt.mus)
       + slider('Biceps', 'bicep', -1, 1, 0.01, fmt.rel) + slider('Legs', 'legs', -1, 1, 0.01, fmt.rel)
       + (!m && L.age >= 18 ? slider('Chest', 'chest', -1, 1, 0.01, fmt.rel) : '') + (!m ? slider('Buttocks', 'butt', -1, 1, 0.01, fmt.rel) : '') + swatch('Skin tone', 'skin', K.SKIN) + slider('Freckles', 'freckles', 0, 1, 0.01, fmt.f)
+      + (hasFaces() ? head('Proportions') + sliders(K.BODY_SLIDERS.filter((x) => !x[2] || L.age >= 18)) + `<div class="row"><button data-act="resetbody">↺ Reset proportions</button></div>` : '')
       + `<p class="note">Chest and buttocks sliders are for women; chest is for adults only. Ages under 16 get a child's build. Each setting stays as you leave it: changing one never changes another.</p>`;
-    if (tab === 'Face') body.innerHTML = seg('Face shape', 'face', Object.fromEntries([...Array(8)].map((_, i) => [String(i), `${i + 1}`])), 'num') + swatch('Eye colour', 'eyes', Object.values(K.EYES))
-      + (m && L.age >= 16 ? seg('Facial hair', 'beard.style', K.BEARDS) + slider('Beard length', 'beard.len', 0, 1, 0.01, fmt.len) + (['long', 'wizard'].includes(L.beard?.style) ? '<p class="note">Long and wizard beards hang down over your chest. The slider sets how far.</p>' : '') : '');
+    if (tab === 'Face') body.innerHTML = seg('Face type', 'face', Object.fromEntries([...Array(8)].map((_, i) => [String(i), `${i + 1}`])), 'num') + swatch('Eye colour', 'eyes', Object.values(K.EYES))
+      + (m && L.age >= 16 ? seg('Facial hair', 'beard.style', K.BEARDS) + slider('Beard length', 'beard.len', 0, 1, 0.01, fmt.len) + (['long', 'wizard'].includes(L.beard?.style) ? '<p class="note">Long and wizard beards hang down over your chest. The slider sets how far.</p>' : '') : '')
+      + (hasFaces() ? `<div class="row"><button data-act="resetface">↺ Reset face shape</button></div>` + Object.entries(K.FACE_SLIDERS).map(([t, list]) => head(t) + sliders(list)).join('') : '')
+      + head('Brows, skin and make-up') + seg('Brows', 'brows', K.BROWS) + colorNone('Brow colour (none = hair colour)', 'browColor', Object.values(K.HAIR))
+      + colorNone('Lip colour', 'lips', K.LIPS) + colorNone('Eyeshadow', 'shadow', K.SHADOWS) + slider('Eyeliner', 'liner', 0, 1, 0.01, fmt.len) + (L.age >= 16 ? slider('Blush', 'blush', 0, 1, 0.01, fmt.len) : '')
+      + slider('Moles', 'moles', 0, 1, 0.01, fmt.f) + seg('Scar', 'scar', K.SCARS) + seg('Earrings', 'earrings', K.EARRINGS);
     if (tab === 'Hair') body.innerHTML = seg('Style', 'hair.style', K.HAIR_STYLES) + slider('Length', 'hair.len', 0, 1, 0.01, fmt.len) + swatch('Colour', 'hair.color', Object.values(K.HAIR)) + slider('Greying', 'hair.grey', 0, 1, 0.01, fmt.grey);
-    if (tab === 'Clothes') body.innerHTML = seg('Top', 'top.kind', K.TOPS) + swatch('Top colour', 'top.color', CLOTH) + seg('Top pattern', 'top.pattern', K.PATTERNS) + (['shell', 'fleece'].includes(L.top.kind) || (L.top.pattern && L.top.pattern !== 'none') ? swatch(L.top.pattern && L.top.pattern !== 'none' ? 'Second colour' : 'Shoulders and sleeves', 'top.accent', CLOTH) : '')
+    if (tab === 'Clothes') body.innerHTML = seg('Fit', 'fit', K.FITS) + seg('Top', 'top.kind', K.TOPS) + swatch('Top colour', 'top.color', CLOTH) + seg('Top pattern', 'top.pattern', K.PATTERNS) + (['shell', 'fleece'].includes(L.top.kind) || (L.top.pattern && L.top.pattern !== 'none') ? swatch(L.top.pattern && L.top.pattern !== 'none' ? 'Second colour' : 'Shoulders and sleeves', 'top.accent', CLOTH) : '')
       + seg('Bottoms', 'bottom.kind', K.BOTTOMS) + swatch('Bottoms colour', 'bottom.color', ['#55583f', '#4f5540', '#3a3c3e', '#2f3133', '#8a7d5a', '#b9a27c', '#2b3a52', '#6b4a30', ...CLOTH.slice(0, 6), ...K.VIVID]) + seg('Bottoms pattern', 'bottom.pattern', K.PATTERNS) + (L.bottom.pattern && L.bottom.pattern !== 'none' ? swatch('Second colour', 'bottom.accent', CLOTH) : '')
       + seg('Footwear', 'shoes.kind', K.SHOES) + swatch('Footwear colour', 'shoes.color', ['#6b4a30', '#4a3a2c', '#7a5a3a', '#3a3a38', ...CLOTH]) + (L.shoes.kind === 'runners' ? swatch('Sole and trim', 'shoes.accent', ['#e0683a', '#c9a227', '#2f7f86', '#d9d9d2', '#2f3133']) : '')
       + swatch('Socks', 'socks', ['#8a8478', '#5a5f66', '#9a9488', '#4f6577', '#2f3133', '#e8e6df'])
@@ -259,7 +270,8 @@ export function openCreator({ look, pack, gear, Gear, onDone, tab: tab0 }) {
   }
   body.addEventListener('input', (e) => {
     const r = e.target.dataset.range, c = e.target.dataset.color;
-    if (r) { set(r, +e.target.value); const o = body.querySelector(`[data-out="${r}"]`); const f = { age: fmt.age, cm: fmt.h, size: fmt.pct, muscle: fmt.mus, bicep: fmt.rel, legs: fmt.rel, chest: fmt.rel, butt: fmt.rel, freckles: fmt.f, 'hair.grey': fmt.grey }[r] || fmt.len; if (o) o.textContent = f(+e.target.value); rebuild(true); }
+    if (r && r.startsWith('fx.')) { set(r, +e.target.value); const o = body.querySelector(`[data-out="${r}"]`); if (o) o.textContent = shape(+e.target.value); rebuild(true); }
+    else if (r) { set(r, +e.target.value); const o = body.querySelector(`[data-out="${r}"]`); const f = { age: fmt.age, cm: fmt.h, size: fmt.pct, muscle: fmt.mus, bicep: fmt.rel, legs: fmt.rel, chest: fmt.rel, butt: fmt.rel, freckles: fmt.f, 'hair.grey': fmt.grey }[r] || fmt.len; if (o) o.textContent = f(+e.target.value); rebuild(true); }
     if (c) { set(c, e.target.value); rebuild(true); }
   });
   body.addEventListener('change', (e) => {
@@ -268,8 +280,8 @@ export function openCreator({ look, pack, gear, Gear, onDone, tab: tab0 }) {
   });
   root.querySelector('.tabs').addEventListener('click', (e) => { const b = e.target.closest('button'); if (!b) return; tab = b.dataset.tab; root.querySelectorAll('.tabs button').forEach((x) => x.classList.toggle('on', x === b)); draw(); if (tab === 'Face') { view = 'face'; setCamBtn(); frameCam(); } else if (tab === 'Pack') { view = 'back'; setCamBtn(); } else if (view !== 'body') { view = 'body'; setCamBtn(); frameCam(); } });
   let pickedDog;
-  root.querySelector('.hp').addEventListener('click', (e) => { const b = e.target.closest('button'); const pp = b && HIKER_PRESETS.find((x) => x.id === b.dataset.hp); if (!pp) return; L = clone(pp.look); L.pack ||= {}; L.tattoos ||= []; pickedDog = pp.dog || 'none'; root.querySelector('.takedog').checked = pickedDog !== 'none'; draw(); rebuild(); say(pp.name + ' · ' + pp.blurb.slice(0, 60)); });
-  root.querySelector('.presets:not(.hp)').addEventListener('click', (e) => { const b = e.target.closest('button'); if (!b) return; L = clone(K.PRESETS[+b.dataset.preset].look); L.pack ||= {}; L.tattoos ||= []; draw(); rebuild(); });
+  root.querySelector('.hp').addEventListener('click', (e) => { const b = e.target.closest('button'); const pp = b && HIKER_PRESETS.find((x) => x.id === b.dataset.hp); if (!pp) return; L = clone(pp.look); L.pack ||= {}; L.tattoos ||= []; L.fx ||= {}; pickedDog = pp.dog || 'none'; root.querySelector('.takedog').checked = pickedDog !== 'none'; draw(); rebuild(); say(pp.name + ' · ' + pp.blurb.slice(0, 60)); });
+  root.querySelector('.presets:not(.hp)').addEventListener('click', (e) => { const b = e.target.closest('button'); if (!b) return; L = clone(K.PRESETS[+b.dataset.preset].look); L.pack ||= {}; L.tattoos ||= []; L.fx ||= {}; draw(); rebuild(); });
   const busyEl = root.querySelector('.busy');
   let sayT; function say(m) { busyEl.textContent = m; busyEl.classList.add('on'); clearTimeout(sayT); sayT = setTimeout(() => { busyEl.classList.remove('on'); busyEl.textContent = 'Tailoring…'; }, 3500); }
   function loadText(text) { try { const r = K.importBuild(text); L = r.look; draw(); rebuild(); say('Loaded ' + r.name); } catch (err) { say(err.message); } }
@@ -283,6 +295,7 @@ export function openCreator({ look, pack, gear, Gear, onDone, tab: tab0 }) {
   root.addEventListener('click', (e) => {
     const a = e.target.closest('[data-act]')?.dataset.act;
     if (a === 'random') { L = K.randomHiker(Math.floor(Math.random() * 1e6)).look; draw(); rebuild(); }
+    if (a === 'resetface' || a === 'resetbody') { const keys = a === 'resetface' ? Object.values(K.FACE_SLIDERS).flat().map((x) => x[0]) : K.BODY_SLIDERS.map((x) => x[0]); for (const k of keys) delete L.fx?.[k]; draw(); rebuild(); }
     if (a === 'export') exportLook();
     if (a === 'import') root.querySelector('.io input').click();
     if (a === 'paste') navigator.clipboard?.readText().then(loadText, () => say('Paste is blocked here. Use Import with the file instead.'));

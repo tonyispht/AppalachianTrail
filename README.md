@@ -109,6 +109,7 @@ npm run build      # writes index.html
 To rebuild the people data (needs numpy and a copy of the MakeHuman repository's `makehuman/data` folder):
 ```
 python3 -I tools/build_people.py path/to/makehuman/data .
+python3 tools/build_faces.py path/to/makehuman/data .   # face and body sliders
 ```
 
 To rebuild the trail data from its sources (needs numpy, scipy, opencv-python,
