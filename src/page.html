@@ -148,6 +148,13 @@ select,input[type=range]{font:inherit;background:#1c2c20;color:#f3efe2;border:1p
 body.roam #stBack{display:block}
 body.cine #steer{opacity:0}
 @media (orientation:landscape) and (max-height:520px){#steer{bottom:calc(max(6px,env(safe-area-inset-bottom)) + 92px)}#steer button{width:52px;height:52px;font-size:20px}#stBack{bottom:calc(max(6px,env(safe-area-inset-bottom)) + 96px)}}
+.modal#boardBox{width:min(540px,95vw)}
+.bdTabs{display:flex;gap:6px;margin:8px 0}.bdTabs button{flex:1;padding:7px 4px;font-size:13px;border-radius:9px;border:1px solid rgba(240,232,200,.25);background:rgba(240,232,200,.06);color:inherit}.bdTabs button.on{background:rgba(108,132,52,.8);border-color:rgba(190,220,120,.6)}
+.bdMode{margin:4px 0 8px}.bdList{display:flex;flex-direction:column;gap:5px}
+.bdRow{display:flex;align-items:center;gap:10px;padding:7px 9px;border-radius:10px;background:rgba(240,232,200,.06);border:1px solid transparent}.bdRow.you{background:rgba(224,165,96,.2);border-color:rgba(224,165,96,.6)}
+.bdRank{min-width:34px;text-align:center;font:600 16px Georgia,serif}.bdName{flex:1;min-width:0;position:relative;display:block}.bdName b{display:block;font-size:15px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.bdName small{display:block;opacity:.7;font-size:11.5px;margin:1px 0 3px}.bdName i{display:block;height:4px;border-radius:2px;background:linear-gradient(90deg,#6fbf6a,#e0a560)}
+.bdMile{font:600 15px Georgia,serif;white-space:nowrap}.bdGap{text-align:center;opacity:.5}.bdCount{opacity:.65;text-align:center}
+#cardPrev{width:100%;border-radius:12px;margin:8px 0;display:block}
 </style></head><body>
 <canvas id="view" aria-label="Hiking the Appalachian Trail"></canvas>
 <div id="whiteout"></div>
@@ -172,6 +179,7 @@ body.cine #steer{opacity:0}
 <div id="camp" class="panel hidden"></div>
 <div id="statsBox" class="modal panel hidden"></div>
 <div id="mapBox" class="modal panel hidden"></div>
+<div id="boardBox" class="modal panel hidden"></div>
 <div id="event" class="panel hidden"></div>
 <div id="sheet" class="modal panel hidden"></div>
 <div id="menu" class="modal panel hidden">
@@ -186,6 +194,7 @@ body.cine #steer{opacity:0}
   <div class="opt"><span>Hiking hours per day (estimates)</span><select id="hpd"><option>6</option><option>8</option><option>10</option><option>12</option></select></div>
   <div class="choices">
     <button id="lookBtn">👤 Your hiker: looks and clothes</button>
+    <button id="boardBtn">🏆 Leaderboard</button>
     <button id="journalBtn">📓 Journal and photos</button>
     <button id="planBtn">🗓️ Itinerary planner</button>
     <button id="guideBtn">🗺️ Shelter guide and scouting</button>

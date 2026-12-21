@@ -34,6 +34,8 @@ import { openCreator } from './people/creator.js';
 import B from '../data/blobs.js';
 import { countVisit, ownerChip } from './visits.js';
 import { startStats, track, lookSummary } from './telemetry.js';
+import { startBoard, nudge as boardNudge, post as boardPost, openBoard, fetchBoard, posting as boardPosting } from './board.js';
+import { drawStatsCard } from './card.js';
 import { makeTrailer } from './trailer.js';
 import { presetById } from './presets.js';
 import { PRIVIES, SHELTER_PRIVY } from './privies.js';
@@ -52,7 +54,7 @@ const SHELTERS = D.META.shelters;
 const fresh = () => ({ s: 0, hiked: 0, walkSec: 0, hikerSec: 0, restSec: 0, up: 0, down: 0, nights: 0, meals: 0, visited: [], done: {}, energy: 100, hour: 7.6, day: 1, wet: 0,
   name: '', route: 'nobo', leg: 1, back: false, retraced: 0, start: J.DEFAULT_START.nobo, mpd: 16, gear: null, custom: [], waterCap: 3, gearFx: true, sick: 0, water: 3, food: 8, blisters: 0, moleskin: 0, kits: 2, zeros: 0, met: {}, past: {}, journal: [], logs: {}, look: null, mode: 'challenge', type: 'hiker', cash: 1500, cash0: 1500, fktStop: 0, fkt: null, bw: 0, bw0: 0, bwT: null, bwFood: 0, bonusKcal: 0, bwShown: 0, bwMark: 0, dog: null, dogOut: false, boxes: {}, legsMark: 0,
   pee: 15, poo: 10, gutP: 0, gutB: 0, needT: null, wLast: 3, fLast: 8, needMark: {}, eatDay: 0, eatN: {}, privies: 0, catholes: 0, lnt: 0,
-  buzz: 0, buzzT: null, buzzPeak: 0, hang: 0, stumbleMi: 0, yellow: 0, aqua: 0, skips: [], offMi: 0, falls: 0, noRush: 0, parch: 0, spent: 0, chill: 0, collapses: 0 });
+  buzz: 0, buzzT: null, buzzPeak: 0, hang: 0, stumbleMi: 0, yellow: 0, aqua: 0, skips: [], offMi: 0, falls: 0, noRush: 0, parch: 0, spent: 0, chill: 0, collapses: 0, cid: '' });
 let S = fresh(), started = false, townScene = null, townWalk = null;
 const tcam = { zoom: 1, px: 0, pz: 0 };                       // free camera outside a shop: zoom and pan
 const inTown = () => !!townScene && mode !== 'hike' && !townWalk && !bathSpot;
@@ -465,7 +467,7 @@ function healthTick(hrs) {
 }
 function collapse(kind) {
   collapsing = true; S.collapses = (S.collapses || 0) + 1;
-  track('hospital', { why: kind, mile: Math.round(mile()) });
+  track('hospital', { why: kind, mile: Math.round(mile()) }); setTimeout(boardNudge, 100);
   setWalking(false); setRunning(false); cineK = 0;
   if (roam) { roam = null; document.body.classList.remove('roam'); }
   const thirst = kind === 'thirst', cold = kind === 'cold', m = mile().toFixed(1);
@@ -487,7 +489,7 @@ function collapse(kind) {
 }
 // a fall: airborne, then a tumble down the slope until it flattens out
 function startFall(fx, fz, h0) {
-  track('fall', { mile: Math.round(mile()) });
+  track('fall', { mile: Math.round(mile()) }); setTimeout(boardNudge, 100);
   setWalking(false); setRunning(false); mode = 'fall'; cineK = 0;
   fall = { t: 0, x: roam.x + fx * 0.8, z: roam.z + fz * 0.8, y: h0, vx: fx * 2.4, vz: fz * 2.4, vy: 1.2, yaw: roam.yaw, roll: 0, top: h0, rest: 0, landed: false };
   roam = null; document.body.classList.remove('roam');
@@ -1010,11 +1012,11 @@ function leaveCamp() {
 function finish() {
   if (mode === 'finish') return;
   setWalking(false); mode = 'finish';
-  track('finish', { days: trail.day(), mode: S.mode, type: S.type || 'hiker', route: S.route });
+  track('finish', { days: trail.day(), mode: S.mode, type: S.type || 'hiker', route: S.route }); boardPost(true);
   const where = dir() > 0 ? 'Katahdin' : 'Springer Mountain';
   trail.note(`${S.name || 'I'} reached ${where}. 2,197.9 miles.`);
   const fktBlock = S.type === 'fkt' ? (() => { const h = fktHours(), d = h / 24; return `<p><b>FKT time: ${fmtDH(h)}</b>${S.mode === 'peaceful' ? ' (peaceful mode)' : ''}</p><p>${d < REC_SUP ? 'That beats the supported record of 40d 18h 5m (Tara Dower, 2024).' : d < REC_UNS ? 'The supported record is 40d 18h 5m (Tara Dower, 2024). You beat the unsupported record of 54d 7h 48m (Heather Anderson, 2015).' : 'The records are 40d 18h 5m supported and 54d 7h 48m unsupported.'}</p>`; })() : '';
-  $('statsBox').innerHTML = `<h2>🏔️ ${where}. You made it, ${S.name || 'hiker'}.</h2><p>2,197.9 miles, day ${trail.day()} on the trail.</p>${(S.yellow || 0) > 0.5 ? `<p>Well… ${(S.hiked / D.MI).toFixed(0)} of them on foot. ${S.yellow.toFixed(0)} miles went by ${S.aqua > 0.5 ? 'car and canoe' : 'car'}. The purists at the summit sign politely say nothing. Hike your own hike.</p>` : ''}<img id="finCard" alt="Your finish card" style="min-height:120px"><div class="choices"><button data-card="share">📤 Share my finish card</button><button data-card="save">⬇️ Save the image</button></div>` + fktBlock + statsHTML(S, mile(), cfg.hpd, SHELTERS.length, trail.prog()) + '<div class="choices"><a class="coffee" href="https://buymeacoffee.com/Tonyispht" target="_blank" rel="noopener">☕ Buy me a coffee</a><button data-close>Take in the view</button></div>';
+  $('statsBox').innerHTML = `<h2>🏔️ ${where}. You made it, ${S.name || 'hiker'}.</h2><p>2,197.9 miles, day ${trail.day()} on the trail.</p>${(S.yellow || 0) > 0.5 ? `<p>Well… ${(S.hiked / D.MI).toFixed(0)} of them on foot. ${S.yellow.toFixed(0)} miles went by ${S.aqua > 0.5 ? 'car and canoe' : 'car'}. The purists at the summit sign politely say nothing. Hike your own hike.</p>` : ''}<img id="finCard" alt="Your finish card" style="min-height:120px"><div class="choices"><button data-card="share">📤 Share my finish card</button><button data-card="save">⬇️ Save the image</button><button data-board>🏆 See the leaderboard</button></div>` + fktBlock + statsHTML(S, mile(), cfg.hpd, SHELTERS.length, trail.prog()) + '<div class="choices"><a class="coffee" href="https://buymeacoffee.com/Tonyispht" target="_blank" rel="noopener">☕ Buy me a coffee</a><button data-close>Take in the view</button></div>';
   show('statsBox');
   finishCard(where).then((c) => { finCardCanvas = c; const im = $('finCard'); if (im) im.src = c.toDataURL('image/jpeg', 0.88); }).catch((e) => { const im = $('finCard'); if (im) im.remove(); document.querySelectorAll('[data-card]').forEach((b) => b.remove()); console.warn('finish card', e); });
 }
@@ -1091,9 +1093,58 @@ async function shareCard(how) {
 }
 document.addEventListener('click', (e) => { const b = e.target.closest?.('[data-card]'); if (b) shareCard(b.dataset.card); });
 
+/* ---------- leaderboard + stats card ---------- */
+const tracked = () => {
+  const mi = D.MI, f1 = (v) => Math.round((v || 0) * 10) / 10;
+  return { hiked: f1(S.hiked / mi), up: Math.round((S.up || 0) * 3.28084), down: Math.round((S.down || 0) * 3.28084), nights: S.nights || 0, meals: S.meals || 0, shelters: S.visited.length, falls: S.falls || 0, hospital: S.collapses || 0, drinks: Math.round(S.drinks || 0), noRush: S.noRush || 0, privies: S.privies || 0, catholes: S.catholes || 0, offMi: f1((S.offMi || 0) / mi), yellow: f1(S.yellow), aqua: f1(S.aqua), walkH: f1(S.walkSec / 3600) };
+};
+function boardSnapshot() {
+  if (!started || TEST || TRAILER || !S.name || S.hiked < 30) return null;
+  if (!S.cid) { S.cid = crypto.randomUUID ? crypto.randomUUID() : 'c' + Math.random().toString(36).slice(2) + Date.now().toString(36); save(); }
+  const days = trail.day(), fkt = S.type === 'fkt';
+  return { cid: S.cid, name: S.name, mile: Math.round(trail.prog() * 10) / 10, days, hrs: Math.round((fkt ? fktHours() : days * 24) * 10) / 10, mode: S.mode, route: S.route, type: S.type || 'hiker', finished: mode === 'finish' || trail.prog() >= D.META.total - 0.3, stats: tracked() };
+}
+const boardCtx = { box: null, show, total: D.META.total, me: () => S.cid || '', onCard: () => openStatsCard() };
+function openLeaderboard() { closeAll(); boardCtx.box = $('boardBox'); openBoard(boardCtx); }
+let statCardCanvas = null;
+async function openStatsCard() {
+  closeAll(); const box = $('boardBox'); box.innerHTML = '<h2>📸 Your stats card</h2><p>Drawing your card…</p>'; show('boardBox');
+  let rank = null;
+  if (S.cid && boardPosting()) { try { boardPost(true); await new Promise((r) => setTimeout(r, 900)); const d = await fetchBoard({ me: S.cid, limit: 1 }); if (d.mine) rank = { n: d.mine.rank, of: d.total }; } catch {} }
+  const t = tracked(), p = trail.prog(), fkt = S.type === 'fkt', done = p >= D.META.total - 0.3;
+  let hero = null; try { post.render(scene, camera, farScene, farCam, nightNow); hero = renderer.domElement; } catch {}
+  const heroCopy = hero ? (() => { const c = document.createElement('canvas'); c.width = hero.width; c.height = hero.height; c.getContext('2d').drawImage(hero, 0, 0); return c; })() : null;
+  const route = S.route === 'sobo' ? 'Southbound' : S.route === 'flip' ? 'Flip-flop' : 'Northbound', pet = S.dog ? petWords(S.dog.kind) : null;
+  const n0 = (v) => Math.round(v).toLocaleString();
+  const cells = [
+    [t.hiked.toFixed(1), 'miles walked'], [fkt ? fmtDH(fktHours()) : String(trail.day()), fkt ? 'FKT time' : 'days on trail'], [n0(t.up), 'feet climbed'],
+    [n0(t.down), 'feet descended'], [String(t.nights), 'nights out'], [`${t.shelters}`, 'shelters reached'],
+    [String(t.falls), 'cliff falls · airlifted', t.falls > 0], [String(t.hospital), 'hospital trips', t.hospital > 0], [fmtHours(S.walkSec / 3600).replace(' min', 'm').replace(' h ', 'h '), 'time walking'],
+  ];
+  if (t.drinks) cells.push([String(t.drinks), 'drinks in town']); else cells.push([String(t.meals), 'meals eaten']);
+  if (t.offMi >= 0.1) cells.push([t.offMi.toFixed(1), 'miles off trail']); else cells.push([String(t.noRush), 'No Rush coffees']);
+  cells.push([String(t.privies + t.catholes), 'privies + cat holes']);
+  const extras = [t.yellow > 0.05 ? `${(t.yellow - t.aqua).toFixed(0)} mi yellow-blazed` : '', t.aqua > 0.05 ? `${t.aqua.toFixed(0)} mi canoe` : '', t.drinks && t.noRush ? `${t.noRush} coffees with No Rush` : '', pet ? `hiking with ${DOGS[S.dog.kind].name}` : ''].filter(Boolean);
+  statCardCanvas = drawStatsCard({ hero: heroCopy, name: S.name || 'A hiker', line: `${route} · ${S.mode === 'peaceful' ? 'Peaceful Walk' : 'Real Hike'}${done ? ' · finished!' : ''}`, mile: p, total: D.META.total, stateName: D.stateAt(mile()), badge: done ? '🏔️ Finished the trail' : `Mile ${p.toFixed(1)}`, cells, extras, rank, url: GAME_URL });
+  box.innerHTML = `<h2>📸 Your stats card</h2><img id="cardPrev" alt="Your Appalachian Trail stats card" src="${statCardCanvas.toDataURL('image/jpeg', 0.88)}"><div class="choices"><button data-scard="share">📤 Share my stats card</button><button data-scard="save">⬇️ Save the image</button><button data-board>🏆 Leaderboard</button><button data-close>Close</button></div>`;
+}
+async function shareStatsCard(how) {
+  if (!statCardCanvas) return;
+  const blob = await new Promise((r) => statCardCanvas.toBlob(r, 'image/png')); if (!blob) return;
+  const fname = `${(S.name || 'Hiker').replace(/[^\p{L}\p{N} ._-]/gu, '').trim() || 'Hiker'} AT stats.png`, file = new File([blob], fname, { type: 'image/png' });
+  const text = `Here is how far I got on the Appalachian Trail: mile ${trail.prog().toFixed(0)} of 2,197. Play it free: ${GAME_URL}`;
+  if (how === 'share' && navigator.canShare?.({ files: [file] })) { try { await navigator.share({ files: [file], title: 'My Appalachian Trail stats', text, url: GAME_URL }); return; } catch (e) { if (e.name === 'AbortError') return; } }
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = fname; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+  if (how === 'share') toast('Saved to your downloads', 'this device cannot open the share sheet, so post the image yourself', 5);
+}
+document.addEventListener('click', (e) => {
+  const t = e.target.closest?.('[data-board],[data-scard]'); if (!t) return;
+  if (t.hasAttribute('data-board')) openLeaderboard(); else if (t.dataset.scard) shareStatsCard(t.dataset.scard); else openStatsCard();
+});
+
 /* ---------- interface ---------- */
 const clockText = (h) => { const m = Math.floor(h * 60), H = Math.floor(m / 60) % 24; return `${H % 12 || 12}:${String(m % 60).padStart(2, '0')} ${H < 12 ? 'am' : 'pm'}`; };
-function closeAll() { for (const id of ['menu', 'guide', 'statsBox', 'mapBox', 'sheet', 'dev']) show(id, false); if (mode === 'finish') mode = 'hike'; }
+function closeAll() { for (const id of ['menu', 'guide', 'statsBox', 'mapBox', 'boardBox', 'sheet', 'dev']) show(id, false); if (mode === 'finish') mode = 'hike'; }
 document.addEventListener('click', (e) => { if (e.target.hasAttribute?.('data-close')) closeAll(); });
 $('walk').onclick = () => { audio.start(); setWalking(!walking); };
 $('turn').onclick = () => { audio.start(); turnAround(); };
@@ -1118,7 +1169,7 @@ $('stBack').onclick = () => { if (!roam || mode !== 'hike') return; roam.auto = 
 $('mile').onclick = () => { cfg.mini = !cfg.mini; $('hud').classList.toggle('mini', cfg.mini); drawProfile.dirty = true; save(); };
 const paceLabel = () => { $('pace').textContent = (PACES.find((p) => p[0] === cfg.pace) || PACES[1])[0] + '×'; };
 $('pace').onclick = () => { const i = PACES.findIndex((p) => p[0] === cfg.pace); cfg.pace = PACES[(i + 1) % PACES.length][0]; paceLabel(); toast(PACES.find((p) => p[0] === cfg.pace)[1], 'walking speed', 2); save(); };
-const openStats = () => { $('statsBox').innerHTML = '<h2>Trail stats</h2>' + statsHTML(S, mile(), cfg.hpd, SHELTERS.length, trail.prog()) + '<div class="choices"><button data-close>Close</button></div>'; show('statsBox'); };
+const openStats = () => { $('statsBox').innerHTML = '<h2>Trail stats</h2>' + statsHTML(S, mile(), cfg.hpd, SHELTERS.length, trail.prog()) + '<div class="choices"><button data-board>🏆 Leaderboard</button><button data-scard>📸 Make my stats card</button><button data-close>Close</button></div>'; show('statsBox'); };
 const openMap = () => {
   closeAll();
   const km = (D.META.total * D.MI - S.s) / D.MI, pct = (S.s / D.MI) / D.META.total * 100;
@@ -1137,6 +1188,7 @@ $('time').oninput = (e) => { S.hour = +e.target.value; $('clockLabel').textConte
 $('packBtn').onclick = () => { closeAll(); trail.packSheet(); };
 $('photoBtn').onclick = () => (Gear.canShoot(S) ? trail.snapshot() : toast('No camera in your pack', 'add a phone or camera from 🎒', 4));
 $('journalBtn').onclick = () => { closeAll(); trail.journal(); };
+$('boardBtn').onclick = openLeaderboard;
 $('planBtn').onclick = () => { closeAll(); trail.planner(); };
 $('sound').onclick = () => { audio.start(); $('sound').textContent = audio.toggle() ? '🔊 Sound: on' : '🔇 Sound: off'; };
 function toggleFull() {
@@ -1672,7 +1724,8 @@ function warm() {
 
 const lp = async (pct, msg) => { $('loadBar').style.width = pct + '%'; $('loadMsg').textContent = msg; await new Promise((r) => setTimeout(r, 16)); };   // paint the bar between the heavy steps
 async function boot() {
-  if (!TEST && !TRAILER) { countVisit(); ownerChip(); startStats(() => ({ mile: started ? mile() : 0, mode: started ? S.mode : '', q: cfg.quality })); }
+  if (!TEST && !TRAILER) { countVisit(); ownerChip(); startStats(() => ({ mile: started ? mile() : 0, mode: started ? S.mode : '', q: cfg.quality }));
+    startBoard({ ensureCid: () => { if (!S.cid) { S.cid = (crypto.randomUUID ? crypto.randomUUID() : 'c' + Math.random().toString(36).slice(2) + Date.now().toString(36)); save(); } return S.cid; }, snapshot: boardSnapshot }); }
   await lp(4, 'Reading the trail…');
   await D.loadData(B);
   await lp(22, 'Meeting your fellow hikers…');

@@ -77,7 +77,8 @@ export function openDashboard(ctx) {
   const root = document.createElement('div'); root.id = 'ownerDash';
   root.innerHTML = '<div class="wrap"><header><h1>🥾 Appalachian Trail · owner dashboard</h1><button data-a="chime"></button><button data-a="chip"></button><button data-a="refresh">↻ Refresh</button><button data-a="close" class="x">✕ Close</button></header><div id="odBody"><p class="muted">Loading…</p></div></div>';
   document.body.appendChild(root);
-  let timer = 0, alive = true, last = null;
+  let timer = 0, alive = true, last = null, boardRows = null;
+  const boardHTML = () => !boardRows ? '<p class="muted">Loading…</p>' : boardRows.length ? `<ul class="feed">${boardRows.map((r) => `<li><span><b>${esc(r.name)}</b> · mile ${r.mile.toFixed(0)} · day ${r.days}${r.finished ? ' · finished' : ''}${r.hidden ? ' · hid themselves' : ''}${r.removed ? ' · REMOVED' : ''}</span><span><time>${ago(r.updated_at)}</time> <button data-rm="${esc(r.cid)}" data-undo="${r.removed ? 1 : 0}">${r.removed ? 'Restore' : 'Remove'}</button></span></li>`).join('')}</ul>` : '<p class="muted">Nobody is listed yet.</p>';
   const paintBtns = () => {
     root.querySelector('[data-a=chime]').textContent = ctx.chime.on() ? '🔔 Chime on' : '🔕 Chime off';
     root.querySelector('[data-a=chip]').textContent = ctx.chip.hidden() ? '👁 Show corner counter' : '📸 Hide corner counter';
@@ -85,7 +86,9 @@ export function openDashboard(ctx) {
   const close = () => { alive = false; clearInterval(timer); root.remove(); document.removeEventListener('keydown', onKey); };
   const onKey = (e) => { if (e.key === 'Escape') close(); };
   document.addEventListener('keydown', onKey);
-  root.addEventListener('click', (e) => {
+  root.addEventListener('click', async (e) => {
+    const rm = e.target.closest?.('[data-rm]');
+    if (rm) { rm.disabled = true; try { await fetch(`${API}/api/admin/board/remove`, { method: 'POST', headers: { Authorization: `Bearer ${key}` }, body: JSON.stringify({ cid: rm.dataset.rm, undo: rm.dataset.undo === '1' }) }); } catch {} return load(); }
     const a = e.target.closest('[data-a]')?.dataset.a; if (!a) return;
     if (a === 'close') close();
     else if (a === 'refresh') load();
@@ -164,7 +167,9 @@ export function openDashboard(ctx) {
       </div>
       <h2>Latest activity</h2>
       <div class="card"><ul class="feed">${d.recent.length ? d.recent.map((e) => `<li><span>${describe(e)}</span><time>${ago(e.at)}</time></li>`).join('') : '<li class="muted">Nothing yet. Events show up as people play.</li>'}</ul></div>
-      <p class="muted" style="margin-top:18px">Updated ${new Date(d.now).toLocaleTimeString()}. Refreshes every 10 seconds. Only a salted hash of a random browser ID is stored: no names, IP addresses or locations. Your own plays (with your admin key saved) are not counted.</p>`;
+      <h2>Leaderboard entries</h2>
+      <div class="card" id="odBoard">${boardHTML()}</div>
+      <p class="muted" style="margin-top:18px">Updated ${new Date(d.now).toLocaleTimeString()}. Refreshes every 10 seconds. Play stats keep only a salted hash of a random browser ID. The leaderboard shows trail names publicly; Remove hides any entry. Your own plays (with your admin key saved) are not counted.</p>`;
   };
 
   async function load() {
@@ -173,6 +178,7 @@ export function openDashboard(ctx) {
       const d = await r.json();
       if (!alive) return;
       if (!r.ok) throw new Error(d.error || `HTTP ${r.status}`);
+      try { const br = await fetch(`${API}/api/admin/board`, { headers: { Authorization: `Bearer ${key}` } }); if (br.ok) boardRows = (await br.json()).rows; } catch {}
       last = d; const keep = root.scrollTop; render(d); root.scrollTop = keep;
     } catch (e) {
       if (!alive) return;
