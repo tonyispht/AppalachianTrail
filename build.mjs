@@ -11,3 +11,8 @@ const version = `v${d.getUTCFullYear()}.${z(d.getUTCMonth() + 1)}.${z(d.getUTCDa
 const html = readFileSync('src/page.html', 'utf8').replaceAll('%VERSION%', version).replace('/*BUNDLE*/', () => js);
 writeFileSync('index.html', html);
 console.log('index.html', version, (html.length / 1e6).toFixed(2), 'MB');
+
+// the owner dashboard on its own page (same screen as in the game, without loading the game)
+const dash = await build({ entryPoints: ['src/dashboard-web.js'], bundle: true, minify: !process.env.DEV, format: 'iife', write: false, legalComments: 'none' });
+const dashJs = dash.outputFiles[0].text.replaceAll('</script', '<\\/script');
+writeFileSync('dashboard.html', readFileSync('src/dashboard-page.html', 'utf8').replace('/*BUNDLE*/', () => dashJs));
