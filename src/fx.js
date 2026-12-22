@@ -197,7 +197,7 @@ export function makeFx({ scene, camera, groundH, audio, dotTex }) {
 
     // footprints: one at every step, darker and clearer in mud and snow
     if (S && lastS !== null && Math.abs(S.s - lastS) > 40) { prints.count = 0; pCount = 0; pIdx = 0; lastS = S.s; }
-    if (walking && S && !S.visit?.beast) {                  // measured over the ground, so they follow you off the trail too
+    if (walking && S && !S.visit?.beast && !S.visit?.watch) {                  // measured over the ground, so they follow you off the trail too
       if (lastS === null) lastS = S.s; const px = headPos ? headPos.x : cam.x, pz = headPos ? headPos.z : cam.z, gone = Math.hypot(px - fpx, pz - fpz); if (gone > 4) { fpx = px; fpz = pz; }
       if (gone >= 0.76 && gone <= 4) {
         lastS = S.s; fpx = px; fpz = pz; foot ^= 1;

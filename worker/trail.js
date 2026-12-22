@@ -3,6 +3,7 @@
 //                asked for, nothing is stored, and a MapShare password is passed on and forgotten.
 //  GET  /room    WebSocket: players on the trail see each other, wave, and say short things to whoever is close. Names and words are filtered, talk is
 //                slowed down, and anyone can report a line. Talk is deleted after half an hour unless it was reported.
+//                The owner alone can be an animal, watch a player unseen (z) and put animals in the woods (zoo).
 //  /chat         the owner reads reported lines, and dismisses them or silences the speaker.
 //  /log          the registers at the shelters, signed by players. Filtered, rate limited, reportable; the owner can delete.
 import { DurableObject } from 'cloudflare:workers';
@@ -117,7 +118,7 @@ export class TrailRoom extends DurableObject {
     if (q.length >= 8 || now - (q.at(-1) || 0) < 1500) return no('Catch your breath: wait a moment before the next one.'); if (text === me.lx && now - (q.at(-1) || 0) < 30000) return no('You just said that.');
     const why = badTalk(text); if (why) return no(why);
     q.push(now); me.q = q; me.lx = text; this.keep(ws, me); const id = sql.exec('INSERT INTO said (name, text, who, at) VALUES (?, ?, ?, ?) RETURNING id', me.n, text, me.h, now).one().id, m = { t: 's', id: me.id, m: id, x: text };
-    this.send(ws, m); for (const [w, a] of this.others(ws, me)) if (Math.abs(a.s - me.s) < EAR || (me.g && a.g === me.g)) this.send(w, m); this.tidy(now);
+    this.send(ws, m); for (const [w, a] of this.others(ws, me)) if (Math.abs(a.s - me.s) < EAR || (me.g && a.g === me.g) || (a.z && a.f === me.id)) this.send(w, m); this.tidy(now);
   }
   tell(ws, me, id, now) {                                 // three different people within a day: the speaker can only wave for an hour
     const sql = this.ctx.storage.sql, r = sql.exec('SELECT who FROM said WHERE id = ?', id).toArray()[0]; if (!r || !me.h || r.who === me.h) return; sql.exec('UPDATE said SET flag = flag + 1 WHERE id = ?', id); sql.exec('INSERT OR REPLACE INTO tells VALUES (?, ?, ?)', r.who, me.h, now);
@@ -136,29 +137,43 @@ export class TrailRoom extends DurableObject {
     const [client, server] = Object.values(new WebSocketPair()); this.ctx.acceptWebSocket(server); this.keep(server, { id: crypto.randomUUID().slice(0, 8), ip, h, n: '', s: 0, d: 1, v: 0, st: 0, g: '', r: 0, c: 0, w: 0 }); return new Response(null, { status: 101, webSocket: client });
   }
   // animals (the owner's animal mode) carry no name, are only ever sent to players close by, and only to games new enough to draw them
-  sees(from, to, near) { return !from.b || (near && to.vv >= 2); }
+  // the owner watching somebody (z) is sent to nobody; they get everything the hiker they follow (f) does
+  sees(from, to, near) { return !from.z && (!from.b || (near && to.vv >= 2)); }
   at(ws) { try { return ws.deserializeAttachment(); } catch { return null; } }
   keep(ws, a) { ws.serializeAttachment(a); }
   send(ws, m) { try { ws.send(JSON.stringify(m)); } catch { /* gone */ } }
-  others(ws, me, all) { const r = []; for (const w of this.ctx.getWebSockets()) { if (w === ws) continue; const a = this.at(w); if (!a?.n) continue; const near = Math.abs(a.s - me.s) < NEAR; if ((all || near || (me.g && a.g === me.g)) && (all ? this.sees(a, me, near) : this.sees(me, a, near))) r.push([w, a]); } return r; }
-  pub(a, me) { return a.b ? [a.id, '', Math.round(a.s * 10) / 10, a.d, a.v, a.st, 0, a.b, a.o || 0, a.y || 0] : [a.id, a.n, Math.round(a.s), a.d, a.v, a.st, me.g && a.g === me.g ? 1 : 0]; }
+  others(ws, me, all) { const r = []; for (const w of this.ctx.getWebSockets()) { if (w === ws) continue; const a = this.at(w); if (!a?.n) continue; const near = Math.abs(a.s - me.s) < NEAR; if ((all || near || (me.g && a.g === me.g) || (a.z && a.f === me.id)) && (all ? this.sees(a, me, near) : this.sees(me, a, near))) r.push([w, a]); } return r; }
+  pub(a, me) { return a.b ? [a.id, '', Math.round(a.s * 10) / 10, a.d, a.v, a.st, 0, a.b, a.o || 0, a.y || 0] : [a.id, a.n, Math.round(a.s), a.d, a.v, a.st, me.g && a.g === me.g ? 1 : 0, ...(me.z ? ['', 0, 0, a.hm || 0] : [])]; }
+  // animals the owner put in the woods: kept on the owner's connection, sent like any other animal
+  pets(a) { return (a.l || []).map((q) => [a.pz + q[0], '', q[2], 1, q[5], q[6], 0, q[1], q[3], q[4]]); }
   async webSocketMessage(ws, raw) {
     if (typeof raw !== 'string' || raw.length > 9000) return; const me = this.at(ws); if (!me) return; const now = Date.now();
-    if (now - me.w > 10000) { me.w = now; me.c = 0; } if (++me.c > 30) { if (me.c > 90) ws.close(1008, 'too fast'); else this.keep(ws, me); return; }        // at most 30 messages in 10 s
+    if (now - me.w > 10000) { me.w = now; me.c = 0; } if (++me.c > (me.own ? 70 : 30)) { if (me.c > 90) ws.close(1008, 'too fast'); else this.keep(ws, me); return; }        // at most 30 messages in 10 s
     let m; try { m = JSON.parse(raw); } catch { return; } const num = (v, a, b) => (Number.isFinite(+v) ? Math.min(b, Math.max(a, +v)) : a);
     const code = (g) => (/^[A-Z0-9]{4,8}$/.test(String(g || '')) ? String(g) : '');
     if (m.t === 'hi') {
-      me.vv = Math.round(num(m.v, 1, 9));
+      me.vv = Math.round(num(m.v, 1, 9)); me.hm = Math.round(num(m.q, 0, 3));
+      if (m.z) {                                          // only the owner may watch
+        if (me.n || !(await ownerKey(String(m.k || ''), this.env.OWNER_URL))) { this.send(ws, { t: 'no' }); return; }
+        me.n = '~'; me.z = 1; me.own = 1; me.f = String(m.z).slice(0, 8); me.s = num(m.s, 0, 4e6); me.g = ''; me.r = Date.now(); this.keep(ws, me); this.send(ws, { t: 'w', id: me.id, name: '' }); this.roster(ws, me); return;
+      }
       if (m.b) {                                          // only the owner may be an animal: the key is checked with the showcase worker, never stored
         const kind = /^[a-z]{2,12}$/.test(String(m.b)) ? String(m.b) : '', ok = kind && !me.n && (await ownerKey(String(m.k || ''), this.env.OWNER_URL)); if (!ok) { this.send(ws, { t: 'no' }); return; }
-        me.n = '~'; me.b = kind; me.s = num(m.s, 0, 4e6); me.d = 1; me.g = ''; me.o = num(m.o, -300, 300); me.y = num(m.y, -7, 7); me.r = Date.now(); this.keep(ws, me); this.send(ws, { t: 'w', id: me.id, name: '' }); this.roster(ws, me); for (const [w, a] of this.others(ws, me)) this.send(w, { t: 'p', p: [this.pub(me, a)] }); return;
+        me.n = '~'; me.own = 1; me.b = kind; me.s = num(m.s, 0, 4e6); me.d = 1; me.g = ''; me.o = num(m.o, -300, 300); me.y = num(m.y, -7, 7); me.r = Date.now(); this.keep(ws, me); this.send(ws, { t: 'w', id: me.id, name: '' }); this.roster(ws, me); for (const [w, a] of this.others(ws, me)) this.send(w, { t: 'p', p: [this.pub(me, a)] }); return;
       }
       if (me.b) return; me.n = cleanName(m.name); me.s = num(m.s, 0, 4e6); me.d = +m.d < 0 ? -1 : 1; me.g = code(m.g); me.r = now; const look = JSON.stringify(m.look || {}); if (look.length < 8000) this.ctx.storage.sql.exec('INSERT OR REPLACE INTO looks VALUES (?, ?)', me.id, look);
       this.keep(ws, me); this.send(ws, { t: 'w', id: me.id, name: me.n }); this.roster(ws, me); for (const [w, a] of this.others(ws, me)) this.send(w, { t: 'p', p: [this.pub(me, a)] }); return;
     }
     if (!me.n) return;
+    if (m.t === 'zoo' && Array.isArray(m.l)) {            // the owner's animals: at most 6, checked once per connection
+      if (!me.own) { if (!(await ownerKey(String(m.k || ''), this.env.OWNER_URL))) { this.send(ws, { t: 'nozoo' }); return; } me.own = 1; }
+      me.pz ||= crypto.randomUUID().slice(0, 6) + '-'; const was = (me.l || []).map((q) => q[0]); me.l = m.l.slice(0, 6).filter((q) => Array.isArray(q) && /^[a-z]{2,12}$/.test(String(q[1]))).map((q) => [Math.round(num(q[0], 0, 9999)), String(q[1]), Math.round(num(q[2], 0, 4e6) * 10) / 10, Math.round(num(q[3], -300, 300) * 10) / 10, Math.round(num(q[4], -7, 7) * 100) / 100, Math.round(num(q[5], 0, 40) * 100) / 100, Math.round(num(q[6], 0, 9))]); this.keep(ws, me);
+      const ps = this.pets(me), gone = was.filter((n) => !me.l.some((q) => q[0] === n)); for (const w of this.ctx.getWebSockets()) { if (w === ws) continue; const a = this.at(w); if (!a?.n || !(a.vv >= 2)) continue; const p = ps.filter((q) => Math.abs(q[2] - a.s) < NEAR); if (p.length) this.send(w, { t: 'p', p }); for (const n of gone) this.send(w, { t: 'x', id: me.pz + n }); } return;
+    }
+    if (m.t === 'za') { const q = (me.l || []).find((x) => x[0] === +m.n); this.keep(ws, me); if (q) for (const w of this.ctx.getWebSockets()) { const a = w !== ws && this.at(w); if (a?.n && a.vv >= 2 && Math.abs(a.s - q[2]) < NEAR) this.send(w, { t: 'a', id: me.pz + q[0], k: Math.round(num(m.k, 0, 9)) }); } return; }
+    if (me.z && m.t !== 'p' && m.t !== 'need') return;      // watching is silent: no talk, waves or groups
     if (m.t === 'p') {
-      me.s = num(m.s, 0, 4e6); me.d = +m.d < 0 ? -1 : 1; me.v = Math.round(num(m.v, 0, 40) * 100) / 100; me.st = Math.round(num(m.st, 0, 9)); if (me.b) { me.o = Math.round(num(m.o, -300, 300) * 10) / 10; me.y = Math.round(num(m.y, -7, 7) * 100) / 100; } const due = now - me.r > 20000; if (due) me.r = now; this.keep(ws, me);
+      me.s = num(m.s, 0, 4e6); me.d = +m.d < 0 ? -1 : 1; me.v = Math.round(num(m.v, 0, 40) * 100) / 100; me.st = Math.round(num(m.st, 0, 9)); if (m.q) me.hm = Math.round(num(m.q, 0, 3)); if (me.z && m.f && String(m.f) !== me.f) { me.f = String(m.f).slice(0, 8); me.r = 0; } if (me.b) { me.o = Math.round(num(m.o, -300, 300) * 10) / 10; me.y = Math.round(num(m.y, -7, 7) * 100) / 100; } const due = now - me.r > 20000; if (due) me.r = now; this.keep(ws, me);
       for (const [w, a] of this.others(ws, me)) this.send(w, { t: 'p', p: [this.pub(me, a)] }); if (due) this.roster(ws, me); return;
     }
     if (me.b) { if (m.t === 'a') { const k = Math.round(num(m.k, 0, 9)); for (const [w] of this.others(ws, me)) this.send(w, { t: 'a', id: me.id, k }); this.keep(ws, me); } else if (m.t !== 'need') return; }      // an animal has no looks, groups or waves
@@ -168,8 +183,8 @@ export class TrailRoom extends DurableObject {
     if (m.t === 'need' && typeof m.id === 'string') { const r = this.ctx.storage.sql.exec('SELECT look FROM looks WHERE id = ?', m.id.slice(0, 8)).toArray()[0]; if (r) this.send(ws, { t: 'l', id: m.id.slice(0, 8), look: JSON.parse(r.look) }); return; }
     if (m.t === 'e') { const k = Math.round(num(m.k, 0, 11)); for (const [w] of this.others(ws, me)) this.send(w, { t: 'e', id: me.id, k }); this.keep(ws, me); }
   }
-  roster(ws, me) { const r = this.others(ws, me, true); this.send(ws, { t: 'r', p: r.map(([, a]) => this.pub(a, me)) }); }
-  bye(ws) { const me = this.at(ws); if (!me) return; this.ctx.storage.sql.exec('DELETE FROM looks WHERE id = ?', me.id); if (me.n) for (const w of this.ctx.getWebSockets()) if (w !== ws) this.send(w, { t: 'x', id: me.id }); }
+  roster(ws, me) { const r = this.others(ws, me, true); this.send(ws, { t: 'r', p: [...r.map(([, a]) => this.pub(a, me)), ...(me.vv >= 2 ? this.ctx.getWebSockets().filter((w) => w !== ws).flatMap((w) => { const a = this.at(w); return a?.l?.length ? this.pets(a).filter((q) => Math.abs(q[2] - me.s) < NEAR) : []; }) : [])] }); }
+  bye(ws) { const me = this.at(ws); if (!me) return; this.ctx.storage.sql.exec('DELETE FROM looks WHERE id = ?', me.id); if (me.n) for (const w of this.ctx.getWebSockets()) if (w !== ws) { if (!me.z) this.send(w, { t: 'x', id: me.id }); for (const q of me.l || []) this.send(w, { t: 'x', id: me.pz + q[0] }); } }
   webSocketClose(ws, code) { this.bye(ws); try { ws.close(code === 1005 || code === 1006 ? 1000 : code, 'bye'); } catch { /* already closed */ } }
   webSocketError(ws) { this.bye(ws); }
 }
