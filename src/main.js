@@ -1700,21 +1700,21 @@ function step(dt) {
     if (f) { camera.position.set(c.x, c.y + 1.65, c.z); camera.lookAt(c.x + sy * 12, c.y + 1.5 + pitchOff * 8, c.z + cy * 12); }
     else {
       const dd = cfg.camDist > 1.4 ? Math.max(3, cfg.camDist * 1.2) : 4.6, ex = c.x - sy * dd, ez = c.z - cy * dd;
-      camera.position.set(ex, Math.max(groundH(ex, ez) + 0.7, c.y + 2.1 + pitchOff * 4 + Math.abs(yawOff) * 0.3), ez); camera.lookAt(c.x, c.y + 1.3, c.z);
+      camera.position.set(ex, Math.max(groundH(ex, ez) + 0.7, c.y + 2.1 - pitchOff * 4 + Math.abs(yawOff) * 0.3), ez); camera.lookAt(c.x, c.y + 1.3 + Math.max(0, pitchOff) * 2.5, c.z);
     }
   } else if (bathSpot) {                                   // off behind a tree or at the privy: a polite view from behind and to the side
     const b = bathSpot, ya = b.yaw + 0.7 + yawOff, dd = b.hide ? 4.2 : 3.4, ex = b.x - Math.sin(ya) * dd, ez = b.z - Math.cos(ya) * dd;
-    camera.position.set(ex, Math.max(groundH(ex, ez) + 0.8, b.y + 1.9 + pitchOff * 3), ez); camera.lookAt(b.x, b.y + (b.squat ? 0.7 : 1.1), b.z);
+    camera.position.set(ex, Math.max(groundH(ex, ez) + 0.8, b.y + 1.9 - pitchOff * 3), ez); camera.lookAt(b.x, b.y + (b.squat ? 0.7 : 1.1) + Math.max(0, pitchOff) * 2.5, b.z);
   } else if (townScene && mode !== 'hike') {                 // standing outside a shop: the depot/storefront camera
     const V = townScene.view, f = cfg.view === 'first';
     // drag to look around: orbit the shopfront in third person, turn your head in first
-    const a0 = f ? V.at1 : V.at3, e0 = f ? V.eye1 : V.eye3, zm = f ? 1 : tcam.zoom, ox = (e0.x - a0.x) * zm, oz = (e0.z - a0.z) * zm, cs = Math.cos(yawOff), sn = Math.sin(yawOff);
+    const a0 = f ? V.at1 : V.at3, e0 = f ? V.eye1 : V.eye3, zm = f ? 1 : tcam.zoom, ox = (e0.x - a0.x) * zm, oz = (e0.z - a0.z) * zm, cs = Math.cos(yawOff), sn = -Math.sin(yawOff);           // the same way round as on the trail
     // pan slides the whole view over the ground; zoom scales the orbit distance (third person)
     const gx = a0.x + tcam.px, gz = a0.z + tcam.pz, dy = (tcam.px || tcam.pz) ? groundH(gx, gz) - groundH(a0.x, a0.z) : 0;
     const a = { x: gx, y: a0.y + dy, z: gz }, e = { x: e0.x + tcam.px, y: a0.y + dy + (e0.y - a0.y) * zm, z: e0.z + tcam.pz };
     tcam.at = new THREE.Vector3(a.x, a.y, a.z);
     if (f) { const lx = -ox, lz = -oz; camera.position.set(e.x, Math.max(e.y, groundH(e.x, e.z) + 0.6), e.z); camera.lookAt(e.x + lx * cs - lz * sn, camera.position.y + (a.y - e.y) + pitchOff * 6, e.z + lx * sn + lz * cs); }
-    else { const cx = a.x + ox * cs - oz * sn, cz = a.z + ox * sn + oz * cs; camera.position.set(cx, Math.max(groundH(cx, cz) + 0.6, e.y + pitchOff * 5 * zm), cz); camera.lookAt(a.x, a.y, a.z); }
+    else { const cx = a.x + ox * cs - oz * sn, cz = a.z + ox * sn + oz * cs; camera.position.set(cx, Math.max(groundH(cx, cz) + 0.6, e.y - pitchOff * 5 * zm), cz); camera.lookAt(a.x, a.y + Math.max(0, pitchOff) * 4 * zm, a.z); }
   }
   // cinematic shots: only in third person while walking and after the camera has been left alone for a while
   const cineWant = !!cfg.cine && third && mode === 'hike' && walking && !!player && t - lastInput > 14 && !drag && !roam && !fall;
