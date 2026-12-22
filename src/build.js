@@ -116,9 +116,9 @@ export class Kit {
 }
 
 /* ---------- photo materials and props ---------- */
-let bin = null; const PHOTO = {};
+let bin = null; const PHOTO = {}; export const photo = (n) => PHOTO[n] || null;
 export async function loadTown(quality) {
-  const hi = quality === 'high' || quality === 'ultra', s = hi ? 1024 : 512, names = ['tbrick', 'tstone', 'tside', 'tboard', 'troof', 'trib', 'tconc', 'twood', 'props'];
+  const hi = quality === 'high' || quality === 'ultra', s = hi ? 1024 : 512, names = ['tbrick', 'tstone', 'tside', 'tboard', 'troof', 'trib', 'tconc', 'twood', 'tpebble', 'props'];
   const get = async (n) => { const im = new Image(); im.src = BASE + 'assets/gen/' + n + '.webp'; await im.decode(); return im; };
   await Promise.all([fetch(BASE + 'assets/gen/props.bin').then((r) => (r.ok ? r.arrayBuffer() : null)).then((b) => { bin = b; }), ...names.map(async (n) => {
     const z = n === 'props' ? s * 2 : s; try { const [c, m] = await Promise.all([get(`${n}-${z}-c`), get(`${n}-${z}-n`)]); PHOTO[n] = [c, m].map((im, i) => { const t = new THREE.Texture(im); if (!i) t.colorSpace = THREE.SRGBColorSpace; if (n !== 'props') t.wrapS = t.wrapT = THREE.RepeatWrapping; else t.flipY = false; t.anisotropy = hi ? 8 : 4; t.needsUpdate = true; return t; }); } catch { /* the painted set stays */ }

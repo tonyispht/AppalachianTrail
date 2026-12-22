@@ -1,11 +1,11 @@
 // Real lakes and ponds from OpenStreetMap, drawn as water sheets so they show up from vistas and from the road.
 import * as THREE from 'three';
-import { atmo } from './sky.js';
+import { lakeMaterial } from './fontana.js';
 import { lakesAt } from './osm.js';
 export function makeLakes({ scene, D, groundH }) {
   const group = new THREE.Group(); scene.add(group);
   let at = -1e9, token = 0, lastFrame = -1;
-  const mat = atmo(new THREE.MeshStandardMaterial({ color: 0x3d6f86, roughness: 0.12, metalness: 0.35, transparent: true, opacity: 0.88, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }), 'lake');
+  const mat = lakeMaterial(0.9);
   function clear() { for (const m of [...group.children]) { group.remove(m); m.geometry.dispose(); } }
   function draw(list) {
     clear(); const F = D.frame;

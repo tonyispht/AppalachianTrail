@@ -29,8 +29,9 @@ export function finder(q) {
 
 /* ---------- the lakes: water on both sides of the dam, seen from the crest, the shelter and the climb to Shuckstack ---------- */
 const WATER_VERT = 'varying vec3 vW; void main(){ vec4 w = modelMatrix*vec4(position,1.0); vW = w.xyz; gl_Position = projectionMatrix*viewMatrix*w; }';
+export const lakeMaterial = (deep = 1) => new THREE.ShaderMaterial({ uniforms: { ...ATM, uBox: { value: new THREE.Vector4() }, uClip: { value: 0 }, uDeep: { value: deep } }, vertexShader: WATER_VERT, fragmentShader: WATER_FRAG, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 });
 const WATER_FRAG = `${SKY_GLSL}
-varying vec3 vW; uniform vec4 uBox; uniform float uClip, uDeep;
+varying vec3 vW; uniform vec3 uLitDir; uniform vec4 uBox; uniform float uClip, uDeep;
 float wv(vec2 p){ return cs_n(p*0.9 + vec2(uTime*0.55,uTime*0.2))*0.5 + cs_n(p*2.3 - vec2(uTime*0.5,-uTime*0.7))*0.3 + cs_n(p*5.1 + vec2(-uTime*0.9,uTime*0.8))*0.2; }
 void main(){
   if (uClip > 0.5 && (vW.x < uBox.x || vW.x > uBox.z || vW.z < uBox.y || vW.z > uBox.w)) discard;
@@ -49,6 +50,7 @@ void main(){
   vec3 col = mix(body, refl, clamp(F*0.92, 0.0, 0.85));
   float s = max(dot(R, uSunDir), 0.0);
   col += uSunCol*(pow(s, 420.0)*7.0 + pow(s, 40.0)*0.22)*(1.0-uNight)*(1.0-uRain);
+  float mo = max(dot(R, normalize(uLitDir)), 0.0); col += vec3(0.75,0.82,1.0)*(pow(mo, 260.0)*1.6 + pow(mo, 30.0)*0.05)*uNight;      // moon on the water
   col += vec3(0.5,0.56,0.6)*smoothstep(0.74,0.82,a)*uWind*0.18*k*day;     // the odd cat's-paw
   gl_FragColor = vec4(atmosphere(col, vW, cameraPosition), 1.0);
 }`;

@@ -27,6 +27,8 @@ def boards(o):
         for ww, x in w: r.append(cv2.resize(im[:, x + 9:x + ww - 9], (256, 1024), interpolation=cv2.INTER_AREA))
     return r
 c = [neutral(x, 150, 0.7, 1.0) for x in boards('c')]; out('twood', np.hstack(c), np.hstack(boards('n')))
+# the creek bed: river pebbles, a little darker because they are wet
+out('tpebble', (rd('t/ganges_river_pebbles-c.jpg') * 0.8).astype(np.uint8), rd('t/ganges_river_pebbles-n.jpg'))
 # props
 A = json.load(open(f'{OUT}/../../data/props.json')); G = A['grid']; S = 2048; q = S // G; C = np.zeros((S, S, 3), np.uint8); N = np.full((S, S, 3), (255, 128, 128), np.uint8)
 for i, (m, col, nor) in enumerate(A['tex']):
