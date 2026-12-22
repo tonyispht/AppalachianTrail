@@ -170,6 +170,7 @@ body.cine #steer{opacity:0}
 #beastBar{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(max(8px,env(safe-area-inset-bottom)) + 150px);z-index:5;display:flex;flex-wrap:wrap;justify-content:center;gap:7px;width:min(218px,46vw)}#beastBar.hidden{display:none}#beastBar button{width:48px;height:48px;padding:0;border-radius:50%;font-size:20px;background:rgba(14,18,16,.55);border:1px solid rgba(255,255,255,.35)}#beastBar .big{background:rgba(150,84,24,.9);border-color:#ffd27a}#beastBar .on{background:rgba(108,132,52,.95)}.zoo{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin:6px 0 10px}.zoo button{min-height:44px;font-size:13.5px;padding:6px 8px}.zoo button.on{background:#6c8434}.modal#beastBox{width:min(520px,95vw)}
 @media (orientation:landscape) and (max-height:520px){#beastBar{bottom:calc(max(6px,env(safe-area-inset-bottom)) + 48px);width:auto;flex-wrap:nowrap}#beastBar button{width:42px;height:42px}}
 body.cine #beastBar{opacity:0}
+body:has(#beastBox:not(.hidden)) :is(#beastBar,#visitBar){display:none}
 body.cine #waveBar,body.town #waveBar{opacity:0;pointer-events:none}
 #tour{position:fixed;inset:0;z-index:15;pointer-events:none}
 #tour .sh{position:fixed;background:rgba(4,8,5,.62);pointer-events:auto}#tour.asking .sh,#tour.asking .ring{display:none!important}
