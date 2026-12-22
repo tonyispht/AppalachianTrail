@@ -81,6 +81,7 @@ export function makeCreeks({ scene, D, groundH, world, getS, getDir, points, fal
     const minX = Math.min(...cx) - 6, maxX = Math.max(...cx) + 6, minZ = Math.min(...cz) - 6, maxZ = Math.max(...cz) + 6;
     const pad = {
       x: P0.x, z: P0.z, r: 0, d: 9,
+      avoid(x, z, m) { pad.d = 9; pad.shape(x, z, 0, true); return pad.d < 1.25 + m / baseW; },                                       // nothing grows in the water
       under(x, z, h) { pad.d = 9; const q = pad.shape(x, z, h, true); return q - 0.75 * (1 - smooth(0.95, 1.3, pad.d)); },         // the terrain mesh stays well below the bed that is drawn over it
       shape(x, z, h, raw) {
         if (x < minX || x > maxX || z < minZ || z > maxZ) return h;

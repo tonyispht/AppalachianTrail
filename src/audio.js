@@ -1,10 +1,11 @@
-// All sound is synthesised: wind, birds, crickets, footsteps, campfire.
+// Sound: recorded nature from sounds.js, with synthesised stand-ins until a recording has loaded (and for the festival, helicopter and effects).
+import { makeSounds } from './sounds.js';
 export function makeAudio() {
-  let ctx, master, wind, windF, noise, rainG, waterG, waterF, birdT = 1, cricketT = 0, fireT = 0, on = true;
+  let ctx, master, wind, windF, noise, rainG, waterG, waterF, birdT = 1, cricketT = 0, fireT = 0, on = true, snd = null;
   function start() {
     if (ctx) { ctx.resume(); return; }
     const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return;
-    ctx = new AC(); master = ctx.createGain(); master.gain.value = on ? 0.7 : 0; master.connect(ctx.destination);
+    ctx = new AC(); master = ctx.createGain(); master.gain.value = on ? 0.7 : 0; master.connect(ctx.destination); try { snd = makeSounds(ctx, master); } catch { snd = null; }
     noise = ctx.createBuffer(1, ctx.sampleRate * 3, ctx.sampleRate);
     const d = noise.getChannelData(0); let b = 0;
     for (let i = 0; i < d.length; i++) { b = b * 0.96 + (Math.random() * 2 - 1) * 0.04; d[i] = b * 4; }
@@ -36,11 +37,11 @@ export function makeAudio() {
     s.connect(f).connect(g).connect(master); s.start(t, Math.random() * 2, dur + 0.02);
   }
   return {
-    start,
+    start, get snd() { return snd; },
     toggle() { on = !on; if (master) master.gain.value = on ? 0.7 : 0; return on; },
     get on() { return on; },
     thunder(delay = 0) {                                       // a low roll that fades away
-      if (!ctx) return;
+      if (!ctx || snd?.thunder(delay)) return;
       const t = ctx.currentTime + delay, s = ctx.createBufferSource(), f = ctx.createBiquadFilter(), g = ctx.createGain();
       s.buffer = noise; s.playbackRate.value = 0.5; f.type = 'lowpass'; f.frequency.setValueAtTime(420, t); f.frequency.exponentialRampToValueAtTime(70, t + 3.2);
       g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(0.95, t + 0.25); g.gain.setTargetAtTime(0.0001, t + 0.5, 0.9);
@@ -78,13 +79,15 @@ export function makeAudio() {
     thud(v = 1) { if (ctx) { burst(140, 0.7, 0.35, 0.8 * v); tone(90, 40, 0.3, 0.35 * v, 'sine'); } },
     fall() { if (ctx) { burst(900, 0.5, 0.25, 0.4); burst(400, 0.6, 0.4, 0.5); } },
     drip() { if (ctx) tone(1500 + Math.random() * 1400, 700, 0.07, 0.03 + Math.random() * 0.03, 'sine', 0, Math.random() * 1.2 - 0.6); },
-    step(rocky, wet = 0) { if (!ctx) return; if (wet > 0.35 && Math.random() < wet * 0.8) burst(2600 + Math.random() * 2400, 0.6, 0.18, 0.22 * wet); burst(rocky ? 1700 + Math.random() * 900 : 650 + Math.random() * 500, 0.8, rocky ? 0.09 : 0.14, rocky ? 0.3 : 0.45); },
-    tick(dt, { night, open, fire, t, rain = 0, gustA = 0.5, windA = 0.3, water = 0, fall = 0 }) {
-      if (!ctx) return;
-      rainG.gain.value = rain * 0.42;
-      waterG.gain.value += (water * 0.5 - waterG.gain.value) * Math.min(1, dt * 2); waterF.frequency.value = 1100 + fall * 1500;
+    step(rocky, wet = 0, snow = 0, run = false) { if (!ctx) return; if (wet > 0.35 && Math.random() < wet * 0.8) burst(2600 + Math.random() * 2400, 0.6, 0.18, 0.22 * wet); if (snd?.step(snow > 0.35 ? 'snow' : rocky ? 'gravel' : 'leaf', run)) return; burst(rocky ? 1700 + Math.random() * 900 : 650 + Math.random() * 500, 0.8, rocky ? 0.09 : 0.14, rocky ? 0.3 : 0.45); },
+    tick(dt, { night, open, fire, t, rain = 0, gustA = 0.5, windA = 0.3, water = 0, fall = 0, env = null }) {
+      if (!ctx) return; if (on && snd && env) snd.tick(dt, { night, open, fire, rain, gust: gustA, wind: windA, water: Math.min(1, water), fall, ...env });
+      const has = (n) => !!snd?.has(n), real = has('chickadee') || has('barredowl') || has('woodthrush') || has('crickets');
+      rainG.gain.value = has('rain') ? 0 : rain * 0.42;
+      waterG.gain.value += ((has('creek') || has('falls') ? 0 : water * 0.5) - waterG.gain.value) * Math.min(1, dt * 2); waterF.frequency.value = 1100 + fall * 1500;
       const gust = gustA;
-      wind.gain.value = 0.05 + open * 0.28 + gust * 0.1 + windA * 0.1; windF.frequency.value = 320 + open * 500 + gust * 300 + windA * 150;
+      wind.gain.value = (0.05 + open * 0.28 + gust * 0.1 + windA * 0.1) * (has('windleaf') || has('windpine') || has('windopen') ? 0.12 : 1); windF.frequency.value = 320 + open * 500 + gust * 300 + windA * 150;
+      if (real) { if (!has('fire')) { fireT -= dt; if (fire && fireT <= 0) { fireT = 0.04 + Math.random() * 0.18; burst(1200 + Math.random() * 3000, 3, 0.05, Math.random() * 0.35); } } return; }
       birdT -= dt;
       if (night < 0.3 && birdT <= 0 && rain < 0.2) {
         birdT = 0.8 + Math.random() * 4;

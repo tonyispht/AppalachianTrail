@@ -1,0 +1,179 @@
+{
+ "license": "CC0 1.0, all from freesound.org",
+ "sounds": {
+  "woodthrush": {
+   "id": 156665,
+   "by": "kvgarlic",
+   "title": "WoodThrushDuskMay2012.wav",
+   "url": "https://freesound.org/people/kvgarlic/sounds/156665/"
+  },
+  "hermit": {
+   "id": 702167,
+   "by": "badbear904",
+   "title": "hermit_thrush (2).wav",
+   "url": "https://freesound.org/people/badbear904/sounds/702167/"
+  },
+  "barredowl": {
+   "id": 486390,
+   "by": "danielmcadams",
+   "title": "Barred Owl Calling",
+   "url": "https://freesound.org/people/danielmcadams/sounds/486390/"
+  },
+  "whippoorwill": {
+   "id": 572768,
+   "by": "mycompasstv",
+   "title": "whip-poor-wills at night",
+   "url": "https://freesound.org/people/mycompasstv/sounds/572768/"
+  },
+  "chickadee": {
+   "id": 616954,
+   "by": "TRP",
+   "title": "210411 Black-capped Chickadee, main and high ptiched calls, urban residential, para, TORONTO 2pm.wav",
+   "url": "https://freesound.org/people/TRP/sounds/616954/"
+  },
+  "whitethroat": {
+   "id": 683955,
+   "by": "itinerantmonk108",
+   "title": "white-throated sparrow",
+   "url": "https://freesound.org/people/itinerantmonk108/sounds/683955/"
+  },
+  "raven": {
+   "id": 275466,
+   "by": "adharca",
+   "title": "raven call.ogg",
+   "url": "https://freesound.org/people/adharca/sounds/275466/"
+  },
+  "bluejay": {
+   "id": 57907,
+   "by": "cognito%20perceptu",
+   "title": "blue jays.wav",
+   "url": "https://freesound.org/people/cognito%20perceptu/sounds/57907/"
+  },
+  "crow": {
+   "id": 515290,
+   "by": "Breviceps",
+   "title": "Crows and other birds",
+   "url": "https://freesound.org/people/Breviceps/sounds/515290/"
+  },
+  "dove": {
+   "id": 456930,
+   "by": "nathankwright",
+   "title": "mourning_dove _2017-06-06.wav",
+   "url": "https://freesound.org/people/nathankwright/sounds/456930/"
+  },
+  "pileated": {
+   "id": 223451,
+   "by": "kvgarlic",
+   "title": "PileatedWoodPeckerLakeMboroMarch8th2014.wav",
+   "url": "https://freesound.org/people/kvgarlic/sounds/223451/"
+  },
+  "loon": {
+   "id": 278857,
+   "by": "hypnogurl71",
+   "title": "loons.mp3",
+   "url": "https://freesound.org/people/hypnogurl71/sounds/278857/"
+  },
+  "peepers": {
+   "id": 149493,
+   "by": "kvgarlic",
+   "title": "SpringPeepersMarch2012.wav",
+   "url": "https://freesound.org/people/kvgarlic/sounds/149493/"
+  },
+  "katydid": {
+   "id": 475261,
+   "by": "JPBILLINGSLEYJR",
+   "title": "Katydid1.mp3",
+   "url": "https://freesound.org/people/JPBILLINGSLEYJR/sounds/475261/"
+  },
+  "crickets": {
+   "id": 750874,
+   "by": "LukaCafuka",
+   "title": "Crickets at night in a forest",
+   "url": "https://freesound.org/people/LukaCafuka/sounds/750874/"
+  },
+  "summerwoods": {
+   "id": 884917,
+   "by": "treytatum3",
+   "title": "AMBFost-Summer_morning along the edge of the woods, birds, crickets, cicadas, 915am late-July, Daniel Drake Park_QCF_Cincinnati, Ohio_Sony PCM D100",
+   "url": "https://freesound.org/people/treytatum3/sounds/884917/"
+  },
+  "phoebe": {
+   "id": 184466,
+   "by": "kvgarlic",
+   "title": "EasternPhoebeCreeksideApril10th2013LakeMurphysboro.mp3",
+   "url": "https://freesound.org/people/kvgarlic/sounds/184466/"
+  },
+  "wrenmix": {
+   "id": 732190,
+   "by": "TheKingOfGeeks360",
+   "title": "Songbirds - Various Birds in the Morning; Carolina Wren, Cardinal, Wood Thrush",
+   "url": "https://freesound.org/people/TheKingOfGeeks360/sounds/732190/"
+  },
+  "creek": {
+   "id": 637960,
+   "by": "kyles",
+   "title": "water river stream creek close soft good detail.flac",
+   "url": "https://freesound.org/people/kyles/sounds/637960/"
+  },
+  "falls": {
+   "id": 577820,
+   "by": "Garuda1982",
+   "title": "small waterfall in the forest sound effect",
+   "url": "https://freesound.org/people/Garuda1982/sounds/577820/"
+  },
+  "fire": {
+   "id": 637523,
+   "by": "kyles",
+   "title": "fire small campfire crackling short +air tone.flac",
+   "url": "https://freesound.org/people/kyles/sounds/637523/"
+  },
+  "rain": {
+   "id": 536843,
+   "by": "Garuda1982",
+   "title": "rain in the forest atmo field recording",
+   "url": "https://freesound.org/people/Garuda1982/sounds/536843/"
+  },
+  "windpine": {
+   "id": 843927,
+   "by": "nicotep",
+   "title": "GAVDOS_Dry_Wind_Pine_Trees_DPA4060",
+   "url": "https://freesound.org/people/nicotep/sounds/843927/"
+  },
+  "windopen": {
+   "id": 527281,
+   "by": "dlgebert",
+   "title": "Monologue Wind.wav",
+   "url": "https://freesound.org/people/dlgebert/sounds/527281/"
+  },
+  "thunder": {
+   "id": 486557,
+   "by": "xUMR",
+   "title": "thunder.rumble.ogg",
+   "url": "https://freesound.org/people/xUMR/sounds/486557/"
+  },
+  "thunder2": {
+   "id": 581125,
+   "by": "Fission9",
+   "title": "Distant Thunder 4",
+   "url": "https://freesound.org/people/Fission9/sounds/581125/"
+  },
+  "stepleaf": {
+   "id": 218305,
+   "by": "SpliceSound",
+   "title": "01-20 Footsteps, sneakers on dry leaves.wav",
+   "url": "https://freesound.org/people/SpliceSound/sounds/218305/"
+  },
+  "stepgravel": {
+   "id": 556002,
+   "by": "Nox_Sound",
+   "title": "Footsteps_Mountain_Boots_Gravel_Mono.wav",
+   "url": "https://freesound.org/people/Nox_Sound/sounds/556002/"
+  },
+  "stepsnow": {
+   "id": 613849,
+   "by": "Nox_Sound",
+   "title": "Footsteps_Mountain_Boots_Snow_Walk_Mono.wav",
+   "url": "https://freesound.org/people/Nox_Sound/sounds/613849/"
+  }
+ }
+}

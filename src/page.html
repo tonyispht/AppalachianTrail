@@ -1,6 +1,8 @@
 <!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8">
 <title>Appalachian Trail: A Thru-Hike</title>
+<link rel="manifest" href="manifest.webmanifest"><link rel="icon" type="image/png" href="%ICONS%icon-192.png"><link rel="apple-touch-icon" href="%ICONS%icon-192.png">
+<meta name="theme-color" content="#14201a"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"><meta name="apple-mobile-web-app-title" content="A.T. Hike">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <style>
 html,body{margin:0;height:100%;overflow:hidden;background:#14201a;font:14px/1.35 system-ui,sans-serif;color:#f3efe2;user-select:none;-webkit-user-select:none}
@@ -189,6 +191,7 @@ body.cine #waveBar,body.town #waveBar{opacity:0;pointer-events:none}
 <div id="mapBox" class="modal panel hidden"></div>
 <div id="boardBox" class="modal panel hidden"></div>
 <div id="hikersBox" class="modal panel hidden"></div>
+<div id="offBox" class="modal panel hidden"></div>
 <div id="visitBar" class="hidden"></div>
 <div id="waveBar" class="hidden"></div>
 <div id="event" class="panel hidden"></div>
@@ -212,6 +215,7 @@ body.cine #waveBar,body.town #waveBar{opacity:0;pointer-events:none}
     <button id="planBtn">🗓️ Itinerary planner</button>
     <button id="guideBtn">🗺️ Shelter guide and scouting</button>
     <button id="sound">🔊 Sound: on</button>
+    <button id="offBtn">📲 Install and play offline</button>
     <button id="full">⛶ Full screen</button>
     <button id="restart">↺ Start a new thru-hike</button>
     <a class="coffee" href="https://buymeacoffee.com/Tonyispht" target="_blank" rel="noopener">☕ Buy me a coffee</a>

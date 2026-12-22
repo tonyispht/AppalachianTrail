@@ -1,6 +1,6 @@
 // Every texture is painted on a canvas at start-up: no image files.
 import * as THREE from 'three';
-import { rng, BASE } from './util.js';
+import { rng, file } from './util.js';
 import PHOTO from '../data/photo.js';
 
 function canvas(w, h) {
@@ -95,7 +95,7 @@ export async function loadAmbient(quality, progress) {
     const img = new Image(); let done = false;
     const end = (v) => { if (!done) { done = true; res(v); } };
     img.onload = () => end(img); img.onerror = () => end(null); setTimeout(() => end(null), 20000);
-    img.src = BASE + 'assets/tex/' + name + '.jpg';
+    img.src = file('assets/tex/' + name + '.jpg');
   });
   const keys = Object.keys(AMB); let n = 0;
   const tick = () => { n++; if (progress) progress(n / (keys.length + 1)); };
@@ -119,7 +119,7 @@ export async function loadAmbient(quality, progress) {
 const GEN = { spray: 'oak maple beech birch rhodo laurel pinklaurel azalea bush needle pine grass meadow drygrass', scan: 'sfern sevfern sweed snettle srock smoss swood', tile: 'floor floor2 tread mosst bed' };
 export async function loadGenerated(quality, progress) {
   const size = quality === 'high' || quality === 'ultra' ? 1024 : 512, aniso = quality === 'ultra' ? 16 : quality === 'high' ? 8 : 4, out = {};
-  const get = async (name, n = 0) => { const img = new Image(); img.src = BASE + 'assets/gen/' + name + '.webp'; try { await img.decode(); return img; } catch (e) { if (n > 2) throw new Error('Could not load ' + name + '. Check your connection and reload.'); await new Promise((r) => setTimeout(r, 600 * (n + 1))); return get(name, n + 1); } };
+  const get = async (name, n = 0) => { const img = new Image(); img.src = file('assets/gen/' + name + '.webp'); try { await img.decode(); return img; } catch (e) { if (n > 2) throw new Error('Could not load ' + name + '. Check your connection and reload.'); await new Promise((r) => setTimeout(r, 600 * (n + 1))); return get(name, n + 1); } };
   const jobs = []; let done = 0; const total = Object.values(GEN).join(' ').split(' ').length;
   for (const [kind, names] of Object.entries(GEN)) for (const k of names.split(' ')) jobs.push(Promise.all([get(`${k}-${size}-c`), get(`${k}-${size}-n`)]).then(([c, n]) => {
     const mk = (img, srgb) => { const t = new THREE.Texture(img); if (srgb) t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = kind === 'tile' ? THREE.RepeatWrapping : THREE.ClampToEdgeWrapping; t.anisotropy = kind === 'tile' ? aniso : Math.min(4, aniso); t.flipY = kind !== 'scan'; t.needsUpdate = true; return t; };

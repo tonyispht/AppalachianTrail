@@ -7,8 +7,9 @@ import { makeTextures, loadPhoto, loadAmbient, loadGenerated } from './textures.
 import { loadScans } from './flora.js';
 import * as BUILD from './build.js';
 import { makeHikers } from './hikers.js';
+import { startOffline, showOffline } from './offline.js';
 import * as BEAST from './beast.js';
-const { loadTown } = BUILD;
+const { loadTown } = BUILD; startOffline(/[?&#](test|trailer)/.test(location.href));
 import { buildShelter } from './shelter.js';
 import { makeSocial, isEvening, CHAT, fireTalk } from './social.js';
 import { Dog, DOGS, bannedAt, petWords } from './dog.js';
@@ -31,7 +32,7 @@ import { createTrail } from './trailui.js';
 import { initDev, forgetHome } from './dev.js';
 import { town, inDamascus } from './damascus.js';
 import { drawTrailMap } from './trailmap.js';
-import { clamp, lerp, smooth, noise2, PREVIEW, BASE, KEYX } from './util.js';
+import { clamp, lerp, smooth, noise2, PREVIEW, file, KEYX } from './util.js';
 import { loadPeople, loadFaces } from './people/body.js';
 import { Person } from './people/person.js';
 import { packFromGear } from './people/pack.js';
@@ -385,7 +386,7 @@ function advance(dt) {
   if (feet < 45 && S.blisters >= 45) toast('Blisters', 'treat your feet from the 🎒 pack, or rest', 6);
   phase += dt * Math.min(2.5, 1.25 + curSpeed * 0.28) * Math.PI;
   if (Math.floor((phase - 0.01) / Math.PI) !== Math.floor((phase - dt * 8) / Math.PI) && Math.floor(phase / Math.PI) !== advance.k) {
-    advance.k = Math.floor(phase / Math.PI); audio.step(rockiness(mile(), lastBio) > 0.5, ATM.uPool.value);
+    advance.k = Math.floor(phase / Math.PI); audio.step(rockiness(mile(), lastBio) > 0.5, ATM.uPool.value, ATM.uSnow.value, running);
   }
   const crossed = (x) => (x - before) * d > 0 && (S.s - x) * d >= 0;
   for (const [m, name] of D.META.landmarks) if (crossed(m * D.MI)) { toast(name, `mile ${m.toFixed(1)} · ${Math.round(D.eleAt(m * D.MI) * 3.28084).toLocaleString()} ft`, 7); trail.note(`Passed ${name}.`); }
@@ -467,7 +468,7 @@ function roamWalk(dt) {
   else { S.water = U.cap(S); S.energy = 100; }
   settleBody(step, dy); stumbles(miles);
   phase += dt * Math.min(2.5, 1.25 + curSpeed * 0.28) * Math.PI;
-  if (Math.floor(phase / Math.PI) !== advance.k) { advance.k = Math.floor(phase / Math.PI); audio.step(true, 0); }
+  if (Math.floor(phase / Math.PI) !== advance.k) { advance.k = Math.floor(phase / Math.PI); audio.step(false, 0, ATM.uSnow.value, running); }
   if (n.d < 0.9 && !steerIn() && roam.t > 1.5) endRoam(n);
 }
 // no water, no energy: first warnings, then you black out and wake up in hospital (Real Hike only; Peaceful never gets here)
@@ -1226,7 +1227,7 @@ document.addEventListener('click', (e) => {
 
 /* ---------- interface ---------- */
 const clockText = (h) => { const m = Math.floor(h * 60), H = Math.floor(m / 60) % 24; return `${H % 12 || 12}:${String(m % 60).padStart(2, '0')} ${H < 12 ? 'am' : 'pm'}`; };
-function closeAll() { for (const id of ['menu', 'guide', 'statsBox', 'mapBox', 'boardBox', 'hikersBox', 'sheet', 'dev']) show(id, false); if (mode === 'finish') mode = 'hike'; }
+function closeAll() { for (const id of ['menu', 'guide', 'statsBox', 'mapBox', 'boardBox', 'hikersBox', 'offBox', 'sheet', 'dev']) show(id, false); if (mode === 'finish') mode = 'hike'; }
 document.addEventListener('click', (e) => { if (e.target.hasAttribute?.('data-close')) closeAll(); });
 $('walk').onclick = () => { audio.start(); setWalking(!walking); };
 $('turn').onclick = () => { audio.start(); turnAround(); };
@@ -1261,7 +1262,7 @@ const openMap = () => {
   if ($('mapHik')) $('mapHik').onclick = () => hikers?.show();
   $('mapStats').onclick = () => { closeAll(); openStats(); };
 };
-$('statsBtn').onclick = openMap; $('hikersBtn').onclick = () => hikers?.show();
+$('statsBtn').onclick = openMap; $('hikersBtn').onclick = () => hikers?.show(); $('offBtn').onclick = () => { closeAll(); showOffline($('offBox'), cfg.quality); show('offBox'); };
 $('menuBtn').onclick = () => { closeAll(); $('time').value = S.hour; $('clockLabel').textContent = clockText(S.hour); show('menu'); };
 $('quality').onchange = (e) => { const v = e.target.value; cfg.autoQ = v === 'auto'; cfg.quality = cfg.autoQ ? guessQuality() : v; perf.n = perf.sum = perf.slow = 0; perf.grace = 3; perf.warned = false; applyQuality(); save(); if (cfg.quality === 'ultra') toast('Ultra graphics', 'volumetric fog, light shafts, 4K shadows, denser woods · needs a powerful device', 6); };
 $('weather').onchange = (e) => { cfg.weather = e.target.value; save(); if (cfg.weather === 'blizzard') toast('Blizzard', S.mode === 'peaceful' ? 'a whiteout: you can hardly see, but nothing costs you' : 'a whiteout: slow, bitter cold, and it drains you without warm layers', 6); else if (cfg.weather === 'snow') toast('Snowing', 'new snow settles on the trail', 4); };
@@ -1794,7 +1795,7 @@ function step(dt) {
   const lensT = (!third ? clamp((rainA - 0.25) * 1.4, 0, 1) : 0) + (cr.cas ? clamp((cr.level - 0.5) * 1.6, 0, 1) * (third ? 0.5 : 1) : 0);
   lensNow += (Math.min(1, lensT) - lensNow) * Math.min(1, dt * (lensT > lensNow ? 1.2 : 0.12)); PU.lens.value = lensNow;
 
-  audio.tick(dt, { night, open: ['bald', 'alpine', 'ledge', 'snow'].includes(lastBio) ? 1 : 0, fire: !!active?.lit, t, rain: freezing ? 0 : rainA, gustA, windA, water: cr.level, fall: cr.cas ? 1 : 0 });
+  audio.tick(dt, { night, open: ['bald', 'alpine', 'ledge', 'snow'].includes(lastBio) ? 1 : 0, fire: !!active?.lit, t, rain: freezing ? 0 : rainA, gustA, windA, water: cr.level, fall: cr.cas ? 1 : 0, env: { month: (() => { const d = trail.date(); return d.getUTCMonth() + d.getUTCDate() / 31; })(), hour: S.hour, rise: sunNow.rise, set: sunNow.set, mi: mile(), bio: lastBio || '', temp: tempNow, bare: seasonNow.bare || 0, snow: snowA, winter: seasonNow.snow > 0.3 } });
   post.volOn = !!QUALITY[cfg.quality].ultra;
   if (post.volOn) {                                               // Ultra: volumetric fog. Thin by day, thick and golden when the sun is low, thick in mist, calmer in the open and at night.
     const V = post.volMat.uniforms, golden = 1 - smooth(0.04, 0.4, sunUp), woods = lastBio === 'sprucefir' || lastBio === 'rhodo' || lastBio === 'hardwood' || lastBio === 'laurel';
@@ -1830,7 +1831,7 @@ async function boot() {
   await lp(22, 'Meeting your fellow hikers…');
   await loadPeople(B.people);
   // face and body sliders: a small separate file, and the hike still starts without it
-  try { const r = await fetch(BASE + 'data/faces.bin'); if (r.ok) await loadFaces(await r.arrayBuffer()); } catch (e) { console.warn('face sliders unavailable', e); }
+  try { const r = await fetch(file('data/faces.bin')); if (r.ok) await loadFaces(await r.arrayBuffer()); } catch (e) { console.warn('face sliders unavailable', e); }
   await lp(40, 'Painting bark, rock and moss…');
   const photo = await loadPhoto();
   let amb = null;                                                       // real bark, rock, leaves and snow (ambientCG); Low keeps the painted set
@@ -1938,7 +1939,7 @@ async function boot() {
       get trailer() { return trailer; }, get town() { return town.live; },
       tscene(i) { trailer.setup(i); trailer.pose(i, 0); for (let k = 0; k < 6; k++) { t += 0.2; step(0.05); } shadowT = 0; step(0.0001); },
       tframe(i, ts, sim = 0.1) { trailer.pose(i, ts); noRender = true; t += sim; step(sim); noRender = false; shadowT = 0; step(0.0001); },
-      get dog() { return dog; }, DOGS, finish, finishCard, walk(v) { setWalking(v); }, turn: turnAround, setRun: setRunning, view: setView, get player() { return player; }, get passers() { return passers; }, creator, ensurePlayer,
+      get dog() { return dog; }, DOGS, get audio() { return audio; }, finish, finishCard, walk(v) { setWalking(v); }, turn: turnAround, setRun: setRunning, view: setView, get player() { return player; }, get passers() { return passers; }, creator, ensurePlayer,
       steer(v) { steerL = v > 0; steerR = v < 0; }, get roam() { return roam; }, setRoam(x, z, yaw) { roam = null; mode = 'hike'; P.x = x; P.z = z; startRoam(yaw); }, get fall() { return fall; }, startFall, get rescue() { return rescue; }, get noRush() { return noRush; }, collapse, healthTick, arrive, setNoRush, noRushTick, drinkTick, yellowTo, bathroom, eat, get bath() { return bath; }, privyNear, needsTick
     };
     window.__booted = true;

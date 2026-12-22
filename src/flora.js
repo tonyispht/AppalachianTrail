@@ -2,7 +2,7 @@
 // ferns, weeds, rocks and dead wood are photoscans cut down to game size (tools/foundry/scans.mjs).
 // Every species comes in variants, every variant in levels of detail:  S[name] = { v: [{ lods: [[{ geo, mat }]], reach, h, cell }], far: [end of each level in metres] }
 import * as THREE from 'three';
-import { rng, BASE } from './util.js';
+import { rng, file } from './util.js';
 import SCANS from '../data/scans.json';
 
 const V = (x, y, z) => new THREE.Vector3(x, y, z), UP = V(0, 1, 0);
@@ -138,7 +138,7 @@ function tuft(n, w, h, seed, rows, lean = 0.35) {
 
 /* ---------- photoscans ---------- */
 let bin = null;
-export async function loadScans(base = BASE + 'assets/gen/') { const r = await fetch(base + 'scans.bin'); if (!r.ok) throw new Error('scans ' + r.status); bin = await r.arrayBuffer(); }
+export async function loadScans() { const r = await fetch(file('assets/gen/scans.bin')); if (!r.ok) throw new Error('scans ' + r.status); bin = await r.arrayBuffer(); }
 function scan(name, lod, { scale = 1, cell = -1, rot = null, sy = 1, shade = 0 } = {}) {
   const s = SCANS[name], l = s.lods[Math.min(lod, s.lods.length - 1)], P = new Int16Array(bin, l.p, l.v * 4), N = new Int8Array(bin, l.n, l.v * 4), U = new Uint16Array(bin, l.u, l.v * 2), I = new Uint16Array(bin, l.x, l.i);
   const p = new Float32Array(l.v * 3), n = new Float32Array(l.v * 3), u = new Float32Array(l.v * 2), c = new Float32Array(l.v * 3), v = V(0, 0, 0), k = scale / 32767;
