@@ -148,3 +148,11 @@ Photo textures (bark, rock, leaves, moss, soil, snow, asphalt, wood, metal) are 
 
 ## Graphics assets
 `assets/gen/` is made by the generators in `tools/foundry/` from CC0 scans: leaves, grasses and pine from [ambientCG](https://ambientcg.com) (LeafSet, Foliage), ferns, plants, rocks, dead wood and ground from [Poly Haven](https://polyhaven.com) (fern_02, weed_plant_02, nettle_plant, rock_moss_set_01/02, dead_tree_trunk/_02, tree_stump_01, dry_branches_medium_01, stony_dirt_path, forest_ground_04, forest_leaves_02/04, rock_face_04). Trees themselves are grown by `src/flora.js` when the game starts.
+
+Building materials and props for towns and shelters are also cut from [Poly Haven](https://polyhaven.com) scans (CC0) by `town_tex.py` and `props.mjs`.
+
+## Sound
+Birds, frogs, insects, water, wind, fire, thunder and footsteps are cut from CC0 recordings on [freesound.org](https://freesound.org). `assets/snd/credits.json` lists the recordist and page of every one. Thank you all.
+
+## Following a real hiker
+The 👥 panel reads the public pages a hiker shares: Garmin MapShare (inReach) and SPOT, or a position, map link or trail mile typed in. Links and positions stay in the player's own browser. Garmin pages, other players and the shared shelter registers need the small Cloudflare Worker in `worker/` (`npx wrangler deploy` from that folder). Weather while visiting comes from [Open-Meteo](https://open-meteo.com) (CC BY 4.0).

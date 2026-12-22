@@ -559,6 +559,7 @@ export class World {
       if (bio === 'rhodo' && !this.hidden(p.s, 0)) for (const side of [-1, 1]) {
         if (R() > 0.88) continue;
         const [x, h, z] = at(R() * 4, side * (2.1 + R() * 1.2));
+        if (onPad(x, z, 1)) continue;                              // not in a creek or on a shelter's ground
         { const k = 0.85 + R() * 0.35; stand('rhodo', x, h - 0.1, z, Math.hypot(x - p.x, z - p.z), heading + (side > 0 ? Math.PI : 0) + (R() - 0.5) * 0.5, k, k, 0, 0); }
       }
       // white blazes: on a trunk in the woods, on a post or rock in the open
@@ -568,6 +569,7 @@ export class World {
         add('blaze', x + Math.sin(heading) * 0.56, h + 0.45, z + Math.cos(heading) * 0.56, heading, 1, 1, 0, 0, [1, 1, 1]);
       } else if (u % 16 === 0) {
         const side = hash2(u, 9) < 0.5 ? -1 : 1, [x, h, z] = at(2, side * 1.55);
+        if (onPad(x, z, 0.2)) continue;
         add(open ? 'post' : 'trunk', x, h - 0.05, z, 0, 1);
         add('blaze', x + Math.sin(heading) * (open ? 0.085 : 0.17), h + 1.4, z + Math.cos(heading) * (open ? 0.085 : 0.17), heading, 1, 1, 0, 0, [1, 1, 1]);
       }

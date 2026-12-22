@@ -51,7 +51,7 @@ hostels, groceries and outfitters is in `src/towns.js` (keyed by the town mile i
 - Panels: `ask()` for choice stops (resumes walking if it was walking), `sheet()` for scrollable menus. Clicks handled via
   `data-a` (ask) and `data-s` (sheet) attributes.
 - Time: `G.passTime(hours)`; `S.hour` is the clock. Day/night uses `S.hour`.
-- Keep `index.html` building under 7 MB (it is at 6.88 MB, so do not inline more images). The base textures are painted at start-up; the ambientCG photo set is separate small files in `assets/tex/` loaded at boot on Medium and above (see the 2026-12-17 ambientCG line).
+- `index.html` is about 7.3 MB; do not inline more images. The base textures are painted at start-up; the ambientCG photo set is separate small files in `assets/tex/` loaded at boot on Medium and above (see the 2026-12-17 ambientCG line).
 - The owner tests on an Android phone (touch) and wants everything playable by touch; keep tap targets large.
 - Owner preferences: always give the GitHub link (https://github.com/tonyispht/AppalachianTrail) and the playable link
   when this game is updated.
@@ -183,3 +183,13 @@ hostels, groceries and outfitters is in `src/towns.js` (keyed by the town mile i
 - People: `clothFx` (sky.js) folds, wear and trail dirt per pixel; people now receive tree shadows, looked up 1.25 m towards the light (`ATM.uLitDir`, sun or moon) so their own stale shadow cannot flicker on them (this replaces the old `receiveShadow = false` rule).
 - Auto graphics first lowers resolution (`resK`, 1 to 0.7) and only then the level.
 - Night brightness: the first `KEYS` row in sky.js (sky light 4.6; the ground bounce is separately dim and cool at night), moon strength in `applyTime` (0.8) and the night factor of `expo` in main.js (1.18). The owner wants nights dark, with the headlamp doing the work.
+
+## Towns, animals, water, sound, real hikers, offline (2026-12-21, live)
+- `src/build.js`: the building kit. `Kit` gathers boards, logs, panes, signs and scanned props into one mesh per material; `loadTown(quality)` fetches textures and `props.bin`; `carMesh`, `makeFire`, `tentAt`, `privy`, `backpack`. Shelters, depot, shops, Damascus, real places and roads all use it. Make new buildings with it.
+- `src/beast.js`: animals and pets (body from blended shapes, skinned, planted feet, fur shells). `Beast` + `deer/bear/moose/turkey/pet`. `dog.js`, `wildlife.js`, `critters.js` only drive it.
+- `src/creeks.js`: clear water over a pebble bed, ledges, stones that carry the hiker over. A creek pad has `avoid`; **anything planted in `world.js` must call `onPad`** (the rhododendron tunnel once did not and stood in the falls). `lakes.js` uses `lakeMaterial` from `fontana.js`.
+- `src/sounds.js`: recordings (`assets/snd`, `tools/foundry/sounds.py`), chosen by month, hour, mile, woods and temperature; `audio.js` falls back to synthesis until a file has loaded.
+- Real hikers: `src/follow.js` (link parsing, Garmin KML, SPOT feed, snap to trail; `localStorage['at-follow']` only), `src/hikers.js` (👥 panel, visit and return; `S.visit` holds the own hike), `src/others.js` (drawing), `src/net.js` (shared trail). The leaderboard does not post while `S.visit` is set. SPOT is read straight from the browser; Garmin needs the worker because its pages do not allow it. Garmin LiveTrack links are not supported.
+- `worker/`: Cloudflare Worker `appalachian-trail` (Durable Object `TrailRoom`): `/track`, `/room` (WebSocket presence and waves, no chat), `/log` (shelter registers with name and word filter, reports, owner delete with the admin key). Without it the panel says it cannot reach the tracker or the trail and everything else works. Test locally with `npx wrangler dev --port 8799` and `?net=http://127.0.0.1:8799`.
+- Offline: `src/sw.js`, `src/offline.js`; `build.mjs` writes `sw.js`, `offline.json`, `manifest.webmanifest` and the same under `preview/`: commit them with `index.html`. Load assets through `file(path)` from `util.js` so a changed file gets a new `?v=`.
+- `index.html` is now 7.3 MB.

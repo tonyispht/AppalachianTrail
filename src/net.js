@@ -11,7 +11,7 @@ export const newGroup = () => setGroup(Array.from(crypto.getRandomValues(new Uin
 const visitor = () => { let id = get('at-visitor'); if (!/^[A-Za-z0-9-]{16,64}$/.test(id || '')) { id = crypto.randomUUID ? crypto.randomUUID() : Math.random().toString(36).slice(2) + Date.now().toString(36) + Math.random().toString(36).slice(2); put('at-visitor', id); } return id; };
 
 let ws = null, H = null, wait = 3000, retry = 0, last = 0, sent = '', lookKey = '';
-export const players = new Map(); export let online = false;      // id -> { id, name, s, d, v, st, mate, look, at }
+export const players = new Map(); export let online = false, down = false;      // id -> { id, name, s, d, v, st, mate, look, at }
 const send = (m) => { if (ws?.readyState === 1) ws.send(JSON.stringify(m)); };
 const learn = ([id, name, s, d, v, st, mate], near) => { const p = players.get(id) || { id }; Object.assign(p, { name: String(name).slice(0, 24), s: +s || 0, d: d < 0 ? -1 : 1, v: +v || 0, st: +st || 0, mate: !!mate, at: Date.now() }); if (near) p.near = Date.now(); players.set(id, p); return p; };
 // H: { ok() may we be online, me() -> { name, look, s, d, v, st }, look(p) -> cleaned look, onEmote(p, k), onChange() }
@@ -20,9 +20,9 @@ const allowed = () => H && wanted() && !document.hidden && H.ok() && typeof WebS
 function kick() { clearTimeout(retry); retry = 0; if (ws || !allowed()) return; try { ws = new WebSocket(API.replace(/^http/, 'ws') + '/room'); } catch { return again(); }
   ws.onopen = () => { const m = H.me(); wait = 3000; lookKey = JSON.stringify(m.look); send({ t: 'hi', name: m.name, look: m.look, s: Math.round(m.s), d: m.d, g: group() }); };
   ws.onmessage = (e) => { let m; try { m = JSON.parse(e.data); } catch { return; }
-    if (m.t === 'w') { online = true; H.onChange(); } else if (m.t === 'r') { const keep = new Set(m.p.map((p) => p[0])); for (const id of players.keys()) if (!keep.has(id)) players.delete(id); m.p.forEach((p) => learn(p)); H.onChange(); }
+    if (m.t === 'w') { online = true; down = false; H.onChange(); } else if (m.t === 'r') { const keep = new Set(m.p.map((p) => p[0])); for (const id of players.keys()) if (!keep.has(id)) players.delete(id); m.p.forEach((p) => learn(p)); H.onChange(); }
     else if (m.t === 'p') m.p.forEach((p) => learn(p, true)); else if (m.t === 'x') { players.delete(m.id); H.onChange(); } else if (m.t === 'l') { const p = players.get(m.id); if (p) p.look = H.look(m.look); } else if (m.t === 'e') { const p = players.get(m.id); if (p && EMOTES[m.k]) H.onEmote(p, m.k); } };
-  ws.onclose = () => { ws = null; online = false; players.clear(); H.onChange(); again(); }; ws.onerror = () => { try { ws?.close(); } catch { /* closing */ } }; }
+  ws.onclose = () => { ws = null; down = !online; online = false; players.clear(); H.onChange(); again(); }; ws.onerror = () => { try { ws?.close(); } catch { /* closing */ } }; }
 function again() { clearTimeout(retry); wait = Math.min(120000, wait * 1.8); retry = setTimeout(kick, wait); }
 function stop() { clearTimeout(retry); retry = 0; const w = ws; ws = null; online = false; players.clear(); if (w) { w.onclose = null; w.close(1000); } H?.onChange(); }
 function tick() {
