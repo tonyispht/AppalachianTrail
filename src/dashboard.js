@@ -108,6 +108,7 @@ export function openDashboard(ctx) {
   const onKey = (e) => { if (e.key === 'Escape') close(); };
   document.addEventListener('keydown', onKey);
   root.addEventListener('click', async (e) => {
+    const wn = e.target.closest?.('[data-watch]'); if (wn) { close(); window.__watchName?.(wn.dataset.watch); return; }
     const rm = e.target.closest?.('[data-rm]');
     if (rm) { rm.disabled = true; try { await fetch(`${API}/api/admin/board/remove`, { method: 'POST', headers: { Authorization: `Bearer ${key}` }, body: JSON.stringify({ cid: rm.dataset.rm, undo: rm.dataset.undo === '1' }) }); } catch {} return load(); }
     const a = e.target.closest('[data-a]')?.dataset.a; if (!a) return;
@@ -149,7 +150,7 @@ export function openDashboard(ctx) {
         <div class="tile"><b>${n0(k('finish', 'total'))}</b><span>finished the whole trail (ever)</span></div>
       </div>
       <h2>Playing right now</h2>
-      <div class="card">${live.length ? `<ul class="feed">${live.map((p) => `<li><div><div>${who('', p)} · ${esc(p.mode ? nice(p.mode) : 'title screen')}${p.mile ? ` · mile ${p.mile.toFixed(1)}` : ''}</div><div class="muted">${esc(join([nice(p.device), `${nice(p.q)} graphics`]))}</div>${p.hiker ? `<div class="muted">${esc(totals(p.hiker))}</div>` : ''}</div><time>on ${p.mins} min</time></li>`).join('')}</ul>` : '<p class="muted">Nobody is playing at the moment. A player counts as online for 2 minutes after their last ping.</p>'}</div>
+      <div class="card">${live.length ? `<ul class="feed">${live.map((p) => `<li><div><div>${window.__watchName && p.hiker?.name ? `<button data-watch="${esc(p.hiker.name)}">👁 ${esc(p.hiker.name)}</button>` : who('', p)} · ${esc(p.mode ? nice(p.mode) : 'title screen')}${p.mile ? ` · mile ${p.mile.toFixed(1)}` : ''}</div><div class="muted">${esc(join([nice(p.device), `${nice(p.q)} graphics`]))}</div>${p.hiker ? `<div class="muted">${esc(totals(p.hiker))}</div>` : ''}</div><time>on ${p.mins} min</time></li>`).join('')}</ul>` : '<p class="muted">Nobody is playing at the moment. A player counts as online for 2 minutes after their last ping.</p>'}</div>
       <h2>Trends</h2>
       <div class="grid">
         <div class="card"><h3>People online today (10-minute steps)</h3>${barChart(d.series, d.series.map((x, i) => `${String(Math.floor(i / 6)).padStart(2, '0')}:${String((i % 6) * 10).padStart(2, '0')}`), { color: '#8fe388', ticks: false, h: 80 })}<div class="muted" style="display:flex;justify-content:space-between"><span>midnight</span><span>noon</span><span>now</span></div></div>

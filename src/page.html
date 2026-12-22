@@ -172,11 +172,20 @@ body.cine #steer{opacity:0}
 #beastBar{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(max(8px,env(safe-area-inset-bottom)) + 100px);z-index:5;display:flex;justify-content:center;gap:6px;width:max-content;max-width:98vw}#beastBar.hidden{display:none}#beastBar button{flex:none;width:min(46px,12.4vw);height:min(46px,12.4vw);padding:0;border-radius:50%;font-size:20px;background:rgba(14,18,16,.55);border:1px solid rgba(255,255,255,.35)}#beastBar .big{background:rgba(150,84,24,.9);border-color:#ffd27a}#beastBar .on{background:rgba(108,132,52,.95)}.zoo{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin:6px 0 10px}.zoo button{min-height:44px;font-size:13.5px;padding:6px 8px}.zoo button.on{background:#6c8434}.modal#beastBox{width:min(520px,95vw)}
 @media (orientation:landscape) and (max-height:520px){#visitBar{bottom:calc(max(6px,env(safe-area-inset-bottom)) + 94px)}#beastBar{bottom:calc(max(6px,env(safe-area-inset-bottom)) + 48px);width:auto;flex-wrap:nowrap}#beastBar button{width:42px;height:42px}}
 body.cine #beastBar{opacity:0}
+#watchBar{position:fixed;width:max-content;left:50%;transform:translateX(-50%);bottom:calc(max(8px,env(safe-area-inset-bottom)) + 104px);z-index:5;display:flex;align-items:center;gap:5px;max-width:97vw;box-sizing:border-box;padding:4px 5px 4px 12px;border-radius:20px;background:rgba(14,30,40,.62);color:#fffbe9;font:600 13px/1.25 system-ui,sans-serif}#watchBar.hidden{display:none}#watchBar span{min-width:0;flex:1 1 auto;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#watchBar small{display:block;font-size:10.5px;opacity:.8;overflow:hidden;text-overflow:ellipsis}#watchBar button{flex:none;min-width:36px;min-height:40px;padding:2px 7px;border-radius:14px;font:600 13px system-ui,sans-serif;background:rgba(10,16,12,.5)}#watchBar .bad{background:rgba(170,60,30,.9)}
+body:has(.modal:not(.hidden)) :is(#watchBar,#visitBar,#beastBar){display:none}
+body.watch #steer,body.watch #waveBar,body.watch #stBack{display:none!important}
+.modal#spawnBox,.modal#watchBox{width:min(520px,95vw)}.hkp{display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding:5px 0;border-top:1px solid rgba(255,255,255,.08)}.hkp span{opacity:.8;font-size:13px;flex:1}.hkp button{min-height:38px;padding:3px 10px;font-size:12.5px}.hkp.flag{color:#ffc9a0}#spawnBox .choices .on{background:#6c8434}#spawnBox .trio{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin:6px 0 10px}#spawnBox .trio button{min-height:46px;padding:4px 6px;font-size:13px}#spawnBox .trio .on{background:#6c8434}#hikersBox .hkp .nm{font-size:14px;font-weight:700;min-height:40px}
+@media (orientation:landscape) and (max-height:520px){#watchBar{bottom:calc(max(6px,env(safe-area-inset-bottom)) + 50px)}}
+body.cine #watchBar{opacity:0}
 @media not all and (orientation:landscape) and (max-height:520px){body.roam #waveBar{bottom:calc(max(8px,env(safe-area-inset-bottom)) + 226px);width:calc(100vw - 164px)}}      /* off the trail: above the ↩ Trail button */
 #says{position:fixed;inset:0;z-index:4;pointer-events:none;overflow:hidden}#says div{position:absolute;left:0;top:0;max-width:min(240px,62vw);padding:7px 12px 8px;border-radius:15px;background:rgba(255,253,244,.96);color:#1d2a1f;font:600 15px/1.3 system-ui,sans-serif;overflow-wrap:anywhere;box-shadow:0 2px 9px rgba(0,0,0,.35);transition:opacity .5s}#says div::after{content:'';position:absolute;left:50%;bottom:-8px;margin-left:-8px;border:8px solid transparent;border-bottom:0;border-top-color:rgba(255,253,244,.96)}#says div.side::after{display:none}#says small{display:block;font:700 11px system-ui,sans-serif;color:#5a6b3a}#says .mine{background:rgba(226,240,205,.96)}#says .mine::after{border-top-color:rgba(226,240,205,.96)}
 #sayBox{position:fixed;left:50%;transform:translateX(-50%);top:calc(env(safe-area-inset-top) + 8px);z-index:14;width:min(460px,95vw);max-height:min(70vh,430px);overflow:auto;padding:10px 12px;box-sizing:border-box;font:500 13.5px/1.35 system-ui,sans-serif}#sayBox.hidden{display:none}#sayBox form{display:flex;gap:7px;margin:0}#sayBox input{flex:1;min-width:0;font-size:16px;min-height:44px;margin:0;padding:6px 14px;box-sizing:border-box;border-radius:22px;border:1px solid rgba(255,255,255,.35);background:rgba(255,255,255,.1);color:#fffbe9}#sayBox input::placeholder{color:rgba(255,251,233,.65)}#sayBox input:focus{outline:2px solid #ffd27a;outline-offset:0}#sayBox button{min-height:44px;margin:0}#sayBox .quick{display:flex;gap:6px;overflow-x:auto;padding:8px 0 4px;scrollbar-width:none}#sayBox .quick button{flex:none;min-height:38px;padding:4px 12px;font-size:13px;border-radius:19px}#sayBox .no{color:#ffc9a0;margin:7px 0 0}#sayBox .line{display:flex;gap:8px;align-items:center;padding:4px 0;border-top:1px solid rgba(255,255,255,.12)}#sayBox .line p{flex:1;margin:0;overflow-wrap:anywhere}#sayBox .line button{min-height:38px;padding:4px 10px;font-size:12px}#sayBox .note{margin:6px 0 2px;font-size:12px;opacity:.85}
 @media (max-height:520px){#sayBox{max-height:62vh}}
 body:has(#beastBox:not(.hidden)) :is(#beastBar,#visitBar){display:none}
+/* the pill (animal or visiting) shares its spot: upright, ↩ Trail and the waves stack above it; sideways, ↩ Trail sits beside it */
+@media not all and (orientation:landscape) and (max-height:520px){body:has(#visitBar:not(.hidden)) #stBack{bottom:calc(max(8px,env(safe-area-inset-bottom)) + 196px)}body:has(#visitBar:not(.hidden)) #waveBar{bottom:calc(max(8px,env(safe-area-inset-bottom)) + 196px)}body.roam:has(#visitBar:not(.hidden)) #waveBar{bottom:calc(max(8px,env(safe-area-inset-bottom)) + 248px)}}
+@media (orientation:landscape) and (max-height:520px){body.roam #visitBar{left:auto;right:calc(50% + 4px);transform:none;max-width:min(calc(50vw - 178px),300px)}body.roam:has(#visitBar:not(.hidden)) #stBack{left:calc(50% + 4px);transform:none;bottom:calc(max(6px,env(safe-area-inset-bottom)) + 94px);padding:8px 14px}}
 body.cine #waveBar,body.town #waveBar{opacity:0;pointer-events:none}
 #tour{position:fixed;inset:0;z-index:15;pointer-events:none}
 #tour .sh{position:fixed;background:rgba(4,8,5,.62);pointer-events:auto}#tour.asking .sh,#tour.asking .ring{display:none!important}
@@ -214,7 +223,7 @@ body.cine #waveBar,body.town #waveBar{opacity:0;pointer-events:none}
 <div id="boardBox" class="modal panel hidden"></div>
 <div id="hikersBox" class="modal panel hidden"></div>
 <div id="offBox" class="modal panel hidden"></div>
-<div id="beastBox" class="modal panel hidden"></div>
+<div id="beastBox" class="modal panel hidden"></div><div id="spawnBox" class="modal panel hidden"></div><div id="watchBox" class="modal panel hidden"></div><div id="watchBar" class="hidden"></div>
 <div id="visitBar" class="hidden"></div>
 <div id="beastBar" class="hidden"></div>
 <div id="waveBar" class="hidden"></div>
@@ -237,6 +246,7 @@ body.cine #waveBar,body.town #waveBar{opacity:0;pointer-events:none}
     <button id="lookBtn">👤 Your hiker: looks and clothes</button>
     <button id="hikersBtn">👥 Hikers: see who is on the trail</button>
     <button id="beastBtn" class="hidden">🐾 Become an animal (only you see this)</button>
+    <button id="spawnBtn" class="hidden">🐻 Spawn animals nearby (only you see this)</button>
     <button id="boardBtn">🏆 Leaderboard</button>
     <button id="festMenu">🎪 Trail Days festival, Damascus</button>
     <button id="journalBtn">📓 Journal and photos</button>
@@ -258,6 +268,7 @@ body.cine #waveBar,body.town #waveBar{opacity:0;pointer-events:none}
   <input id="devSlide" type="range" min="0" step="0.1" aria-label="Position on the trail">
   <div id="devNudge"><button data-d="-10">−10</button><button data-d="-1">−1</button><button data-d="-0.5">−.5</button><button data-d="-0.1">−.1</button><button data-d="0.1">+.1</button><button data-d="0.5">+.5</button><button data-d="1">+1</button><button data-d="10">+10</button></div>
   <label class="opt" style="min-height:40px"><span>Keep the mile buttons on my screen</span><input id="devPin" type="checkbox" style="width:24px;height:24px"></label>
+  <div class="choices" style="margin:4px 0 8px"><button id="devWatch">👁 Watch a hiker</button><button id="devSpawn">🐾 Spawn animals</button></div>
   <input id="devFind" type="search" placeholder="Find a shelter, town, mountain…" autocomplete="off">
   <div id="devList"></div>
   <div class="choices"><button id="devBack">↩ Return to my real hike</button><button id="devKeep">📌 Stay here for good</button><button data-close>Close</button></div>
