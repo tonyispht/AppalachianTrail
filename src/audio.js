@@ -37,7 +37,7 @@ export function makeAudio() {
     s.connect(f).connect(g).connect(master); s.start(t, Math.random() * 2, dur + 0.02);
   }
   return {
-    start, get snd() { return snd; },
+    start, get snd() { return snd; }, animal(n, rate, vol, pan, far) { start(); snd?.animal(n, rate, vol, pan, far); },
     toggle() { on = !on; if (master) master.gain.value = on ? 0.7 : 0; return on; },
     get on() { return on; },
     thunder(delay = 0) {                                       // a low roll that fades away

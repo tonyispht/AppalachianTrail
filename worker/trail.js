@@ -43,7 +43,8 @@ async function track(req, origin) {
 }
 
 // The owner key is the one the AI Showcase worker already checks; this worker never learns or stores it.
-async function isOwner(req) { const a = req.headers.get('Authorization') || ''; if (!/^Bearer .{6,200}$/.test(a)) return false; try { const r = await fetch('https://ai-showcase-api.tonyispht.workers.dev/api/admin/pulse?site=appalachian', { headers: { Authorization: a } }); return r.status === 200; } catch { return false; } }
+async function ownerKey(key, url = 'https://ai-showcase-api.tonyispht.workers.dev/api/admin/pulse?site=appalachian') { if (!/^.{6,200}$/.test(key)) return false; try { return (await fetch(url, { headers: { Authorization: 'Bearer ' + key } })).status === 200; } catch { return false; } }
+const isOwner = (req) => ownerKey((req.headers.get('Authorization') || '').replace(/^Bearer /, ''));
 
 export default {
   async fetch(req, env) {
@@ -92,25 +93,33 @@ export class TrailRoom extends DurableObject {
     if (all.filter((w) => this.at(w)?.ip === ip).length >= 6) return new Response('too many', { status: 429 });
     const [client, server] = Object.values(new WebSocketPair()); this.ctx.acceptWebSocket(server); this.keep(server, { id: crypto.randomUUID().slice(0, 8), ip, n: '', s: 0, d: 1, v: 0, st: 0, g: '', r: 0, c: 0, w: 0 }); return new Response(null, { status: 101, webSocket: client });
   }
+  // animals (the owner's animal mode) carry no name, are only ever sent to players close by, and only to games new enough to draw them
+  sees(from, to, near) { return !from.b || (near && to.vv >= 2); }
   at(ws) { try { return ws.deserializeAttachment(); } catch { return null; } }
   keep(ws, a) { ws.serializeAttachment(a); }
   send(ws, m) { try { ws.send(JSON.stringify(m)); } catch { /* gone */ } }
-  others(ws, me, all) { const r = []; for (const w of this.ctx.getWebSockets()) { if (w === ws) continue; const a = this.at(w); if (a?.n && (all || Math.abs(a.s - me.s) < NEAR || (me.g && a.g === me.g))) r.push([w, a]); } return r; }
-  pub(a, me) { return [a.id, a.n, Math.round(a.s), a.d, a.v, a.st, me.g && a.g === me.g ? 1 : 0]; }
-  webSocketMessage(ws, raw) {
+  others(ws, me, all) { const r = []; for (const w of this.ctx.getWebSockets()) { if (w === ws) continue; const a = this.at(w); if (!a?.n) continue; const near = Math.abs(a.s - me.s) < NEAR; if ((all || near || (me.g && a.g === me.g)) && (all ? this.sees(a, me, near) : this.sees(me, a, near))) r.push([w, a]); } return r; }
+  pub(a, me) { return a.b ? [a.id, '', Math.round(a.s * 10) / 10, a.d, a.v, a.st, 0, a.b, a.o || 0, a.y || 0] : [a.id, a.n, Math.round(a.s), a.d, a.v, a.st, me.g && a.g === me.g ? 1 : 0]; }
+  async webSocketMessage(ws, raw) {
     if (typeof raw !== 'string' || raw.length > 9000) return; const me = this.at(ws); if (!me) return; const now = Date.now();
     if (now - me.w > 10000) { me.w = now; me.c = 0; } if (++me.c > 30) { if (me.c > 90) ws.close(1008, 'too fast'); else this.keep(ws, me); return; }        // at most 30 messages in 10 s
     let m; try { m = JSON.parse(raw); } catch { return; } const num = (v, a, b) => (Number.isFinite(+v) ? Math.min(b, Math.max(a, +v)) : a);
     const code = (g) => (/^[A-Z0-9]{4,8}$/.test(String(g || '')) ? String(g) : '');
     if (m.t === 'hi') {
-      me.n = cleanName(m.name); me.s = num(m.s, 0, 4e6); me.d = +m.d < 0 ? -1 : 1; me.g = code(m.g); me.r = now; const look = JSON.stringify(m.look || {}); if (look.length < 8000) this.ctx.storage.sql.exec('INSERT OR REPLACE INTO looks VALUES (?, ?)', me.id, look);
+      me.vv = Math.round(num(m.v, 1, 9));
+      if (m.b) {                                          // only the owner may be an animal: the key is checked with the showcase worker, never stored
+        const kind = /^[a-z]{2,12}$/.test(String(m.b)) ? String(m.b) : '', ok = kind && !me.n && (await ownerKey(String(m.k || ''), this.env.OWNER_URL)); if (!ok) { this.send(ws, { t: 'no' }); return; }
+        me.n = '~'; me.b = kind; me.s = num(m.s, 0, 4e6); me.d = 1; me.g = ''; me.o = num(m.o, -300, 300); me.y = num(m.y, -7, 7); me.r = Date.now(); this.keep(ws, me); this.send(ws, { t: 'w', id: me.id, name: '' }); this.roster(ws, me); for (const [w, a] of this.others(ws, me)) this.send(w, { t: 'p', p: [this.pub(me, a)] }); return;
+      }
+      if (me.b) return; me.n = cleanName(m.name); me.s = num(m.s, 0, 4e6); me.d = +m.d < 0 ? -1 : 1; me.g = code(m.g); me.r = now; const look = JSON.stringify(m.look || {}); if (look.length < 8000) this.ctx.storage.sql.exec('INSERT OR REPLACE INTO looks VALUES (?, ?)', me.id, look);
       this.keep(ws, me); this.send(ws, { t: 'w', id: me.id, name: me.n }); this.roster(ws, me); for (const [w, a] of this.others(ws, me)) this.send(w, { t: 'p', p: [this.pub(me, a)] }); return;
     }
     if (!me.n) return;
     if (m.t === 'p') {
-      me.s = num(m.s, 0, 4e6); me.d = +m.d < 0 ? -1 : 1; me.v = Math.round(num(m.v, 0, 40) * 100) / 100; me.st = Math.round(num(m.st, 0, 9)); const due = now - me.r > 20000; if (due) me.r = now; this.keep(ws, me);
+      me.s = num(m.s, 0, 4e6); me.d = +m.d < 0 ? -1 : 1; me.v = Math.round(num(m.v, 0, 40) * 100) / 100; me.st = Math.round(num(m.st, 0, 9)); if (me.b) { me.o = Math.round(num(m.o, -300, 300) * 10) / 10; me.y = Math.round(num(m.y, -7, 7) * 100) / 100; } const due = now - me.r > 20000; if (due) me.r = now; this.keep(ws, me);
       for (const [w, a] of this.others(ws, me)) this.send(w, { t: 'p', p: [this.pub(me, a)] }); if (due) this.roster(ws, me); return;
     }
+    if (me.b) { if (m.t === 'a') { const k = Math.round(num(m.k, 0, 9)); for (const [w] of this.others(ws, me)) this.send(w, { t: 'a', id: me.id, k }); this.keep(ws, me); } else if (m.t !== 'need') return; }      // an animal has no looks, groups or waves
     if (m.t === 'g') { me.g = code(m.g); this.keep(ws, me); this.roster(ws, me); return; }
     if (m.t === 'look') { const look = JSON.stringify(m.look || {}); if (look.length < 8000) this.ctx.storage.sql.exec('INSERT OR REPLACE INTO looks VALUES (?, ?)', me.id, look); me.n = cleanName(m.name || me.n); this.keep(ws, me); for (const [w] of this.others(ws, me)) this.send(w, { t: 'l', id: me.id, look: JSON.parse(look) }); return; }
     if (m.t === 'need' && typeof m.id === 'string') { const r = this.ctx.storage.sql.exec('SELECT look FROM looks WHERE id = ?', m.id.slice(0, 8)).toArray()[0]; if (r) this.send(ws, { t: 'l', id: m.id.slice(0, 8), look: JSON.parse(r.look) }); return; }
