@@ -1277,7 +1277,9 @@ const openMap = () => {
   $('mapStats').onclick = () => { closeAll(); openStats(); };
 };
 $('statsBtn').onclick = openMap; $('hikersBtn').onclick = () => hikers?.show(); $('offBtn').onclick = () => { closeAll(); showOffline($('offBox'), cfg.quality); show('offBox'); };
-$('menuBtn').onclick = () => { closeAll(); $('time').value = S.hour; $('clockLabel').textContent = clockText(S.hour); show('menu'); };
+// the shelter guide is for Peaceful Walk only (also not while a Real Hike is visiting someone, which looks peaceful)
+const guideOk = () => { try { return (S.visit ? JSON.parse(S.visit.back).mode : S.mode) === 'peaceful'; } catch { return false; } };
+$('menuBtn').onclick = () => { closeAll(); show('guideBtn', guideOk()); $('time').value = S.hour; $('clockLabel').textContent = clockText(S.hour); show('menu'); };
 $('quality').onchange = (e) => { const v = e.target.value; cfg.autoQ = v === 'auto'; cfg.quality = cfg.autoQ ? guessQuality() : v; perf.n = perf.sum = perf.slow = 0; perf.grace = 3; perf.warned = false; applyQuality(); save(); if (cfg.quality === 'ultra') toast('Ultra graphics', 'volumetric fog, light shafts, 4K shadows, denser woods · needs a powerful device', 6); };
 $('weather').onchange = (e) => { cfg.weather = e.target.value; save(); if (cfg.weather === 'blizzard') toast('Blizzard', S.mode === 'peaceful' ? 'a whiteout: you can hardly see, but nothing costs you' : 'a whiteout: slow, bitter cold, and it drains you without warm layers', 6); else if (cfg.weather === 'snow') toast('Snowing', 'new snow settles on the trail', 4); };
 $('dayLen').onchange = (e) => { cfg.dayLen = +e.target.value; save(); };
@@ -1305,7 +1307,7 @@ $('restart').onclick = () => {
   trail.setup(() => { advance.st = D.stateAt(mile()); heading = dirAt(S.s); rebase(); warm(); drawProfile.dirty = true; save(); }, { lockMode: null });
 };
 $('guideBtn').onclick = () => {
-  closeAll(); show('guide');
+  closeAll(); if (!guideOk()) return; show('guide');
   $('guideList').innerHTML = SHELTERS.map((h, i) => `<button data-i="${i}"><span>${S.visited.includes(h.m) ? '✓ ' : ''}${h.n} <small>${D.stateAt(h.m)}</small></span><b>mi ${h.m.toFixed(1)}</b></button>`).join('');
   const i = Math.max(0, SHELTERS.findIndex((h) => h.m * D.MI > S.s));
   $('guideList').children[i]?.scrollIntoView({ block: 'center' });
