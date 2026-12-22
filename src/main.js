@@ -12,7 +12,7 @@ import * as BEAST from './beast.js';
 const { loadTown } = BUILD; startOffline(/[?&#](test|trailer)/.test(location.href));
 import { buildShelter } from './shelter.js';
 import { makeSocial, isEvening, CHAT, fireTalk } from './social.js';
-import { Dog, DOGS, bannedAt, petWords } from './dog.js';
+import { Dog, DOGS, bannedAt, petWords, dogName, isCat } from './dog.js';
 import { SITES, buildSite } from './landmarks.js';
 import { Post } from './post.js';
 import { makeFx, dress } from './fx.js';
@@ -37,7 +37,8 @@ import { loadPeople, loadFaces } from './people/body.js';
 import { Person } from './people/person.js';
 import { packFromGear } from './people/pack.js';
 import { defaultLook } from './people/looks.js';
-import { makePassers, GREETINGS, HYPNO_LINES } from './people/crowd.js';
+import { makePassers } from './people/crowd.js';
+import { passerLine } from './passerby.js';
 import { openCreator } from './people/creator.js';
 import B from '../data/blobs.js';
 import { countVisit, ownerChip } from './visits.js';
@@ -59,7 +60,7 @@ const HSPEEDS = [[0.7, 'Leisurely (2.2 mph)'], [0.85, 'Easy (2.6 mph)'], [1, 'No
 const SHELTERS = D.META.shelters;
 
 /* ---------- saved hike ---------- */
-const fresh = () => ({ s: 0, hiked: 0, walkSec: 0, hikerSec: 0, restSec: 0, up: 0, down: 0, nights: 0, meals: 0, visited: [], done: {}, energy: 100, hour: 7.6, day: 1, wet: 0,
+const fresh = () => ({ said: [], s: 0, hiked: 0, walkSec: 0, hikerSec: 0, restSec: 0, up: 0, down: 0, nights: 0, meals: 0, visited: [], done: {}, energy: 100, hour: 7.6, day: 1, wet: 0,
   name: '', route: 'nobo', leg: 1, back: false, retraced: 0, start: J.DEFAULT_START.nobo, mpd: 16, gear: null, custom: [], waterCap: 3, gearFx: true, sick: 0, water: 3, food: 8, blisters: 0, moleskin: 0, kits: 2, zeros: 0, met: {}, past: {}, journal: [], logs: {}, look: null, mode: 'challenge', type: 'hiker', cash: 1500, cash0: 1500, fktStop: 0, fkt: null, bw: 0, bw0: 0, bwT: null, bwFood: 0, bonusKcal: 0, bwShown: 0, bwMark: 0, dog: null, dogOut: false, boxes: {}, legsMark: 0,
   pee: 15, poo: 10, gutP: 0, gutB: 0, needT: null, wLast: 3, fLast: 8, needMark: {}, eatDay: 0, eatN: {}, privies: 0, catholes: 0, lnt: 0,
   mice: 0, buzz: 0, buzzT: null, buzzPeak: 0, hang: 0, stumbleMi: 0, yellow: 0, aqua: 0, skips: [], offMi: 0, falls: 0, noRush: 0, parch: 0, spent: 0, chill: 0, collapses: 0, cid: '' });
@@ -304,6 +305,13 @@ function ensureShelter() {
 }
 
 function toast(title, sub = '', secs = 5) { $('toast').innerHTML = title + (sub ? `<small>${sub}</small>` : ''); $('toast').style.opacity = 1; toastT = secs; }
+
+// everything a passing hiker could remark on right now
+function passerSays(behind = false) {
+  const mi = S.s / D.MI, d = dir(), ahead = (list, m, n, max) => { let b = null; for (const q of list) { const g = (m(q) - mi) * d; if (g > 0.3 && g < max && (!b || g < b.d)) b = { name: n(q), d: g }; } return b; }, m = trail.moments.mood();
+  return passerLine({ mi, dir: d, hour: S.hour, temp: tempNow, rain: rainA, snow: snowA, fog: fogNow, night: nightNow, bio: lastBio, season: J.seasonName(seasonNow), behind, name: S.name, pet: dog && !S.dogOut ? dogName(S) : '', cat: isCat(S.dog?.kind), done: trail.prog() / D.META.total, ...m,
+    next: ahead(SHELTERS, (q) => q.m, (q) => q.n, 8), town: ahead(trail.points.filter((q) => q.kind === 'town'), (q) => q.m, (q) => q.name.replace(/ \(.*/, ''), 25), mark: ahead(D.META.landmarks, (q) => q[0], (q) => q[1].replace(/ \(.*| area$/, ''), 40) }, S.said || (S.said = []));
+}
 
 function setWalking(v) {
   walking = v && mode === 'hike';
@@ -1717,7 +1725,7 @@ function step(dt) {
   if (active?.social && (active.social.count || 0) > 1 && mode === 'arrive' && S.hour >= 16 && toastT <= 0) {      // hikers at the shelter talk among themselves
     ambT -= dt; if (ambT <= 0) { if (!ambTalk.length) ambTalk = fireTalk(); const [w, l] = ambTalk.shift(); toast(`“${l}”`, w, 5); ambT = ambTalk.length ? 5.5 : 16 + Math.random() * 12; }
   }
-  if (passers && mode !== 'title' && mode !== 'camp') passers.tick(dt, { s: S.s, d: dir(), pace: cfg.pace, busy: mode !== 'hike' }, () => { if (toastT <= 0) toast(Math.random() < 0.12 ? HYPNO_LINES[Math.floor(Math.random() * HYPNO_LINES.length)] : (trail.moments.passer() || GREETINGS[Math.floor(Math.random() * GREETINGS.length)]), 'a hiker passes', 4); });
+  if (passers && mode !== 'title' && mode !== 'camp') passers.tick(dt, { s: S.s, d: dir(), pace: cfg.pace, busy: mode !== 'hike' }, (behind) => { if (toastT <= 0) { const l = passerSays(behind); toast(l, behind ? 'a hiker passes you' : 'a hiker passes', Math.min(7, 3 + l.length / 28)); } });
   trail.moments.people(dt, started && (mode === 'hike' || mode === 'event') && !roam && !fall && !townWalk && !townScene, mode === 'hike' && walking ? curSpeed : 0, !!active && Math.abs(active.s - S.s) < 45);
   if (window.__shot && (active || window.__shot.site)) { const sv = window.__shot, Gb = sv.site ? [...sites.values()].find((o) => o.site.kind === sv.site)?.G : active.G; if (Gb) { const e = Gb.localToWorld(new THREE.Vector3(sv.eye[0], 0, sv.eye[2])), a = Gb.localToWorld(new THREE.Vector3(sv.at[0], 0, sv.at[2])); if (sv.site) { e.y = groundH(e.x, e.z) + sv.eye[1]; a.y = groundH(a.x, a.z) + sv.at[1]; } else { e.y = Gb.localToWorld(new THREE.Vector3(0, sv.eye[1], 0)).y; a.y = Gb.localToWorld(new THREE.Vector3(0, sv.at[1], 0)).y; } camera.position.copy(e); camera.lookAt(a); } }   // test-only camera
   miceTick(dt);
@@ -1939,7 +1947,7 @@ async function boot() {
       get trailer() { return trailer; }, get town() { return town.live; },
       tscene(i) { trailer.setup(i); trailer.pose(i, 0); for (let k = 0; k < 6; k++) { t += 0.2; step(0.05); } shadowT = 0; step(0.0001); },
       tframe(i, ts, sim = 0.1) { trailer.pose(i, ts); noRender = true; t += sim; step(sim); noRender = false; shadowT = 0; step(0.0001); },
-      get dog() { return dog; }, DOGS, get audio() { return audio; }, finish, finishCard, walk(v) { setWalking(v); }, turn: turnAround, setRun: setRunning, view: setView, get player() { return player; }, get passers() { return passers; }, creator, ensurePlayer,
+      get dog() { return dog; }, DOGS, get audio() { return audio; }, passerSays, finish, finishCard, walk(v) { setWalking(v); }, turn: turnAround, setRun: setRunning, view: setView, get player() { return player; }, get passers() { return passers; }, creator, ensurePlayer,
       steer(v) { steerL = v > 0; steerR = v < 0; }, get roam() { return roam; }, setRoam(x, z, yaw) { roam = null; mode = 'hike'; P.x = x; P.z = z; startRoam(yaw); }, get fall() { return fall; }, startFall, get rescue() { return rescue; }, get noRush() { return noRush; }, collapse, healthTick, arrive, setNoRush, noRushTick, drinkTick, yellowTo, bathroom, eat, get bath() { return bath; }, privyNear, needsTick
     };
     window.__booted = true;

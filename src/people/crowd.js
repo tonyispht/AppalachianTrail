@@ -61,7 +61,7 @@ export function makePassers({ D, scene, groundH }) {
         place(w);
         w.p.update(dt, { speed: v, grade: w.grade, load: 0.3 });
         const ahead = (w.s - you.s) * you.d;
-        if (!w.greeted && Math.abs(ahead) < 4) { w.greeted = true; if (greetT <= 0) { say(); greetT = 20; } }
+        if (!w.greeted && Math.abs(ahead) < 4) { w.greeted = true; if (greetT <= 0) { say(w.dir === you.d); greetT = 20; } }
         if (ahead < -70 || ahead > 160) { w.p.group.removeFromParent(); live.splice(i, 1); }
       }
     },
@@ -71,6 +71,3 @@ export function makePassers({ D, scene, groundH }) {
     gap(s) { return live.reduce((m, w) => Math.min(m, Math.abs(w.s - s)), 1e9); }
   };
 }
-// a few hikers have heard about Hypno
-export const HYPNO_LINES = ['“Hey, you\'re Hypno! I saw you hypnotize a guy on the trail to forget his own name. So cool.”', '“Wait, Hypno? I watched you make a hiker forget his own name. Unreal.”', '“Hypno! Best thing I\'ve seen out here: you making someone forget their name.”', '“Is that Hypno? That trick where he forgot his own name had me cracking up all day.”'];
-export const GREETINGS = ['“Morning!”', '“Happy trails!”', '“Nice day for it.”', '“Water\'s flowing at the next spring.”', '“Long climb ahead. Worth it.”', '“Hey there!”', '“Enjoy the view up top.”', '“Watch the rocks, they\'re slick.”'];
