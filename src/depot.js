@@ -1,5 +1,6 @@
 // The Troutdale Depot: a red metal-sided store beside the road (resupply, ice cream, hikers' porch) with a small hostel
 // on the hill above it. Built beside the Dickey Gap road so the player can stand outside while they shop.
+import { nearest } from './world.js';
 import * as THREE from 'three';
 import { atmo } from './sky.js';
 import { Kit, mats, shop, house, win, doorway, carAt, backpack, tentAt, DARK, TRIM } from './build.js';
@@ -21,6 +22,8 @@ const doorLamp = (G, x, y, z) => { const l = new THREE.PointLight(0xffc078, 0, 1
 const lampAt = (K, x, y, z) => { K.box('metal', 0x23282a, 0.1, 0.05, 0.22, x, y + 0.16, z - 0.08); K.cyl('metal', 0x23282a, 0.05, 0.13, 0.1, x, y + 0.12, z, 10); K.add('bulb', new THREE.SphereGeometry(0.07, 10, 8), 0xfff3d8, x, y + 0.03, z); };
 const parking = (K, seed) => { const R = rng(seed), f = K.frame.clone(); K.box('conc', 0x55514a, 19, 0.3, 7.4, 0, -0.13, 5.9, 0, 0, 0); K.box('conc', 0x8f8b80, 14.5, 0.3, 2.3, 0, -0.09, 1.3); for (const [x, z, ry, p] of [[8.4, 5.6, 2.9, 0.8], [-8.6, 5.4, 0.2, 0.6]]) if (R() < p) { K.frame.copy(f).multiply(new THREE.Matrix4().makeRotationY(ry).setPosition(x, 0.02, z)); carAt(K, [0x5f7a66, 0x9aa0a6, 0x8c2f2f, 0x2d4f8a, 0xd8d8d2][Math.floor(R() * 5)], ['pickup', 'wagon', 'pickup', 'sedan'][Math.floor(R() * 4)]); } K.frame.copy(f); };
 
+// a lot may level the hillside, but the trail beside it keeps its own ground
+const keepTrail = (x, z, h, g) => { if (g === h) return h; const n = nearest(x, z, 16); if (!n) return g; const t = Math.min(1, Math.max(0, (n.d - 2.5) / 12.5)); return h + (g - h) * t * t * (3 - 2 * t); };
 export function buildDepot({ scene, sp, ci, groundH, pads, added }) {
   const n = sp.length, at = Math.min(n - 3, ci + 10), A = sp[Math.max(0, at - 1)], B = sp[Math.min(n - 1, at + 1)], C = sp[at];
   const dl = Math.hypot(B.x - A.x, B.z - A.z) || 1, nx = -(B.z - A.z) / dl, nz = (B.x - A.x) / dl;
@@ -35,7 +38,7 @@ export function buildDepot({ scene, sp, ci, groundH, pads, added }) {
   const soft = (x0, z0, y, r) => ({ x: x0, z: z0, shape(x, z, h) {
     const q = Math.hypot(x - x0, z - z0); if (q >= r + 40) return h;
     const wide = Math.min(34, Math.max(6, Math.abs(h - y) * 2.2)), t = Math.min(1, Math.max(0, (q - r) / wide));
-    return y + (h - y) * t * t * (3 - 2 * t);
+    return keepTrail(x, z, h, y + (h - y) * t * t * (3 - 2 * t));
   } });
   for (const q of [soft(cx, cz, y0, 11), soft(hx, hz, hy, 6), { x: cx, z: cz, y: 0, r: 22, clear: true }, { x: hx, z: hz, y: 0, r: 12, clear: true }]) added.push(q);
   const theta = Math.atan2(-ox, -oz);                                          // local +z points from the depot back toward the road
@@ -113,11 +116,13 @@ function stickers() {
   return stickerTex;
 }
 export function buildShop({ scene, sp, ci, groundH, pads, added, name }) {
-  const n = sp.length, at = Math.min(n - 3, ci + 8), A = sp[Math.max(0, at - 1)], B = sp[Math.min(n - 1, at + 1)], C = sp[at];
-  const dl = Math.hypot(B.x - A.x, B.z - A.z) || 1, nx = -(B.z - A.z) / dl, nz = (B.x - A.x) / dl;
-  const hi = (s) => groundH(C.x + nx * s * 22, C.z + nz * s * 22), sd = hi(1) >= hi(-1) ? 1 : -1, ox = nx * sd, oz = nz * sd;
+  // where along the road, and on which side: never up against the trail, then on level ground, by choice uphill
+  const n = sp.length; let bs = -1e9, at = 0, ox = 0, oz = 0;
+  for (let k = 8; k <= 15; k++) { const a = Math.min(n - 3, ci + k), A = sp[Math.max(0, a - 1)], B = sp[Math.min(n - 1, a + 1)], C = sp[a], dl = Math.hypot(B.x - A.x, B.z - A.z) || 1, nx = -(B.z - A.z) / dl, nz = (B.x - A.x) / dl;
+    for (const s of [-1, 1]) { const px = C.x + nx * s * 15, pz = C.z + nz * s * 15, t = nearest(px, pz, 40), g = groundH(px, pz) - C.y, v = -(t ? Math.max(0, 30 - t.d) : 0) * 3 - Math.abs(g) * 0.8 + (g > 0 ? 1 : 0) - (k - 8) * 0.6; if (v > bs) { bs = v; at = a; ox = nx * s; oz = nz * s; } } }
+  const C = sp[at];
   const frontD = 11, depth = 8, y0 = C.y + 0.25, fx = C.x + ox * frontD, fz = C.z + oz * frontD, cx = fx + ox * depth / 2, cz = fz + oz * depth / 2;
-  const soft = (x0, z0, y, r) => ({ x: x0, z: z0, shape(x, z, h) { const q = Math.hypot(x - x0, z - z0); if (q >= r + 40) return h; const wide = Math.min(34, Math.max(6, Math.abs(h - y) * 2.2)), t = Math.min(1, Math.max(0, (q - r) / wide)); return y + (h - y) * t * t * (3 - 2 * t); } });
+  const soft = (x0, z0, y, r) => ({ x: x0, z: z0, shape(x, z, h) { const q = Math.hypot(x - x0, z - z0); if (q >= r + 40) return h; const wide = Math.min(34, Math.max(6, Math.abs(h - y) * 2.2)), t = Math.min(1, Math.max(0, (q - r) / wide)); return keepTrail(x, z, h, y + (h - y) * t * t * (3 - 2 * t)); } });
   added.push(soft(cx, cz, y0, 10), { x: cx, z: cz, y: 0, r: 20, clear: true });
   const theta = Math.atan2(-ox, -oz), G = new THREE.Group(); G.position.set(fx, y0, fz); G.rotation.y = theta;
   const seed = Math.floor(Math.abs(fx * 7 + fz * 3)), props = {}, boards = {}, lamp = doorLamp(G, 0.8, 2.3, 3.0);

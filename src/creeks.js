@@ -63,17 +63,20 @@ export function makeCreeks({ scene, D, groundH, world, getS, getDir, points, fal
       const dx = -gx / gl, dz = -gz / gl;
       if (Math.abs(dx * tx + dz * tz) < 0.7) { fx = dx; fz = dz; } else { const s = (-tz * -gx + tx * -gz) >= 0 ? 1 : -1; fx = -tz * s; fz = tx * s; }
     }
-    const nx = -fz, nz = fx, cas = cascade(e), A = 1.8 + R() * 2, ph = R() * 6.28, baseW = (cas ? 1.5 : 0.95) + R() * 0.9;
+    const cas = cascade(e), A = 1.8 + R() * 2, ph = R() * 6.28, baseW = (cas ? 1.5 : 0.95) + R() * 0.9;
     const cx = [], cz = [], g = [], hw = [], wy = [];
-    for (let i = 0; i <= N; i++) {
+    let nx = -fz, nz = fx; const mid = N >> 1, sink = () => { let lo = 1e9; for (let i = 0; i < mid; i++) lo = Math.min(lo, g[i]); return g[mid] - lo; };      // how deep the crossing would be dug to let the water run down to it
+    const lay = () => { cx.length = cz.length = g.length = hw.length = 0; for (let i = 0; i <= N; i++) {
       const u = -L / 2 + (L * i) / N, m = A * (Math.sin(0.17 * u + ph) - Math.sin(ph));
       cx.push(P0.x + fx * u + nx * m); cz.push(P0.z + fz * u + nz * m);
       g.push(groundH(cx[i], cz[i])); hw.push(baseW * (1 + 0.26 * Math.sin(u * 0.57 + ph) + 0.12 * Math.sin(u * 1.9 + ph * 2)));
-    }
+    } };
+    const flip = () => { fx = -fx; fz = -fz; nx = -nx; nz = -nz; lay(); };
+    lay(); { const a0 = sink(); if (a0 > 0.4) { flip(); if (sink() > a0) flip(); } } const least = g[mid] - 0.22 - 0.7;                    // let it run the other way if that suits the ground better, and never cut a pit across the trail
     let drop = 0;
     for (let i = 0; i <= N; i++) {
       const target = g[i] - 0.22;
-      wy.push(i === 0 ? target : Math.min(target, wy[i - 1] - 0.006));
+      wy.push(i === 0 ? target : Math.min(target, wy[i - 1] - 0.006)); if (i <= mid && wy[i] < least) wy[i] = least + (mid - i) * 0.006;
       if (i) drop += Math.max(0, g[i - 1] - g[i]);
     }
     // where it falls, it falls in steps: pools held behind ledges

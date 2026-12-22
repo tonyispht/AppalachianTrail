@@ -91,7 +91,7 @@ select,input[type=range]{font:inherit;background:#1c2c20;color:#f3efe2;border:1p
 #loading .msg{font-size:14px;opacity:.8;min-height:20px}
 #loading.out{opacity:0;pointer-events:none}
 #fade{position:fixed;inset:0;background:#050807;opacity:0;pointer-events:none;transition:opacity .9s;z-index:3}
-@media (max-height:520px){#profile{height:46px;max-width:360px}#mile{font-size:23px}#next{display:none}}
+@media (max-height:520px){#profile{height:46px;max-width:360px}#mile{font-size:23px}#next{font-size:11px}}
 
 /* compact HUD: small type, thin bar, one row of small buttons, nothing in the middle of the view */
 #top{font-size:12px}
@@ -103,7 +103,7 @@ select,input[type=range]{font:inherit;background:#1c2c20;color:#f3efe2;border:1p
 #profile{height:38px;max-width:300px;opacity:.7}
 #chips{gap:3px}#chips span{font-size:11px;padding:1px 6px;background:rgba(14,26,18,.5)}
 #ctrl{gap:4px;flex-wrap:nowrap}
-#ctrl button{padding:5px 8px;font-size:13px;min-width:0;background:rgba(14,26,18,.5)}
+#ctrl button{white-space:nowrap;padding:5px 8px;font-size:13px;min-width:0;background:rgba(14,26,18,.5)}
 #ctrl #walk{min-width:66px;padding:5px 10px}
 #devBtn{padding:3px 7px;font-size:12px;top:calc(env(safe-area-inset-top) + 92px);opacity:.7}
 #barLabel span:first-child,#barLabel span:last-child{display:none}#barLabel{justify-content:center;margin-bottom:0}#next{font-size:10.5px}
@@ -119,6 +119,9 @@ select,input[type=range]{font:inherit;background:#1c2c20;color:#f3efe2;border:1p
   #top{right:auto;width:min(420px,46vw)}
   #right{position:fixed;right:max(10px,env(safe-area-inset-right));top:max(6px,env(safe-area-inset-top));font-size:10.5px}
   #line1{justify-content:flex-start}
+  #next{white-space:normal;line-height:1.35}
+  #steer .stcol{margin-left:104px;flex-direction:row-reverse;align-items:flex-end}      /* clear of the energy, water and food chips */
+  #devBtn{top:calc(env(safe-area-inset-top) + 74px);right:calc(max(8px,env(safe-area-inset-right)) + 70px)}
 }
 #title .ver{position:absolute;right:max(10px,env(safe-area-inset-right));bottom:max(8px,env(safe-area-inset-bottom));opacity:.55;font-size:11px}
 #devTag{position:fixed;left:50%;top:max(3px,env(safe-area-inset-top));transform:translateX(-50%);z-index:20;pointer-events:none;font:600 9.5px/1 system-ui,sans-serif;letter-spacing:.04em;text-transform:uppercase;color:#f3e3a0;background:rgba(10,16,12,.45);border:1px solid rgba(243,227,160,.3);border-radius:8px;padding:3px 7px;opacity:.75;white-space:nowrap}
@@ -145,7 +148,7 @@ select,input[type=range]{font:inherit;background:#1c2c20;color:#f3efe2;border:1p
 #finCard{width:100%;max-width:340px;border-radius:12px;display:block;margin:8px auto;box-shadow:0 6px 24px #0008}
 #steer{position:fixed;left:0;right:0;bottom:calc(max(8px,env(safe-area-inset-bottom)) + 150px);pointer-events:none;display:flex;justify-content:space-between;padding:0 max(10px,env(safe-area-inset-left))}
 #steer button{pointer-events:auto;width:62px;height:62px;border-radius:50%;border:1px solid rgba(255,255,255,.35);background:rgba(14,18,16,.42);color:#fff;font-size:24px;touch-action:none;user-select:none;-webkit-user-select:none}
-#steer .stcol{display:flex;flex-direction:column;gap:10px;align-items:center;justify-content:flex-end}#steer #waterBtn{width:56px;height:56px;font-size:24px;border-color:#7fd0ff;background:rgba(24,64,92,.8);animation:wpulse 1.6s ease-in-out infinite alternate}@keyframes wpulse{to{box-shadow:0 0 16px rgba(127,208,255,.75)}}
+#steer .stcol{display:flex;flex-direction:column;gap:10px;align-items:center;justify-content:flex-end}#steer #townBtn{width:56px;height:56px;font-size:24px;border-color:#ffd27a;background:rgba(92,66,24,.85)}#steer #waterBtn{width:56px;height:56px;font-size:24px;border-color:#7fd0ff;background:rgba(24,64,92,.8);animation:wpulse 1.6s ease-in-out infinite alternate}@keyframes wpulse{to{box-shadow:0 0 16px rgba(127,208,255,.75)}}
 #steer button.on{background:rgba(108,132,52,.8)}
 #stBack{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(max(8px,env(safe-area-inset-bottom)) + 158px);width:auto!important;height:auto!important;border-radius:22px!important;padding:10px 16px;font:600 15px system-ui,sans-serif!important;display:none}
 body.roam #stBack{display:block}
@@ -185,7 +188,7 @@ body.cine #waveBar,body.town #waveBar{opacity:0;pointer-events:none}
   </div>
   <button id="festBtn" class="hidden" aria-label="Trail Days festival">🎪 Trail Days</button>
   <button id="devBtn" class="hidden" title="Developer mode">🛠</button>
-  <div id="steer"><span class="stcol"><button id="waterBtn" class="hidden" aria-label="Water" title="Water">💧</button><button id="stL" aria-label="Steer left">◀</button></span><button id="stBack">↩ Trail</button><span style="display:flex;flex-direction:column;gap:10px;align-items:center"><button id="bathBtn" aria-label="Bathroom" title="Bathroom" style="width:48px;height:48px;font-size:20px">🧻</button><button id="stR" aria-label="Steer right">▶</button></span></div>
+  <div id="steer"><span class="stcol"><button id="townBtn" class="hidden" aria-label="Town" title="Road to town">🏘️</button><button id="waterBtn" class="hidden" aria-label="Water" title="Water">💧</button><button id="stL" aria-label="Steer left">◀</button></span><button id="stBack">↩ Trail</button><span style="display:flex;flex-direction:column;gap:10px;align-items:center"><button id="bathBtn" aria-label="Bathroom" title="Bathroom" style="width:48px;height:48px;font-size:20px">🧻</button><button id="stR" aria-label="Steer right">▶</button></span></div>
   <div id="bottom">
     <div id="chips"></div>
     <canvas id="profile"></canvas>
@@ -217,7 +220,7 @@ body.cine #waveBar,body.town #waveBar{opacity:0;pointer-events:none}
   <div class="choices">
     <button id="howBtn">❓ How to play</button>
     <button id="lookBtn">👤 Your hiker: looks and clothes</button>
-    <button id="hikersBtn">👥 Hikers: follow a real hiker, meet players</button>
+    <button id="hikersBtn">👥 Hikers: see who is on the trail</button>
     <button id="boardBtn">🏆 Leaderboard</button>
     <button id="festMenu">🎪 Trail Days festival, Damascus</button>
     <button id="journalBtn">📓 Journal and photos</button>

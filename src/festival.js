@@ -41,7 +41,7 @@ export function makeFestival(X) {
   }
   function goHome(msg) {
     const st = S(), f = st.fest; stopTimer(); if (!f) return out(msg); if (moving) return; moving = true;
-    const back = JSON.parse(f.back), keep = { journal: st.journal, logs: st.logs, fst: st.fst, cash: calm() ? back.cash : st.cash, kits: st.kits, food: Math.max(back.food, st.food), tag: st.tag, met: st.met };
+    const back = JSON.parse(f.back), keep = { journal: st.journal, logs: st.logs, fst: st.fst,  tag: st.tag, met: st.met };
     G.townScene(null); G.busy('Catching a ride back to the trail…');
     setTimeout(() => { for (const k of Object.keys(st)) delete st[k]; Object.assign(st, back, keep); delete st.fest; if (f.title) { G.save(); location.reload(); return; } G.jumpTo(st.s / MI); G.busy(null); moving = false; done(msg || ['Back on the trail', 'right where you left it']); }, 60);
   }

@@ -68,7 +68,7 @@ const fresh = () => ({ said: [], s: 0, hiked: 0, walkSec: 0, hikerSec: 0, restSe
 let S = fresh(), started = false, townScene = null, townWalk = null;
 const tcam = { zoom: 1, px: 0, pz: 0 };                       // free camera outside a shop: zoom and pan
 const inTown = () => !!townScene && mode !== 'hike' && !townWalk && !bathSpot;
-const cfg = { pace: 1, hs: 1, autoQ: true, quality: matchMedia('(pointer: coarse)').matches ? 'med' : 'high', weather: 'auto', dayLen: 24, hpd: 8, view: 'third', camDist: 2.7, cine: 0, cineV: 2 };
+const cfg = { pace: 1, hs: 1, autoQ: true, quality: matchMedia('(pointer: coarse)').matches ? 'med' : 'high', weather: 'auto', dayLen: 24, hpd: 8, view: 'third', camDist: 4, cine: 0, cineV: 2 };
 let hadQuality = false;
 try {
   const v = JSON.parse(localStorage.getItem('at-hike-v1' + KEYX) || (PREVIEW && localStorage.getItem('at-hike-v1')) || 'null');
@@ -226,6 +226,7 @@ function applyQuality() {
 }
 
 /* ---------- player ---------- */
+const CAM_PITCH = -0.38;      // the usual view: from above and behind, looking down the trail (owner's choice)
 let walking = false, yawOff = 0, pitchOff = 0, heading = 0, gradeS = 0, phase = 0, curSpeed = 0, mode = 'title';
 let active = null, pending = null, camp = null, toastT = 0, lastBio = '', hudT = 0, saveT = 0, shadowT = 0;
 const P = new THREE.Vector3(), A = {}, Bp = {};
@@ -316,7 +317,7 @@ function passerSays(behind = false) {
 
 function setWalking(v) {
   walking = v && mode === 'hike';
-  $('walk').textContent = walking ? '⏸ Stop' : '▶ Walk';
+  $('walk').textContent = walking ? '■ Stop' : '▶ Walk';
   $('walk').classList.toggle('stop', walking);
 }
 
@@ -1259,6 +1260,7 @@ for (const [id, side] of [['stL', 'L'], ['stR', 'R']]) {
   b.addEventListener('contextmenu', (e) => e.preventDefault());
 }
 $('bathBtn').onclick = () => bathroom();
+$('townBtn').onclick = () => { if (mode !== 'hike') return; const e = trail.townHere(); if (e) trail.openTown(e); };
 $('waterBtn').onclick = () => { if (mode !== 'hike') return; const e = waterNow(); if (e) trail.openWater(e, walking); };
 // water within reach: beside the trail, or a creek you walked up to in the woods
 function waterNow() { if (mode !== 'hike' || !started || fall || bath) return null; if (!roam) return trail.waterHere(); return creeks && creeks.nearest(roam.x, roam.z).dist < 4 ? trail.waterHere(400) : null; }
@@ -1277,9 +1279,9 @@ const openMap = () => {
   $('mapStats').onclick = () => { closeAll(); openStats(); };
 };
 $('statsBtn').onclick = openMap; $('hikersBtn').onclick = () => hikers?.show(); $('offBtn').onclick = () => { closeAll(); showOffline($('offBox'), cfg.quality); show('offBox'); };
-// the shelter guide is for Peaceful Walk only (also not while a Real Hike is visiting someone, which looks peaceful)
+// Peaceful Walk may go anywhere: the shelter guide, visiting people, the ride to Trail Days. A Real Hike moves on foot (or by paid ride, which the leaderboard leaves out). (Also not while a Real Hike is visiting someone, which looks peaceful)
 const guideOk = () => { try { return (S.visit ? JSON.parse(S.visit.back).mode : S.mode) === 'peaceful'; } catch { return false; } };
-$('menuBtn').onclick = () => { closeAll(); show('guideBtn', guideOk()); $('time').value = S.hour; $('clockLabel').textContent = clockText(S.hour); show('menu'); };
+$('menuBtn').onclick = () => { closeAll(); show('guideBtn', guideOk()); show('festMenu', guideOk() || !!trail.fest.here()); $('time').value = S.hour; $('clockLabel').textContent = clockText(S.hour); show('menu'); };
 $('quality').onchange = (e) => { const v = e.target.value; cfg.autoQ = v === 'auto'; cfg.quality = cfg.autoQ ? guessQuality() : v; perf.n = perf.sum = perf.slow = 0; perf.grace = 3; perf.warned = false; applyQuality(); save(); if (cfg.quality === 'ultra') toast('Ultra graphics', 'volumetric fog, light shafts, 4K shadows, denser woods · needs a powerful device', 6); };
 $('weather').onchange = (e) => { cfg.weather = e.target.value; save(); if (cfg.weather === 'blizzard') toast('Blizzard', S.mode === 'peaceful' ? 'a whiteout: you can hardly see, but nothing costs you' : 'a whiteout: slow, bitter cold, and it drains you without warm layers', 6); else if (cfg.weather === 'snow') toast('Snowing', 'new snow settles on the trail', 4); };
 $('dayLen').onchange = (e) => { cfg.dayLen = +e.target.value; save(); };
@@ -1290,7 +1292,7 @@ $('photoBtn').onclick = () => (Gear.canShoot(S) ? trail.snapshot() : toast('No c
 $('journalBtn').onclick = () => { closeAll(); trail.journal(); };
 $('boardBtn').onclick = openLeaderboard;
 $('festBtn').onclick = () => { closeAll(); trail.fest.open(); };
-$('festMenu').onclick = () => { closeAll(); if (mode !== 'hike') return toast('Finish what you are doing first', 'then open the menu again', 4); if (trail.fest.here()) trail.fest.open(); else { roam = null; document.body.classList.remove('roam'); trail.fest.visit(); } };
+$('festMenu').onclick = () => { closeAll(); if (mode !== 'hike') return toast('Finish what you are doing first', 'then open the menu again', 4); if (trail.fest.here()) trail.fest.open(); else if (guideOk()) { roam = null; document.body.classList.remove('roam'); trail.fest.visit(); } };
 $('planBtn').onclick = () => { closeAll(); trail.planner(); };
 $('sound').onclick = () => { audio.start(); $('sound').textContent = audio.toggle() ? '🔊 Sound: on' : '🔇 Sound: off'; };
 function toggleFull() {
@@ -1436,7 +1438,7 @@ function fktLine() {
 function hud() {
   settleBody();
   $('festBtn').classList.toggle('hidden', !(started && mode === 'hike' && trail.fest.here()));
-  $('steer').style.visibility = mode === 'hike' && started ? '' : 'hidden'; $('waterBtn').classList.toggle('hidden', !waterNow());
+  $('steer').style.visibility = mode === 'hike' && started ? '' : 'hidden'; $('waterBtn').classList.toggle('hidden', !waterNow()); $('townBtn').classList.toggle('hidden', !(mode === 'hike' && started && !roam && trail.townHere()));
   trail.refresh();
   const m = mile(), d = dir(), ft = Math.round(D.eleAt(S.s) * 3.28084), g = D.gradeAt(S.s) * d * 100;
   const prog = trail.prog(), total = D.META.total;
@@ -1450,7 +1452,7 @@ function hud() {
   const nx = shelterAhead(-4), a = trail.ahead();
   if (roam) { const n = nearest(roam.x, roam.z, 400); $('next').innerHTML = `🌲 Off the trail · ${n ? Math.round(n.d) : '?'} m from the white blazes${S.buzz >= 2 ? ' · 🍺 ' + (S.buzz >= 5 ? 'drunk' : 'buzzed') : ''}`; } else
   $('next').innerHTML = (nx ? `⛺ ${nx.n} in <b>${Math.abs(nx.m - m).toFixed(1)} mi</b>` : d > 0 ? '🏔️ Katahdin ahead' : '🏁 Springer ahead') +
-    `${a.water && S.mode !== 'peaceful' ? ` · 💧 ${a.water.mi.toFixed(1)} mi` : ''}${a.town ? ` · 🏘️ ${a.town.name} ${a.town.mi.toFixed(0)} mi` : ''}`;
+    `${a.water && S.mode !== 'peaceful' ? ` · 💧 ${a.water.mi.toFixed(1)} mi` : ''}${a.town ? ` · 🏘️ ${a.town.name} ${a.town.mi.toFixed(a.town.mi < 10 ? 1 : 0)} mi` : ''}`;
   const low = (on) => on ? ' class="low"' : '';
   const needV = Math.max(S.pee, S.poo), needChip = needV >= 60 ? `<span${needV >= 88 ? ' class="low"' : ''}>${S.poo >= S.pee ? '💩' : '🚻'} ${Math.round(needV)}%</span>` : '';
   const boozeChip = needChip + (S.buzz >= 0.5 ? `<span${S.buzz >= 5 ? ' class="low"' : ''}>🍺 ${S.buzz >= 5 ? 'drunk' : S.buzz >= 2 ? 'buzzed' : 'relaxed'}</span>` : S.hang > 0 ? '<span class="low">🤕 hangover</span>' : '');
@@ -1651,7 +1653,7 @@ function step(dt) {
     gazeY += (gwY - gazeY) * gk; gazeP += (gwP - gazeP) * gk;
     if (third) player.update(dt, { cheer: cheerT > 0.4 ? 0.75 : 0, gaze: [gazeY, gazeP], speed: fall ? 0 : townWalk ? townWalk.v || 3.4 : moving ? Math.min(curSpeed, 6) : 0, run: running && moving, grade: roam ? (roam.slope || 0) / D.VEX : D.gradeAt(S.s) * dir(), load: clamp((U.weight(S) - 15) / 30, 0, 1), talk: mode === 'event' && !townWalk && !bath, squat: !townWalk && bathSpot?.squat || 0, dig: !!bathSpot?.dig });
     if (third) {
-      const yaw = heading + yawOff + sway, pitch = clamp(-0.16 + pitchOff * 0.9, -1.15, 0.55), cp = Math.cos(pitch);
+      const yaw = heading + yawOff + sway, pitch = clamp((trailerOn ? -0.16 : CAM_PITCH) + pitchOff * 0.9, -1.15, 0.55), cp = Math.cos(pitch);
       const ty = gy + player.height * 0.86;
       camY = camY === null || Math.abs(camY - ty) > 3 ? ty : lerp(camY, ty, Math.min(1, dt * 5));
       // when someone is talking to you, look past your shoulder at them
@@ -1957,7 +1959,7 @@ async function boot() {
       get trailer() { return trailer; }, get town() { return town.live; },
       tscene(i) { trailer.setup(i); trailer.pose(i, 0); for (let k = 0; k < 6; k++) { t += 0.2; step(0.05); } shadowT = 0; step(0.0001); },
       tframe(i, ts, sim = 0.1) { trailer.pose(i, ts); noRender = true; t += sim; step(sim); noRender = false; shadowT = 0; step(0.0001); },
-      get dog() { return dog; }, DOGS, get audio() { return audio; }, passerSays, boardSnapshot, get tour() { return tour; }, finish, finishCard, walk(v) { setWalking(v); }, turn: turnAround, setRun: setRunning, view: setView, get player() { return player; }, get passers() { return passers; }, creator, ensurePlayer,
+      get dog() { return dog; }, DOGS, get audio() { return audio; }, passerSays, boardSnapshot, get tour() { return tour; }, pads, finish, finishCard, walk(v) { setWalking(v); }, turn: turnAround, setRun: setRunning, view: setView, get player() { return player; }, get passers() { return passers; }, creator, ensurePlayer,
       steer(v) { steerL = v > 0; steerR = v < 0; }, get roam() { return roam; }, setRoam(x, z, yaw) { roam = null; mode = 'hike'; P.x = x; P.z = z; startRoam(yaw); }, get fall() { return fall; }, startFall, get rescue() { return rescue; }, get noRush() { return noRush; }, collapse, healthTick, arrive, setNoRush, noRushTick, drinkTick, yellowTo, bathroom, eat, get bath() { return bath; }, privyNear, needsTick
     };
     window.__booted = true;

@@ -72,7 +72,7 @@ export const pads = [];                              // flattened shelter sites 
 const demXZ = (x, z) => D.demNear(D.latOf(z), D.lonOf(x));
 export function groundH(x, z, info) {
   let h = demXZ(x, z);
-  const n = nearest(x, z, 160);
+  const n = nearest(x, z, 160), ns = n ? n.s : -1, ny = n ? n.y : 0;      // (kept: a pad's shape may call nearest() too, which reuses the same object)
   let d = 999, side = 0;
   if (n) {
     d = n.d; side = n.side;
@@ -93,7 +93,7 @@ export function groundH(x, z, info) {
     const q = Math.hypot(x - p.x, z - p.z);
     if (q < p.r + 7) h = lerp(p.y, h, smooth(p.r, p.r + 7, q));
   }
-  if (info) { info.d = d; info.side = side; info.s = n ? n.s : -1; info.y = n ? n.y : h; }
+  if (info) { info.d = d; info.side = side; info.s = ns; info.y = n ? ny : h; }
   return h;
 }
 
@@ -265,6 +265,17 @@ export class World {
     this.leafShade = shade; this.shKey = null;
   }
   setQuality(q) { this.q = QUALITY[q]; ATM.uLodK.value = this.q.lod; ATM.uDet.value = this.q.det; ATM.uShR.value = this.q.shadowExt || 32; this.reset(); }
+  // Is this piece of drawn ground still what the ground is? (a road, creek or shelter may have come or gone since it was made)
+  stale(c) {
+    const a = c.mesh.geometry.attributes.position.array, n = Math.round(Math.sqrt(a.length / 3)), h = n >> 1; meshing = true;
+    try { for (const k of [0, n - 1, n * (n - 1), n * n - 1, h * n + h, h, h * n, h * n + n - 1, n * (n - 1) + h]) if (Math.abs(groundH(a[k * 3], a[k * 3 + 2]) - a[k * 3 + 1]) > 0.2) return true; } finally { meshing = false; } return false;
+  }
+  // the pieces round the hiker are checked all the time, the others in turn; a stale one is swapped in one go, so nothing blinks
+  verify(px, pz, busy) {
+    const all = [...this.chunks.entries()]; if (!all.length) return; this.vi = ((this.vi || 0) + 1) % 1e6;
+    const close = all.filter(([, c]) => Math.abs((c.cx + 0.5) * CH - px) < CH * 1.6 && Math.abs((c.cz + 0.5) * CH - pz) < CH * 1.6), pickd = busy ? [] : [all[this.vi % all.length]]; if (close.length) pickd.push(close[this.vi % close.length]);
+    for (const [id, c] of pickd) if (this.chunks.get(id) === c && this.stale(c)) { this.drop(c); this.chunks.set(id, this.buildChunk(c.cx, c.cz)); this.dirty = true; this.fixed = (this.fixed || 0) + 1; for (const [id2, c2] of close) if (c2 !== c && this.chunks.get(id2) === c2 && this.stale(c2)) { this.drop(c2); this.chunks.set(id2, this.buildChunk(c2.cx, c2.cz)); } break; }
+  }
   drop(c) { if (c.mesh) { this.scene.remove(c.mesh); c.mesh.geometry.dispose(); } }
 
   // cleared viewpoints at the Park Service's official vistas
@@ -733,6 +744,7 @@ export class World {
     if (!this.farC) this.buildFar(px, pz);
     uGndR.value = this.q.ground;
     uNorth.value = smooth(1150, 1600, this.playerMile);
+    this.verify(px, pz, want.length > 0);
     if (this.dirty) { this.compose(); this.dirty = false; }
     return Math.max(0, want.length - budget) + (did ? 0 : 0);
   }

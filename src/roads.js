@@ -2,7 +2,7 @@
 // a sign beside the trail, and the odd car going by. Built when you are about 250 m away, removed after you cross.
 import * as THREE from 'three';
 import { atmo, ATM } from './sky.js';
-import { pads } from './world.js';
+import { pads, nearest } from './world.js';
 import { buildDepot, buildShop } from './depot.js';
 import { carMesh, CAR, Kit, mats, win, doorway } from './build.js';
 import { roadsAt, buildingsAt, cached } from './osm.js';
@@ -66,7 +66,8 @@ export function makeRoads({ scene, D, groundH, world, getS, getDir, crossText, h
   const SMOOTH = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
   // Follow the hillside like a real mountain road: at each step choose the heading that keeps the road level
   // (never climbing a slope head-on), with a gentle grade limit and a limit on how far it may wander off its first heading.
-  function trace(px, pz, py, h0, sx, sz) {
+  // s0: where the trail crosses it; the road stays away from the rest of the trail
+  function trace(px, pz, py, h0, s0) {
     const pts = [{ x: px, z: pz, y: py }]; let x = px, z = pz, y = py, h = h0, bad = 0;
     for (let i = 0; i < NSTEP; i++) {
       let best = null, bc = 1e9;
@@ -76,7 +77,7 @@ export function makeRoads({ scene, D, groundH, world, getS, getDir, crossText, h
         const nx = x + Math.sin(hh) * STEP, nz = z + Math.cos(hh) * STEP, g = groundH(nx, nz);
         // cost: height difference from the road, side slope under the road, and turning
         const sl = Math.abs(groundH(nx + Math.cos(hh) * 4, nz - Math.sin(hh) * 4) - groundH(nx - Math.cos(hh) * 4, nz + Math.sin(hh) * 4)) / 8;
-        const c = Math.abs(g - y) * 1.0 + sl * 6 + Math.abs(dh) * 2.2 + Math.abs(hh - h0) * 0.6;
+        const c = Math.abs(g - y) * 1.0 + sl * 6 + Math.abs(dh) * 2.2 + Math.abs(hh - h0) * 0.6 + beside(nx, nz, s0) * 9;
         if (c < bc) { bc = c; best = { hh, nx, nz, g }; }
       }
       if (!best) break;
@@ -86,8 +87,10 @@ export function makeRoads({ scene, D, groundH, world, getS, getDir, crossText, h
     }
     return pts;
   }
+  // 0..1: how close this point is to a part of the trail that is not the crossing itself
+  const beside = (x, z, s0) => { const n = nearest(x, z, 34); return n && Math.abs(n.s - s0) > 40 ? 1 - n.d / 34 : 0; };
   // the real road from OpenStreetMap that the trail meets here (null while it has not loaded or if there is none)
-  function realRoad(p, lat, lon) {
+  function realRoad(p, lat, lon, s0) {
     const ways = cached('r', lat, lon, 260); if (!ways?.length) return null;
     const F = D.frame, tw = ([la, lo]) => ({ x: (lo - F.lon0) * F.kx, z: -(la - F.lat0) * F.kz });
     let best = null;
@@ -120,7 +123,7 @@ export function makeRoads({ scene, D, groundH, world, getS, getDir, crossText, h
     while (pl.length < 8) pl.push(ext(pl[pl.length - 1], pl[pl.length - 2]));
     let near = 0, nd = 1e9; pl.forEach((a, i) => { const d = Math.hypot(a.x - p.x, a.z - p.z); if (d < nd) { nd = d; near = i; } });
     // where the map runs out, follow the hillside instead of driving straight into it
-    const run = (a, b, n) => { const t = trace(a.x, a.z, groundH(a.x, a.z), Math.atan2(a.x - b.x, a.z - b.z), 0, 0), o = []; for (let i = 1; i < t.length && o.length < n; i++) o.push({ x: (t[i - 1].x + t[i].x) / 2, z: (t[i - 1].z + t[i].z) / 2 }, { x: t[i].x, z: t[i].z }); return o; };
+    const run = (a, b, n) => { const t = trace(a.x, a.z, groundH(a.x, a.z), Math.atan2(a.x - b.x, a.z - b.z), s0), o = []; for (let i = 1; i < t.length && o.length < n; i++) o.push({ x: (t[i - 1].x + t[i].x) / 2, z: (t[i - 1].z + t[i].z) / 2 }, { x: t[i].x, z: t[i].z }); return o; };
     if (pl.length - 1 - near < 30) pl.push(...run(pl[pl.length - 1], pl[pl.length - 2], 30 - (pl.length - 1 - near)));
     if (near < 30) { const o = run(pl[0], pl[1], 30 - near); pl.unshift(...o.reverse()); near += o.length; }
     // heights: start where the trail meets it and follow the ground at no more than about 6 % true grade (heights are drawn 1.6 times)
@@ -138,10 +141,10 @@ export function makeRoads({ scene, D, groundH, world, getS, getDir, crossText, h
     let ang = Math.atan2(cx, cz);                                                                 // heading of the road axis
     const cross = cx * tz - cz * tx;                                                              // sin of the angle between road and trail
     if (Math.abs(cross) < 0.64) { const base = Math.atan2(rx, rz), want = Math.sign(Math.sin(ang - base) || 1) * 0.69; ang = base + want; }
-    const lat = D.latAt(e.s), lon = D.lonAt(e.s), real = realRoad(p, lat, lon);
+    const lat = D.latAt(e.s), lon = D.lonAt(e.s), real = realRoad(p, lat, lon, e.s);
     let chain;
     if (real) chain = real.chain;
-    else { const fwd = trace(p.x, p.z, p.y, ang, 0, 0), back = trace(p.x, p.z, p.y, ang + Math.PI, 0, 0); chain = [...back.slice(1).reverse(), ...fwd]; }
+    else { const fwd = trace(p.x, p.z, p.y, ang, e.s), back = trace(p.x, p.z, p.y, ang + Math.PI, e.s); chain = [...back.slice(1).reverse(), ...fwd]; }
     const curve = new THREE.CatmullRomCurve3(chain.map((q) => new THREE.Vector3(q.x, q.y, q.z)), false, 'centripetal');
     const len = curve.getLength(), N = Math.max(8, Math.round(len / 4)), sp = curve.getSpacedPoints(N);
     for (let i = 1; i < sp.length - 1; i++) sp[i].y = (sp[i - 1].y + sp[i].y * 2 + sp[i + 1].y) / 4;
@@ -161,7 +164,9 @@ export function makeRoads({ scene, D, groundH, world, getS, getDir, crossText, h
       bd = Math.sqrt(bd);
       const edge = W / 2 + 0.7; if (bd >= edge + 22) return h;
       const wide = Math.min(20, Math.max(3.5, Math.abs(h - by) * 1.5));
-      return by + (h - by) * SMOOTH(edge, edge + wide, bd);
+      let g = by + (h - by) * SMOOTH(edge, edge + wide, bd);
+      const n = nearest(x, z, 16); if (n) { const own = SMOOTH(12, 34, Math.abs(n.s - e.s)) * (1 - SMOOTH(2.5, 15, n.d)); g += (h - g) * own; }      // away from the crossing the trail keeps its own ground
+      return g;
     } };
     const added = [{ x: p.x, z: p.z, y: p.y, r: 6, road: true }, bench];
     for (let i = 0; i < sp.length; i += 2) added.push({ x: sp[i].x, z: sp[i].z, y: sp[i].y, r: 6.5, clear: true, road: true });   // no trees on the road
@@ -215,7 +220,8 @@ export function makeRoads({ scene, D, groundH, world, getS, getDir, crossText, h
       const [kx, kz] = nrm(depot.at), side = Math.sign((depot.stand.x - sp[depot.at].x) * kx + (depot.stand.z - sp[depot.at].z) * kz) || 1;
       depot.path = sp.slice(ci, depot.at + 1).map((q, k) => { const [nx, nz] = nrm(ci + k), o = side * 3.7 * Math.min(1, k / 2.5); return { x: q.x + nx * o, z: q.z + nz * o, y: groundH(q.x + nx * o, q.z + nz * o) + 0.05 }; }).concat([{ x: depot.stand.x, z: depot.stand.z, y: depot.stand.y }]);   // the road walk from the crossing to the door
     }
-    return { mesh, post, added, depot, bgroup, real: !!real, cars: [], next: 3 + Math.random() * 6, p, curve, len };
+    const away = () => { const q = D.pathPos(getS(), {}), R = (world.q?.r || 100) + 40; for (let i = 0; i < sp.length; i += 3) if (Math.hypot(sp[i].x - q.x, sp[i].z - q.z) < R) return false; return true; };      // out of sight, so its banks can go
+    return { away, mesh, post, added, depot, bgroup, real: !!real, tried: !!cached('r', lat, lon, 260)?.length, cars: [], next: 3 + Math.random() * 6, p, curve, len };
   }
   function drop(o) {
     o.depot?.dispose(); scene.remove(o.bgroup); o.bgroup.traverse((m) => m.geometry?.dispose());
@@ -232,9 +238,9 @@ export function makeRoads({ scene, D, groundH, world, getS, getDir, crossText, h
       for (const e of points) {
         const ahead = (e.s - s) * d, o = live.get(e);
         if (ahead < 3500 && ahead > -400 && !asked.has(e)) { asked.add(e); const la = D.latAt(e.s), lo = D.lonAt(e.s); roadsAt(la, lo).then(() => buildingsAt(la, lo)); }
-        if (o && !o.real && Math.abs(ahead) > 150 && cached('r', D.latAt(e.s), D.lonAt(e.s), 260)?.length) { drop(o); live.delete(e); continue; }   // the real road arrived: rebuild it out of sight
+        if (o && !o.real && !o.tried && ahead > 150 && cached('r', D.latAt(e.s), D.lonAt(e.s), 260)?.length) { drop(o); live.delete(e); continue; }   // the real road arrived: rebuild it out of sight (once: when the map's road is too far off to use, trying again would rebuild it every frame)
         if (!o && ahead < 250 && ahead > -40) live.set(e, build(e));
-        else if (o && (ahead > 330 || ahead < -80)) { drop(o); live.delete(e); }
+        else if (o && (ahead > 330 || ahead < -80) && (Math.abs(ahead) > 900 || o.away())) { drop(o); live.delete(e); }
       }
       for (const [e, o] of live) {
         const near = Math.abs((e.s - s) * d) < 14;

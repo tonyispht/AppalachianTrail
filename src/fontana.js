@@ -5,7 +5,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import * as D from './data.js';
 import { ATM, SKY_GLSL, atmo } from './sky.js';
-import { pads, uHoleB, farBed } from './world.js';
+import { pads, uHoleB, farBed, nearest as nearTrail } from './world.js';
 import { roadTexture, car } from './roads.js';
 import { clamp, smooth, rng, noise2 } from './util.js';
 
@@ -217,8 +217,10 @@ export function buildFontana(c) {
     return h;
   };
   let said = 0;
+  // before and after this site the trail keeps its own ground, even where the shore road runs close below it
+  const own = (x, z, h, g) => { if (Math.abs(g - h) < 0.05) return g; const n = nearTrail(x, z, 16); if (!n) return g; const out = Math.max(smooth(0, 14, S0 - n.s), smooth(0, 14, n.s - S0 - (N - 1) * STEP)); return out > 0 ? lerp(g, h, out * (1 - smooth(2.5, 15, n.d))) : g; };
   c.pad({
-    x: base.x, z: base.z, r: -999, shape: (x, z, h) => ground(x, z, h, false), under: (x, z, h) => ground(x, z, h, true),
+    x: base.x, z: base.z, r: -999, shape: (x, z, h) => own(x, z, h, ground(x, z, h, false)), under: (x, z, h) => own(x, z, h, ground(x, z, h, true)),
     avoid(x, z, m) {
       if (x < bx[0] - 60 || x > bx[1] + 40 || z < bx[2] - 40 || z > bx[3] + 140) return false;
       const q = locate(x, z); if (q.i > iA - 1 && q.i < iB + 1 && q.r > -128 && (q.r < 9 || (q.r < 170 && raw(x, z) < D.rY(511.6)))) return true;

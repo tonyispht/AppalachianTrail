@@ -172,7 +172,7 @@ export function createTrail(G) {
 
   /* ---------- water and town ---------- */
   const nextOf = (list, m) => (dir() > 0 ? list.find((x) => x[0] > m + 0.05) : [...list].reverse().find((x) => x[0] < m - 0.05));
-  const townList = L.towns;
+  const townList = L.towns.map(([m, n, l]) => [SNAP[m] ?? m, n, l]);      // where you really meet the road, not the guidebook mile
   function ahead2() {
     const m = mile(), w = nextOf(water, m), t = nextOf(townList, m);
     return { water: w && { name: w[1], mi: Math.abs(w[0] - m) }, town: t && { name: t[1], mi: Math.abs(t[0] - m), level: t[2] } };
@@ -195,6 +195,8 @@ export function createTrail(G) {
     if (asked) resume = walking;
   }
   // the water you are standing at, if any: a crossing or spring within a few steps, or a creek you walked up to off the trail
+  // the road to a town, when you are standing near it
+  const townHere = () => points.find((e) => e.kind === 'town' && Math.abs(e.s - S().s) < 45) || null;
   const waterHere = (reach = 13) => { let b = null; for (const e of points) if (e.kind === 'water') { const g = Math.abs(e.s - S().s); if (g < reach && (!b || g < b.g)) b = { e, g }; } return b?.e || null; };
   function atTown(e, direct) {
     const st = S(), T = TOWNS[e.m];
@@ -713,5 +715,5 @@ export function createTrail(G) {
     sacts = { csv: () => download('AT itinerary.csv', 'text/csv', toCSV(days)), close: closeSheet };
   }
 
-  return { waterHere, openWater: (e, walking) => atWater(e, true, walking), depotOf: (e) => roads.depotOf(e), fest, moments, tapTown, openTown, next, fire, tick, refresh, reset, turn, focus, setup, packSheet, logbook, journal, planner, snapshot, note, ahead: ahead2, day, date, temp, season, sun, prog, dir, points, water, ask, done };
+  return { townHere, waterHere, openWater: (e, walking) => atWater(e, true, walking), depotOf: (e) => roads.depotOf(e), fest, moments, tapTown, openTown, next, fire, tick, refresh, reset, turn, focus, setup, packSheet, logbook, journal, planner, snapshot, note, ahead: ahead2, day, date, temp, season, sun, prog, dir, points, water, ask, done };
 }
