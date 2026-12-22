@@ -96,7 +96,7 @@ At each shelter you can **stay the night**, **eat and continue**, or **pass it b
 The HUD shows your mile, progress along the whole trail, elevation, grade and the
 next shelter. **Stats** shows your average hiking speed and how long a full
 thru-hike takes at that speed. The **Menu** has graphics quality, weather, time of
-day, day length and a shelter guide for jumping ahead to scout.
+day, day length and a shelter guide for scouting ahead without moving your hike.
 
 Your hike is saved in the browser.
 

@@ -28,14 +28,16 @@ export function makeHikers(X) {
   const place = (s) => { const m = s / MI, sh = X.nearShelter(m); return `mile ${m.toFixed(1)}, ${D.stateAt(m)}${sh ? ` · near ${esc(sh)}` : ''}`; };
 
   /* ---------- going to see somebody: your own hike waits exactly where it is ---------- */
-  function visit(s, name, f) {
-    if (!X.canGo()) return X.toast('Finish up here first', 'then go and see them', 4); const st = S(); if (!st.visit) { const { journal, logs, ...rest } = st; st.visit = { back: JSON.stringify(rest) }; } st.visit.who = name; st.visit.key = f?.key || ''; st.mode = 'peaceful'; st.energy = 100; X.closeAll();
+  // scout: looking around from the shelter guide. The hike itself waits in S.visit.back, so nothing done here can move it along
+  function visit(s, name, f, scout) {
+    if (!X.canGo()) return X.toast('Finish up here first', 'then go and see them', 4); const st = S(); if (!st.visit) { const { journal, logs, ...rest } = st; st.visit = { back: JSON.stringify(rest), notes: journal.length }; } st.visit.who = name; st.visit.key = f?.key || ''; st.visit.scout = scout ? 1 : 0; if (scout) { st.done = {}; delete st.vwx; } st.mode = 'peaceful'; st.energy = 100; X.closeAll();
     const d = f?.fix?.dir || (f ? 1 : X.dir()); st.back = false; st.route = d > 0 ? 'nobo' : 'sobo'; st.leg = 1; X.jump(Math.max(30, Math.min(D.TOTAL_M - 30, s - d * 14))); delete st.vwx;
     if (f) { const now = new Date(), est = new Date(now.toLocaleString('en-US', { timeZone: 'America/New_York' })); st.hour = est.getHours() + est.getMinutes() / 60; realWeather(f.fix.lat, f.fix.lon).then((w) => { if (!w || S().visit?.key !== f.key) return; S().vwx = w.wx; S().visit.sky = `${w.word}, ${w.temp}°F`; X.toast(`${name} has ${w.word}`, `${w.temp}°F where they are right now`, 6); paintBack(); }); }
-    X.toast(`You find ${name}`, f ? `${sub(f)} · it is ${X.clock()} on the trail` : 'walk together for a while', 6); X.save(); paintBack(); lt = 0;
+    if (scout) X.toast(`Scouting ${name}`, 'your own hike waits right where you left it', 6); else X.toast(`You find ${name}`, f ? `${sub(f)} · it is ${X.clock()} on the trail` : 'walk together for a while', 6); X.save(); paintBack(); lt = 0;
   }
-  function home() { const st = S(), v = st.visit; if (!v) return; if (!X.canGo()) return X.toast('Finish up here first', '', 3); const b = JSON.parse(v.back), keep = { journal: st.journal, logs: st.logs }; for (const k of Object.keys(st)) delete st[k]; Object.assign(st, b, keep); delete st.visit; delete st.vwx; X.closeAll(); X.jump(st.s); X.save(); paintBack(); X.toast('Back on your own hike', `mile ${(st.s / MI).toFixed(1)}`, 4); }
-  function paintBack() { const v = S().visit; back.classList.toggle('hidden', !v); if (v) back.innerHTML = `<span>Visiting <b>${esc(v.who)}</b>${v.sky ? ` · ${esc(v.sky)}` : ''}</span>${v.key ? '<button data-h="catch">⏩ Catch up</button>' : ''}<button data-h="home">↩ My hike</button>`; }
+  function home() { const st = S(), v = st.visit; if (!v) return; if (!X.canGo()) return X.toast('Finish up here first', '', 3); const b = JSON.parse(v.back), keep = { journal: v.scout ? st.journal.filter((n, i) => i < (v.notes ?? 0) || n.photo) : st.journal, logs: st.logs };      // a scouting trip leaves photos in the journal, but no “Reached…” notes
+    for (const k of Object.keys(st)) delete st[k]; Object.assign(st, b, keep); delete st.visit; delete st.vwx; X.closeAll(); X.jump(st.s); X.save(); paintBack(); X.toast('Back on your own hike', `mile ${(st.s / MI).toFixed(1)}`, 4); }
+  function paintBack() { const v = S().visit; back.classList.toggle('hidden', !v); if (v) back.innerHTML = `<span>${v.scout ? 'Scouting' : 'Visiting'} <b>${esc(v.who)}</b>${v.sky ? ` · ${esc(v.sky)}` : ''}</span>${v.key ? '<button data-h="catch">⏩ Catch up</button>' : ''}<button data-h="home">↩ My hike</button>`; }
   back.onclick = (e) => { const a = e.target.dataset?.h; if (a === 'home') home(); if (a === 'catch') { const f = F.friends.find((q) => q.key === S().visit?.key), n = f && F.now(f); if (n && f.fix.where === 'trail') visit(n.s, f.name, f); } };
 
   /* ---------- the panel ---------- */

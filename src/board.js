@@ -70,7 +70,7 @@ export function openBoard(ctx, state = {}) {
   const draw = (data, err) => {
     const me = ctx.me();
     const tabs = [['furthest', '📍 Furthest'], ['fastest', '⏱ Fastest finish'], ['falls', '🚁 Most falls']];
-    let h = `<h2>🏆 Leaderboard</h2><p>Every hiker who sets out is listed by trail name, so you can show off how far you got.</p>` +
+    let h = `<h2>🏆 Leaderboard</h2><p>Every hiker who sets out is listed by trail name, so you can show off how far you got. Only miles you walked count, not rides.</p>` +
       `<div class="bdTabs">${tabs.map(([k, l]) => `<button data-tab="${k}" class="${st.tab === k ? 'on' : ''}">${l}</button>`).join('')}</div>` +
       `<div class="opt bdMode"><span>Show</span><select id="bdMode"><option value="">Everyone</option><option value="challenge"${st.mode === 'challenge' ? ' selected' : ''}>Real Hike</option><option value="peaceful"${st.mode === 'peaceful' ? ' selected' : ''}>Peaceful Walk</option></select></div>`;
     if (err) h += '<p>The leaderboard could not be reached. Check your connection and try again.</p>';

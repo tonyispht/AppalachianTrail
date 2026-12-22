@@ -1103,6 +1103,7 @@ function leaveCamp() {
 }
 function finish() {
   if (mode === 'finish') return;
+  if (S.visit) { setWalking(false); toast(dir() > 0 ? 'Katahdin, the end of the trail' : 'Springer Mountain, the end of the trail', 'you are only looking around; your own hike still has this ahead', 6); return; }
   setWalking(false); mode = 'finish';
   track('finish', { days: trail.day(), mode: S.mode, type: S.type || 'hiker', route: S.route }); boardPost(true);
   const where = dir() > 0 ? 'Katahdin' : 'Springer Mountain';
@@ -1191,15 +1192,16 @@ const tracked = () => {
   return { hiked: f1(S.hiked / mi), up: Math.round((S.up || 0) * 3.28084), down: Math.round((S.down || 0) * 3.28084), nights: S.nights || 0, meals: S.meals || 0, shelters: S.visited.length, falls: S.falls || 0, hospital: S.collapses || 0, drinks: Math.round(S.drinks || 0), noRush: S.noRush || 0, privies: S.privies || 0, catholes: S.catholes || 0, offMi: f1((S.offMi || 0) / mi), yellow: f1(S.yellow), aqua: f1(S.aqua), walkH: f1(S.walkSec / 3600) };
 };
 function boardSnapshot() {
-  if (!started || TEST || TRAILER || !S.name || S.hiked < 30 || S.fest || S.visit) return null;     // (a visit to Trail Days is not progress)
+  if (!started || (TEST && !window.__boardTest) || TRAILER || !S.name || S.hiked < 30 || S.fest || S.visit) return null;     // (a visit to Trail Days is not progress)
   if (!S.cid) { S.cid = crypto.randomUUID ? crypto.randomUUID() : 'c' + Math.random().toString(36).slice(2) + Date.now().toString(36); save(); }
-  const days = trail.day(), fkt = S.type === 'fkt';
-  return { cid: S.cid, name: S.name, mile: Math.round(trail.prog() * 10) / 10, days, hrs: Math.round((fkt ? fktHours() : days * 24) * 10) / 10, mode: S.mode, route: S.route, type: S.type || 'hiker', finished: mode === 'finish' || trail.prog() >= D.META.total - 0.3, stats: tracked() };
+  const days = trail.day(), fkt = S.type === 'fkt', at = trail.prog(), foot = S.hiked / D.MI, onFoot = foot >= at - 0.5 ? at : foot;      // only miles walked count: rides and old jumps do not
+  return { cid: S.cid, name: S.name, mile: Math.round(onFoot * 10) / 10, days, hrs: Math.round((fkt ? fktHours() : days * 24) * 10) / 10, mode: S.mode, route: S.route, type: S.type || 'hiker', finished: (mode === 'finish' || at >= D.META.total - 0.3) && onFoot >= 2190, stats: tracked() };
 }
 const boardCtx = { box: null, show, total: D.META.total, me: () => S.cid || '', onCard: () => openStatsCard() };
 function openLeaderboard() { closeAll(); boardCtx.box = $('boardBox'); openBoard(boardCtx); }
 let statCardCanvas = null;
 async function openStatsCard() {
+  if (S.visit) return toast('This is not your own hike', 'tap ↩ My hike first, then make your card', 5);
   closeAll(); const box = $('boardBox'); box.innerHTML = '<h2>📸 Your stats card</h2><p>Drawing your card…</p>'; show('boardBox');
   let rank = null;
   if (S.cid && boardPosting()) { try { boardPost(true); await new Promise((r) => setTimeout(r, 900)); const d = await fetchBoard({ me: S.cid, limit: 1 }); if (d.mine) rank = { n: d.mine.rank, of: d.total }; } catch {} }
@@ -1311,8 +1313,7 @@ $('guideBtn').onclick = () => {
 $('guideList').onclick = (e) => {
   const b = e.target.closest('button'); if (!b) return;
   const h = SHELTERS[+b.dataset.i];
-  delete S.done[h.m];
-  jump(clamp(h.m * D.MI - 45 * dir(), 0, D.TOTAL_M)); closeAll(); toast(h.n, `mile ${h.m.toFixed(1)} · walk on to arrive`, 5);
+  hikers.visit(clamp(h.m * D.MI - 32 * dir(), 0, D.TOTAL_M), h.n, null, true);      // a scouting trip: never moves the real hike
 };
 function jump(s) { setWalking(false); roam = null; S.s = s; yawOff = pitchOff = 0; advance.st = D.stateAt(mile()); rebase(); warm(); drawProfile.dirty = true; }
 
@@ -1954,7 +1955,7 @@ async function boot() {
       get trailer() { return trailer; }, get town() { return town.live; },
       tscene(i) { trailer.setup(i); trailer.pose(i, 0); for (let k = 0; k < 6; k++) { t += 0.2; step(0.05); } shadowT = 0; step(0.0001); },
       tframe(i, ts, sim = 0.1) { trailer.pose(i, ts); noRender = true; t += sim; step(sim); noRender = false; shadowT = 0; step(0.0001); },
-      get dog() { return dog; }, DOGS, get audio() { return audio; }, passerSays, get tour() { return tour; }, finish, finishCard, walk(v) { setWalking(v); }, turn: turnAround, setRun: setRunning, view: setView, get player() { return player; }, get passers() { return passers; }, creator, ensurePlayer,
+      get dog() { return dog; }, DOGS, get audio() { return audio; }, passerSays, boardSnapshot, get tour() { return tour; }, finish, finishCard, walk(v) { setWalking(v); }, turn: turnAround, setRun: setRunning, view: setView, get player() { return player; }, get passers() { return passers; }, creator, ensurePlayer,
       steer(v) { steerL = v > 0; steerR = v < 0; }, get roam() { return roam; }, setRoam(x, z, yaw) { roam = null; mode = 'hike'; P.x = x; P.z = z; startRoam(yaw); }, get fall() { return fall; }, startFall, get rescue() { return rescue; }, get noRush() { return noRush; }, collapse, healthTick, arrive, setNoRush, noRushTick, drinkTick, yellowTo, bathroom, eat, get bath() { return bath; }, privyNear, needsTick
     };
     window.__booted = true;
