@@ -1243,7 +1243,7 @@ document.addEventListener('click', (e) => {
 
 /* ---------- interface ---------- */
 const clockText = (h) => { const m = Math.floor(h * 60), H = Math.floor(m / 60) % 24; return `${H % 12 || 12}:${String(m % 60).padStart(2, '0')} ${H < 12 ? 'am' : 'pm'}`; };
-function closeAll() { for (const id of ['beastBox', 'menu', 'guide', 'statsBox', 'mapBox', 'boardBox', 'hikersBox', 'offBox', 'sheet', 'dev']) show(id, false); if (mode === 'finish') mode = 'hike'; }
+function closeAll() { for (const id of ['sayBox', 'beastBox', 'menu', 'guide', 'statsBox', 'mapBox', 'boardBox', 'hikersBox', 'offBox', 'sheet', 'dev']) show(id, false); if (mode === 'finish') mode = 'hike'; }
 document.addEventListener('click', (e) => { if (e.target.hasAttribute?.('data-close')) closeAll(); });
 $('walk').onclick = () => { audio.start(); setWalking(!walking); };
 $('turn').onclick = () => { audio.start(); turnAround(); };
@@ -1399,7 +1399,7 @@ addEventListener('keydown', (e) => {
   keys[e.code] = true; if (e.code === 'ArrowLeft' || e.code === 'ArrowRight') lastInput = t;
   if ((e.code === 'KeyW' || e.code === 'Space' || e.code === 'ArrowUp') && !e.repeat) { e.preventDefault(); audio.start(); setWalking(!walking); }
   if ((e.code === 'KeyS' || e.code === 'ArrowDown') && !e.repeat) { e.preventDefault(); turnAround(); }
-  if (e.code === 'KeyF') toggleFull();
+  if (e.code === 'KeyF') toggleFull(); if (e.code === 'KeyT' && !e.repeat && mode === 'hike' && hikers?.chat.open()) { keys[e.code] = false; e.preventDefault(); return; }
   if (e.code === 'KeyV' && !e.repeat) setView(cfg.view === 'third' ? 'first' : 'third');
   if ((e.code === 'KeyR' || e.code === 'ShiftLeft') && !e.repeat && mode === 'hike') { setRunning(!running); if (running && !walking) setWalking(true); }
   if (e.target.tagName === 'INPUT') return;
@@ -1908,7 +1908,7 @@ async function boot() {
   if (TRAILER) { S = Object.assign(fresh(), { mode: 'peaceful', name: 'Hypno', look: JSON.parse(JSON.stringify(presetById('hypno').look)) }); Gear.preset(S, 'hypno'); cfg.cine = 0; cfg.view = 'third'; cfg.weather = 'clear'; }
   ensurePlayer(); passers = makePassers({ D, scene, groundH });
   hikers = makeHikers({ audio: { ready: (n) => { audio.start(); audio.snd?.ready(n); }, animal: audio.animal }, act: (n) => self?.act(n), stop: () => setWalking(false), place: () => { const q = D.pathPos(S.s, {}), a = D.pathPos(Math.max(0, S.s - 2), {}), b = D.pathPos(Math.min(D.TOTAL_M, S.s + 2), {}), l = Math.hypot(b.x - a.x, b.z - a.z) || 1, fx = (b.x - a.x) / l, fz = (b.z - a.z) / l, yw = (self?.group.rotation.y ?? 0) - Math.atan2(fx, fz); return { o: roam ? (P.x - q.x) * -fz + (P.z - q.z) * fx : dir() * 0.9, y: Math.atan2(Math.sin(yw), Math.cos(yw)) }; }, S: () => S, scene, groundH, camera, toast, save, closeAll, show, jump: (s) => { settle(); jump(s); hud(); }, mode: () => mode, pos: () => P, dir, clock: () => clockText(S.hour), canGo: () => !camp && !S.fest && !roam && (mode === 'hike' || mode === 'arrive'),
-    ready: () => started && mode !== 'title' && !TRAILER && !!S.name, nearShelter: (m) => { let b = null; for (const h of SHELTERS) if (Math.abs(h.m - m) < 3 && (!b || Math.abs(h.m - m) < Math.abs(b.m - m))) b = h; return b?.n; }, wave: () => { cheerT = 1.8; } }); $('hud').classList.toggle('mini', !!cfg.mini); setView(cfg.view === 'first' ? 'first' : 'third');
+    ready: () => started && mode !== 'title' && !TRAILER && !!S.name, nearShelter: (m) => { let b = null; for (const h of SHELTERS) if (Math.abs(h.m - m) < 3 && (!b || Math.abs(h.m - m) < Math.abs(b.m - m))) b = h; return b?.n; }, wave: () => { cheerT = 1.8; }, self: () => (player?.group.visible ? player.group.position : null) }); $('hud').classList.toggle('mini', !!cfg.mini); setView(cfg.view === 'first' ? 'first' : 'third');
   $('quality').value = cfg.autoQ ? 'auto' : cfg.quality; $('cineSel').value = String(cfg.cine ? 1 : 0); $('weather').value = cfg.weather; $('dayLen').value = cfg.dayLen; $('hpd').value = cfg.hpd;
   $('hsSel').innerHTML = HSPEEDS.map(([v, n]) => `<option value="${v}">${n}</option>`).join(''); $('hsSel').value = cfg.hs;
   paceLabel(); advance.st = D.stateAt(mile()); heading = dirAt(S.s);

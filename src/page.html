@@ -170,6 +170,9 @@ body.cine #steer{opacity:0}
 #beastBar{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(max(8px,env(safe-area-inset-bottom)) + 150px);z-index:5;display:flex;flex-wrap:wrap;justify-content:center;gap:7px;width:min(218px,46vw)}#beastBar.hidden{display:none}#beastBar button{width:48px;height:48px;padding:0;border-radius:50%;font-size:20px;background:rgba(14,18,16,.55);border:1px solid rgba(255,255,255,.35)}#beastBar .big{background:rgba(150,84,24,.9);border-color:#ffd27a}#beastBar .on{background:rgba(108,132,52,.95)}.zoo{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin:6px 0 10px}.zoo button{min-height:44px;font-size:13.5px;padding:6px 8px}.zoo button.on{background:#6c8434}.modal#beastBox{width:min(520px,95vw)}
 @media (orientation:landscape) and (max-height:520px){#beastBar{bottom:calc(max(6px,env(safe-area-inset-bottom)) + 48px);width:auto;flex-wrap:nowrap}#beastBar button{width:42px;height:42px}}
 body.cine #beastBar{opacity:0}
+#says{position:fixed;inset:0;z-index:4;pointer-events:none;overflow:hidden}#says div{position:absolute;left:0;top:0;max-width:min(240px,62vw);padding:7px 12px 8px;border-radius:15px;background:rgba(255,253,244,.96);color:#1d2a1f;font:600 15px/1.3 system-ui,sans-serif;overflow-wrap:anywhere;box-shadow:0 2px 9px rgba(0,0,0,.35);transition:opacity .5s}#says div::after{content:'';position:absolute;left:50%;bottom:-8px;margin-left:-8px;border:8px solid transparent;border-bottom:0;border-top-color:rgba(255,253,244,.96)}#says div.side::after{display:none}#says small{display:block;font:700 11px system-ui,sans-serif;color:#5a6b3a}#says .mine{background:rgba(226,240,205,.96)}#says .mine::after{border-top-color:rgba(226,240,205,.96)}
+#sayBox{position:fixed;left:50%;transform:translateX(-50%);top:calc(env(safe-area-inset-top) + 8px);z-index:14;width:min(460px,95vw);max-height:min(70vh,430px);overflow:auto;padding:10px 12px;box-sizing:border-box;font:500 13.5px/1.35 system-ui,sans-serif}#sayBox.hidden{display:none}#sayBox form{display:flex;gap:7px;margin:0}#sayBox input{flex:1;min-width:0;font-size:16px;min-height:44px;margin:0;padding:6px 14px;box-sizing:border-box;border-radius:22px;border:1px solid rgba(255,255,255,.35);background:rgba(255,255,255,.1);color:#fffbe9}#sayBox input::placeholder{color:rgba(255,251,233,.65)}#sayBox input:focus{outline:2px solid #ffd27a;outline-offset:0}#sayBox button{min-height:44px;margin:0}#sayBox .quick{display:flex;gap:6px;overflow-x:auto;padding:8px 0 4px;scrollbar-width:none}#sayBox .quick button{flex:none;min-height:38px;padding:4px 12px;font-size:13px;border-radius:19px}#sayBox .no{color:#ffc9a0;margin:7px 0 0}#sayBox .line{display:flex;gap:8px;align-items:center;padding:4px 0;border-top:1px solid rgba(255,255,255,.12)}#sayBox .line p{flex:1;margin:0;overflow-wrap:anywhere}#sayBox .line button{min-height:38px;padding:4px 10px;font-size:12px}#sayBox .note{margin:6px 0 2px;font-size:12px;opacity:.85}
+@media (max-height:520px){#sayBox{max-height:62vh}}
 body:has(#beastBox:not(.hidden)) :is(#beastBar,#visitBar){display:none}
 body.cine #waveBar,body.town #waveBar{opacity:0;pointer-events:none}
 #tour{position:fixed;inset:0;z-index:15;pointer-events:none}
@@ -211,6 +214,8 @@ body.cine #waveBar,body.town #waveBar{opacity:0;pointer-events:none}
 <div id="visitBar" class="hidden"></div>
 <div id="beastBar" class="hidden"></div>
 <div id="waveBar" class="hidden"></div>
+<div id="says" aria-live="polite"></div>
+<div id="sayBox" class="panel hidden" role="dialog" aria-label="Say something"></div>
 <div id="event" class="panel hidden"></div>
 <div id="sheet" class="modal panel hidden"></div>
 <div id="menu" class="modal panel hidden">

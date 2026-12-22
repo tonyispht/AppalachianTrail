@@ -43,6 +43,8 @@ export function makeOthers({ scene, D, groundH, camera }) {
       }
     },
     pop(id, e) { const o = live.get(id); if (o) bubble(o, e); return !!o; },
+    head(id, v) { const o = live.get(id); if (!o?.p) return null; v.copy(o.p.group.position); v.y += 2.05 * (o.p.height || 1.75) / 1.75; const k = Math.min(2.4, Math.max(0.55, camera.position.distanceTo(o.p.group.position) * 0.085)); v.y += 0.12 + k * 0.5; return v; },      // just above the name
+    talker(max) { let b = null; for (const o of live.values()) if (o.p && o.src.kind === 'player' && o.dist < max && (!b || o.dist < b.dist)) b = o; return b; },
     critter: (id) => live.get(id)?.c || null, at: (id) => live.get(id) || null,
     nearest(max = 26) { let b = null; for (const o of live.values()) if (!o.c && o.dist < max && (!b || o.dist < b.dist)) b = o; return b; },
     tap(ray) { let b = null, bd = 0.9; for (const o of live.values()) { V.copy((o.c || o.p).group.position); V.y += 1.1; const d = ray.ray.distanceToPoint(V); if (d < bd) { bd = d; b = o; } } return b?.src || null; },

@@ -10,7 +10,7 @@ export const group = () => get('at-group') || ''; export function setGroup(g) { 
 export const newGroup = () => setGroup(Array.from(crypto.getRandomValues(new Uint8Array(6)), (b) => 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'[b % 30]).join(''));
 const visitor = () => { let id = get('at-visitor'); if (!/^[A-Za-z0-9-]{16,64}$/.test(id || '')) { id = crypto.randomUUID ? crypto.randomUUID() : Math.random().toString(36).slice(2) + Date.now().toString(36) + Math.random().toString(36).slice(2); put('at-visitor', id); } return id; };
 
-let ws = null, H = null, wait = 3000, retry = 0, last = 0, sent = '', lookKey = '';
+let ws = null, H = null, wait = 3000, retry = 0, last = 0, sent = '', lookKey = '', myId = '';
 export const players = new Map(); export let online = false, down = false;      // id -> { id, name, s, d, v, st, mate, look, at }
 const send = (m) => { if (ws?.readyState === 1) ws.send(JSON.stringify(m)); };
 const learn = ([id, name, s, d, v, st, mate, b, o, y], near) => { const p = players.get(id) || { id }; Object.assign(p, { name: String(name).slice(0, 24), s: +s || 0, d: d < 0 ? -1 : 1, v: +v || 0, st: +st || 0, mate: !!mate, at: Date.now() }); if (b) Object.assign(p, { b: String(b), o: +o || 0, y: +y || 0 }); if (near) p.near = Date.now(); players.set(id, p); return p; };
@@ -20,8 +20,8 @@ const allowed = () => H && wanted() && !document.hidden && H.ok() && typeof WebS
 function kick() { clearTimeout(retry); retry = 0; if (ws || !allowed()) return; try { ws = new WebSocket(API.replace(/^http/, 'ws') + '/room'); } catch { return again(); }
   ws.onopen = () => { const m = H.me(); wait = 3000; lookKey = JSON.stringify(m.look); if (m.b) return send({ t: 'hi', v: 2, b: m.b, k: get('adminKey') || '', s: +m.s.toFixed(1), o: m.o, y: m.y }); send({ t: 'hi', v: 2, name: m.name, look: m.look, s: Math.round(m.s), d: m.d, g: group() }); };
   ws.onmessage = (e) => { let m; try { m = JSON.parse(e.data); } catch { return; }
-    if (m.t === 'w') { online = true; down = false; H.onChange(); } else if (m.t === 'r') { const keep = new Set(m.p.map((p) => p[0])); for (const id of players.keys()) if (!keep.has(id)) players.delete(id); m.p.forEach((p) => learn(p)); H.onChange(); }
-    else if (m.t === 'p') m.p.forEach((p) => learn(p, true)); else if (m.t === 'x') { players.delete(m.id); H.onChange(); } else if (m.t === 'l') { const p = players.get(m.id); if (p) p.look = H.look(m.look); } else if (m.t === 'a') { const p = players.get(m.id); if (p?.b) H.onAct(p, m.k); } else if (m.t === 'no') H.onNo(); else if (m.t === 'e') { const p = players.get(m.id); if (p && EMOTES[m.k]) H.onEmote(p, m.k); } };
+    if (m.t === 'w') { myId = m.id; online = true; down = false; H.onChange(); } else if (m.t === 'r') { const keep = new Set(m.p.map((p) => p[0])); for (const id of players.keys()) if (!keep.has(id)) players.delete(id); m.p.forEach((p) => learn(p)); H.onChange(); }
+    else if (m.t === 'p') m.p.forEach((p) => learn(p, true)); else if (m.t === 'x') { players.delete(m.id); H.onChange(); } else if (m.t === 'l') { const p = players.get(m.id); if (p) p.look = H.look(m.look); } else if (m.t === 'a') { const p = players.get(m.id); if (p?.b) H.onAct(p, m.k); } else if (m.t === 'no') H.onNo(); else if (m.t === 'sx') H.onSay(null, String(m.x).slice(0, 200)); else if (m.t === 's') { const p = players.get(m.id); H.onSay(p || { me: true, id: m.id }, Array.from(String(m.x)).slice(0, 80).join(''), m.m, p ? false : m.id === myId); } else if (m.t === 'e') { const p = players.get(m.id); if (p && EMOTES[m.k]) H.onEmote(p, m.k); } };
   ws.onclose = () => { ws = null; down = !online; online = false; players.clear(); H.onChange(); again(); }; ws.onerror = () => { try { ws?.close(); } catch { /* closing */ } }; }
 function again() { clearTimeout(retry); wait = Math.min(120000, wait * 1.8); retry = setTimeout(kick, wait); }
 function stop() { clearTimeout(retry); retry = 0; const w = ws; ws = null; online = false; players.clear(); if (w) { w.onclose = null; w.close(1000); } H?.onChange(); }
@@ -31,9 +31,11 @@ function tick() {
   if (k !== lookKey) { lookKey = k; send({ t: 'look', name: m.name, look: m.look }); }
   const p = `${Math.round(m.s / 2)}|${m.d}|${m.v > 0 ? 1 : 0}|${m.st}`; if ((p !== sent && now - last > (players.size ? 2500 : 10000)) || now - last > 25000) { sent = p; last = now; send({ t: 'p', s: Math.round(m.s), d: m.d, v: +m.v.toFixed(2), st: m.st }); }
 }
-export const askLook = (id) => send({ t: 'need', id }), emote = (k) => send({ t: 'e', k }), poke = () => { retry = 0; kick(); }, act = (k) => send({ t: 'a', k }), rejoin = () => { stop(); wait = 3000; kick(); };      // rejoin: come back as somebody else, so nobody can link the hiker with the animal
+export const askLook = (id) => send({ t: 'need', id }), emote = (k) => send({ t: 'e', k }), poke = () => { retry = 0; kick(); }, act = (k) => send({ t: 'a', k }), say = (x) => send({ t: 's', x }), report = (m) => send({ t: 'rep', m }), rejoin = () => { stop(); wait = 3000; kick(); };      // rejoin: come back as somebody else, so nobody can link the hiker with the animal
 
 /* ---------- the registers ---------- */
 const call = async (o, qs = '') => { const r = await fetch(`${API}/log${qs}`, o); return r.json(); };
 export const readLog = (m) => call({}, `?m=${m}`), signLog = (m, name, text) => call({ method: 'POST', body: JSON.stringify({ m, name, text, who: visitor() }) }), reportLog = (id) => call({ method: 'POST', body: JSON.stringify({ report: id, who: visitor() }) }), eraseLog = (id) => call({ method: 'DELETE', headers: { Authorization: 'Bearer ' + (get('adminKey') || '') }, body: JSON.stringify({ id }) });
+export const chatReports = async (body) => { const r = await fetch(`${API}/chat`, { headers: { Authorization: 'Bearer ' + (get('adminKey') || '') }, ...(body ? { method: 'POST', body: JSON.stringify(body) } : {}) }); return r.json(); };      // owner only
+export const hearing = () => get('at-chat') !== '0', setHearing = (v) => put('at-chat', v ? '1' : '0');
 export const isOwner = () => !!get('adminKey');
