@@ -39,6 +39,7 @@ import { packFromGear } from './people/pack.js';
 import { defaultLook } from './people/looks.js';
 import { makePassers } from './people/crowd.js';
 import { passerLine } from './passerby.js';
+import { makeTutorial } from './tutorial.js';
 import { openCreator } from './people/creator.js';
 import B from '../data/blobs.js';
 import { countVisit, ownerChip } from './visits.js';
@@ -146,7 +147,7 @@ headlamp.position.set(0.1, 0.12, 0); camera.add(headlamp, headlamp.target); head
 scene.add(camera);
 const post = new Post(renderer);
 const audio = makeAudio();
-let world, trail, fx, creeks, lakes, fontanaLake, wildlife, nightNow = 0, sunNow = { rise: 6.1, set: 20.4, high: 0.92 }, tempNow = 60, seasonNow = { bare: 0, fresh: 0, autumn: 0, snow: 0 };
+let tour = null, world, trail, fx, creeks, lakes, fontanaLake, wildlife, nightNow = 0, sunNow = { rise: 6.1, set: 20.4, high: 0.92 }, tempNow = 60, seasonNow = { bare: 0, fresh: 0, autumn: 0, snow: 0 };
 
 // drifting motes by day, fireflies by night
 const MOTES = 640, moteGeo = new THREE.BufferGeometry(), motePos = new Float32Array(MOTES * 3);
@@ -1256,6 +1257,9 @@ for (const [id, side] of [['stL', 'L'], ['stR', 'R']]) {
   b.addEventListener('contextmenu', (e) => e.preventDefault());
 }
 $('bathBtn').onclick = () => bathroom();
+$('waterBtn').onclick = () => { if (mode !== 'hike') return; const e = waterNow(); if (e) trail.openWater(e, walking); };
+// water within reach: beside the trail, or a creek you walked up to in the woods
+function waterNow() { if (mode !== 'hike' || !started || fall || bath) return null; if (!roam) return trail.waterHere(); return creeks && creeks.nearest(roam.x, roam.z).dist < 4 ? trail.waterHere(400) : null; }
 $('stBack').onclick = () => { if (!roam || mode !== 'hike') return; roam.auto = true; roam.drunk = 0; setWalking(true); toast('Heading back to the trail', 'follow your nose', 3); };
 $('mile').onclick = () => { cfg.mini = !cfg.mini; $('hud').classList.toggle('mini', cfg.mini); drawProfile.dirty = true; save(); };
 const paceLabel = () => { $('pace').textContent = (PACES.find((p) => p[0] === cfg.pace) || PACES[1])[0] + '×'; };
@@ -1429,7 +1433,7 @@ function fktLine() {
 function hud() {
   settleBody();
   $('festBtn').classList.toggle('hidden', !(started && mode === 'hike' && trail.fest.here()));
-  $('steer').style.visibility = mode === 'hike' && started ? '' : 'hidden';
+  $('steer').style.visibility = mode === 'hike' && started ? '' : 'hidden'; $('waterBtn').classList.toggle('hidden', !waterNow());
   trail.refresh();
   const m = mile(), d = dir(), ft = Math.round(D.eleAt(S.s) * 3.28084), g = D.gradeAt(S.s) * d * 100;
   const prog = trail.prog(), total = D.META.total;
@@ -1902,10 +1906,13 @@ async function boot() {
   $('loading').classList.add('out'); setTimeout(() => { $('loading').style.display = 'none'; }, 650);
   if (S.hiked > 1) { $('go').textContent = `Continue at mile ${mile().toFixed(1)} (${S.mode === 'peaceful' ? 'peaceful walk' : 'real hike'})`; $('go').classList.remove('hidden'); $('goPeace').querySelector('b').textContent = '🌿 New Peaceful Walk'; $('goReal').querySelector('b').textContent = '🥾 New Real Hike'; }
   show('title');
-  const begin = () => {
+  tour = makeTutorial({ mode: () => mode, walking: () => walking, yaw: () => yawOff, stop: () => setWalking(false), peaceful: () => S.mode === 'peaceful', awake: () => { lastInput = t; }, mini: (v) => { const was = !!cfg.mini; cfg.mini = v; $('hud').classList.toggle('mini', v); drawProfile.dirty = true; return was; } });
+  $('howBtn').onclick = () => { closeAll(); if (mode !== 'hike') return toast('Finish what you are doing first', 'then open the menu again', 4); tour.start(); };
+  const begin = (isNew) => {
     if (!started) { if (S.hiked > 1) track('resume', { mile: Math.round(mile()), mode: S.mode }); else track('start', { mode: S.mode, type: S.type || 'hiker', route: S.route, preset: S.preset || '', dog: S.dog?.kind || 'none', ...lookSummary(S.look) }); }
     goFull(); started = true; mode = 'hike'; show('title', false); show('hud'); advance.st = D.stateAt(mile()); heading = dirAt(S.s); warm(); drawProfile.dirty = true; hudT = 0; save();
     toast(S.hiked > 1 ? 'Back on the trail' : S.route === 'sobo' ? 'Mount Katahdin, Maine' : S.route === 'flip' ? 'Harpers Ferry, West Virginia' : 'Springer Mountain, Georgia', 'Tap Walk. Drag to look around, pinch or scroll to zoom.', 6);
+    if (isNew === true && !TEST && !TRAILER) tour.offer();
   };
   const tapi = {
     D, S: () => S, cfg, trail,
@@ -1919,13 +1926,13 @@ async function boot() {
   const kickoff = () => { audio.start(); };     // (full screen is asked for when the hike starts: asking on the title tap resized the page and ate the tap)
   const goFull = () => { if (!TEST && matchMedia('(pointer: coarse)').matches && !document.fullscreenElement) toggleFull(); };
   if (TRAILER) { window.__trl = trailer; trailer.init(); begin(); }     // after goFull/kickoff exist (begin uses them)
-  $('go').onclick = () => { kickoff(); if (!TEST && !S.name && S.hiked < 1) trail.setup(() => { rebase(); begin(); }, { lockMode: null }); else begin(); };
+  $('go').onclick = () => { kickoff(); if (!TEST && !S.name && S.hiked < 1) trail.setup(() => { rebase(); begin(true); }, { lockMode: null }); else begin(); };
   const fresh0 = (m) => {
     kickoff();
     if (S.hiked > 1) { const kept = { gear: S.gear, custom: S.custom, waterCap: S.waterCap, gearFx: S.gearFx, look: S.look }; forgetHome(); S = Object.assign(fresh(), kept); }
     S.mode = m; $('go').classList.add('hidden');       // one tap: the plan sheet opens; the saved hike is only replaced when you press Start there
     if (TEST) { begin(); return; }
-    trail.setup(() => { rebase(); begin(); }, { lockMode: m, mode: m });
+    trail.setup(() => { rebase(); begin(true); }, { lockMode: m, mode: m });
   };
   $('goFest').onclick = () => { kickoff(); const title = !(S.hiked > 1); if (title) { S.mode = 'peaceful'; S.name ||= 'Wanderer'; } begin(); trail.fest.visit(2, 12.7, title); };
   $('goPeace').onclick = () => fresh0('peaceful'); $('goReal').onclick = () => fresh0('challenge');
@@ -1947,7 +1954,7 @@ async function boot() {
       get trailer() { return trailer; }, get town() { return town.live; },
       tscene(i) { trailer.setup(i); trailer.pose(i, 0); for (let k = 0; k < 6; k++) { t += 0.2; step(0.05); } shadowT = 0; step(0.0001); },
       tframe(i, ts, sim = 0.1) { trailer.pose(i, ts); noRender = true; t += sim; step(sim); noRender = false; shadowT = 0; step(0.0001); },
-      get dog() { return dog; }, DOGS, get audio() { return audio; }, passerSays, finish, finishCard, walk(v) { setWalking(v); }, turn: turnAround, setRun: setRunning, view: setView, get player() { return player; }, get passers() { return passers; }, creator, ensurePlayer,
+      get dog() { return dog; }, DOGS, get audio() { return audio; }, passerSays, get tour() { return tour; }, finish, finishCard, walk(v) { setWalking(v); }, turn: turnAround, setRun: setRunning, view: setView, get player() { return player; }, get passers() { return passers; }, creator, ensurePlayer,
       steer(v) { steerL = v > 0; steerR = v < 0; }, get roam() { return roam; }, setRoam(x, z, yaw) { roam = null; mode = 'hike'; P.x = x; P.z = z; startRoam(yaw); }, get fall() { return fall; }, startFall, get rescue() { return rescue; }, get noRush() { return noRush; }, collapse, healthTick, arrive, setNoRush, noRushTick, drinkTick, yellowTo, bathroom, eat, get bath() { return bath; }, privyNear, needsTick
     };
     window.__booted = true;

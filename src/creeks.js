@@ -21,12 +21,13 @@ void main(){
   float day = (0.05 + 0.95*(1.0-uNight))*(1.0 - 0.45*uRain), tree = cs_n(R.xz/(R.y + 0.25)*3.0);
   vec3 refl = mix(vec3(0.05,0.075,0.035)*day, skyBase(vec3(R.x, R.y + 0.05, R.z))*0.8, smoothstep(0.35, 0.75, R.y*0.7 + tree*0.35));       // sky between the trees
   float absorb = depth*(0.3 + 0.22*(1.0 - V.y)); vec3 tint = vec3(0.075,0.085,0.045)*day;
-  float streak = cs_n(vec2(x*13.0, v*1.3 - t*3.2))*0.6 + cs_n(vec2(x*27.0 + 3.0, v*3.0 - t*5.0))*0.4;
+  float px = fwidth(x), s1 = mix(cs_n(vec2(x*13.0, v*1.3 - t*3.2)), 0.5, smoothstep(0.02, 0.06, px)), s2 = mix(cs_n(vec2(x*27.0 + 3.0, v*3.0 - t*5.0)), 0.5, smoothstep(0.01, 0.03, px));      // fine streaks fade out before they get thinner than a pixel
+  float streak = s1*0.6 + s2*0.4;
   float foam = smoothstep(0.62, 0.9, a1*0.55 + b1*0.5)*(0.05 + uFoam*0.75) + vF.x*smoothstep(0.35, 0.75, b1*0.6 + a1*0.5)*1.1 + steep*(smoothstep(0.38, 0.72, streak + 0.16*b1)*0.95 + 0.12) + (1.0 - smoothstep(0.0, 0.1, edge + (b1-0.5)*0.12))*0.22*(0.4 + uFoam);
   foam = clamp(foam, 0.0, 1.0);
   float a = 1.0 - (1.0 - F*0.9)*(1.0 - absorb); vec3 col = (refl*F*0.9 + tint*absorb*(1.0 - F*0.9))/max(a, 0.02);
   float sg = max(dot(R, uSunDir), 0.0), glint = (pow(sg, 300.0)*9.0 + pow(sg, 50.0)*0.25)*(1.0-uNight)*(1.0-uRain); col += uSunCol*glint/max(a, 0.12); a = max(a, min(1.0, glint));
-  vec3 white = vec3(0.74,0.79,0.8)*(0.045 + 0.62*day)*(0.62 + 0.3*b1 + 0.3*streak*steep); col = mix(col, white, foam); a = mix(a, 0.94, foam);
+  vec3 white = vec3(0.74,0.79,0.8)*(0.02 + 0.645*day)*(0.62 + 0.3*b1 + 0.3*streak*steep); col = mix(col, white, foam); a = mix(a, 0.94, foam);
   gl_FragColor = vec4(atmosphere(col, vW, cameraPosition), a*smoothstep(0.0, 0.05 + steep*0.1, edge - steep*0.22*cs_n(vec2(v*4.0 - t*0.6, across*3.0))));
 }`;
 // the bed: river pebbles seen through moving water, lines of light where the sun gets in, and a wet dark margin up the banks

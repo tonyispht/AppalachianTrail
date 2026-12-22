@@ -145,6 +145,7 @@ select,input[type=range]{font:inherit;background:#1c2c20;color:#f3efe2;border:1p
 #finCard{width:100%;max-width:340px;border-radius:12px;display:block;margin:8px auto;box-shadow:0 6px 24px #0008}
 #steer{position:fixed;left:0;right:0;bottom:calc(max(8px,env(safe-area-inset-bottom)) + 150px);pointer-events:none;display:flex;justify-content:space-between;padding:0 max(10px,env(safe-area-inset-left))}
 #steer button{pointer-events:auto;width:62px;height:62px;border-radius:50%;border:1px solid rgba(255,255,255,.35);background:rgba(14,18,16,.42);color:#fff;font-size:24px;touch-action:none;user-select:none;-webkit-user-select:none}
+#steer .stcol{display:flex;flex-direction:column;gap:10px;align-items:center;justify-content:flex-end}#steer #waterBtn{width:56px;height:56px;font-size:24px;border-color:#7fd0ff;background:rgba(24,64,92,.8);animation:wpulse 1.6s ease-in-out infinite alternate}@keyframes wpulse{to{box-shadow:0 0 16px rgba(127,208,255,.75)}}
 #steer button.on{background:rgba(108,132,52,.8)}
 #stBack{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(max(8px,env(safe-area-inset-bottom)) + 158px);width:auto!important;height:auto!important;border-radius:22px!important;padding:10px 16px;font:600 15px system-ui,sans-serif!important;display:none}
 body.roam #stBack{display:block}
@@ -164,6 +165,13 @@ body.cine #steer{opacity:0}
 .modal#hikersBox{width:min(560px,95vw)}#hikersBox h3{margin:14px 0 6px;font-size:15px}#hikersBox .hk{background:rgba(255,255,255,.06);border-radius:12px;padding:10px 12px;margin:8px 0;line-height:1.45}#hikersBox .hkn{font-weight:700;margin-bottom:3px}#hikersBox .hkn small{opacity:.6;font-weight:400}#hikersBox .row{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}#hikersBox .row button{min-height:36px;padding:6px 11px;font-size:13px;flex:0 1 auto}#hikersBox label{display:block;margin:8px 0 0;font-size:13px}#hikersBox input,#hikersBox select{width:100%;box-sizing:border-box;min-height:40px;font-size:16px;margin-top:3px}#hikersBox .row input{flex:1 1 130px;width:auto;margin:0}#hikersBox .hkp{display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding:5px 0;border-top:1px solid rgba(255,255,255,.08)}#hikersBox .hkp span{opacity:.75;font-size:13px;flex:1}#hikersBox .hkp button{min-height:32px;padding:3px 10px;font-size:12px}#hikersBox .code{font-size:18px;letter-spacing:2px}#hikersBox .bad{color:#ffb4a0;margin-top:6px}
 #visitBar,#waveBar{position:fixed;left:50%;transform:translateX(-50%);z-index:5;display:flex;gap:8px;align-items:center;font:600 13px system-ui,sans-serif;color:#fffbe9}#visitBar.hidden,#waveBar.hidden{display:none}#visitBar{top:calc(env(safe-area-inset-top) + 112px);background:rgba(20,52,72,.82);border-radius:18px;padding:6px 8px 6px 14px;white-space:nowrap;max-width:94vw}#visitBar span{overflow:hidden;text-overflow:ellipsis}#visitBar button,#waveBar button{min-height:36px;border-radius:14px;padding:4px 12px;font:600 13px system-ui,sans-serif}#waveBar{bottom:calc(env(safe-area-inset-bottom) + 176px);flex-wrap:wrap;justify-content:center;width:min(94vw,420px);pointer-events:none}#waveBar button{pointer-events:auto}#waveBar span{display:none;gap:6px;flex-wrap:wrap;justify-content:center}#waveBar.all span{display:flex}#waveBar span button{font-size:20px;padding:2px 9px}
 body.cine #waveBar,body.town #waveBar{opacity:0;pointer-events:none}
+#tour{position:fixed;inset:0;z-index:15;pointer-events:none}
+#tour .sh{position:fixed;background:rgba(4,8,5,.62);pointer-events:auto}#tour.asking .sh,#tour.asking .ring{display:none!important}
+#tour .ring{position:fixed;border:2px solid #ffd27a;border-radius:12px;box-shadow:0 0 14px rgba(255,210,122,.7)}
+#tour .card{position:fixed;left:50%;transform:translateX(-50%);width:min(360px,92vw);padding:12px 14px;pointer-events:auto;background:rgba(14,24,17,.96);box-sizing:border-box}
+#tour.look .card{background:rgba(14,24,17,.86)}
+#tour h2{margin:0 0 5px;font-size:18px}#tour p{margin:0 0 8px;font-size:14px;line-height:1.42}#tour p i{opacity:.65;white-space:nowrap}#tour .todo{color:#ffd27a;font-weight:600}
+#tour .row{border:0;display:flex;gap:8px;align-items:center;justify-content:flex-end}#tour .row span{margin:0 auto;font-size:12px;opacity:.65}#tour .row button{min-height:44px;padding:8px 14px;font-size:14px}#tour .row .go{background:#6c8434;color:#fff;font-weight:700}
 </style></head><body>
 <canvas id="view" aria-label="Hiking the Appalachian Trail"></canvas>
 <div id="whiteout"></div>
@@ -177,7 +185,7 @@ body.cine #waveBar,body.town #waveBar{opacity:0;pointer-events:none}
   </div>
   <button id="festBtn" class="hidden" aria-label="Trail Days festival">🎪 Trail Days</button>
   <button id="devBtn" class="hidden" title="Developer mode">🛠</button>
-  <div id="steer"><button id="stL" aria-label="Steer left">◀</button><button id="stBack">↩ Trail</button><span style="display:flex;flex-direction:column;gap:10px;align-items:center"><button id="bathBtn" aria-label="Bathroom" title="Bathroom" style="width:48px;height:48px;font-size:20px">🧻</button><button id="stR" aria-label="Steer right">▶</button></span></div>
+  <div id="steer"><span class="stcol"><button id="waterBtn" class="hidden" aria-label="Water" title="Water">💧</button><button id="stL" aria-label="Steer left">◀</button></span><button id="stBack">↩ Trail</button><span style="display:flex;flex-direction:column;gap:10px;align-items:center"><button id="bathBtn" aria-label="Bathroom" title="Bathroom" style="width:48px;height:48px;font-size:20px">🧻</button><button id="stR" aria-label="Steer right">▶</button></span></div>
   <div id="bottom">
     <div id="chips"></div>
     <canvas id="profile"></canvas>
@@ -207,6 +215,7 @@ body.cine #waveBar,body.town #waveBar{opacity:0;pointer-events:none}
   <div class="opt"><span>Length of a day</span><select id="dayLen"><option value="12">12 minutes</option><option value="24">24 minutes</option><option value="60">1 hour</option><option value="0">Time stands still</option></select></div>
   <div class="opt"><span>Hiking hours per day (estimates)</span><select id="hpd"><option>6</option><option>8</option><option>10</option><option>12</option></select></div>
   <div class="choices">
+    <button id="howBtn">❓ How to play</button>
     <button id="lookBtn">👤 Your hiker: looks and clothes</button>
     <button id="hikersBtn">👥 Hikers: follow a real hiker, meet players</button>
     <button id="boardBtn">🏆 Leaderboard</button>

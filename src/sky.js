@@ -27,7 +27,7 @@ export const SKY_GLSL = `
 uniform vec3 uSunDir, uSunCol, uHorizon, uZenith, uAir; uniform float uHaze, uMist, uMistY, uNight, uTime, uWet, uPool, uRain, uFall, uFresh, uBare, uSnow, uBloom, uCloud;
 uniform float uWind, uFlash, uRainbow, uCloudSh, uInv, uInvY, uDapple, uUltra, uDet, uForest, uShR, uGlow; uniform vec2 uWindDir; uniform highp sampler2D tNoise;
 float cs_h(vec2 p){ return textureLod(tNoise, (floor(p)+0.5)/256.0, 0.0).r; }
-float cs_n(vec2 p){ vec2 i=floor(p),f=fract(p); f=f*f*(3.-2.*f); return textureLod(tNoise, (i+f+0.5)/256.0, 0.0).r; }
+float cs_n(vec2 p){ vec2 i=floor(p),f=fract(p); f=f*f*(3.-2.*f); i=mod(i,256.); return textureLod(tNoise, (i+f+0.5)/256.0, 0.0).r; }
 float cloudField(vec2 p){ return cs_n(p)*0.62 + cs_n(p*2.3+7.1)*0.38; }
 vec3 skyBase(vec3 d){
   float up = clamp(d.y,0.0,1.0);

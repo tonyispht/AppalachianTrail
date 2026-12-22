@@ -177,17 +177,25 @@ export function createTrail(G) {
     const m = mile(), w = nextOf(water, m), t = nextOf(townList, m);
     return { water: w && { name: w[1], mi: Math.abs(w[0] - m) }, town: t && { name: t[1], mi: Math.abs(t[0] - m), level: t[2] } };
   }
-  const drink = (litres, msg) => done(U.fill(S(), litres, !calm()) ? ['Stomach bug', 'that water wanted treating; the next miles will be slow'] : msg);
-  function atWater(e) {
-    const st = S(), cap = U.cap(st);
-    if (st.water > cap * 0.55) return;
-    const n = ahead2().water;
-    ask('💧 ' + esc(e.name), `<p>You are carrying ${st.water.toFixed(1)} of ${cap} L.${n ? ` Next water in ${n.mi.toFixed(1)} mi.` : ''}</p>${e.src === 'unmapped' ? '<p><small>The public water data has a gap here, so this source is made up for the game.</small></p>' : ''}`, [
-      [`Fill up (+${((cap - st.water) * 2.2).toFixed(1)} lb)`, () => drink(99, ['Bottles full', 'cold and clear'])],
-      ...(cap > 1 ? [['Take one liter', () => drink(1)]] : []),
+  // water: you stop by yourself when there is room in the bottles; the 💧 button opens the same menu at any water, any time
+  const TREAT = { squeeze: ['Filter', 'You squeeze it through the filter, clear and cold.'], drops: ['Treat', 'A few drops, a short wait, and it is good to drink.'], uv: ['Treat', 'A minute under the UV pen and it is good to drink.'], pump: ['Pump and filter', 'Pump, pump, pump. Clear and cold.'] };
+  function atWater(e, asked, walking = true) {
+    const st = S(), cap = U.cap(st), room = cap - st.water, peace = calm();
+    if (!asked && st.water > cap * (st.type === 'fkt' ? 0.55 : 0.85)) return;
+    const n = ahead2().water, on = Gear.has(st, 'filter'), [verb, how] = (on && TREAT[st.gear.filter.v]) || ['', 'Cold and clear.'], risky = !peace && Gear.lacks(st, 'filter'), spot = `${e.m}:${st.day}`, full = peace || room < 0.1;
+    const sip = (litres, msg) => { G.passTime(0.05); st.parch = 0; done(U.fill(st, litres, !peace) ? ['Stomach bug', 'that water wanted treating; the next miles will be slow'] : msg); };
+    const label = (t) => (verb ? `${verb} and ${t}` : t[0].toUpperCase() + t.slice(1));
+    ask('💧 ' + esc(e.name), `<p>${peace ? 'Cold, clear water, right beside the trail.' : `You are carrying <b>${st.water.toFixed(1)} of ${cap} L</b>${full ? ': your bottles are full' : ''}.${n ? ` Next water in ${n.mi.toFixed(1)} mi.` : ''}`}</p>${risky && !full ? '<p class="bad">You have nothing to treat it with, so it could upset your stomach.</p>' : ''}${e.src === 'unmapped' ? '<p><small>The public water data has a gap here, so this source is made up for the game.</small></p>' : ''}`, [
+      ...(full ? [] : [[`💧 ${label('fill up')} (+${(room * 2.2).toFixed(1)} lb)`, () => sip(99, ['Bottles full', how])]]),
+      ...(!full && room > 1.05 ? [[`${label('take one liter')}`, () => sip(1, ['One liter', how])]] : []),
+      ...(peace || st.drank !== spot ? [['🥤 Drink some here', () => { st.drank = spot; G.passTime(0.05); st.parch = 0; if (!peace) { st.energy = Math.min(100, st.energy + 4); st.gutP = (st.gutP || 0) + 14; } if (risky && !(st.sick > 0) && Math.random() < 0.05) { st.sick = 25; return done(['Stomach bug', 'that water wanted treating; the next miles will be slow']); } done(['Ahh.', peace ? 'cold water never tasted so good' : 'a good long drink, and nothing extra to carry']); }]] : []),
+      ['💦 Splash your face', () => { st.smell = Math.max(0, (st.smell || 0) - 4); done(['Refreshed', 'cold enough to make you gasp']); }],
       ['Walk on', () => done()]
     ]);
+    if (asked) resume = walking;
   }
+  // the water you are standing at, if any: a crossing or spring within a few steps, or a creek you walked up to off the trail
+  const waterHere = (reach = 13) => { let b = null; for (const e of points) if (e.kind === 'water') { const g = Math.abs(e.s - S().s); if (g < reach && (!b || g < b.g)) b = { e, g }; } return b?.e || null; };
   function atTown(e, direct) {
     const st = S(), T = TOWNS[e.m];
     if (!T) return atTownBasic(e);
@@ -705,5 +713,5 @@ export function createTrail(G) {
     sacts = { csv: () => download('AT itinerary.csv', 'text/csv', toCSV(days)), close: closeSheet };
   }
 
-  return { depotOf: (e) => roads.depotOf(e), fest, moments, tapTown, openTown, next, fire, tick, refresh, reset, turn, focus, setup, packSheet, logbook, journal, planner, snapshot, note, ahead: ahead2, day, date, temp, season, sun, prog, dir, points, water, ask, done };
+  return { waterHere, openWater: (e, walking) => atWater(e, true, walking), depotOf: (e) => roads.depotOf(e), fest, moments, tapTown, openTown, next, fire, tick, refresh, reset, turn, focus, setup, packSheet, logbook, journal, planner, snapshot, note, ahead: ahead2, day, date, temp, season, sun, prog, dir, points, water, ask, done };
 }
