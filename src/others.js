@@ -7,7 +7,7 @@ import { Critter, POSES } from './menagerie.js';
 
 const SEE = 130, DROP = 190, MAX = 5, V = new THREE.Vector3(), hash = (t) => { let h = 7; for (const c of String(t)) h = (h * 31 + c.charCodeAt(0)) >>> 0; return h; };
 export const lookFor = (name) => randomHiker(100 + hash(name) % 9000).look;
-export function makeOthers({ scene, D, groundH, camera }) {
+export function makeOthers({ scene, D, groundH, drawnH = groundH, camera }) {
   const live = new Map(), P = {}, A = {}, B = {}; let build = 0;
   function label(o) {
     const c = o.cv || (o.cv = document.createElement('canvas')), g = (c.width = 512, c.height = 128, c.getContext('2d')); g.textAlign = 'center'; g.font = '700 50px system-ui, sans-serif'; let n = o.src.name; while (g.measureText(n).width > 400) n = n.slice(0, -2) + '…'; const w = Math.max(g.measureText(n).width, (g.font = '500 30px system-ui, sans-serif', g.measureText(o.src.sub || '').width)) + 60;
@@ -28,7 +28,7 @@ export function makeOthers({ scene, D, groundH, camera }) {
         if (!o) { o = { id: q.id, src: q, c: new Critter(q.beast), x: T.x, z: T.z, yaw: T.yaw + q.y, v: 0 }; scene.add(o.c.group); live.set(q.id, o); }
         o.src = q; const dx = T.x - o.x, dz = T.z - o.z, gap = Math.hypot(dx, dz); if (gap > 40) { o.x = T.x; o.z = T.z; } else { const k = Math.min(1, dt * 2.6); o.x += dx * k; o.z += dz * k; }
         const now = gap > 40 || dt <= 0 ? 0 : gap * Math.min(1, dt * 2.6) / dt; o.v += ((now < 0.25 ? 0 : now) - o.v) * Math.min(1, dt * 5); const want = o.v > 0.5 && gap > 0.4 ? Math.atan2(dx, dz) : T.yaw + q.y; o.yaw += Math.atan2(Math.sin(want - o.yaw), Math.cos(want - o.yaw)) * Math.min(1, dt * 5);
-        o.dist = Math.hypot(you.x - o.x, you.z - o.z); o.c.pose = POSES[q.pose] || 'stand'; o.c.put(o.x, o.z, o.yaw, groundH); o.c.update(dt, o.v, camera.position.distanceTo(o.c.group.position));
+        o.dist = Math.hypot(you.x - o.x, you.z - o.z); o.c.pose = POSES[q.pose] || 'stand'; o.c.put(o.x, o.z, o.yaw, drawnH); o.c.update(dt, o.v, camera.position.distanceTo(o.c.group.position));
       }
       for (const q of near) {
         let o = live.get(q.id);

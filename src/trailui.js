@@ -30,7 +30,7 @@ const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&l
 const row = (a, b) => `<div class="row"><span>${a}</span><b>${b}</b></div>`;
 const LEVEL = ['limited resupply', 'partial resupply', 'full resupply'], FOOD_CAP = [4, 8, 14];
 const SKIP_CALM = new Set(['bear', 'moose', 'fork', 'snake']);
-const STANDOFF = { town: 11, hiker: 3.2, magic: 3.4, fork: 4.5, bear: 12, moose: 17, piece: 8, snake: 4.2, forage: 2.6, crew: 5 };
+const STANDOFF = { town: 11, hiker: 3.2, magic: 3.4, fork: 4.5, bear: 12, moose: 17, piece: 8, snake: 2.9, forage: 2.6, crew: 5 };
 
 export function createTrail(G) {
   const { D, scene } = G, MI = D.MI, TOTAL = D.META.total;
@@ -601,7 +601,7 @@ export function createTrail(G) {
     if (e.kind === 'fork') { const l = e.pick < 0.5; put(post(l ? 0xf4f2ea : 0x2b63c4), -1.05); put(post(l ? 0x2b63c4 : 0xf4f2ea), 1.05); }
     if (e.kind === 'bear') put(bear(), 0.3, 0, 0.55);
     if (e.kind === 'moose') put(moose(), 0.2, 0, 1.25);
-    if (e.kind === 'snake') { const sn = snake(); sn.scale.setScalar(1.35); put(sn, -0.3, 0.3, 0.1); }
+    if (e.kind === 'snake') { const sn = snake(); sn.userData.snake.groundH = G.drawnH; put(sn, -1.15, 0, -0.4); G.rattle(true); }
     if (e.kind === 'forage') { put(patch(e.food), 1.55, 0); put(patch(e.food), 2.6, 1.1, 1); }
     if (e.kind === 'crew') { put(blowdown(), 0.4, 0); for (const [id, al, t] of [[8, 1.25, 0], [9, -1.25, Math.PI]]) { const p = hiker(id); p.group.userData.person = p; put(p.group, -0.5, al, t); } }
     return { g, leaving: 0 };
@@ -626,12 +626,11 @@ export function createTrail(G) {
           m.rotation.y = Math.atan2(fx, fz); m.userData.person.update(dt, { speed: v, load: 0.3 }); continue;
         }
         if (o.leaving) {                                        // the animal walks off into the woods
-          m.position.x += rx * dt * 3.2; m.position.z += rz * dt * 3.2; m.position.y = groundH(m.position.x, m.position.z);
+          const lv = m.userData.snake ? 1.1 : 3.2; m.position.x += rx * dt * lv; m.position.z += rz * dt * lv; m.position.y = groundH(m.position.x, m.position.z);
           m.rotation.y = Math.atan2(rx, rz);
         }
         if (m.userData.beast) m.userData.beast.update(dt, { speed: o.leaving ? 3.2 : 0, graze: !o.leaving && Math.sin(t * 0.33 + e.s) > 0.1 ? 0.9 : 0, alert: 0.5, lookY: Math.sin(t * 0.5) * 0.7 }, Math.abs(e.s - s));
-        if (m.userData.tail) m.userData.tail.rotation.z = Math.sin(t * 70) * 0.35;
-        if (m.userData.head) m.userData.head.rotation.x = Math.sin(t * 0.8) * 0.18 + 0.08;
+        if (m.userData.snake) m.userData.snake.update(dt, { speed: o.leaving ? 1.1 : 0, pose: 'lie', call: !o.leaving && Math.abs(e.s - s) < 12 ? 1 : 0.15, lookY: Math.sin(t * 0.8) * 0.3 }, Math.abs(e.s - s));
         if (m.userData.person) m.userData.person.update(dt, { speed: 0, talk: Math.abs(e.s - s) < 8 && !!S().met });
       }
       if (o.leaving) o.leaving += dt;
@@ -642,7 +641,7 @@ export function createTrail(G) {
   const turn = () => { for (const o of objs.values()) drop(o); objs.clear(); };
   // where to look while stopped in front of something
   function focus() {
-    for (const [e, o] of objs) if (Math.abs(e.s - S().s) < 20 && !o.leaving && e.kind !== 'fork' && e.kind !== 'piece') { const m = o.g[0].o; return { x: m.position.x, z: m.position.z }; }
+    for (const [e, o] of objs) if (Math.abs(e.s - S().s) < 20 && !o.leaving && e.kind !== 'fork' && e.kind !== 'snake' && e.kind !== 'piece') { const m = o.g[0].o; return { x: m.position.x, z: m.position.z }; }
     return null;
   }
 

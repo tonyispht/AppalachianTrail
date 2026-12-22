@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { atmo } from './sky.js';
 import * as B from './beast.js';
+import { small } from './small.js';
 
 const mats = new Map();
 const mat = (color, rough = 0.9) => { const k = color + ':' + rough; if (!mats.has(k)) mats.set(k, atmo(new THREE.MeshStandardMaterial({ color, roughness: rough }), 'flat')); return mats.get(k); };
@@ -59,15 +60,7 @@ export function post(paint) {
 }
 
 // a timber rattlesnake: coiled, head up, tail buzzing. Faces +z
-export function snake() {
-  const g = new THREE.Group(), body = 0x8a7446, dark = 0x2e2618, pts = [];
-  for (let i = 0; i <= 90; i++) { const a = i / 90 * Math.PI * 5, r = 0.3 - i / 90 * 0.17; pts.push(new THREE.Vector3(Math.cos(a) * r, 0.045 + i / 90 * 0.13, Math.sin(a) * r)); }
-  pts.push(new THREE.Vector3(0, 0.24, 0.02), new THREE.Vector3(0, 0.33, 0.1), new THREE.Vector3(0, 0.35, 0.2));
-  const c = new THREE.CatmullRomCurve3(pts), tg = new THREE.TubeGeometry(c, 160, 0.042, 8), m = new THREE.Mesh(tg, mat(body)); m.castShadow = m.receiveShadow = true; g.add(m);
-  for (let i = 1; i < 30; i++) { const t = i / 32, p = c.getPointAt(t), q = c.getTangentAt(t); add(g, ball, dark, p.x, p.y + 0.012, p.z, 0.046, 0.036, 0.016, 0, Math.atan2(q.x, q.z), 0); }
-  const head = new THREE.Group(); head.position.set(0, 0.355, 0.24); g.add(head); add(head, ball, body, 0, 0, 0, 0.052, 0.03, 0.07); for (const s of [-1, 1]) add(head, ball, 0x0a0806, s * 0.032, 0.014, 0.035, 0.009, 0.009, 0.009);
-  const tail = new THREE.Group(); tail.position.set(0.33, 0.09, 0.02); g.add(tail); for (let i = 0; i < 5; i++) add(tail, ball, 0xc8b078, 0, i * 0.03, 0, 0.02 - i * 0.002, 0.018, 0.02 - i * 0.002); g.userData.head = head; g.userData.tail = tail; return g;
-}
+export function snake() { const b = small('rattler'), g = new THREE.Group(); g.add(b.group); g.userData.snake = b; return g; }
 // flat leaves gathered into one mesh. leaf(base, heading, lift, length, width, colour)
 function leaves() {
   const p = [], c = [], C = new THREE.Color();

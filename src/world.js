@@ -192,6 +192,9 @@ function flush(l) {
 }
 const V3 = new THREE.Vector3(), M4 = new THREE.Matrix4(), Q = new THREE.Quaternion(), E = new THREE.Euler(), P3 = new THREE.Vector3(), S3 = new THREE.Vector3();
 
+const TRUNKS = Object.fromEntries(['oak', 'maple', 'beech', 'hemlock', 'whitepine', 'pitchpine', 'tallspruce', 'birch'].map((n) => [n, 1]));
+function trunkR(v) { const a = []; const P = v.lods[0][0].geo.attributes.position; for (let i = 0; i < P.count; i++) if (P.getY(i) > 0.9 && P.getY(i) < 2.6) a.push(Math.hypot(P.getX(i), P.getZ(i))); a.sort((x, y) => x - y); return a.length > 6 ? a[Math.floor(a.length * 0.3)] : 0; }
+
 export class World {
   constructor(scene, farScene, T, renderer, quality) {
     this.scene = scene; this.farScene = farScene;
@@ -299,6 +302,17 @@ export class World {
       if ((b - v.L + 360) % 360 <= span) return true;
     }
     return false;
+  }
+
+  // the height of the ground as drawn (flat triangles between the grid points), for things so small that a few centimetres matter
+  drawnH(x, z) {
+    const cx = Math.floor(x / CH), cz = Math.floor(z / CH), c = this.chunks.get(cx + ',' + cz); if (!c || onRoad(x, z)) return groundH(x, z); const P = c.mesh.geometry.attributes.position.array, n = Math.round(Math.sqrt(P.length / 3)), u = (x / CH - cx) * (n - 1), v = (z / CH - cz) * (n - 1), i = Math.min(n - 2, Math.floor(u)), j = Math.min(n - 2, Math.floor(v)), a = u - i, b = v - j, y = (q, r) => P[((j + r) * n + i + q) * 3 + 1];
+    return a + b < 1 ? y(0, 0) + (y(1, 0) - y(0, 0)) * a + (y(0, 1) - y(0, 0)) * b : y(1, 1) + (y(0, 1) - y(1, 1)) * (1 - a) + (y(1, 0) - y(1, 1)) * (1 - b);
+  }
+  // a tree trunk within r metres: { x, z, y, r } with r its radius at a squirrel's height
+  trunkNear(x, z, r, seed = 0) {
+    const L = []; for (const c of this.chunks.values()) { if (Math.abs((c.cx + 0.5) * CH - x) > CH + r || Math.abs((c.cz + 0.5) * CH - z) > CH + r) continue; for (const p of c.packed || []) { const w = TRUNKS[p.k.name]; if (!w) continue; for (let i = 0; i < p.n; i++) { const d = Math.hypot(p.w[i * 6] - x, p.w[i * 6 + 2] - z); if (d < r && d > 0.8) L.push([d, p, i]); } } }
+    if (!L.length) return null; L.sort((a, b) => a[0] - b[0]); const [d, p, i] = L[Math.min(L.length - 1, seed)], k = p.k; k.tr ??= trunkR(this.species[k.name].v[k.v]); return k.tr ? { x: p.w[i * 6], z: p.w[i * 6 + 2], y: p.m[i * 16 + 13], r: k.tr * p.w[i * 6 + 4], h: k.h * p.w[i * 6 + 5], d } : null;
   }
 
   buildChunk(cx, cz) { meshing = true; try { return this.buildChunk0(cx, cz); } finally { meshing = false; } }
