@@ -713,7 +713,7 @@ function eat(kind, n = 1) {
   if (g[2] && c >= 2 && g[1] >= 7) toast('🌀 ' + GUT_JOKE[Math.floor(Math.random() * GUT_JOKE.length)], 'better know where the next privy is', 6);
 }
 const needK = () => (S.pee > 92 ? 0.93 : 1) * (S.poo > 85 ? 0.82 : 1);          // the urgent shuffle
-function needsTick() {
+function needsTick() { if (beastNow()) return;
   const now = absHour();
   if (S.needT === null || S.needT === undefined) { S.needT = now; S.wLast = S.water; S.fLast = S.food; return; }
   const dh = clamp(now - S.needT, 0, 48); S.needT = now;
@@ -1459,7 +1459,7 @@ function hud() {
   $('next').innerHTML = (nx ? `⛺ ${nx.n} in <b>${Math.abs(nx.m - m).toFixed(1)} mi</b>` : d > 0 ? '🏔️ Katahdin ahead' : '🏁 Springer ahead') +
     `${a.water && S.mode !== 'peaceful' ? ` · 💧 ${a.water.mi.toFixed(1)} mi` : ''}${a.town ? ` · 🏘️ ${a.town.name} ${a.town.mi.toFixed(a.town.mi < 10 ? 1 : 0)} mi` : ''}`;
   const low = (on) => on ? ' class="low"' : '';
-  const needV = Math.max(S.pee, S.poo), needChip = needV >= 60 ? `<span${needV >= 88 ? ' class="low"' : ''}>${S.poo >= S.pee ? '💩' : '🚻'} ${Math.round(needV)}%</span>` : '';
+  const needV = Math.max(S.pee, S.poo), needChip = needV >= 60 && !beastNow() ? `<span${needV >= 88 ? ' class="low"' : ''}>${S.poo >= S.pee ? '💩' : '🚻'} ${Math.round(needV)}%</span>` : '';
   const boozeChip = needChip + (S.buzz >= 0.5 ? `<span${S.buzz >= 5 ? ' class="low"' : ''}>🍺 ${S.buzz >= 5 ? 'drunk' : S.buzz >= 2 ? 'buzzed' : 'relaxed'}</span>` : S.hang > 0 ? '<span class="low">🤕 hangover</span>' : '');
   $('chips').innerHTML = S.mode === 'peaceful' ? boozeChip : `<span${low(S.energy < 30)}>⚡ ${Math.round(S.energy)}%</span><span${low(S.water < 0.7)}>💧 ${S.water.toFixed(1)} L</span><span${low(S.food < 1.5)}>🥪 ${S.food.toFixed(1)} lb</span><span>🎒 ${U.weight(S).toFixed(0)} lb</span><span${low(S.blisters >= 45)}>🦶 ${Math.round(100 - S.blisters)}%</span>` + boozeChip;
   drawProfile();
