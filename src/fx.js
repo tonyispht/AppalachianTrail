@@ -86,7 +86,7 @@ export function makeFx({ scene, camera, groundH, audio, dotTex }) {
   function clear() { pCount = 0; pIdx = 0; lastS = null; prints.count = 0; fly.items.length = 0; birds.items.length = 0; }
 
   function update(dt, t, c) {
-    const { rainA, night, wet, tempF, fog, season, walking, speed, headPos, headDir, third, S, heading, sunUp, open, bio, hasWater } = c;
+    const { rainA, storms = true, night, wet, tempF, fog, season, walking, speed, headPos, headDir, third, S, heading, sunUp, open, bio, hasWater } = c;
     const wd = ATM.uWindDir.value, windA = ATM.uWind.value, cam = camera.position;
 
     // leaves and petals
@@ -201,7 +201,7 @@ export function makeFx({ scene, camera, groundH, audio, dotTex }) {
     fm.visible = true;
 
     // lightning
-    if (rainA > 0.7 && night >= 0) {
+    if (rainA > 0.55 && storms) {      // only real thunderstorms (weather.js), not every rain
       strikeT -= dt;
       if (strikeT <= 0) { strikeT = 7 + Math.random() * 26; if (Math.random() < 0.8) strike(); }
     }

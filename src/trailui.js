@@ -57,7 +57,7 @@ export function createTrail(G) {
   const day = () => J.trailDay(S(), mile(), TOTAL);
   let fest = null;
   const dateRaw = () => J.dateFor(S().start, day()), date = () => (S().visit?.key ? today() : fest ? fest.date() : dateRaw()), today = () => { const d = new Date(); return new Date(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate())); };
-  const temp = (rain = 0) => J.temperature(date(), D.latAt(S().s), D.eleAt(S().s), S().hour, rain);
+  const temp = (rain = 0) => J.temperature(date(), D.latAt(S().s), D.eleAt(S().s), S().hour, rain) + (G.air?.() || 0);
   const season = () => J.season(date(), D.latAt(S().s), D.eleAt(S().s));
   const sun = () => J.sun(date(), D.latAt(S().s));
   const key = (e) => `${e.kind}:${e.id || e.m}:${S().leg}`;
