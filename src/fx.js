@@ -2,7 +2,7 @@
 // footprints, lightning and rainbows. Everything is cheap (a few instanced quads and sprites).
 import * as THREE from 'three';
 import { ATM } from './sky.js';
-import { clamp, lerp, noise2 } from './util.js';
+import { clamp, lerp, noise2, rng } from './util.js';
 
 const _o = new THREE.Object3D(), _q = new THREE.Quaternion(), _q2 = new THREE.Quaternion(), _c = new THREE.Color();
 const Z = new THREE.Vector3(0, 0, 1), Y = new THREE.Vector3(0, 1, 0);
@@ -66,13 +66,28 @@ export function makeFx({ scene, camera, groundH, audio, dotTex }) {
 
   /* ---------- footprints ---------- */
   const PR = 96;
-  const fg = new THREE.PlaneGeometry(0.11, 0.27); fg.rotateX(-Math.PI / 2);
-  const fm = new THREE.MeshBasicMaterial({ color: 0x1a120a, transparent: true, opacity: 0.4, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 });
+  // a hiking boot's sole, drawn once: outline, lugs, arch and heel pressed dark into the ground, with a soft rim of pushed-up dirt on one side
+  const sole = (() => {
+    const W = 96, HH = 224, c = document.createElement('canvas'); c.width = W; c.height = HH; const g = c.getContext('2d');
+    const shape = (o = 0) => { g.beginPath(); g.moveTo(50, 12 - o); g.bezierCurveTo(74 + o, 12 - o, 85 + o, 40, 83 + o, 70); g.bezierCurveTo(82 + o, 96, 72 + o, 112, 70 + o, 138); g.bezierCurveTo(70 + o, 156, 76 + o, 168, 74 + o, 188); g.bezierCurveTo(72 + o, 206 + o, 60, 212 + o, 48, 212 + o); g.bezierCurveTo(34, 212 + o, 24 - o, 205 + o, 23 - o, 186); g.bezierCurveTo(22 - o, 166, 30 - o, 152, 28 - o, 132); g.bezierCurveTo(26 - o, 110, 15 - o, 92, 14 - o, 64); g.bezierCurveTo(13 - o, 34, 28 - o, 12 - o, 50, 12 - o); g.closePath(); };
+    g.save(); g.filter = 'blur(4px)'; g.translate(5, 5); shape(4); g.fillStyle = 'rgba(255,240,214,.34)'; g.fill(); g.restore();             // the rim
+    g.globalCompositeOperation = 'destination-out'; g.filter = 'blur(1.5px)'; shape(0); g.fillStyle = '#000'; g.fill(); g.filter = 'none'; g.globalCompositeOperation = 'source-over';
+    g.save(); g.filter = 'blur(2.2px)'; shape(0); g.fillStyle = 'rgba(40,30,22,.42)'; g.fill(); g.filter = 'none'; shape(-2); g.clip();
+    g.filter = 'blur(.9px)'; g.strokeStyle = g.fillStyle = 'rgba(16,11,7,.78)'; g.lineWidth = 6.5; g.lineCap = 'round'; g.lineJoin = 'round';
+    for (let i = 0; i < 6; i++) { const y = 28 + i * 17; g.beginPath(); g.moveTo(25, y + 7); g.lineTo(41, y - 3); g.lineTo(49, y + 5); g.lineTo(58, y - 3); g.lineTo(75, y + 7); g.stroke(); }      // chevrons under the ball of the foot
+    for (let i = 0; i < 4; i++) { g.beginPath(); g.moveTo(33, 162 + i * 13); g.lineTo(43, 162 + i * 13); g.moveTo(55, 162 + i * 13); g.lineTo(66, 162 + i * 13); g.stroke(); }                          // heel blocks
+    g.lineWidth = 5; shape(-3); g.strokeStyle = 'rgba(16,11,7,.5)'; g.stroke(); g.restore();
+    const r = rng(5), im = g.getImageData(0, 0, W, HH); for (let i = 3; i < im.data.length; i += 4) if (im.data[i]) im.data[i] *= 0.66 + r() * 0.42;                                       // crumbs: no print is perfect
+    g.putImageData(im, 0, 0); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t;
+  })();
+  const fg = new THREE.PlaneGeometry(0.135, 0.315); fg.rotateX(-Math.PI / 2); const fade = new THREE.InstancedBufferAttribute(new Float32Array(PR).fill(1), 1); fg.setAttribute('aFade', fade);
+  const fm = new THREE.MeshBasicMaterial({ map: sole, side: THREE.DoubleSide, transparent: true, opacity: 0.4, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 });
+  fm.onBeforeCompile = (sh) => { sh.vertexShader = 'attribute float aFade; varying float vFade;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vFade = aFade;'); sh.fragmentShader = 'varying float vFade;\n' + sh.fragmentShader.replace('#include <map_fragment>', '#include <map_fragment>\n diffuseColor.a *= vFade;'); };      // old prints soften away
   const prints = new THREE.InstancedMesh(fg, fm, PR); prints.frustumCulled = false; prints.count = 0;
   prints.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
   for (let i = 0; i < PR; i++) prints.setColorAt(i, _c.set(0xffffff));
   scene.add(prints);
-  let pIdx = 0, pCount = 0, lastS = null, foot = 0;
+  let pIdx = 0, pCount = 0, lastS = null, foot = 0, fpx = 1e9, fpz = 1e9;
   const nrm = new THREE.Vector3();
 
   /* ---------- lightning and rainbows ---------- */
@@ -182,22 +197,22 @@ export function makeFx({ scene, camera, groundH, audio, dotTex }) {
 
     // footprints: one at every step, darker and clearer in mud and snow
     if (S && lastS !== null && Math.abs(S.s - lastS) > 40) { prints.count = 0; pCount = 0; pIdx = 0; lastS = S.s; }
-    if (walking && S) {
-      if (lastS === null) lastS = S.s;
-      if (Math.abs(S.s - lastS) >= 0.78) {
-        lastS = S.s; foot ^= 1;
-        const px = headPos ? headPos.x : cam.x, pz = headPos ? headPos.z : cam.z, side = foot ? 0.11 : -0.11, rx = Math.cos(heading), rz = -Math.sin(heading);
+    if (walking && S && !S.visit?.beast) {                  // measured over the ground, so they follow you off the trail too
+      if (lastS === null) lastS = S.s; const px = headPos ? headPos.x : cam.x, pz = headPos ? headPos.z : cam.z, gone = Math.hypot(px - fpx, pz - fpz); if (gone > 4) { fpx = px; fpz = pz; }
+      if (gone >= 0.76 && gone <= 4) {
+        lastS = S.s; fpx = px; fpz = pz; foot ^= 1;
+        const side = foot ? 0.11 : -0.11, rx = Math.cos(heading), rz = -Math.sin(heading);
         const x = px + rx * side, z = pz + rz * side, y = groundH(x, z) + 0.012, e = 0.25;
         nrm.set(groundH(x - e, z) - groundH(x + e, z), 2 * e, groundH(x, z - e) - groundH(x, z + e)).normalize();
-        _q.setFromUnitVectors(Y, nrm); _q2.setFromAxisAngle(Y, heading + (foot ? 0.05 : -0.05)); _q.multiply(_q2);
-        _o.position.set(x, y, z); _o.quaternion.copy(_q); _o.scale.set(1, 1, 1); _o.updateMatrix();
-        prints.setMatrixAt(pIdx, _o.matrix);
+        _q.setFromUnitVectors(Y, nrm); _q2.setFromAxisAngle(Y, heading + (foot ? -0.1 : 0.1) + (Math.random() - 0.5) * 0.1); _q.multiply(_q2);
+        _o.position.set(x, y, z); _o.quaternion.copy(_q); _o.scale.set((foot ? 1 : -1) * (0.95 + Math.random() * 0.1), 1, 0.95 + Math.random() * 0.1); _o.updateMatrix();       // left and right are mirror images
+        prints.setMatrixAt(pIdx, _o.matrix); for (let i = 0; i < PR; i++) fade.array[i] = Math.min(1, 1.25 * (1 - ((pIdx - i + PR) % PR) / PR)); fade.needsUpdate = true;
         pIdx = (pIdx + 1) % PR; pCount = Math.min(PR, pCount + 1); prints.count = pCount; prints.instanceMatrix.needsUpdate = true;
       }
     }
     const snowy = season.snow > 0.3, mud = Math.max(wet, ATM.uPool.value);
-    fm.color.set(snowy ? 0x7a8696 : mud > 0.3 ? 0x1a100a : 0x3a2c1f);
-    fm.opacity = snowy ? 0.5 : 0.14 + 0.5 * mud;
+    fm.color.set(snowy ? 0xb8c8e0 : mud > 0.3 ? 0x8a7258 : 0xffffff).multiplyScalar(1 - 0.88 * (night || 0));
+    fm.opacity = snowy ? 0.8 : 0.62 + 0.36 * mud;
     fm.visible = true;
 
     // lightning

@@ -4,7 +4,7 @@ import { ZONES } from './places.js';
 import { SITES } from './landmarks.js';
 
 const HASH = 'a9b5835dd1a8165b828deb20487a840e336051b4a170f139160c3aadf98568c1';
-const ON = 'at-dev', HOME = 'at-dev-home' + KEYX;
+const ON = 'at-dev', PIN = 'at-dev-pin', HOME = 'at-dev-home' + KEYX;
 const ZONE_NAMES = { kuwohi: 'Kuwohi summit woods', maxpatch: 'Max Patch', beauty: 'Beauty Spot', mcafee: 'McAfee Knob', pinnacle: 'The Pinnacle', killington: 'Killington Peak', moosilauke: 'Mount Moosilauke', baldpate: 'Baldpate Mountain', hunt: 'Katahdin Hunt Trail ridge', baxter: 'Baxter Peak summit' };
 const $ = (id) => document.getElementById(id);
 const get = (k) => { try { return localStorage.getItem(k); } catch { return null; } };
@@ -15,7 +15,8 @@ export const forgetHome = () => put(HOME, null);
 
 // G: { total, mile(), go(mile), places(), restore(json), snapshot(), close(), open(), toast }
 export function initDev(G) {
-  const show = (v) => { $('devBtn').classList.toggle('hidden', !v); if (!v) $('dev').classList.add('hidden'); };
+  let on = false; const pin = () => { const p = get(PIN) !== '0'; $('devPin').checked = p; $('devBar').classList.toggle('hidden', !(on && p)); };      // the mile buttons stay on screen unless switched off in the panel
+  const show = (v) => { $('devBtn').classList.toggle('hidden', !v); on = v; pin(); if (!v) $('dev').classList.add('hidden'); };
   async function check() {
     const m = /[#&]dev=([^&]*)/.exec(location.hash);
     if (m) {
@@ -57,6 +58,8 @@ export function initDev(G) {
   $('devSlide').oninput = (e) => { $('devMile').value = (+e.target.value).toFixed(2); };
   $('devSlide').onchange = (e) => go(+e.target.value);
   $('devNudge').onclick = (e) => { const d = e.target.dataset.d; if (d) go(G.mile() + +d); };
+  $('devPin').onchange = (e) => { put(PIN, e.target.checked ? '1' : '0'); pin(); };
+  $('devBar').onclick = (e) => { const d = e.target.dataset.d; if (d && go(G.mile() + +d)) G.toast(`Mile ${G.mile().toFixed(1)}`, `${+d > 0 ? '+' : '−'}${Math.abs(+d)} mi`, 1.6); };
   $('devFind').oninput = filter;
   $('devList').onclick = (e) => { const b = e.target.closest('button'); if (!b) return; const p = list[+b.dataset.i]; if (go(p[2] === '⛺' ? p[0] - 0.03 * G.dir() : p[0])) { G.close(); G.toast(p[1], `mile ${p[0].toFixed(1)}`, 4); } };
   $('devBack').onclick = () => { const h = get(HOME); if (h && G.restore(h)) { forgetHome(); G.close(); G.toast('Back to your real hike', `mile ${G.mile().toFixed(1)}`, 4); } };
