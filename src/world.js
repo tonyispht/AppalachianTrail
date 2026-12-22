@@ -252,6 +252,13 @@ export class World {
     this.midC = null; this.farC = null; this.camKey = null; this.shKey = null;
   }
 
+  // the ground changed only at these spots (a camp, a creek, a road or a landmark came or went): rebuild just the pieces they touch.
+  // The land further out is left alone: rebuilding all of it on every about-face froze the game for a moment
+  refresh(list) {
+    if (!list?.length) return; let far = false; const L = []; for (const p of list) { if (!isFinite(p.x) || !isFinite(p.z)) continue; if (p.carve) far = true; L.push([p.x, p.z, p.reach ?? (p.carve ? 150 : Math.max(p.r > 0 ? p.r : 0, p.shape && !(p.r > 0) ? 60 : 0) + 9)]); }
+    for (const [id, c] of this.chunks) { const x0 = c.cx * CH - 2, z0 = c.cz * CH - 2, w = CH + 4; if (L.some(([x, z, r]) => { const dx = Math.max(x0 - x, 0, x - x0 - w), dz = Math.max(z0 - z, 0, z - z0 - w); return dx * dx + dz * dz < r * r; })) { this.drop(c); this.chunks.delete(id); } }
+    if (far) this.midC = null; this.dirty = true;
+  }
   reset() {
     for (const c of this.chunks.values()) this.drop(c);
     this.chunks.clear(); this.queue = []; this.midC = this.farC = null; this.dirty = true;

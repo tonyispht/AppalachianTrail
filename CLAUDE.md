@@ -46,6 +46,7 @@ Playable: https://tonyispht.github.io/AppalachianTrail/ (GitHub Pages serves `in
 hostels, groceries and outfitters is in `src/towns.js` (keyed by the town mile in logistics.json).
 
 ## Conventions and gotchas
+- **Never freeze on a turn** (2026-12-22): when a camp, creek, road or landmark comes or goes call `world.refresh(pads)`, which rebuilds only the ground they touch. `world.reset()` rebuilds everything out to the horizon and is only for a new place or season. Camp people reuse hikers already built (`spare()` in crowd.js).
 - **Weather** (`src/weather.js`, pure): `weatherAt(seed, hours, date, lat, ele, dryTemp)` = fronts, summer afternoon storms, tropical rain, snow when cold enough, fog, clouds and air-mass temperature by season (`climate()` holds the numbers). In a Real Hike it always runs by itself (`wxFree()` in main.js) and the menu shows a forecast instead of the picker; Peaceful Walk may pick. `S.wseed` makes each hike's weather its own.
 - Distances: state `S.s` is metres along the trail from Springer; `S.s / D.MI` = trail miles. `J.dirOf(S)` = +1 north / -1 south.
 - Modes (`mode` in main.js): title, hike, arrive, camp, event. Use `G.setMode`, `G.setWalking(false)` when opening panels.

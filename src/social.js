@@ -1,7 +1,7 @@
 // Life at a shelter: hikers standing round the fire and tents pitched around the clearing.
 // Evenings are busy (shelters fill up), midday is quiet. Everyone is built lazily, one person per frame.
 import * as THREE from 'three';
-import { hiker } from './people/crowd.js';
+import { hiker, built, spare } from './people/crowd.js';
 import { Kit, tentAt, mats } from './build.js';
 
 const rng = (seed) => { let s = (seed * 9301 + 49297) >>> 0; return () => ((s = (s * 1664525 + 1013904223) >>> 0) / 4294967296); };
@@ -81,7 +81,7 @@ export function makeSocial(scene, shelter, hour, groundH, seed = 1, friends = []
     tents.push(tt); k++;
   }
   // people, in a ring round the fire facing it; each has a bedtime, goes to their own tent and is gone until morning
-  const queue = [];
+  const queue = []; let cool = 0;
   for (let i = 0; i < nPeople; i++) {
     const a = (i / nPeople) * Math.PI * 2 + R() * 0.5, r = 1.5 + R() * 0.5, lx = fireL.x + Math.cos(a) * r, lz = fireL.z + Math.sin(a) * r;
     queue.push({ id: 20 + Math.floor(R() * 40), lx, lz, face: Math.atan2(fireL.x - lx, fireL.z - lz), phase: R() * 6.28, bed: 19.6 + R() * 4.4, wake: 30.2 + R() * 1.3, tent: i < tents.length ? tents[i] : null });
@@ -92,9 +92,10 @@ export function makeSocial(scene, shelter, hour, groundH, seed = 1, friends = []
   return {
     group, tents, people, count: nPeople, eve,
     tick(dt, t, night, hour = 20) {
-      if (queue.length) {                                                // one new person per frame
+      if (queue.length && (cool -= dt) <= 0) {                           // somebody already made is free to place; making a new one takes a moment, so those are spaced out
         const q = queue.shift();
         try {
+          if (!built(q.id)) { const f = typeof q.id === 'number' ? spare() : null; if (f !== null) q.id = f; else cool = 1.6; }
           const p = hiker(q.id); if (people.some((x) => x.p === p)) return;
           const w = world(q.lx, 0, q.lz); p.group.position.set(w.x, groundH(w.x, w.z), w.z); p.group.rotation.y = yawG + q.face; group.add(p.group);
           const o = { p, ...q, home: { x: w.x, z: w.z }, state: 'fire' };

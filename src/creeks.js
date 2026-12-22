@@ -105,7 +105,7 @@ export function makeCreeks({ scene, D, groundH, world, getS, getDir, points, fal
     pads.push(pad);
     const added = [pad];
     for (let i = 0; i <= N; i += 4) { const q = { x: cx[i], z: cz[i], y: wy[i], r: hw[i] + 1.5, clear: true }; pads.push(q); added.push(q); }
-    world.reset();
+    world.refresh(added);
     const PP = D.pathPos(getS(), {}); world.update(PP.x, PP.z, getS(), 1); world.update(PP.x, PP.z, getS(), 25); world.compose(PP.x, PP.z);
 
     // rocks first, because the water foams round them: scanned boulders in and beside the stream, flat slabs where the trail crosses

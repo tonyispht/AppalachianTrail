@@ -13,6 +13,8 @@ export function hiker(id) {
   return p;
 }
 export const built = (id) => cache.has(id);
+// a stranger who is already made and not standing anywhere just now
+export const spare = () => { for (const [id, p] of cache) if (typeof id === 'number' && !p.group.parent) return id; return null; };
 // build a few people while the game is idle, so meeting them never stutters
 export function warm(ids) {
   const todo = ids.filter((id) => !cache.has(id));
@@ -26,7 +28,7 @@ export function makePassers({ D, scene, groundH }) {
   let nextAt = null, seed = 1, greetT = 0;
   const STRANGERS = 7;
   warm([...Array(STRANGERS)].map((_, i) => i + 1).concat(['moss', 'tinman', 'juniper', 'biscuit']));
-  const free = () => { for (let i = 1; i <= STRANGERS; i++) { const id = ((seed + i) % STRANGERS) + 1; if (built(id) && !live.some((w) => w.p.id === id)) return id; } return null; };
+  const free = () => { for (let i = 1; i <= STRANGERS; i++) { const id = ((seed + i) % STRANGERS) + 1; if (built(id) && !cache.get(id).group.parent && !live.some((w) => w.p.id === id)) return id; } return null; };
   function place(w) {
     const s = Math.max(0, Math.min(D.TOTAL_M, w.s));
     D.pathPos(s, P); D.pathPos(Math.max(0, s - 2), A); D.pathPos(Math.min(D.TOTAL_M, s + 2), B);

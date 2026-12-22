@@ -292,8 +292,7 @@ export function buildShelter(scene, W, sh, dir = 1) {   // dir: -1 when hiking s
   const off = (sh.off ? 15 : 9.5) + (big ? 3.5 : wide ? 1 : 0), nx = -fz * side, nz = fx * side;
   const cx = p.x + nx * off, cz = p.z + nz * off, y = p.y + 0.05;
   const padR = big ? 15 : wide ? 13 : 12;      // room for a ring of tents
-  pads.push({ x: cx, z: cz, y, r: padR });
-  W.reset();
+  const myPad = { x: cx, z: cz, y, r: padR }; pads.push(myPad); W.refresh([myPad]);
 
   const G = new THREE.Group(); G.position.set(cx, y, cz);
   G.rotation.y = Math.atan2(-nx, -nz);             // local +z faces the trail
@@ -339,7 +338,7 @@ export function buildShelter(scene, W, sh, dir = 1) {   // dir: -1 when hiking s
     dispose(sc_) {
       scene.remove(G, post);
       for (const r of [G, post]) r.traverse((o) => { if (o.geometry) o.geometry.dispose(); }); face.material.map.dispose();
-      const i = pads.findIndex((q) => q.x === cx && q.z === cz); if (i >= 0) { pads.splice(i, 1); W.reset(); }   // keep the terrain mesh in step with groundH
+      const i = pads.findIndex((q) => q.x === cx && q.z === cz); if (i >= 0) { W.refresh(pads.splice(i, 1)); }   // keep the terrain mesh in step with groundH
     }
   };
 }

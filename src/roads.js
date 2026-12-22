@@ -191,7 +191,7 @@ export function makeRoads({ scene, D, groundH, world, getS, getDir, crossText, h
       if (nb) KB.build(mats(), bgroup); scene.add(bgroup);
     }
     for (const q of added) pads.push(q);
-    world.reset();
+    world.refresh(added);
     const P = D.pathPos(getS(), {}); world.update(P.x, P.z, getS(), 1); world.update(P.x, P.z, getS(), 25); world.compose(P.x, P.z);
     // road surface: a ribbon along the curve that fades out at both far ends (it goes round a bend out of sight)
     const pos = [], uv = [], nor = [], col = [], idx = []; let run = 0;

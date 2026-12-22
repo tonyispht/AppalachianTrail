@@ -506,7 +506,7 @@ export function buildSite(scene, W, site) {
   (BUILD[site.kind] || REAL[site.kind])(ctx);
   G.traverse((o) => { if (o.userData.text) o.scale.x = side; });    // keep lettering readable when mirrored
   scene.add(G);
-  if (mine.length) W.reset();
+  if (mine.length) W.refresh(mine);
   return {
     site, s, G,
     tick(t, night) {
@@ -518,7 +518,7 @@ export function buildSite(scene, W, site) {
       for (const f of ctx.cleanup) { try { f(); } catch (e) {} }
       scene.remove(G); G.traverse((o) => { if (o.geometry) o.geometry.dispose(); });
       for (const q of mine) { const i = pads.indexOf(q); if (i >= 0) pads.splice(i, 1); }
-      if (mine.length) W.reset();                 // the ground shape changed back: rebuild the terrain so it matches groundH
+      if (mine.length) W.refresh(mine);                 // the ground shape changed back: rebuild the terrain so it matches groundH
     }
   };
 }
