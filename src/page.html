@@ -198,7 +198,7 @@ body.cine #waveBar,body.town #waveBar{opacity:0;pointer-events:none}
 body.clean > *:not(#view):not(#fade):not(#whiteout):not(#cleanTip){opacity:0!important;visibility:hidden!important;pointer-events:none!important}
 #cleanTip{display:none}body.clean #cleanTip{display:block;position:fixed;left:50%;bottom:calc(env(safe-area-inset-bottom) + 24px);transform:translateX(-50%);font:600 13px/18px system-ui,sans-serif;color:#fff;background:rgba(12,22,15,.6);padding:7px 14px;border-radius:16px;white-space:nowrap;pointer-events:none;transition:opacity .5s}#cleanTip.gone{opacity:0}
 /* the trail you are on, and the way to the others */
-#trailsBtn{display:flex;align-items:center;gap:7px;margin:0 0 14px;padding:9px 16px;min-height:44px;border-radius:24px;background:rgba(14,26,18,.72);border:1px solid rgba(240,232,200,.45);font-size:14.5px;color:#f4efdc}#trailsBtn span{opacity:.75;font-size:13px}
+#trailsBtn{display:flex;align-items:center;gap:7px;margin:0 0 14px;padding:9px 16px;min-height:44px;border-radius:24px;background:rgba(14,26,18,.72);border:1px solid rgba(240,232,200,.45);font-size:14.5px;color:#f4efdc}#trailsBtn span{opacity:.75;font-size:13px}button.swap{display:flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:2px 7px;width:100%;min-height:46px;margin:0 0 10px;padding:9px 14px;border-radius:24px;background:rgba(108,132,52,.35);border:1px solid rgba(200,220,138,.6);font-size:14.5px}button.swap span{opacity:.8;font-size:13px}
 #trailsBox{position:fixed;inset:0;z-index:16;overflow:auto;-webkit-overflow-scrolling:touch;background:linear-gradient(#16251cf2,#0b130ef7);padding:max(14px,env(safe-area-inset-top)) max(14px,env(safe-area-inset-right)) max(20px,env(safe-area-inset-bottom)) max(14px,env(safe-area-inset-left));box-sizing:border-box;color:#f4efdc}
 #trailsBox .in{max-width:980px;margin:0 auto}#trailsBox header{display:flex;align-items:center;gap:12px;margin-bottom:4px}#trailsBox h2{font:700 clamp(24px,6vw,36px)/1.1 Georgia,serif;margin:0;flex:1}#trailsBox header button{min-height:44px;min-width:44px}
 #trailsBox .sub{margin:2px 0 14px;opacity:.8;font-size:14px}#trailsBox .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,330px),1fr));gap:12px}
@@ -253,6 +253,7 @@ body.clean > *:not(#view):not(#fade):not(#whiteout):not(#cleanTip){opacity:0!imp
 <div id="sheet" class="modal panel hidden"></div>
 <div id="menu" class="modal panel hidden">
   <h2>Menu</h2>
+  <button id="trailsMenu" class="swap" data-trails aria-label="Change trail">🧭 <b>Appalachian Trail</b> <span>Change trail ▾</span></button>
   <div class="opt"><span>Graphics</span><select id="quality"><option value="auto">Auto (recommended)</option><option value="low">Low</option><option value="med">Medium</option><option value="high">High</option><option value="ultra">Ultra (powerful phones &amp; PCs)</option></select></div>
   <div class="opt"><span>Hiking speed</span><select id="hsSel"></select></div>
   <div class="opt"><span>Camera</span><select id="viewSel"><option value="third">Behind your hiker</option><option value="first">Your own eyes</option></select></div>
@@ -262,7 +263,6 @@ body.clean > *:not(#view):not(#fade):not(#whiteout):not(#cleanTip){opacity:0!imp
   <div class="opt"><span>Length of a day</span><select id="dayLen"><option value="12">12 minutes</option><option value="24">24 minutes</option><option value="60">1 hour</option><option value="0">Time stands still</option></select></div>
   <div class="opt"><span>Hiking hours per day (estimates)</span><select id="hpd"><option>6</option><option>8</option><option>10</option><option>12</option></select></div>
   <div class="choices">
-    <button id="trailsMenu">🧭 Choose another trail</button>
     <button id="howBtn">❓ How to play</button>
     <button id="lookBtn">👤 Your hiker: looks and clothes</button>
     <button id="hikersBtn">👥 Hikers: see who is on the trail</button>

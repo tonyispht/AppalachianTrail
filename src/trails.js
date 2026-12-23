@@ -1,5 +1,5 @@
 // The "Choose your trail" screen, the same file in every trail game (Appalachian Trail, PCT, CDT, Florida Trail). All four live on one web address, so each
-// game can read the others' saved hikes from localStorage: that is how a card knows how far you are, and how a new game can borrow the hiker you already made.
+// game can read the others' saved hikes from localStorage: that is how a card knows how far you are, and how your one hiker walks them all (myhiker.js).
 import { file } from './util.js';
 
 export const TRAILS = [
@@ -26,12 +26,6 @@ export function hikeOn(id) {
 const finished = () => { try { return JSON.parse(get('trails-done') || '{}') || {}; } catch { return {}; } };
 export function markDone(id, name) { const d = finished(); d[id] ||= { name, at: Date.now() }; put('trails-done', JSON.stringify(d)); }
 const isDone = (id) => !!finished()[id] || (hikeOn(id)?.k || 0) > 0.9998;
-// the hiker you made on another trail, for a first hike here: { trail, name, look }
-export function hikerElsewhere(here) {
-  let b = null; for (const t of TRAILS) if (t.id !== here) { const h = hikeOn(t.id); if (h?.look && (!b || h.done > b.done)) b = { trail: t.name, name: h.name, look: h.look, done: h.done }; }
-  return b;
-}
-
 const ROUTE = { nobo: 'northbound', sobo: 'southbound', flip: 'flip-flop' };
 function card(t, here) {
   const h = hikeOn(t.id), on = t.id === here, fin = isDone(t.id), pct = h ? Math.max(1, Math.round(h.k * 100)) : 0;
@@ -45,7 +39,7 @@ export function trailMenu({ here, save, close }) {
   document.getElementById('trailsBox')?.remove();
   const el = document.createElement('div'), crown = TRAILS.filter((t) => t.crown), got = crown.filter((t) => isDone(t.id)), walked = crown.reduce((s, t) => s + (hikeOn(t.id)?.done || (isDone(t.id) ? t.miles : 0)), 0), all = crown.reduce((s, t) => s + t.miles, 0);
   el.id = 'trailsBox'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-label', 'Choose your trail');
-  el.innerHTML = `<div class="in"><header><h2>Choose your trail</h2><button data-x aria-label="Close">✕</button></header><p class="sub">Each trail keeps its own hike. You can switch whenever you like and pick up exactly where you left off.</p>
+  el.innerHTML = `<div class="in"><header><h2>Choose your trail</h2><button data-x aria-label="Close">✕</button></header><p class="sub">Your hiker comes with you, and each trail keeps its own hike. Switch whenever you like and pick up exactly where you left off.</p>
     <div class="grid">${TRAILS.map((t) => card(t, here)).join('')}</div>
     <div class="crown">👑 <b>The Triple Crown:</b> finish the Appalachian Trail, the Pacific Crest Trail and the Continental Divide Trail, ${Math.round(all).toLocaleString()} miles in all. ${got.length === 3 ? '<b>You have done it. You are a Triple Crowner.</b>' : `You have finished ${got.length} of 3 and walked ${Math.round(walked).toLocaleString()} of those miles.`}</div></div>`;
   const shut = () => { el.remove(); removeEventListener('keydown', key, true); close?.(); };

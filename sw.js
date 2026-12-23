@@ -1,6 +1,6 @@
 // Service worker: lets the game open with no signal. The page itself is asked from the network first (so updates arrive as soon as there is a
 // connection) and falls back to the last copy; textures, models and sounds come from the phone, one cache per version of the set.
-const PAGE = 'at-page', FILES = 'at-files-32d2235ad1', VERSION = 'v2026.12.23.1454', PRE = new URL('./', self.location).pathname.includes('/preview/') ? 'p-' : 'm-';
+const PAGE = 'at-page', FILES = 'at-files-32d2235ad1', VERSION = 'v2026.12.23.1503', PRE = new URL('./', self.location).pathname.includes('/preview/') ? 'p-' : 'm-';
 const page = PRE + PAGE, files = PRE + FILES;
 self.addEventListener('install', (e) => e.waitUntil((async () => { const c = await caches.open(page); await Promise.all(['./', 'manifest.webmanifest', 'offline.json'].map(async (u) => { const r = await fetch(u, { cache: 'no-cache' }); if (r.ok) await c.put(u, r); })); await self.skipWaiting(); })()));
 self.addEventListener('activate', (e) => e.waitUntil((async () => { const c = await caches.open(page), r = await c.match('offline.json'), v = r ? (await r.json()).v : ''; for (const k of await caches.keys()) if (k.startsWith(PRE + 'at-files-') && k !== files && !k.endsWith(v)) await caches.delete(k); await self.clients.claim(); })()));

@@ -233,3 +233,8 @@ hostels, groceries and outfitters is in `src/towns.js` (keyed by the town mile i
 - The creator shows pictures from `assets/people/thumbs.webp` + `src/people/thumbs.json`. After adding an item or a preset: `tools/wardrobe/lab/thumbs.sh` (needs Chrome and playwright, about 2 minutes), then `npm run build`.
 - Add an item: a line in `tools/wardrobe/items.py`, then `python3 -I tools/wardrobe/build.py <makehuman/data> <unpacked packs> . <folder with node_modules/meshoptimizer> <id>`, `credits.py`, thumbs, build. `lab/` is a photo studio for looking at hikers without the game (`lab/shot.py`, `looks.js`, `fuzz.js` = random mixes, must report `bad: []`).
 - The same files serve all four trail games (Appalachian, Florida, PCT, CDT): change them here first, then copy `src/people/`, `assets/people/`, `tools/wardrobe/` and `CREDITS-PEOPLE.md`.
+
+## One hiker for all four trails (2026-12-23)
+- `src/myhiker.js` (same file in all four games) keeps `localStorage['trails-hiker'] = { look, name, from, t }`. `wearHiker` runs at boot (and on `storage` / `pageshow`) and puts on the newest one; `shareHiker` runs after the creator and the quick-start picker. `S.lookT` = version worn, `S.ownHiker` = 1 when the player unticked "Same hiker on all four trails" in the creator. Weight loss in a Real Hike is never shared.
+- Keep `src/people/` the same in every game (only `anim.js` differs in the A.T. game), or the shared hiker looks different from trail to trail.
+- Change trail: anything with `data-trails` opens the picker (`pickTrail` in main.js). It is on the title page, at the top of the ☰ menu, on the map and on the plan sheet.
