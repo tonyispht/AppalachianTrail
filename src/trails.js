@@ -17,9 +17,9 @@ const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<
 const byId = (id) => TRAILS.find((t) => t.id === id);
 
 // what is saved for a trail: { name, mile, done (miles of the trail behind you), k (0..1), mode, look } or null
-export function hikeOn(id) {
-  const t = byId(id); let S = null; try { S = JSON.parse(get(id + '-hike-v1') || 'null')?.S; } catch { /* unreadable */ }
-  if (!t || !S || !(S.hiked > 1)) return null;
+export function hikeOn(id) { try { return progress(id, JSON.parse(get(id + '-hike-v1') || 'null')?.S); } catch { return null; } }
+export function progress(id, S) {
+  const t = byId(id); if (!t || !S || !(S.hiked > 1)) return null;
   const m = Math.max(0, Math.min(t.miles, S.s / 1609.344)), done = S.route === 'sobo' ? t.miles - m : S.route === 'flip' && t.hf ? (S.leg === 2 ? t.miles - t.hf + Math.max(0, t.hf - m) : Math.max(0, m - t.hf)) : m;
   return { name: S.name || 'Your hiker', mile: m, done, k: done / t.miles, route: S.route, mode: S.mode, type: S.type, look: S.look, gear: S.gear, day: S.day };
 }

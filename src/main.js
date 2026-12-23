@@ -46,6 +46,7 @@ import { loadPeople, loadFaces } from './people/body.js';
 import { prepare as prepareClothes, ready as clothesReady } from './people/wardrobe.js';
 import { Person } from './people/person.js';
 import { wearHiker, shareHiker, shareName } from './myhiker.js';
+import { openBackup, backupNote, BACKUP_KEY } from './backup.js';
 import { packFromGear } from './people/pack.js';
 import { modernise, defaultLook } from './people/looks.js';
 import { makePassers } from './people/crowd.js';
@@ -84,12 +85,14 @@ const cfg = { pace: 1, hs: 1, autoQ: true, quality: matchMedia('(pointer: coarse
 let hadQuality = false;
 try {
   const v = JSON.parse(localStorage.getItem('at-hike-v1' + KEYX) || (PREVIEW && localStorage.getItem('at-hike-v1')) || 'null');
+  if (v?.S) { const f = fresh(); for (const k in f) if (typeof f[k] === 'number' && k in v.S && (v.S[k] === null || typeof v.S[k] === 'object' || !Number.isFinite(+v.S[k]))) delete v.S[k]; }      // a damaged number falls back to its default
   if (v) { S = Object.assign(fresh(), v.S); Object.assign(cfg, v.cfg); if ((v.cfg?.cineV || 0) < 2) cfg.cine = 0;   /* cinematic camera is now off by default, including for existing saves (they can turn it back on in the menu) */ hadQuality = !!v.cfg?.quality; }
 } catch {}
 Gear.ensure(S);
 if (!PACES.some((p) => p[0] === cfg.pace)) cfg.pace = cfg.pace > 4 ? 4 : 2;
 if (!HSPEEDS.some((p) => p[0] === cfg.hs)) cfg.hs = 1;
-const save = () => { if (TEST || TRAILER) return; try { localStorage.setItem('at-hike-v1' + KEYX, JSON.stringify({ S, cfg })); } catch {} };
+let frozen = false;      // a backup was just loaded: the page reloads, and nothing may be saved over it
+const save = () => { if (TEST || TRAILER || frozen) return; try { localStorage.setItem('at-hike-v1' + KEYX, JSON.stringify({ S, cfg })); } catch {} };
 
 /* ---------- renderer and scenes ---------- */
 const renderer = new THREE.WebGLRenderer({ canvas: $('view'), antialias: false, powerPreference: 'high-performance', preserveDrawingBuffer: TEST });
@@ -1310,7 +1313,7 @@ $('cineSel').onchange = (e) => { cfg.cine = +e.target.value; lastInput = t; save
 const HERE = 'at', sharing = !TEST && !TRAILER && !PREVIEW;
 const keepHiker = () => { if (sharing) shareHiker(S, HERE); };
 function syncHiker() { if (TRAILER || S.visit || S.fest || document.getElementById('creator')) return; if (wearHiker(S, HERE)) { ensurePlayer(); if (started) toast('Your hiker is up to date', 'the same one on every trail', 4); } if (started) save(); }
-addEventListener('storage', (e) => { if (e.key === 'trails-hiker' && player) syncHiker(); }); addEventListener('pageshow', (e) => { if (e.persisted && player) syncHiker(); });
+addEventListener('storage', (e) => { if (e.key === BACKUP_KEY && !TEST && !TRAILER && !PREVIEW) { frozen = true; location.reload(); } else if (e.key === 'trails-hiker' && player && !frozen) syncHiker(); }); addEventListener('pageshow', (e) => { if (e.persisted && player) syncHiker(); });
 function creator(after, tab) {
   closeAll(); const was = walking; setWalking(false);
   openCreator({ tab, look: S.look || defaultLook(), pack: playerSpec(), gear: S, Gear, here: HERE, own: !!S.ownHiker, onDone(look, dogKey, own) { if (look) { track('char', lookSummary(look)); S.look = look; S.ownHiker = own ? 1 : 0; keepHiker(); ensurePlayer(); if (dogKey !== undefined) { S.dog = dogKey === 'none' ? null : { kind: dogKey }; S.dogOut = false; ensureDog(); } save(); } if (after) after(); else if (was) setWalking(true); } });
@@ -1360,7 +1363,10 @@ $('packBtn').onclick = () => { closeAll(); trail.packSheet(); };
 $('photoBtn').onclick = () => (Gear.canShoot(S) ? trail.snapshot() : toast('No camera in your pack', 'add a phone or camera from 🎒', 4));
 $('journalBtn').onclick = () => { closeAll(); trail.journal(); };
 $('boardBtn').onclick = openLeaderboard; const pickTrail = () => { const was = walking; setWalking(false); trailMenu({ here: 'at', save: () => { if (started) save(); }, close: () => { if (was) setWalking(true); } }); };      // from the title, the menu, the map or the plan sheet; whatever was open is still there if you stay
-$('trailsBtn').onclick = pickTrail; document.addEventListener('click', (e) => { if (e.target.closest?.('[data-trails]')) pickTrail(); });
+$('trailsBtn').onclick = pickTrail; document.addEventListener('click', (e) => { if (e.target.closest?.('[data-trails]')) pickTrail(); if (e.target.closest?.('[data-backup]')) backupHiker(); });
+// save the hiker and every hike as a code or a file, or load one (src/backup.js)
+const backupHiker = () => { const was = walking; closeAll(); setWalking(false); openBackup({ save: () => { if (started) save(); }, freeze: (v = true) => { frozen = v; }, close: () => { if (was) setWalking(true); } }); };
+if (PREVIEW) document.querySelectorAll('[data-backup]').forEach((b) => b.remove());
 $('festBtn').onclick = () => { closeAll(); trail.fest.open(); };
 $('festMenu').onclick = () => { closeAll(); if (mode !== 'hike') return toast('Finish what you are doing first', 'then open the menu again', 4); if (trail.fest.here()) trail.fest.open(); else if (guideOk()) { roam = null; document.body.classList.remove('roam'); trail.fest.visit(); } };
 $('planBtn').onclick = () => { closeAll(); trail.planner(); };
@@ -2012,7 +2018,7 @@ async function boot() {
   await lp(100, 'Ready');
   $('loading').classList.add('out'); setTimeout(() => { $('loading').style.display = 'none'; }, 650);
   if (S.hiked > 1) { $('go').textContent = `Continue at mile ${mile().toFixed(1)} (${S.mode === 'peaceful' ? 'peaceful walk' : 'real hike'})`; $('go').classList.remove('hidden'); $('goPeace').querySelector('b').textContent = '🌿 New Peaceful Walk'; $('goReal').querySelector('b').textContent = '🥾 New Real Hike'; }
-  show('title');
+  show('title'); if (!TEST && !TRAILER) backupNote();
   tour = makeTutorial({ mode: () => mode, walking: () => walking, yaw: () => yawOff, stop: () => setWalking(false), peaceful: () => S.mode === 'peaceful', awake: () => { lastInput = t; }, mini: (v) => { const was = !!cfg.mini; cfg.mini = v; $('hud').classList.toggle('mini', v); drawProfile.dirty = true; return was; } });
   $('howBtn').onclick = () => { closeAll(); if (mode !== 'hike') return toast('Finish what you are doing first', 'then open the menu again', 4); tour.start(); };
   const begin = (isNew) => {

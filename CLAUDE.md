@@ -247,3 +247,9 @@ This replaces anything older above about plant levels, `lod`, `ground` and autom
 - `world.js`: `OUT` = 3 rings of picture-only chunks outside the grown ones (`buildOuter`, `cards`). They use the same positions as the grown chunks, so a picture and its tree are the same tree. Distant land and far woods are built in slices (`midJob`, `work(ms)`); do not build them in one go.
 - Automatic graphics: `watchPerf` lowers resolution first, then the level; `climb` raises the level at the **next start** only (`cfg.nextQ`), and `cfg.tooMuch` keeps a level that failed away for a week. `cfg.gfx = 2` = this device has been judged with the new plants.
 - Checking: film a slow straight walk at fixed steps and compare neighbouring frames; look at Low as well as High, and at snow and autumn.
+
+## Backup: a code or a file that moves a hiker to another device (2026-12-23)
+- `src/backup.js` (same file in all four games): `gather` collects `trails-hiker`, `trails-done` and each `<id>-hike-v1` (plus the leaderboard's `<id>-visitor`, because the board ignores a hiker that comes from another browser); `toCode` / `read` / `load`. Opened by anything with `data-backup` (title page, ☰). No server.
+- **`read()` trusts nothing**: looks go through `importBuild`, strings lose `<`, `>` and `"`, photos must be real image data. A new kind of text shown with innerHTML is covered as long as it lives in `S`. **Never put `adminKey` in a backup.** Graphics settings (`DEVICE`) stay with the device.
+- While a backup is being loaded `frozen` in main.js stops `save()`, then the page reloads; other open tabs reload too (`BACKUP_KEY`). What was replaced waits in `trails-undo`.
+- Format changes: raise `v` and keep reading the old one, since players keep old codes.
