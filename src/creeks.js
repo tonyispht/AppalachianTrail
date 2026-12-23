@@ -103,11 +103,12 @@ export function makeCreeks({ scene, D, groundH, world, getS, getDir, points, fal
         }
         const d = Math.sqrt(best); pad.d = d / bh;
         if (d > bh + 1.9) return h;
-        const bed = d < bh ? bw - 0.36 * (1 - smooth(bh * 0.15, bh, d)) : bw + 0.1 * smooth(bh, bh + 1.9, d);
+        pad.w = bw; const bed = d < bh ? bw - 0.36 * (1 - smooth(bh * 0.15, bh, d)) : bw + 0.1 * smooth(bh, bh + 1.9, d);
         const g = h + (bed - h) * (1 - smooth(bh * 0.85, bh + 1.9, d)); if (raw || pad.raw || d > bh * 1.15) return g;
         const off = Math.abs(-(x - P0.x) * tz + (z - P0.z) * tx); return off < 1.1 && !e.bridge ? Math.max(g, bw + 0.045 - 0.4 * smooth(0.55, 1.1, off)) : g;      // stepping stones carry the trail over
       }
     };
+    pad.wetAt = (x, z) => { if (x < minX || x > maxX || z < minZ || z > maxZ) return null; pad.d = 9; const raw = pad.raw; pad.raw = true; pad.shape(x, z, 0, true); pad.raw = raw; return pad.d < 1 ? pad.w : null; };
     pads.push(pad);
     const added = [pad];
     for (let i = 0; i <= N; i += 4) { const q = { x: cx[i], z: cz[i], y: wy[i], r: hw[i] + 1.5, clear: true }; pads.push(q); added.push(q); }

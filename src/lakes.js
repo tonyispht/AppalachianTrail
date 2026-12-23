@@ -2,10 +2,13 @@
 import * as THREE from 'three';
 import { lakeMaterial } from './fontana.js';
 import { lakesAt } from './osm.js';
+import * as LAND from './land.js';
 export function makeLakes({ scene, D, groundH }) {
   const group = new THREE.Group(); scene.add(group);
   let at = -1e9, token = 0, lastFrame = -1;
-  const mat = lakeMaterial(0.9, [1.6, 0.62, 0.42]);
+  const mat = lakeMaterial(0.9, [1.6, 0.62, 0.42]), cut = lakeMaterial(0.9, [1.6, 0.62, 0.42]); cut.uniforms.uClip.value = 2; let loads = -1;
+  // a lake that the survey measured too is drawn by water.js near you, and only from there on by this sheet
+  const pick = () => { loads = LAND.land.count; for (const m of group.children) m.material = m.userData.ps.some(([x, z]) => LAND.waterK(D.latOf(z), D.lonOf(x)) > 0.5) ? cut : mat; };
   function clear() { for (const m of [...group.children]) { group.remove(m); m.geometry.dispose(); } }
   function draw(list) {
     clear(); const F = D.frame;
@@ -26,12 +29,14 @@ export function makeLakes({ scene, D, groundH }) {
       const pos = []; for (const q of w) pos.push(q.x, y, q.y);
       const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
       geo.setIndex(tri.flat()); geo.computeVertexNormals();
-      const m = new THREE.Mesh(geo, mat); m.renderOrder = 1; group.add(m);
+      const m = new THREE.Mesh(geo, mat); m.renderOrder = 1; m.userData.ps = []; for (let i = 0; i < tri.length; i += Math.ceil(tri.length / 60)) { const q = tri[i]; m.userData.ps.push([(w[q[0]].x + w[q[1]].x + w[q[2]].x) / 3, (w[q[0]].y + w[q[1]].y + w[q[2]].y) / 3]); } group.add(m);
     }
+    pick();
   }
   return {
     reset() { clear(); at = -1e9; lastFrame = -1; },
-    tick(s) {
+    tick(s, box) {
+      if (loads !== LAND.land.count) pick(); if (box) cut.uniforms.uBox.value.set(box[0] - box[2], box[1] - box[2], box[0] + box[2], box[1] + box[2]); else cut.uniforms.uBox.value.set(0, 0, 0, 0);
       if (Math.abs(s - at) < 2500 && lastFrame === D.frame.id) return;
       at = s; lastFrame = D.frame.id; const my = ++token, la = D.latAt(s), lo = D.lonAt(s);
       lakesAt(Math.round(la * 50) / 50, Math.round(lo * 50) / 50).then((v) => { if (v && my === token) draw(v); });

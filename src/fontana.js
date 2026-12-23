@@ -5,6 +5,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import * as D from './data.js';
 import { ATM, SKY_GLSL, atmo } from './sky.js';
+import { RIP, RIP_GLSL } from './waves.js';
 import { pads, uHoleB, farBed, nearest as nearTrail } from './world.js';
 import { roadTexture, car } from './roads.js';
 import { clamp, smooth, rng, noise2 } from './util.js';
@@ -29,18 +30,21 @@ export function finder(q) {
 
 /* ---------- the lakes: water on both sides of the dam, seen from the crest, the shelter and the climb to Shuckstack ---------- */
 const WATER_VERT = 'varying vec3 vW; void main(){ vec4 w = modelMatrix*vec4(position,1.0); vW = w.xyz; gl_Position = projectionMatrix*viewMatrix*w; }';
-export const lakeMaterial = (deep = 1, tint = [1, 1, 1]) => new THREE.ShaderMaterial({ uniforms: { ...ATM, uBox: { value: new THREE.Vector4() }, uClip: { value: 0 }, uDeep: { value: deep }, uTint: { value: new THREE.Vector3(...tint) } }, vertexShader: WATER_VERT, fragmentShader: WATER_FRAG, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 });
+export const lakeMaterial = (deep = 1, tint = [1, 1, 1]) => new THREE.ShaderMaterial({ uniforms: { ...ATM, ...RIP, uBox: { value: new THREE.Vector4() }, uClip: { value: 0 }, uDeep: { value: deep }, uTint: { value: new THREE.Vector3(...tint) } }, vertexShader: WATER_VERT, fragmentShader: WATER_FRAG, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 });
 const WATER_FRAG = `${SKY_GLSL}
+${RIP_GLSL}
 varying vec3 vW; uniform vec3 uLitDir; uniform vec4 uBox; uniform float uClip, uDeep; uniform vec3 uTint;
 float wv(vec2 p){ return cs_n(p*0.9 + vec2(uTime*0.55,uTime*0.2))*0.5 + cs_n(p*2.3 - vec2(uTime*0.5,-uTime*0.7))*0.3 + cs_n(p*5.1 + vec2(-uTime*0.9,uTime*0.8))*0.2; }
 void main(){
-  if (uClip > 0.5 && (vW.x < uBox.x || vW.x > uBox.z || vW.z < uBox.y || vW.z > uBox.w)) discard;
+  if (uClip > 0.5 && uClip < 1.5 && (vW.x < uBox.x || vW.x > uBox.z || vW.z < uBox.y || vW.z > uBox.w)) discard;
+  if (uClip > 1.5 && vW.x > uBox.x && vW.x < uBox.z && vW.z > uBox.y && vW.z < uBox.w) discard;       // 2: the measured water of water.js lies there
   vec3 V = cameraPosition - vW; float dist = length(V); V /= dist;
   vec2 p = vW.xz; float k = 1.0/(1.0 + dist*0.012);                       // ripples smooth out with distance
   float a = wv(p), b = wv(p + vec2(0.18,0.0)), c = wv(p + vec2(0.0,0.18));
   float swell = cs_n(p*0.05 + uWindDir*uTime*0.1) - 0.5, patch_ = cs_n(p*0.009 + uWindDir*uTime*0.02);
   float amp = (0.5 + uWind*0.7) * mix(0.45, 1.2, patch_);
-  vec3 N = normalize(vec3((a-b)*1.5*amp*k + swell*0.03, 1.0, (a-c)*1.5*amp*k + swell*0.03));
+  vec2 rip = vec2(0.0); float froth = 0.0; { vec2 u; float w = ripIn(p, u); if (w > 0.001) { vec4 r = ripAt(u); rip = r.xy*w; froth = smoothstep(0.35,1.0,r.z)*w; } }      // living ripples close to you
+  vec3 N = normalize(vec3((a-b)*1.5*amp*k + swell*0.03 + rip.x, 1.0, (a-c)*1.5*amp*k + swell*0.03 + rip.y));
   float F = 0.03 + 0.97*pow(1.0 - max(dot(N,V),0.0), 5.0);
   vec3 R = reflect(-V, N); R.y = abs(R.y);
   float day = (0.12 + 0.88*(1.0-uNight))*(1.0 - 0.4*uRain);
@@ -52,6 +56,7 @@ void main(){
   col += uSunCol*(pow(s, 420.0)*7.0 + pow(s, 40.0)*0.22)*(1.0-uNight)*(1.0-uRain);
   float mo = max(dot(R, normalize(uLitDir)), 0.0); col += vec3(0.75,0.82,1.0)*(pow(mo, 260.0)*1.6 + pow(mo, 30.0)*0.05)*uNight;      // moon on the water
   col += vec3(0.5,0.56,0.6)*smoothstep(0.74,0.82,a)*uWind*0.18*k*day;     // the odd cat's-paw
+  col = mix(col, vec3(0.8)*day, froth*0.7);
   gl_FragColor = vec4(atmosphere(col, vW, cameraPosition), 1.0);
 }`;
 
@@ -77,6 +82,7 @@ export function makeFontanaLake({ scene, world }) {
     const wet = (x, z) => { const t = D.trueY(raw(x, z)); return t < 509.4 && t > 480 ? east(x, z) : t < 394 && x > X0 && x < dx + 600 && !east(x, z); };
     const pad = {
       x: dx, z: dz, r: -999, lake: true, avoid: wet,
+      wetAt(x, z) { const t = D.trueY(raw(x, z)); return t < 511.5 && t > 440 ? (east(x, z) ? yL : null) : t < 397 && x > X0 && x < dx + 600 && !east(x, z) ? yT : null; },
       shape(x, z, h) {
         const t = D.trueY(raw(x, z));
         if (t > 511.5 || (t > 397 && t < 440)) return h;
@@ -87,11 +93,11 @@ export function makeFontanaLake({ scene, world }) {
     pads.unshift(pad);
     farBed.fn = (x, z, t) => t < 512.5 && t > 440 ? (east(x, z) ? 494 : t) : t < 397 && x > X0 && x < dx + 600 && !east(x, z) ? 380 : t;
     // near water: exact along the trail side so it meets the dam; far water: a grid that follows the curve of the earth
-    const mat = (clip, deep) => new THREE.ShaderMaterial({ uniforms: { ...ATM, uBox: uHoleB, uClip: { value: clip }, uDeep: { value: deep }, uTint: { value: new THREE.Vector3(1, 1, 1) } }, vertexShader: WATER_VERT, fragmentShader: WATER_FRAG, side: THREE.DoubleSide });
+    const mat = (clip, deep) => new THREE.ShaderMaterial({ uniforms: { ...ATM, ...RIP, uBox: uHoleB, uClip: { value: clip }, uDeep: { value: deep }, uTint: { value: new THREE.Vector3(1, 1, 1) } }, vertexShader: WATER_VERT, fragmentShader: WATER_FRAG, side: THREE.DoubleSide });
     const mesh = (pos, idx, m, to) => { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx); const o = new THREE.Mesh(g, m); o.frustumCulled = false; to.add(o); return o; };
     const grid = (x0, x1, z0, z1, st, y, keep, curve) => {
       const pos = [], idx = [], nx = Math.ceil((x1 - x0) / st), nz = Math.ceil((z1 - z0) / st), id = new Map();
-      const v = (i, j) => { const k = j * 5000 + i; if (!id.has(k)) { const x = x0 + i * st, z = z0 + j * st, d = Math.hypot(x - dx, z - dz); id.set(k, pos.length / 3); pos.push(x, y - (curve ? d * d / 12.8e6 + 1 : 0), z); } return id.get(k); };
+      const v = (i, j) => { const k = j * 5000 + i; if (!id.has(k)) { const x = x0 + i * st, z = z0 + j * st, d = Math.hypot(x - dx, z - dz); id.set(k, pos.length / 3); pos.push(x, y - (curve ? d * d / 14.8e6 + 1 : 0), z); } return id.get(k); };
       for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) if (keep(x0 + (i + 0.5) * st, z0 + (j + 0.5) * st)) { const a = v(i, j), b = v(i + 1, j), c = v(i, j + 1), d = v(i + 1, j + 1); idx.push(a, c, b, b, c, d); }
       return [pos, idx];
     };

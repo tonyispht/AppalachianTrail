@@ -26,6 +26,12 @@ const RUN = {
   ankle: curve([[0, 4], [0.15, 16], [0.33, -24], [0.45, -18], [0.62, 2], [0.8, 10], [1, 4]]),
   toe: curve([[0, 0], [0.3, 22], [0.42, 6], [1, 0]])
 };
+// breaststroke, one cycle: arms reach ahead, sweep wide, tuck under the chest; the legs draw up like a frog's and kick as the arms shoot forward
+const SWIM = {
+  arm: curve([[0, 149], [0.12, 147], [0.3, 124], [0.45, 80], [0.58, 60], [0.7, 98], [0.82, 138], [1, 149]]), wide: curve([[0, 3], [0.14, 8], [0.32, 52], [0.46, 44], [0.58, 10], [0.75, 4], [1, 3]]), elbow: curve([[0, 4], [0.2, 8], [0.36, 40], [0.5, 98], [0.6, 118], [0.74, 70], [0.86, 14], [1, 4]]),
+  hip: curve([[0, 0], [0.4, 0], [0.55, 26], [0.68, 58], [0.78, 24], [0.88, 0], [1, 0]]), knee: curve([[0, 3], [0.38, 4], [0.52, 70], [0.66, 122], [0.78, 40], [0.88, 3], [1, 3]]), out: curve([[0, 1], [0.45, 2], [0.64, 26], [0.76, 34], [0.88, 4], [1, 1]])
+};
+const EU = new THREE.Euler();
 const qa = new THREE.Quaternion(), qb = new THREE.Quaternion(), X = new THREE.Vector3(1, 0, 0), Y = new THREE.Vector3(0, 1, 0), Z = new THREE.Vector3(0, 0, 1);
 const axisQ = (q, axis, a) => q.setFromAxisAngle(axis, a);
 const V1 = new THREE.Vector3(), V2 = new THREE.Vector3(), V3 = new THREE.Vector3(), M4 = new THREE.Matrix4();
@@ -166,6 +172,21 @@ export class Gait {
         B['forearm.R'].quaternion.slerp(axisQ(qa, Rr.elbowAxis, -(96 + st.coffee * 34) * R).multiply(Rr.foreFix), qs);
       }
     }
+    // swimming: level in the water while you make way, upright and sculling when you stop (st.swim 0..1)
+    this.sw = (this.sw || 0) + ((st.swim || 0) - (this.sw || 0)) * Math.min(1, dt * 3.5); this.fl = (this.fl || 0) + ((sp > 0.05 ? 1 : 0) - (this.fl || 0)) * Math.min(1, dt * 2.2);
+    if (this.sw > 0.002) {
+      const w = this.sw, F = this.fl, p = this.swP = ((this.swP || 0) + dt * (0.38 + 0.2 * Math.min(1.5, sp))) % 1, tr = this.t * 2.6, up = Math.exp(-((p - 0.5) ** 2) / 0.02), pit = (12 + (70 - up * 13) * F) * R;
+      hips.position.y += w * F * up * 0.05; hips.quaternion.slerp(qa.setFromEuler(EU.set(pit, 0, 0, 'YXZ')), w); B.spine1.quaternion.slerp(qa.setFromEuler(EU.set(-5 * R * F, 0, 0)), w); B.spine2.quaternion.slerp(qa.setFromEuler(EU.set(-6 * R * F, 0, 0)), w); B.spine3.quaternion.slerp(qa.setFromEuler(EU.set(-7 * R * F, 0, 0)), w); B.chest.quaternion.slerp(qa.setFromEuler(EU.set(-6 * R * F, 0, 0)), w);
+      B.neck.quaternion.slerp(qa.setFromEuler(EU.set((-26 * F - 4) * R - gp * 0.3, gy * 0.4, 0, 'YXZ')), w); B.head.quaternion.slerp(qa.setFromEuler(EU.set((-(22 + up * 6) * F - 5) * R - gp * 0.4, gy * 0.5, 0, 'YXZ')), w);
+      for (const s of ['L', 'R']) {
+        const a = this.arm[s], o = s === 'L' ? 0 : Math.PI, sc = Math.sin(tr + o * 0.12), eb = Math.sin(tr * 1.25 + o);
+        const arm = SWIM.arm(p) * F + (42 + 6 * sc) * (1 - F), wide = SWIM.wide(p) * F + (34 + 20 * sc) * (1 - F), el = SWIM.elbow(p) * F + 34 * (1 - F), hip = SWIM.hip(p) * F + (30 + 24 * eb) * (1 - F), kn = SWIM.knee(p) * F + (52 - 30 * eb) * (1 - F), out = SWIM.out(p) * F + 14 * (1 - F);
+        B['upperarm.' + s].quaternion.slerp(qb.copy(a.hang).premultiply(axisQ(qa, X, -arm * R)).premultiply(axisQ(qa, Z, a.sg * wide * R)), w); B['forearm.' + s].quaternion.slerp(axisQ(qb, a.elbowAxis, -el * R).multiply(a.foreFix), w); axisQ(qa, X, 0.05); B['hand.' + s].quaternion.slerp(qa, w);
+        B['thigh.' + s].quaternion.slerp(axisQ(qb, X, -hip * R).multiply(axisQ(qa, Z, -a.sg * -out * R)), w); B['shin.' + s].quaternion.slerp(axisQ(qa, X, kn * R), w); B['foot.' + s].quaternion.slerp(axisQ(qa, X, (38 * F * (1 - SWIM.out(p) / 40)) * R), w);
+        for (let f = 1; f <= 5; f++) for (let k = 1; k <= 3; k++) { const b = B[`finger${f}-${k}.${s}`]; if (b) b.quaternion.slerp(axisQ(qa, a.curl, 0.12), w); }
+      }
+    }
+    if (poles) for (const m of poles.meshes) m.visible = this.sw < 0.35;      // strapped to the pack
     // cheering: both arms overhead, pumping a little
     this.ch = (this.ch || 0) + ((st.cheer || 0) - (this.ch || 0)) * Math.min(1, dt * 6);
     if (this.ch > 0.002) for (const s of ['L', 'R']) {
@@ -174,7 +195,7 @@ export class Gait {
       B['forearm.' + s].quaternion.slerp(axisQ(qa, a.elbowAxis, -(22 + w) * R).multiply(a.foreFix), this.ch);
     }
     this.p.rig.updateMatrixWorld(true);
-    if (poles && q < 0.3 && this.ch < 0.3) this.placePoles(ph, wM, wR, stride);
+    if (poles && q < 0.3 && this.ch < 0.3 && this.sw < 0.35) this.placePoles(ph, wM, wR, stride);
   }
   placePoles(ph, wM, wR, stride) {
     const P = this.p, G = P.group, len = this.poles.len;

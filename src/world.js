@@ -3,16 +3,18 @@ import { zoneAt, zoneFade } from './places.js';
 import * as THREE from 'three';
 import * as D from './data.js';
 import { ATM } from './sky.js';
-import { makeMaterials, bakeTrees, impostorMaterial, uHole, uHoleB, uGndR, uEdgeR, uImp, uOpen, uNorth, VIEWS } from './materials.js';
+import { makeMaterials, bakeTrees, impostorMaterial, uHole, uHoleB, uGndR, uEdgeR, uImp, uOpen, uNorth, VISTA, VIEWS } from './materials.js';
+import { makeVista } from './vista.js';
+import { waterLevel } from './water.js';
 export { uHoleB, uOpen };
 import * as LAND from './land.js';
 import { treadAt } from './bridges.js';
-import { biomeAt, ownBiome, rockHere } from './biome.js';
+import { biomeAt, ownBiome, rockHere, emerald } from './biome.js';
 import { sectionAt } from './sections.js';
 import { makeFlora } from './flora.js';
 import { rng, hash2, noise2, clamp, lerp, smooth } from './util.js';
 
-const CH = 24, VN0 = 17, HALF_B = 1200, CELL_B = 12;
+const CH = 24, VN0 = 17, HALF_B = 1200, CELL_B = 12, FAR_HALF = 18600, CURVE = 14.8e6;
 // r: how far real plants are grown (m); lod: stretches the distances at which plants change to simpler versions; imp: density of the distant woods, impR: how far they reach
 export const QUALITY = {
   low: { r: 62, ground: 32, density: 0.62, imp: 0.5, impR: 520, lod: 0.82, shadow: 1024, pr: 1.25, msaa: 0, det: 0 },
@@ -72,6 +74,7 @@ let meshing = false;                                 // true while terrain meshe
 export const farBed = { fn: null };                  // lowers the distant terrain under big lakes (src/fontana.js)
 export const pads = [];                              // flattened shelter sites {x,z,y,r}
 const demXZ = (x, z) => D.demNear(D.latOf(z), D.lonOf(x));
+const deepK = (la, lo) => Math.min(LAND.waterK(la + 0.0002, lo), LAND.waterK(la - 0.0002, lo), LAND.waterK(la, lo + 0.00026), LAND.waterK(la, lo - 0.00026));      // 1 a good way out from the shore
 export function groundH(x, z, info) {
   const la = D.latOf(z), lo = D.lonOf(x); let h = D.demNear(la, lo);
   const n = nearest(x, z, 160), ns = n ? n.s : -1, ny = n ? n.y : 0;      // (kept: a pad's shape may call nearest() too, which reuses the same object)
@@ -85,13 +88,14 @@ export function groundH(x, z, info) {
     h += real ? gap * (1 - smooth(1.2, 2.6, gap)) * (1 - smooth(3, 26, d)) : (n.y - demXZ(n.x, n.z)) * (1 - smooth(10, 150, d));
     const rough = (noise2(x * 0.16, z * 0.16) - 0.5) * 1.5 + (noise2(x * 0.55, z * 0.55) - 0.5) * 0.35;
     const sunk = wet * Math.max(smooth(5, 14, d), real ? smooth(1.2, 2.6, gap) : 0);
-    h += rough * smooth(1.3, 8, d) * k * (1 - sunk) - sunk * 1.1;                              // small bumps the 3 m cells cannot hold
+    h += rough * smooth(1.3, 8, d) * k * (1 - sunk) - sunk * (1.1 + (wet > 0.96 ? deepK(la, lo) * 2.4 : 0));                              // small bumps the 3 m cells cannot hold
+    const em = emerald(ns); if (em > 0 && d > 0.7) h += em * (1 - sunk) * smooth(0.6, 2.3, d) * (Math.pow(noise2(x * 0.27 + 7, z * 0.27), 1.6) * 1.15 + noise2(x * 0.6, z * 0.6 + 5) * 0.32 - 0.24) * (1 - smooth(60, 120, d));      // moss has grown over the boulders: round swells and hollows
     h += Math.min(Math.max(d - 0.9, 0), 2.5) * 0.16 * noise2(x * 0.07, z * 0.07);      // sunken tread
     const high = meshing && real ? smooth(1.2, 2.6, gap) : 0;                       // the drawn ground does not climb up to a high deck
     h = lerp(lerp(n.y, h, high) + (noise2(x * 1.3, z * 1.3) - 0.5) * 0.07, h, smooth(0.6, 3.2, d));
     h -= 0.09 * (1 - smooth(0.35, 0.95, d));
   } else {
-    h += (noise2(x * 0.02, z * 0.02) - 0.5) * (LAND.canopy(la, lo) < 0 ? 6 : 0.8) * (1 - wet) - wet * 1.1;
+    h += (noise2(x * 0.02, z * 0.02) - 0.5) * (LAND.canopy(la, lo) < 0 ? 6 : 0.8) * (1 - wet) - wet * (1.1 + (wet > 0.96 ? deepK(la, lo) * 2.4 : 0));
   }
   for (const p of pads) {
     if (p.shape) { h = (meshing && p.under ? p.under : p.shape)(x, z, h); continue; }   // creek beds sink the ground to the water
@@ -102,6 +106,15 @@ export function groundH(x, z, info) {
   }
   if (info) { info.d = d; info.side = side; info.s = ns; info.y = n ? ny : h; }
   return h;
+}
+
+// water under your feet: { depth, y (its surface), sd }: creeks and Fontana Lake first, then the mapped lakes and rivers. The trail itself is never wet:
+// the map's 22 m cells can lap over a path along the shore
+const DRY = { depth: 0, y: -1e9, sd: 99 };
+export function waterAt(x, z) {
+  let h; for (const p of pads) if (p.wetAt) { const y = p.wetAt(x, z); if (y !== null) { h ??= groundH(x, z); if (y > h) return { depth: y - h, y, sd: -4 }; } }
+  if (farBed.fn) return DRY; const la = D.latOf(z), lo = D.lonOf(x); if (LAND.waterK(la, lo) < 0.25) return DRY; const n = nearest(x, z, 6); if (n && n.d < 1.6) return DRY;
+  const y = waterLevel(D, x, z); if (!(y === y)) return DRY; h ??= groundH(x, z); return y > h ? { depth: y - h, y, sd: -4 } : DRY;
 }
 
 /* ---------- vertex colouring shared by distant terrain ---------- */
@@ -121,7 +134,7 @@ function farColor(out, x, z, h, mi, lat, dPath) {
       if (kind === 40) { const F = [[0.1, 0.2, 0.04], [0.25, 0.2, 0.08], [0.15, 0.11, 0.05], [0.17, 0.23, 0.06], [0.08, 0.15, 0.03]][Math.floor(hash2(Math.floor((x + z * 0.35) / 190), Math.floor((z - x * 0.35) / 150)) * 5) % 5]; return { c: out.setRGB(F[0] * t, F[1] * t, F[2] * t), f: 0.05 }; }
       if (kind === 50) return { c: out.setRGB(0.13 * t, 0.14 * t, 0.1 * t), f: 0.25 };
       if (kind === 60) return { c: out.setRGB(0.24 * t, 0.23 * t, 0.2 * t), f: 0 };
-      return { c: out.setRGB(0.15 * t, 0.2 * t, 0.055 * t), f: 0.1 };
+      return { c: out.setRGB(0.1 * t, 0.135 * t, 0.038 * t), f: 0.1 };
     }
   }
   const v = noise2(x * 0.0021, z * 0.0021), v2 = noise2(x * 0.009, z * 0.009);
@@ -145,7 +158,7 @@ function farColor(out, x, z, h, mi, lat, dPath) {
     if (noise2(x * 0.011 + 9, z * 0.011) + (1150 - h) * 0.0006 > 0.5) return { c: out.setRGB(0.022 + v2 * 0.014, 0.042 + v * 0.022, 0.018), f: -0.7 };
     return { c: out.setRGB(0.06 + v2 * 0.04, 0.063 + v2 * 0.04, 0.064 + v2 * 0.038), f: -1 };
   }
-  if (b === 'bald' && dPath < 420) return { c: out.setRGB(0.16 + v * 0.08, 0.21 + v2 * 0.07, 0.05), f: 0.1 };
+  if (b === 'bald' && dPath < 420) return { c: out.setRGB(0.105 + v * 0.05, 0.135 + v2 * 0.045, 0.034), f: 0.1 };
   const conifer = b === 'sprucefir' || b === 'pine' || (lat > 43.4 && h > 700);
   if (conifer && v > 0.3) out.setRGB(0.022 + v2 * 0.015, 0.058 + v2 * 0.025, 0.035);
   else out.setRGB(0.045 + v * 0.05, 0.105 + v2 * 0.055, 0.022 + v * 0.012);
@@ -197,8 +210,8 @@ const KIND = [
   ['hickory', [0.94, 1, 0.94]], ['ybirch', [0.98, 1.05, 0.95]], ['hemlock'], ['whitepine'], ['pitchpine'], ['spruce'], ['fir'], ['hemlock', [1.02, 1.02, 0.84]], ['snag', [1, 1, 1]]];
 const SHADE = [0.05, 0.05, 0.05, 0.2, 0.9, 1, 1, 0.05, 0.6, 0.1, 0.15, 0, 1, 0.25, 0, 0.9, 1, 0.1, 0];       // how readily each grows up in the shade of the others
 const FOREST = new Set(['hardwood', 'laurel', 'rhodo', 'pine']);
-const SHADOWLESS = new Set(['grass', 'drygrass', 'meadow', 'blaze', 'galax']);
-const COVERS = new Set(['grass', 'herb', 'fern', 'evfern', 'galax', 'stone', 'stick', 'drygrass', 'meadow']);          // only drawn close by
+const SHADOWLESS = new Set(['feather', 'grass', 'drygrass', 'meadow', 'blaze', 'galax']);
+const COVERS = new Set(['feather', 'grass', 'herb', 'fern', 'evfern', 'galax', 'stone', 'stick', 'drygrass', 'meadow']);          // only drawn close by
 const BROADLEAF = new Set(['oak', 'maple', 'beech', 'birch', 'azalea', 'bush']);
 export const CLEAR = { half: 1.1, low: 0.85, high: 2.9 };   // metres the walker needs free of branches
 const TALL = ['oak', 'beech', 'maple', 'birch', 'poplar', 'hickory', 'ybirch', 'sapling', 'spruce', 'fir', 'tallspruce', 'krumm', 'rhodo', 'laurel', 'azalea', 'bush', 'greenrhodo', 'pole', 'snag', 'hemlock', 'whitepine', 'pitchpine'];
@@ -263,11 +276,14 @@ export class World {
     const gb = gridGeo(nb);
     gb.setAttribute('aForest', new THREE.BufferAttribute(new Float32Array(nb * nb), 1));
     this.mid = new THREE.Mesh(gb, this.M.mid); this.mid.receiveShadow = false; this.mid.frustumCulled = false; this.mid.renderOrder = 6; scene.add(this.mid);       // after everything near, so hidden hillsides cost nothing
-    // far terrain: spacing grows with distance
-    this.nf = 221;
-    const gf = gridGeo(this.nf);
-    gf.setAttribute('aForest', new THREE.BufferAttribute(new Float32Array(this.nf * this.nf), 1));
+    // far terrain: spacing grows with distance; its colour and relief come from pictures (src/vista.js)
+    this.nf = 201;
+    const gf = gridGeo(this.nf); gf.setAttribute('aElev', new THREE.BufferAttribute(new Float32Array(this.nf * this.nf), 1)); gf.attributes.normal.array.fill(1);
     this.far = new THREE.Mesh(gf, this.M.far); this.far.frustumCulled = false; farScene.add(this.far);
+    // the horizon: a ring from the edge of that out to 180 km, finest close in
+    this.hr = 56; this.ha = 300; { const g = new THREE.BufferGeometry(), nv = (this.hr + 1) * (this.ha + 1), idx = []; g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(nv * 3), 3)); g.setAttribute('normal', new THREE.BufferAttribute(new Float32Array(nv * 3).fill(1), 3)); g.setAttribute('aElev', new THREE.BufferAttribute(new Float32Array(nv), 1));
+      for (let r = 0; r < this.hr; r++) for (let a = 0; a < this.ha; a++) { const q = r * (this.ha + 1) + a; idx.push(q, q + 1, q + this.ha + 1, q + 1, q + this.ha + 2, q + this.ha + 1); } g.setIndex(idx); this.hz = new THREE.Mesh(g, this.M.hz); this.hz.frustumCulled = false; this.hz.renderOrder = 1; farScene.add(this.hz); }
+    this.vista = makeVista(); this.jobs = {};
     // distant trees: baked pictures of the trees above, lit live. near = the grown trees past their last level, wide = the woods beyond
     this.bake = bakeTrees(renderer, F.S, this.M, quality === 'high' || quality === 'ultra' ? 2048 : 1536);
     this.bake.broad = Math.max(...['oak', 'maple', 'beech', 'birch', 'sapling', 'azalea', 'bush'].flatMap((n) => F.S[n].v.map((v) => v.cell))) + 1;
@@ -278,7 +294,7 @@ export class World {
       const m = new THREE.Mesh(g, this.M.impostor); m.frustumCulled = false; m.receiveShadow = false; m.userData.cap = cap; scene.add(m); return m;
     };
     this.imp = card(22000); this.impNear = card(12000); this.impOut = card(26000); this.impOut.renderOrder = 4; this.impNear = card(3000); this.imp.renderOrder = 4; this.impNear.renderOrder = 3;
-    this.midC = null; this.farC = null; this.camKey = null; this.shKey = null;
+    this.midC = null; this.farC = null; this.hzC = null; this.camKey = null; this.shKey = null;
   }
 
   // the ground changed only at these spots (a camp, a creek, a road or a landmark came or went): rebuild just the pieces they touch.
@@ -291,7 +307,7 @@ export class World {
   }
   reset() {
     for (const c of this.chunks.values()) this.drop(c);
-    this.chunks.clear(); this.outer.clear(); this.outDirty = true; this.queue = []; this.midC = this.farC = null; this.dirty = true;
+    this.chunks.clear(); this.outer.clear(); this.outDirty = true; this.queue = []; this.midC = this.farC = this.hzC = null; this.jobs = {}; this.dirty = true;
   }
   // keep shrubs out of the spots where someone or something stands beside the trail
   keepClear(metres) {
@@ -381,7 +397,7 @@ export class World {
   }
   buildChunk(cx, cz) { meshing = true; try { return this.buildChunk0(cx, cz); } finally { meshing = false; } }
   buildChunk0(cx, cz) {
-    const VN = this.q.vn || VN0, x0 = cx * CH, z0 = cz * CH, step = CH / (VN - 1);
+    const x0 = cx * CH, z0 = cz * CH, ei = nearest(x0 + CH / 2, z0 + CH / 2, 40), VN = this.q.vn || (ei && this.q.det && emerald(ei.s) > 0.2 ? 21 : VN0), step = CH / (VN - 1);
     const g = gridGeo(VN), P = g.attributes.position.array, col = g.attributes.color.array;
     const trail = new Float32Array(VN * VN), mix = new Float32Array(VN * VN * 3), fx = new Float32Array(VN * VN * 4), info = {};
     const gi = nearest(x0 + CH / 2, z0 + CH / 2, 170);
@@ -408,6 +424,7 @@ export class World {
         if (zone.slab) mix[k * 3 + 1] = Math.max(rock, 0.9 * f);
         fx[k * 4] = (zone.snow || 0) * f; fx[k * 4 + 1] = (zone.slab || 0) * f; fx[k * 4 + 2] = (zone.straw || 0) * f * (zone.green ? -1 : 1); fx[k * 4 + 3] = zone.hunt ? -f : zone.vein || 0;
       }
+      { const em = info.s >= 0 ? emerald(info.s) * (1 - smooth(110, 150, info.d)) : 0; if (em > 0) { moss = lerp(moss, 0.98, em) + em; rock *= 1 - 0.6 * em; grass *= 1 - em; } }
       mix[k * 3] = moss; mix[k * 3 + 1] = rock; mix[k * 3 + 2] = grass;
       const t = 0.92 + noise2(x * 0.4, z * 0.4) * 0.16;
       col[k * 3] = t; col[k * 3 + 1] = t; col[k * 3 + 2] = t;
@@ -436,6 +453,7 @@ export class World {
     const x0 = c.cx * CH, z0 = c.cz * CH, dens = this.q.density, pk = this.q.pack || 1, lush = pk < 1;
     const R = rng((Math.imul(Math.round(D.latOf(z0) * 4000), 73856093) ^ Math.imul(Math.round(D.lonOf(x0) * 4000), 19349663)) >>> 0);
     const info = {}, items = c.items, real = LAND.ready(mid * D.MI), mix = real && LAND.mixAt(mid * D.MI), glen = real ? LAND.coveAt(mid * D.MI) : 0;
+    const EM = emerald(mid * D.MI) > 0.5, items_foot = [];
     const cls = (x, z) => { if (!real) return -1; const g = LAND.ground(D.latOf(z), D.lonOf(x)); return g < 0 ? -1 : g >> 5; };       // 0 woods 1 grass 2 bare 3 water 4 shrubs
     const add = (name, x, y, z, yaw, s, sy = s, rx = 0, rz = 0, tint) => {
       let a = items[name]; if (!a) a = items[name] = { m: [], c: [], v: [] };
@@ -513,6 +531,8 @@ export class World {
     // grow one tree of a kind to its real height
     const grow = (k, H, x, h, z, d, side, rnd = R, high = bio === 'alpine' || bio === 'ledge' || bio === 'sprucefir') => {
       const t = this.treeOf(k, H, high, rnd, zone?.id === 'kuwohi' ? 0.2 : 0);
+      if (EM && d < 50 && k >= 12 && k <= 17 && H > 7) { t.name = 'tallspruce'; t.sy = clamp(H * 1.12 / this.species.tallspruce.v[0].h, 0.4, 2); t.s = Math.pow(t.sy, 0.8); }                 // old spruce: a bare trunk with the green far up
+      if (EM && d < 26 && !outer && H > 7 && hash2(Math.round(x * 9), Math.round(z * 9)) < 0.75) items_foot.push([x, h, z, 0.42 + 0.3 * t.s, d]);
       stand(t.name, x, h - 0.05, z, d, t.yaw, t.s, t.sy, (rnd() - 0.5) * 0.06, d < 5 ? -side * 0.03 : (rnd() - 0.5) * 0.06, t.tint);
     };
     const kindOf = (w, rnd = R) => { let t = 0; for (let i = 0; i < w.length; i++) t += w[i]; t *= rnd(); for (let i = 0; i < w.length; i++) if ((t -= w[i]) <= 0) return i; return 4; };
@@ -527,7 +547,8 @@ export class World {
       // what the photos cannot see: young trees in the shade under the canopy
       const under = mix.map((w, i) => w * SHADE[i] + (i === 4 || i === 6 ? 0.02 : 0));
       const thick = bio === 'sprucefir';                          // spruce-fir woods are a thicket of young fir
-      scatter(thick ? 3.3 : 6.4, (x, h, z, d, side, ps) => { if (d < (thick ? 1.8 : 2) || d >= 50 || R() > dens * (thick ? 0.62 : 0.75) || onPad(x, z, 2) || this.hidden(ps, d)) return; const g = LAND.ground(D.latOf(z), D.lonOf(x)); if (g < 0 || (g >> 5 && !(thick && g >> 5 === 4)) || (g & 31) < (thick ? 2 : 9)) return; if (thick) return grow(R() < 0.85 ? 16 : 15, 1 + R() * R() * 5.5, x, h, z, d, side); grow(kindOf(under), 2.2 + R() * R() * Math.min(9, (g & 31) * 0.45), x, h, z, d, side); });
+      scatter(thick ? 3.3 : 6.4, (x, h, z, d, side, ps) => { if (d < (thick ? 1.8 : 2) || d >= 50 || R() > dens * (thick ? 0.62 : 0.75) || onPad(x, z, 2) || this.hidden(ps, d)) return; const g = LAND.ground(D.latOf(z), D.lonOf(x)); if (g < 0 || (g >> 5 && !(thick && g >> 5 === 4)) || (g & 31) < (thick ? 2 : 9)) return; if (EM) { const q = R(), r2 = R(); return q < 0.3 ? grow(15, 9 + r2 * 11, x, h, z, Math.max(d, 1.8), side) : q < 0.55 ? stand('snag', x, h - 0.05, z, d, R() * 7, 0.3 + r2 * 0.25, 0.42 + r2 * 0.5, (R() - 0.5) * 0.14, (R() - 0.5) * 0.14, [0.62, 0.55, 0.48]) : q < 0.68 ? grow(16, 0.9 + r2 * r2 * 3.5, x, h, z, d, side) : q < 0.76 ? grow(9, 4 + r2 * 4, x, h, z, d, side) : 0; }      // old woods: many bare trunks, thin dead poles, few young firs, a little yellow birch
+        if (thick) return grow(R() < 0.85 ? 16 : 15, 1 + R() * R() * 5.5, x, h, z, d, side); grow(kindOf(under), 2.2 + R() * R() * Math.min(9, (g & 31) * 0.45), x, h, z, d, side); });
     }
     if (zone?.id === 'kuwohi') TREES.sprucefir = [['spruce', 0.3], ['fir', 0.36], ['snag', 0.24]];
     // beyond the photographed strip: right height, right kinds, about the right number
@@ -605,8 +626,9 @@ export class World {
         for (let i = 0; i < 3; i++) { const s = 0.55 + R() * 0.6, t = R(); add(zone.green ? 'meadow' : 'drygrass', x + (R() - 0.5) * 1.1, h - 0.03, z + (R() - 0.5) * 1.1, R() * 7, s, s * (d < 2 ? 0.8 : 1.1 + R() * 0.5), (R() - 0.5) * 0.25, (R() - 0.5) * 0.25, zone.green ? [0.9 + t * 0.2, 0.95 + t * 0.2, 0.85 + R() * 0.2] : [0.8 + t * 0.35, 0.8 + t * 0.32, 0.78 + R() * 0.3]); }
         return;
       }
+      if (EM && !field && R() > smooth(0.42, 0.62, patch) * 0.95 + 0.1) return;                    // ferns stand in drifts, with open moss between
       if (r > dens * (0.45 + patch * 1.1) + (bio === 'bald' || field ? 0.35 : 0)) return;
-      let n = pick(field ? COVER.bald : gc === 0 && bio === 'bald' ? COVER.hardwood : COVER[bio]); if (!n) return;
+      let n = pick(field ? COVER.bald : gc === 0 && bio === 'bald' ? COVER.hardwood : COVER[bio]); if (!n) return; if (EM && n !== 'fern') n = R() < 0.6 ? 'fern' : 'evfern';
       if (d < 2.6 && (bio === 'hardwood' || bio === 'laurel') && R() < 0.5) n = 'grass';
       const s = (0.5 + R() * 0.75) * (d < 1.4 ? 0.55 : 1) * (bio === 'bald' ? 1.15 : open ? 0.62 : 1);
       add(n, x, h - 0.02, z, R() * 7, n === 'drygrass' ? s * 1.3 : n === 'galax' || n === 'evfern' ? s * 1.5 : s, n === 'drygrass' ? s * 0.45 : n === 'galax' || n === 'evfern' ? s * 1.3 : s, 0, 0, n === 'drygrass' ? (bio === 'snow' ? [0.62, 0.55, 0.46] : [0.55, 0.52, 0.45]) : n === 'herb' && sec.bloom && R() < 0.45 ? sec.bloom : undefined);
@@ -615,13 +637,23 @@ export class World {
         add('fern', fx, groundH(fx, fz) - 0.03, fz, R() * 7, k, k * (0.8 + R() * 0.4), (R() - 0.5) * 0.3, (R() - 0.5) * 0.3, [0.62 + R() * 0.3, 0.72 + R() * 0.2, 0.6]);
       }
     });
+    if (EM) {
+      for (const [x, h, z, s, d] of items_foot) add('mossmound', x + (R() - 0.5) * 0.1, h - s * 0.08, z + (R() - 0.5) * 0.1, R() * 7, s * (d < 2.4 ? 0.7 : 1), s * 0.55, 0, 0, [1, 1, 1]);        // moss climbs the foot of every tree
+      scatter(3.1, (x, h, z, d) => {                              // boulders the moss has swallowed
+        if (d < 1.7 || d > 55 || onPad(x, z, 1) || R() > 0.34 + 0.66 * smooth(0.38, 0.6, noise2(x * 0.075 + 3, z * 0.075 + 60))) return; const s = Math.min((d - 0.85) * 0.75, 0.45 + R() * R() * 1.9);
+        add('mossmound', x, h - s * 0.24, z, R() * 7, s, s * (0.62 + R() * 0.45), (R() - 0.5) * 0.25, (R() - 0.5) * 0.25, [1, 1, 1]);
+      });
+      if (this.q.det) { const g = this.q.det > 1 ? 0.42 : 0.66, n = Math.round(CH / g);         // loose fronds near the path (asks for the ground only where one will stand: this runs on phones)
+        for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) { const x = x0 + (i + R()) * g, z = z0 + (j + R()) * g, u = R(), s = 0.6 + R() * 0.8, t = R(); if (u > 0.8) continue; const q = nearest(x, z, 11); if (!q || q.d < 0.62 || q.d > 11 || onPad(x, z, 0)) continue; add('feather', x, groundH(x, z) - 0.015, z, t * 7, s, undefined, (u - 0.4) * 0.6, (t - 0.5) * 0.5, [1.5 + t * 1.1, 1.5 + t * 0.6, 0.45]); } }
+      scatter(6, (x, h, z, d) => { if (d < 2.6 || R() > 0.4 || onPad(x, z, 2)) return; const l = 0.7 + R() * 0.7; add('log', x, h + 0.12 * l, z, R() * 7, l, undefined, 0, (R() - 0.5) * 0.2, [0.8, 1.05, 0.5]); });
+    }
     // rocks, logs, mossy boulders
     scatter(5, (x, h, z, d, side) => {
       if (d < 1.6 || onPad(x, z, 1) || straw) return;
       const r = R();
       if (r < 0.05 + rk * 0.14 + (open && cls(x, z) === 2 ? 0.3 : 0)) {
         const s = 0.25 + R() * R() * (d > 4 ? 1.9 : 0.6);
-        add(rock.sharp ? 'slab' : open ? 'rock' : 'mossrock', x, h + s * 0.12, z, R() * 7, s, s * (0.6 + R() * 0.7), 0, (R() - 0.5) * 0.3, rock.tint);
+        add(EM ? 'mossmound' : rock.sharp ? 'slab' : open ? 'rock' : 'mossrock', x, h + s * (EM ? -0.18 : 0.12), z, R() * 7, s, s * (0.6 + R() * 0.7), 0, (R() - 0.5) * 0.3, rock.tint);
       } else if (r < 0.085 + rk * 0.14 && d > 3.6 && !open) {
         { const st = hash2(Math.round(x * 7), Math.round(z * 7)) < 0.28, ls = 0.6 + R() * 0.7; add(st ? 'stump' : 'log', x, h + (st ? 0.3 * ls : 0.16 * ls), z, R() * 7, ls, undefined, 0, (R() - 0.5) * 0.15); }
       }
@@ -630,7 +662,7 @@ export class World {
     { const rl = real ? LAND.rockAt(mid * D.MI) : 0, notch = mid > 1921.6 && mid < 1922.85, blocks = notch ? 1 : clamp((rl - 88) / 130, 0, 0.75);
       if (blocks > 0.04 && !straw) scatter(notch ? 2.7 : 3.6, (x, h, z, d) => {
         if (d < 1.5 || d > 46 || R() > blocks * (notch && d < 9 ? 0.85 : 0.5) || onPad(x, z, 1)) return; const s = Math.min(d < 3 ? (d - 0.9) * 0.62 : 9, (notch ? 0.6 : 0.35) + R() * R() * (notch ? 2.7 : 1.7));
-        add(rock.sharp || R() < 0.35 ? 'rock' : 'mossrock', x, h + s * 0.1, z, R() * 7, s, s * (0.65 + R() * 0.55), (R() - 0.5) * 0.5, (R() - 0.5) * 0.5, rock.tint); }); }
+        add(rock.sharp || R() < 0.35 ? (EM ? 'mossmound' : 'rock') : EM ? 'mossmound' : 'mossrock', x, h + s * 0.1, z, R() * 7, s, s * (0.65 + R() * 0.55), (R() - 0.5) * 0.5, (R() - 0.5) * 0.5, rock.tint); }); }
     if (zone?.hunt) {
       scatter(1.75, (x, h, z, d) => {                               // granite heaped along the ridge
         if (d < 1.5 || onPad(x, z, 1) || noise2(x * 0.09 + 3, z * 0.09) < (d < 12 ? 0.36 : 0.45)) return;
@@ -802,7 +834,10 @@ export class World {
   }
   setImpostors({ A, B, C, n }) { const G = this.imp.geometry; for (const [k, v, w] of [['iA', A, 4], ['iB', B, 4], ['iC', C, 3]]) { const a = G.attributes[k]; a.array.set(v.subarray(0, n * w)); a.clearUpdateRanges(); a.addUpdateRange(0, n * w); a.needsUpdate = true; } G.instanceCount = n; }
   // run what is waiting: a few milliseconds a frame, or all of it when there is nothing to show yet
-  work(ms) { const t = performance.now(), j = this.job; if (!j) return; do { if (j.next().done) { this.job = null; return; } } while (ms === 0 || performance.now() - t < ms); }
+  work(ms) {
+    const t = performance.now(); for (const k of ['mid', 'far', 'hz']) { const j = this.jobs[k]; if (!j) continue; do { if (j.next().done) { this.jobs[k] = null; break; } } while (ms === 0 || performance.now() - t < ms); if (ms && performance.now() - t >= ms) return; }
+  }
+
   // the hillsides: the very same trees as the grown ones
   *impostorList(cx, cz) {
     const S = 11.5 / Math.sqrt(this.q.imp), half = this.q.impR, cap = this.imp.userData.cap, A = new Float32Array(cap * 4), B = new Float32Array(cap * 4), C = new Float32Array(cap * 3), info = {};
@@ -851,23 +886,27 @@ export class World {
     return { A, B, C, n };
   }
 
-  buildFar(px, pz) {
-    const cx = Math.round(px / 700) * 700, cz = Math.round(pz / 700) * 700, n = this.nf, g = this.far.geometry;
-    const P = g.attributes.position.array, C = g.attributes.color.array, F = g.attributes.aForest.array;
-    const map = (u) => Math.sign(u) * (3200 * Math.abs(u) + 27000 * Math.pow(Math.abs(u), 2.4));
-    for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
-      const k = j * n + i, ox = map(i / (n - 1) * 2 - 1), oz = map(j / (n - 1) * 2 - 1), x = cx + ox, z = cz + oz;
-      const lat = D.latOf(z), lon = D.lonOf(x), d = Math.hypot(ox, oz);
-      let h = D.trueY(d < 2000 ? D.demNear(lat, lon) : D.demFar(lat, lon)); if (farBed.fn) h = farBed.fn(x, z, h);
-      P[k * 3] = x; P[k * 3 + 1] = D.rY(Math.max(h, 0)) - d * d / 12.8e6 - 2; P[k * 3 + 2] = z;     // earth curvature
-      const { c, f } = farColor(COL, x, z, h, this.playerMile, lat, d);
-      C[k * 3] = c.r; C[k * 3 + 1] = c.g; C[k * 3 + 2] = c.b; F[k] = f;
+  *farJob(px, pz) {
+    const cx = Math.round(px / 700) * 700, cz = Math.round(pz / 700) * 700, n = this.nf, P = new Float32Array(n * n * 3), F = new Float32Array(n * n), map = (u) => Math.sign(u) * (2600 * Math.abs(u) + (FAR_HALF - 2600) * Math.pow(Math.abs(u), 2.1));
+    for (let j = 0; j < n; j++) {
+      const oz = map(j / (n - 1) * 2 - 1), z = cz + oz, lat = D.latOf(z);
+      for (let i = 0; i < n; i++) {
+        const k = j * n + i, ox = map(i / (n - 1) * 2 - 1), x = cx + ox, lon = D.lonOf(x), d2 = ox * ox + oz * oz; let h = d2 < 2.2e6 ? D.demNear(lat, lon) : D.demFar(lat, lon); if (farBed.fn) h = farBed.fn(x, z, h);
+        P[k * 3] = x; P[k * 3 + 1] = h - d2 / CURVE - 2; P[k * 3 + 2] = z; F[k] = h;     // earth curvature, less what the air bends back
+      }
+      if (j % 12 === 11) yield;
     }
-    gridNormals(g, n);
-    for (const a of Object.values(g.attributes)) a.needsUpdate = true;
-    this.farC = [cx, cz];
+    const g = this.far.geometry; g.attributes.position.array.set(P); g.attributes.aElev.array.set(F); g.attributes.position.needsUpdate = g.attributes.aElev.needsUpdate = true; this.farC = [cx, cz]; VISTA.uRing.value.set(cx, cz, FAR_HALF - 250, 0);
   }
-
+  *hzJob(px, pz) {
+    const cx = Math.round(px / 2000) * 2000, cz = Math.round(pz / 2000) * 2000, R = this.hr, A = this.ha, P = new Float32Array((R + 1) * (A + 1) * 3), F = new Float32Array((R + 1) * (A + 1)), r0 = FAR_HALF * 0.86, r1 = 178000;
+    for (let r = 0; r <= R; r++) {
+      const d = r0 * Math.pow(r1 / r0, r / R);
+      for (let a = 0; a <= A; a++) { const t = a / A * Math.PI * 2, x = cx + Math.cos(t) * d, z = cz + Math.sin(t) * d; let h = LAND.hzH(D.latOf(z), D.lonOf(x)); if (!(h === h)) h = 0; const k = r * (A + 1) + a; P[k * 3] = x; P[k * 3 + 1] = h - d * d / CURVE - (r < 5 ? (5 - r) * 14 : 0); P[k * 3 + 2] = z; F[k] = h; }
+      if (r % 10 === 9) yield;
+    }
+    const g = this.hz.geometry; g.attributes.position.array.set(P); g.attributes.aElev.array.set(F); g.attributes.position.needsUpdate = g.attributes.aElev.needsUpdate = true; this.hzC = [cx, cz];
+  }
   // stream around the player; budget = how many chunks to build this frame
   update(px, pz, s, budget = 1) {
     this.playerMile = s / D.MI;
@@ -898,16 +937,16 @@ export class World {
     if (r >= 1) uHole.value.set((pcx - r) * CH, (pcz - r) * CH, (pcx + r + 1) * CH, (pcz + r + 1) * CH); else uHole.value.set(0, 0, 0, 0);
     // how far the real plants reach: fixed numbers, so nothing at the edge ever moves in and out while patches are still being made
     uEdgeR.value = k * CH - 3; { let near = ko * CH; if (out.length) for (const [, , cx, cz] of out) near = Math.min(near, Math.max(Math.abs((cx + 0.5) * CH - px), Math.abs((cz + 0.5) * CH - pz)) - CH / 2); near = Math.max(k * CH, near) - 4; uImp.value = all || near < uImp.value - 60 ? near : uImp.value + clampN(near - uImp.value, -1.5, 0.5); }
-    let did = want.length > 0;
-    if (this.jobId !== D.frame.id) { this.jobId = D.frame.id; this.job = null; } if (!this.midC) { this.job = this.midJob(px, pz); this.work(0); did = true; } else if (!this.job && Math.hypot(px - this.midC[0], pz - this.midC[1]) > 170) this.job = this.midJob(px, pz);
-    this.work(want.length ? 2 : 4);
-    if (!this.farC || Math.hypot(px - this.farC[0], pz - this.farC[1]) > 800) { this.buildFar(px, pz); did = true; }
-    if (!this.farC) this.buildFar(px, pz);
+    const J = this.jobs, fid = D.frame.id, first = !this.midC || !this.farC || !this.hzC; if (this.fid !== fid) { this.fid = fid; this.jobs = {}; }
+    if (!J.mid && (!this.midC || Math.hypot(px - this.midC[0], pz - this.midC[1]) > 170)) this.jobs.mid = this.midJob(px, pz);
+    if (!J.far && (!this.farC || Math.hypot(px - this.farC[0], pz - this.farC[1]) > 800)) this.jobs.far = this.farJob(px, pz);
+    if (!J.hz && (!this.hzC || Math.hypot(px - this.hzC[0], pz - this.hzC[1]) > 2500)) this.jobs.hz = this.hzJob(px, pz);
+    this.vista.update(D.latOf(pz), D.lonOf(px), first); this.work(first ? 0 : want.length ? 2 : 4);
     uGndR.value = this.q.ground;
     uNorth.value = smooth(1150, 1600, this.playerMile);
     this.verify(px, pz, want.length > 0);
     if (this.dirty) { this.compose(); this.dirty = false; }
-    return Math.max(0, want.length - budget) + (did ? 0 : 0);
+    return Math.max(0, want.length - budget);
   }
 }
 function onRoad(x, z) { for (const p of pads) if (p.road && Math.hypot(x - p.x, z - p.z) < p.r + 0.5) return true; return false; }

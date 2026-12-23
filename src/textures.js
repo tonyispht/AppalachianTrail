@@ -116,13 +116,13 @@ export async function loadAmbient(quality, progress) {
 }
 
 // ---- the generated set (tools/foundry): leaf sprays, scanned plants, rocks and the forest floor. 512 px on phones, 1024 px on High and Ultra ----
-const GEN = { spray: 'oak maple beech birch rhodo laurel pinklaurel azalea bush needle pine grass meadow drygrass', scan: 'sfern sevfern sweed snettle srock smoss swood', tile: 'floor floor2 tread mosst bed' };
+const GEN = { spray: 'oak maple beech birch rhodo laurel pinklaurel azalea bush needle pine grass meadow drygrass', scan: 'sfern sevfern sweed snettle srock smoss swood', tile: 'floor floor2 tread mosst bed', plain: 'fernmoss' };          // plain: a tiling picture without a normal map
 export async function loadGenerated(quality, progress) {
   const size = quality === 'high' || quality === 'ultra' ? 1024 : 512, aniso = quality === 'ultra' ? 16 : quality === 'high' ? 8 : 4, out = {};
   const get = async (name, n = 0) => { const img = new Image(); img.src = file('assets/gen/' + name + '.webp'); try { await img.decode(); return img; } catch (e) { if (n > 2) throw new Error('Could not load ' + name + '. Check your connection and reload.'); await new Promise((r) => setTimeout(r, 600 * (n + 1))); return get(name, n + 1); } };
   const jobs = []; let done = 0; const total = Object.values(GEN).join(' ').split(' ').length;
-  for (const [kind, names] of Object.entries(GEN)) for (const k of names.split(' ')) jobs.push(Promise.all([get(`${k}-${size}-c`), get(`${k}-${size}-n`)]).then(([c, n]) => {
-    const mk = (img, srgb) => { const t = new THREE.Texture(img); if (srgb) t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = kind === 'tile' ? THREE.RepeatWrapping : THREE.ClampToEdgeWrapping; t.anisotropy = kind === 'tile' ? aniso : Math.min(4, aniso); t.flipY = kind !== 'scan'; t.needsUpdate = true; return t; };
+  for (const [kind, names] of Object.entries(GEN)) for (const k of names.split(' ')) jobs.push(Promise.all([get(`${k}-${size}-c`), kind === 'plain' ? null : get(`${k}-${size}-n`)]).then(([c, n]) => {
+    const mk = (img, srgb) => { if (!img) return null; const t = new THREE.Texture(img), tile = kind === 'tile' || kind === 'plain'; if (srgb) t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = tile ? THREE.RepeatWrapping : THREE.ClampToEdgeWrapping; t.anisotropy = tile ? aniso : Math.min(4, aniso); t.flipY = kind !== 'scan'; t.needsUpdate = true; return t; };
     out[k] = { map: mk(c, true), nrm: mk(n, false) }; progress?.(++done / total);
   }));
   await Promise.all(jobs); return out;

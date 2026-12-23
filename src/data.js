@@ -75,7 +75,7 @@ export const VEX = 1;
 let datum = 0;
 export const rY = (e) => datum + (e - datum) * VEX;        // true elevation -> scene height
 export const trueY = (y) => datum + (y - datum) / VEX;     // scene height -> true elevation
-const farRaw = (lat, lon) => { let h = LAND.farH(lat, lon); if (h === h) return h; h = FAR.at(lat, lon); return h === h ? h : 200; };
+const farRaw = (lat, lon) => { let h = LAND.farH(lat, lon); if (h === h) return h; h = FAR.at(lat, lon); if (h === h) return h; h = LAND.hzH(lat, lon); return h === h ? h : 200; };
 export function demNear(lat, lon) {
   let h = LAND.midH(lat, lon); if (h !== h) h = NEAR.at(lat, lon);
   return rY(Number.isNaN(h) ? farRaw(lat, lon) : h);

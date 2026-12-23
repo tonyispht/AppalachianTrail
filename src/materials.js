@@ -5,6 +5,7 @@ import { PHOTO2 } from './textures.js';
 
 export const uHole = { value: new THREE.Vector4() }, uHoleB = { value: new THREE.Vector4() };
 export const uGndR = { value: 40 }, uEdgeR = { value: 80 }, uImp = { value: 70 }, uOpen = { value: 0.5 }, uNorth = { value: 0 };   // uOpen: how much sky a puddle can see; uNorth: maple and needle floor instead of oak
+export const VISTA = { tFar: { value: null }, nFar: { value: null }, uFar: { value: new THREE.Vector4() }, tHz: { value: null }, nHz: { value: null }, uHz: { value: new THREE.Vector4() }, uRing: { value: new THREE.Vector4() } };      // the land beyond, from src/vista.js
 
 const IGN = 'fract(52.9829189*fract(dot(gl_FragCoord.xy, vec2(0.06711056,0.00583715))))';
 // Levels of detail. aLod = where this one starts and ends. The end is negative when a picture takes over there (a long, soft hand-over); 1000 and more
@@ -112,6 +113,14 @@ export function makeMaterials(T) {
         sh.fragmentShader = 'uniform sampler2D tDetail;\n' + sh.fragmentShader.replace('#include <map_fragment>', `#include <map_fragment>
           { vec3 an = abs(normalize((vec4(vNormal,0.0)*viewMatrix).xyz)); vec2 du = an.y > max(an.x,an.z) ? vW.xz : an.x > an.z ? vW.zy : vW.xy; diffuseColor.rgb *= mix(1.0, 0.35 + 3.4*texture2D(tDetail, du*1.3).g, 0.7*(1.0-smoothstep(4.0,14.0,distance(vW,cameraPosition)))); }`);
       }
+      if (extra === 'fern') {        // feather moss over everything but the overhangs, where the wet dark rock looks out
+        sh.uniforms.tFern = { value: G.fernmoss.map };
+        sh.fragmentShader = 'uniform sampler2D tFern;\n' + sh.fragmentShader.replace('#include <color_fragment>', `
+          { vec3 an = abs(normalize((vec4(vNormal,0.0)*viewMatrix).xyz)); float up = normalize((vec4(vNormal,0.0)*viewMatrix).xyz).y; vec2 fu = an.y > 0.55 ? vW.xz : an.x > an.z ? vW.zy : vW.xy; vec3 mo = texture2D(tFern, fu*1.05).rgb; float ml = dot(mo, vec3(0.3,0.6,0.1));
+            float cover = smoothstep(-0.28, 0.12, up + (cs_n(fu*2.3)-0.5)*0.55 + (ml-0.1)*0.6);
+            diffuseColor.rgb = mix(diffuseColor.rgb*0.55, mo*mix(vec3(0.65,0.78,0.65), vec3(1.9,1.5,0.75), cs_n(vW.xz*0.45+3.0))*(0.62+0.5*smoothstep(0.0,0.9,up)), cover); }
+          #include <color_fragment>`);
+      }
       if (extra === 'moss') {
         sh.uniforms.tMoss = { value: G.mosst.map };
         sh.fragmentShader = 'uniform sampler2D tMoss; uniform float uMossK;\n' + sh.fragmentShader.replace('#include <color_fragment>', `
@@ -133,7 +142,7 @@ export function makeMaterials(T) {
     grass: leaf('grass', 0.08, 0.9, 'ground', { bump: 0.7 }), drygrass: leaf('drygrass', 0.1, 1.0, '', { fade: true, bump: 0.7 }), meadow: leaf('meadow', 0.1, 1.0, '', { fade: true, bump: 0.7 }), twig: leaf('twig', 0.012, 0.1, '', { tex: { map: T.twig, nrm: null } }),
     bark: solid(T.bark, 0.92, 1.4), barkPale: solid(T.barkPale, 0.85, 1.1), barkFir: solid(T.amb ? T.barkFir : T.bark, 0.95, 1.5), barkBirch: solid(T.barkBirch, 0.8, 1),
     rock: solid(T.rock, 0.82, 1.1), mossrock: solid(T.rock2, 0.88, 1.1, 'moss'), mosslog: solid(T.bark, 0.9, 1.2, 'moss'),
-    srock: solid(S('srock'), 0.86, 1.2, '', { scan: true, detail: true }), smoss: solid(S('smoss'), 0.92, 1.2, 'moss', { scan: true, detail: true }), swood: solid(S('swood'), 0.93, 1.2, '', { scan: true }), smosslog: solid(S('swood'), 0.93, 1.2, 'moss', { scan: true }),
+    srock: solid(S('srock'), 0.86, 1.2, '', { scan: true, detail: true }), smoss: solid(S('smoss'), 0.92, 1.2, 'moss', { scan: true, detail: true }), swood: solid(S('swood'), 0.93, 1.2, '', { scan: true }), fernrock: solid(S('smoss'), 0.95, 0.8, 'fern', { scan: true }), smosslog: solid(S('swood'), 0.93, 1.2, 'moss', { scan: true }),
     plank: solid(T.plank, 0.8, 1.0), stonewall: solid(T.stonewall, 0.9, 1), metal: solid(T.metal, 0.5, 1), shingle: solid(T.shingle, 0.85, 1),
     blaze: atmo(new THREE.MeshStandardMaterial({ color: 0xe9e6dc, roughness: 0.75, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 }), 'blaze', (sh) => {       // hand-brushed paint, worn at the edges, bark showing through
       sh.vertexShader = 'varying vec2 vB;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vB = uv;');
@@ -145,9 +154,9 @@ export function makeMaterials(T) {
 
   /* ---------- the ground underfoot ---------- */
   M.ground = atmo(new THREE.MeshStandardMaterial({ roughness: 0.95, vertexColors: true, map: G.floor.map }), 'ground', (sh) => {
-    Object.assign(sh.uniforms, { nFloor: { value: G.floor.nrm }, tFloor2: { value: G.floor2.map }, nFloor2: { value: G.floor2.nrm }, tTread: { value: G.tread.map }, nTread: { value: G.tread.nrm }, tMoss: { value: G.mosst.map }, nMoss: { value: G.mosst.nrm }, tBed: { value: G.bed.map }, nBed: { value: G.bed.nrm }, tSnow: { value: T.snow.map }, uPhoto: PHOTO2.on, uOpen, uNorth });
+    Object.assign(sh.uniforms, { nFloor: { value: G.floor.nrm }, tFloor2: { value: G.floor2.map }, nFloor2: { value: G.floor2.nrm }, tTread: { value: G.tread.map }, nTread: { value: G.tread.nrm }, tMoss: { value: G.mosst.map }, nMoss: { value: G.mosst.nrm }, tBed: { value: G.bed.map }, nBed: { value: G.bed.nrm }, tSnow: { value: T.snow.map }, tFern: { value: G.fernmoss.map }, uPhoto: PHOTO2.on, uOpen, uNorth });
     sh.vertexShader = 'attribute float aTrail; attribute vec3 aMix; attribute vec4 aFx; varying float vTrail; varying vec3 vMix; varying vec4 vFx;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vTrail=aTrail; vMix=aMix; vFx=aFx;');
-    sh.fragmentShader = `uniform float uOpen, uPhoto, uNorth; vec3 pudN = vec3(0.0,1.0,0.0), gN = vec3(0.0); float gRough = 0.95; uniform sampler2D nFloor,tFloor2,nFloor2,tTread,nTread,tMoss,nMoss,tBed,nBed,tSnow; varying float vTrail; varying vec3 vMix; varying vec4 vFx;
+    sh.fragmentShader = `uniform float uOpen, uPhoto, uNorth; vec3 pudN = vec3(0.0,1.0,0.0), gN = vec3(0.0); float gRough = 0.95; uniform sampler2D nFloor,tFloor2,nFloor2,tTread,nTread,tMoss,nMoss,tBed,nBed,tSnow,tFern; varying float vTrail; varying vec3 vMix; varying vec4 vFx;
       #define gn cs_n
       float gh(vec2 p){ return cs_h(p); }
       float joint(vec2 p){ vec2 i=floor(p),f=fract(p); float a=8.,b=8.;      // distance to the nearest cell edge: rock joints
@@ -172,19 +181,30 @@ export function makeMaterials(T) {
         lit *= 0.74 + 0.5*gn(w*0.19+2.0);
         vec3 g = lit, gNr = litN;
         vec3 moss = TX(tMoss, 0.5, 0.0), mossN = TX(nMoss, 0.5, 0.0);
-        float wm = clamp(smoothstep(0.36,0.74, vMix.x + (nz-0.5)*1.1), 0.0, 1.0);
+        float em = clamp(vMix.x - 1.0, 0.0, 1.0);                                 // the moss forest of the high Smokies
+        float wm = (1.0-em)*clamp(smoothstep(0.36,0.74, vMix.x + (nz-0.5)*1.1), 0.0, 1.0);
         lay(g, gNr, moss*(0.7+0.5*n2), mossN, wm*0.85);
         g = mix(g, moss*vec3(0.95,1.05,0.7)*(0.65+0.7*gn(w*3.0)), vMix.z);
-        float wr = smoothstep(0.42,0.62, vMix.y + (gn(w*0.8)-0.5)*0.8);
+        float fernH = 0.5;
+        if (em > 0.001) {
+          vec3 fm = TX(tFern, 0.95, 0.0), fb = TX(tFern, 0.37, 0.4); fernH = dot(fm, vec3(0.3,0.6,0.1)); float sun_ = gn(w*0.42+3.0)*0.6 + gn(w*1.6)*0.4;
+          vec3 mc = mix(fm, fb, 0.3)*mix(vec3(0.62,0.74,0.62), vec3(2.05,1.55,0.72), smoothstep(0.28,0.74,sun_))*mix(0.42, 1.0, smoothstep(0.72,0.97,wn.y));
+          vec3 duff = lit*vec3(0.4,0.27,0.2); float bald_ = smoothstep(0.72,0.86, gn(w*0.7+11.0)*0.62 + gn(w*3.1)*0.38)*0.85;      // here and there the needles show
+          float cv = em*(1.0-bald_); cv = smoothstep(0.25,0.75, cv + (fernH-0.12)*0.8*step(0.02,cv));
+          g = mix(mix(g, duff, em), mc, cv); gNr = mix(gNr, vec3(0.5, 0.5, clamp(0.45 + fernH*2.2, 0.0, 1.0)), cv);
+          if (nearK > 0.0) { float e1 = dot(TX(tFern, 0.95, vec2(0.006,0.0)), vec3(0.3,0.6,0.1)) - fernH, e2 = dot(TX(tFern, 0.95, vec2(0.0,0.006)), vec3(0.3,0.6,0.1)) - fernH; gNr.xy = mix(gNr.xy, vec2(0.5) - clamp(vec2(e1,-e2)*1.6, -0.35, 0.35), cv); }
+        }
+        float wr = (1.0-em*0.8)*smoothstep(0.42,0.62, vMix.y + (gn(w*0.8)-0.5)*0.8);
         vec3 bedC = TX(tBed, 0.36, 0.0), bedN = TX(nBed, 0.36, 0.0);
         if (wr > 0.0) lay(g, gNr, bedC*(0.75+0.5*n1), bedN, wr);
         // the tread: packed dirt and small stones, leaves drifted over its edges and lying here and there down the middle
         float at = abs(vTrail), tw = 0.52 + (gn(w*1.3)-0.5)*0.6 + (gn(w*5.0)-0.5)*0.42 + (gn(w*13.0)-0.5)*0.22;
-        float trail = 1.0 - smoothstep(tw-0.16, tw+0.16, at);
+        tw += em*0.03; float trail = 1.0 - smoothstep(tw-mix(0.16,0.07,em), tw+mix(0.16,0.07,em), at + em*(fernH-0.14)*0.5);
         if (trail > 0.0) {
           vec3 dirt = texture2D(tTread, w*0.55).rgb*(0.72+0.5*gn(w*0.23)), dirtN = texture2D(nTread, w*0.55).rgb;
           float strew = smoothstep(0.52,0.72, gn(w*2.3+3.0)*0.62 + gn(w*7.0)*0.38 + smoothstep(0.1, tw, at)*0.22 - 0.05);
           lay(dirt, dirtN, lit, litN, strew*0.75); lay(dirt, dirtN, bedC*0.95, bedN, wr*0.8);
+          if (em > 0.001) { vec3 nd = lit*vec3(0.5,0.31,0.24)*(0.7+0.5*gn(w*vec2(9.0,23.0))); dirt = mix(dirt, mix(nd, dirt*vec3(0.6,0.44,0.39), 0.5), em*0.95); }      // red-brown spruce needles, trodden dark
           lay(g, gNr, dirt, dirtN, trail);
         }
         float occ = mix(1.0, 0.42 + 0.72*gNr.z, nearK);                                  // the gaps between leaves and stones are dark
@@ -290,8 +310,33 @@ export function makeMaterials(T) {
           diffuseColor.rgb *= mix(1.0, (0.62+0.76*smoothstep(0.4,0.6,gn(vP.xz*0.3)))*(0.8+0.4*gn(vP.xz*0.07+4.0)), stony); }`)
       .replace('#include <normal_fragment_maps>', `if (cw > 0.01) { vec2 e = vec2(1.4,0.0); vec2 gd2 = vec2(crowns(vP.xz+e.xy)-cr, crowns(vP.xz+e.yx)-cr)*cw*3.4; normal = normalize(normal - (viewMatrix*vec4(gd2.x,0.0,gd2.y,0.0)).xyz); }`);
   });
+  // the land beyond that: a picture and a relief map laid over it (src/vista.js). 'far' = to 19 km, 'hz' = the horizon, to 180 km
+  const beyond = (key, pic, rel, map) => atmo(new THREE.MeshStandardMaterial({ roughness: 1 }), key, (sh) => {
+    Object.assign(sh.uniforms, { tPic: VISTA[pic], tRel: VISTA[rel], uMap: VISTA[map], uHole: uHoleB, uRing: VISTA.uRing });
+    sh.vertexShader = 'uniform vec4 uHole; attribute float aElev; varying float vElev; varying vec3 vP;\n' + sh.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
+      vElev=aElev; vP=(modelMatrix*vec4(position,1.0)).xyz; ${key === 'far' ? 'if(vP.x>uHole.x-90. && vP.x<uHole.z+90. && vP.z>uHole.y-90. && vP.z<uHole.w+90.) transformed.y -= 30.0;' : ''}`);
+    sh.fragmentShader = 'uniform vec4 uHole, uMap, uRing; uniform sampler2D tPic, tRel; varying float vElev; varying vec3 vP;\n' + `
+      #define gn cs_n
+      float crowns(vec2 p){ return pow(gn(p*0.17),0.8)*0.6 + gn(p*0.41+3.0)*0.4; }
+    ` + sh.fragmentShader
+      .replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>
+        ${key === 'far' ? 'if(vP.x>uHole.x+90. && vP.x<uHole.z-90. && vP.z>uHole.y+90. && vP.z<uHole.w-90.) discard;' : 'if (max(abs(vP.x-uRing.x), abs(vP.z-uRing.y)) < uRing.z) discard;'}`)
+      .replace('#include <color_fragment>', `vec2 pu = vP.xz*uMap.xz + uMap.yw; vec4 rel = texture2D(tRel, pu); vec3 wN = vec3(rel.xy*2.0-1.0, 0.0).xzy; wN.y = sqrt(max(0.02, 1.0-dot(wN.xz,wN.xz)));
+        diffuseColor.rgb = texture2D(tPic, pu).rgb; float cd = distance(vP, cameraPosition);
+        { float fo = rel.z, leafy = fo*(1.0-rel.w); float c2 = gn(vP.xz*0.027+9.0), c3=gn(vP.xz*0.004), c4 = gn(vP.xz*0.0011+4.0);
+          float c1 = mix(0.5, crowns(vP.xz), 1.0-smoothstep(2500.0,9000.0,cd));
+          diffuseColor.rgb *= mix(0.92+0.16*c2, (0.24+0.72*smoothstep(0.2,0.75,c1))*(0.78+0.44*c2), fo)*(0.8+0.4*c3);
+          diffuseColor.rgb *= mix(vec3(1.0), mix(vec3(0.82,0.95,1.05), vec3(1.16,1.05,0.8), c4), fo*0.8);
+          float lum = dot(diffuseColor.rgb, vec3(0.3,0.59,0.11));
+          vec3 fc = c2 < 0.45 ? vec3(2.3,0.8,0.35) : c2 < 0.62 ? vec3(2.2,1.4,0.35) : vec3(1.4,1.5,0.6);
+          diffuseColor.rgb = mix(diffuseColor.rgb, lum*fc, uFall*leafy*0.85);
+          diffuseColor.rgb = mix(diffuseColor.rgb, lum*vec3(1.35,1.1,0.95)*(0.8+0.5*c1), uBare*leafy*0.8*(1.0-0.8*smoothstep(0.5,0.68,gn(vP.xz*0.012+31.0))));
+          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.62,0.66,0.74)*(0.75+0.35*c1), uSnow*(0.75-0.4*fo));
+          diffuseColor.rgb = mix(diffuseColor.rgb, lum*vec3(1.3,1.08,0.68), uBare*(1.0-fo)*0.55*step(0.0, 0.03 + diffuseColor.g - diffuseColor.b)); }`)
+      .replace('#include <normal_fragment_maps>', 'normal = normalize((viewMatrix*vec4(wN,0.0)).xyz);');
+  });
   M.mid = distant('mid', uHole, 14, 4);
-  M.far = distant('far', uHoleB, 90, 30);
+  M.far = beyond('far', 'tFar', 'nFar', 'uFar'); M.hz = beyond('hz', 'tHz', 'nHz', 'uHz');
   return M;
 }
 

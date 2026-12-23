@@ -39,3 +39,6 @@ export function rockiness(mi, biome) {
   return Math.max(0, noise2(mi * 1.3, 51) - 0.45) * 1.6;
 }
 export const BIOME_NAME = { ledge: 'Bare summit ledges', snow: 'Snowbound summit', alpine: 'Alpine zone', bald: 'Open bald', sprucefir: 'Spruce-fir forest', rhodo: 'Rhododendron tunnel', laurel: 'Mountain laurel woods', pine: 'Conifer stand', hardwood: 'Hardwood forest' };
+// the moss forest of the high Smokies (from the owner's photos): 0..1 along the spruce and fir of miles 166-241, blended over about 60 m at each end
+const EM = new Map(), emAt = (k) => { let v = EM.get(k); if (v === undefined) { let n = 0, sum = 0; for (let i = -2; i <= 2; i++) { const b = LAND.bioAt((k + i) * 25); if (b) { n++; sum += b === 'sprucefir' ? 1 : 0; } } if (!n) return 0; v = sum / n; if (n === 5) EM.set(k, v); } return v; };
+export function emerald(s) { if (s < 267150 || s > 388650) return 0; const u = s / 25, k = Math.floor(u), a = emAt(k), b = emAt(k + 1); return a + (b - a) * (u - k); }
