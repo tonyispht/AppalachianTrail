@@ -10,7 +10,7 @@ GitHub Pages turned on, https://tonyispht.github.io/AppalachianTrail/
 
 - **Make yourself:** male or female, any age from 10 to 85, height, body size, muscle, skin tone, freckles, face shape and eye colour. Children get a child's build and older hikers grey and line with age.
 - **Hair:** shaved, buzz, short, shoulder length, long, ponytail, braids or a bun, with length, colour and greying; beards and mustaches with their own length.
-- **Clothes:** rain shell, fleece, sun hoody, T-shirt or tank top; hiking pants, zip-offs, shorts or leggings; boots or trail runners, socks, gaiters, fingerless gloves, a bandana and a cap, beanie or bucket hat, each in your colours.
+- **Clothes:** rain shell, fleece, sun hoody, T-shirt or tank top; hiking pants, zip-offs, shorts or leggings; boots or trail runners, five kinds of socks (crew, ankle, heel tab, low cut, no-show), gaiters, fingerless gloves, a bandana and a cap, beanie or bucket hat, each in your colours.
 - **Tattoos:** ten designs on the forearms, upper arms, calves, backs of the hands or the neck, in five inks. Short sleeves and shorts show more of them.
 - **Your pack follows your gear list:** a light load rides in a small frameless pack, a heavy one in a big framed hauler. A foam pad rides outside, water bottles sit in the side pockets, and a bear canister, rope or ukulele shows if you carry one.
 - **Walk and run:** joint-angle walking and running cycles, with trekking poles planted in rhythm. Running is about two and a half times faster on the flat, slows on steep ground, and costs energy, water and feet.
@@ -21,7 +21,7 @@ Bodies come from the [MakeHuman](http://www.makehumancommunity.org/) base mesh, 
 ## The thru-hike
 
 - **Plan:** trail name, northbound, southbound or flip-flop, start date, calendar pace and pack weight. An itinerary planner gives a day-by-day table and a CSV download.
-- **Your pack:** every item is optional, with its own kind, weight and price. Add your own things, start from a preset or from nothing, and choose whether going without changes anything besides weight. Menus stay open while you keep walking.
+- **Your pack:** every item is optional, with its own kind, weight and price. Add your own things, start from a preset or from nothing. In a Real Hike what you carry, and what you leave behind, always counts. Menus stay open while you keep walking.
 - **Logistics:** water sources and resupply towns at their trail miles, food, water and pack weight to manage, blisters and moleskin.
 - **Culture:** shelter logbooks to read and sign, trail magic, recurring hikers, a photo journal you can save.
 - **Towns and road crossings:** 71 real crossings. Walk in, road walk, thumb a ride or call a hostel shuttle. In town: grocery, restaurant, a real hostel or motel, and the outfitter where one exists (Mountain Crossings, Outdoor 76, Mt. Rogers Outfitters and others). Hostel names and prices come from The Trek and change often, so verify before a real hike.
@@ -31,6 +31,7 @@ Bodies come from the [MakeHuman](http://www.makehumancommunity.org/) base mesh, 
 - **Trail Days:** the whole main street of Damascus, Virginia, built on the real trail line: brick sidewalk, storefronts, church, red caboose, A.T. arch and Town Park. In mid-May (Thursday to Sunday around the third Saturday) it becomes the Trail Days festival: march in or soak the Saturday 2 pm hiker parade, enter the talent show, browse the vendors and food trucks, and camp in Tent City with a bonfire and drum circle. Arrive on the right dates, catch a ride from another town, or go any time from the title screen or the menu; your hike waits for you.
 - **Traditions:** carry a stone from one end to the other, hang a numbered A.T. tag on your pack, confess in the logbook at the Priest, get your numbered photo at Harpers Ferry, and try the Four State Challenge (about 44 miles, four states, 24 hours).
 - **Thru-hiker life:** slackpack between towns, mail yourself food or shoes and send winter gear home (post offices close on Sundays), wear out shoes after about 400 miles, shower before the day hikers notice, work for your stay at the White Mountain huts, and hike with a tramily of up to three friends who camp with you, talk to you and sometimes leave.
+- **Wild animals:** tap one to choose what to do. Watching or backing away is always safe; petting the bear or picking up the rattlesnake sends you to the hospital.
 - **Hazards and small joys:** ticks (check every night), timber rattlesnakes, blackflies in the north in late spring, ramps in April and May, wild blueberries in July and August, and trail crews who could use a hand.
 - **No Rush:** the trail legend who started in 2017 and never means to finish hangs around popular hostels (Neels Gap, Hot Springs, Erwin, Roan Mountain, Damascus, Harpers Ferry) with his coffee, his theories about aliens and a tent written all over in marker. The alien talk and the tent are the game's fun, not his words.
 - **Nature calls:** a bladder and bowels that fill with what you drink and eat (eat three plates of chili dogs and you will find out fast). Use the real privies from the ATC's official inventory (at shelters, campsites and gaps), step off the trail to pee, or walk 200 ft into the woods, dig a cat hole and squat over it. Wait too long in a Real Hike and there may be an accident.
@@ -49,11 +50,13 @@ Bodies come from the [MakeHuman](http://www.makehumancommunity.org/) base mesh, 
 Town miles come from The Trek's resupply list. Water points come from the Georgia Appalachian Trail Club, the National Park Service (Shenandoah and A.T. bridges) and shelter sites. Where no public data exists for more than 9 miles, the game adds a trickle and labels it as not mapped. Hikers, logbook entries and encounter locations are invented. The scene is drawn 1.6 times taller than life so slopes read as they feel; on-screen elevation, grade and climb are true.
 
 ## What is real
-- **The route** follows the National Park Service / ATC centerline.
-- **The climbs** come from public elevation data, so grades and ridges match.
-- **279 shelters** carry their real names at their published trail mileage.
-  Shelters listed as closed are left out.
-- **Views** open at official A.T. viewpoints, on balds and along ridges.
+- **The route** follows the National Park Service / ATC centerline (December 2026 edition), nudged onto the worn tread the laser survey shows, one point every 5 m.
+- **The ground** beside the trail is 1 m USGS laser survey (lidar), kept at 3 m within 60 m of the path, 22 m out to 1.4 km and 110 m out to about 13 km. Heights are drawn true to scale.
+- **The trees:** 6.2 million crowns found in USDA aerial photos stand where the photos show them, as tall as the canopy-height map says. Their kinds follow the Forest Service species maps for that stretch and how evergreen each crown looks; the kind of a single tree is a best guess, not a survey.
+- **The crossings:** 1,117 streams, 1,247 road crossings and 383 bridges at their mapped places, with rivers and ponds from satellite land cover. Large road bridges are drawn as plain decks.
+- **Shelters** carry their real names at their published trail mileage, 265 of them on the surveyed side of the trail. Shelters listed as closed are left out.
+- **Views** open at 947 official A.T. viewpoints, on balds and along ridges.
+- Small plants, small stones, logs and the wear of the path are generated to suit the place.
 
 ## Places modelled on the real thing
 These are built from written descriptions, not from surveys or photos of each site,
@@ -156,3 +159,6 @@ Birds, frogs, insects, water, wind, fire, thunder and footsteps are cut from CC0
 
 ## Following a real hiker
 The 👥 panel reads the public pages a hiker shares: Garmin MapShare (inReach) and SPOT, or a position, map link or trail mile typed in. Links and positions stay in the player's own browser. Players close to each other can wave and say short lines, shown over their heads; the server filters them, they can be muted and reported, and they are deleted after 30 minutes unless reported. Garmin pages, other players and the shared shelter registers need the small Cloudflare Worker in `worker/` (`npx wrangler deploy` from that folder). Weather while visiting comes from [Open-Meteo](https://open-meteo.com) (CC BY 4.0).
+
+## Sources of the real trail (December 2026)
+Trail line, bridges, viewpoints, shelters and parking: National Park Service / Appalachian Trail Conservancy. Ground: USGS 3D Elevation Program lidar and 1/3 arc-second maps. Streams: USGS 3D Hydrography Program. Aerial photos: USDA National Agriculture Imagery Program (through Microsoft Planetary Computer; only used to find trees, no photo is in the game). Tree species: USDA Forest Service (FHTET). Canopy height: Meta and World Resources Institute, CC BY 4.0. Land cover: ESA WorldCover 2021, CC BY 4.0, contains modified Copernicus Sentinel data (2021) processed by the ESA WorldCover consortium. Roads: Overture Maps Foundation, © OpenStreetMap contributors, ODbL. The scripts are in `tools/real/`.

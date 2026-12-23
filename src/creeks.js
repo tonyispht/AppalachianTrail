@@ -2,7 +2,7 @@
 // Streams near a named waterfall run as white cascades with spray. Built when you are about 230 m away, removed after you pass.
 import * as THREE from 'three';
 import { ATM, SKY_GLSL, atmo } from './sky.js';
-import { pads } from './world.js';
+import { pads, nearest } from './world.js';
 import { rng, clamp, smooth } from './util.js';
 import { photo } from './build.js';
 
@@ -59,14 +59,20 @@ export function makeCreeks({ scene, D, groundH, world, getS, getDir, points, fal
     const gx = groundH(P0.x + 6, P0.z) - groundH(P0.x - 6, P0.z), gz = groundH(P0.x, P0.z + 6) - groundH(P0.x, P0.z - 6), gl = Math.hypot(gx, gz);
     let fx = tz, fz = -tx;
     if (R() < 0.5) { fx = -fx; fz = -fz; }
-    if (gl > 0.5) {
+    const known = e.head !== undefined;                       // the mapped stream: which way it flows, and how big it is
+    if (known) { const h = e.head * Math.PI / 180; fx = Math.sin(h); fz = -Math.cos(h); if (Math.abs(fx * tx + fz * tz) > 0.86) { const s = fx * -tz + fz * tx >= 0 ? 1 : -1; fx = fx * 0.4 - tz * s; fz = fz * 0.4 + tx * s; const l = Math.hypot(fx, fz); fx /= l; fz /= l; } }
+    else if (gl > 0.5) {
       const dx = -gx / gl, dz = -gz / gl;
       if (Math.abs(dx * tx + dz * tz) < 0.7) { fx = dx; fz = dz; } else { const s = (-tz * -gx + tx * -gz) >= 0 ? 1 : -1; fx = -tz * s; fz = tx * s; }
     }
-    const cas = cascade(e), A = 1.8 + R() * 2, ph = R() * 6.28, baseW = (cas ? 1.5 : 0.95) + R() * 0.9;
+    const cas = cascade(e), A = 1.8 + R() * 2, ph = R() * 6.28, baseW = known ? [0.55, 0.62, 1.25, 2.3, 3.6][Math.min(4, e.order)] * (cas ? 1.4 : 1) * (0.85 + R() * 0.35) : (cas ? 1.5 : 0.95) + R() * 0.9;
     const cx = [], cz = [], g = [], hw = [], wy = [];
     let nx = -fz, nz = fx; const mid = N >> 1, sink = () => { let lo = 1e9; for (let i = 0; i < mid; i++) lo = Math.min(lo, g[i]); return g[mid] - lo; };      // how deep the crossing would be dug to let the water run down to it
-    const lay = () => { cx.length = cz.length = g.length = hw.length = 0; for (let i = 0; i <= N; i++) {
+    // a mapped stream keeps to the floor of its real ravine: from the crossing, step both ways to the lowest ground ahead
+    let line = null; const follow = () => { const arm = (sx, sz) => { const o = []; let x = P0.x, z = P0.z, a = Math.atan2(sx, sz); for (let i = 0; i < 12; i++) { let bc = 1e9, bx = 0, bz = 0, ba = a; for (const da of [0, -0.16, 0.16, -0.34, 0.34, -0.55, 0.55]) { const q = a + da, X = x + Math.sin(q) * 2, Z = z + Math.cos(q) * 2, n = nearest(X, Z, 12), c = groundH(X, Z) + Math.abs(da) * 0.16 + (i > 1 && n && n.d < 3 ? (3 - n.d) * 0.5 : 0); if (c < bc) { bc = c; bx = X; bz = Z; ba = q; } } x = bx; z = bz; a = ba; o.push([x, z]); } return o; };
+      const C = new THREE.CatmullRomCurve3([...arm(-fx, -fz).reverse(), [P0.x, P0.z], ...arm(fx, fz)].map(([x, z]) => new THREE.Vector3(x, 0, z)), false, 'centripetal'); line = C.getSpacedPoints(N); };
+    const lay = () => { cx.length = cz.length = g.length = hw.length = 0; if (known) follow(); for (let i = 0; i <= N; i++) {
+      if (line) { const u = L * i / N; cx.push(line[i].x); cz.push(line[i].z); g.push(groundH(cx[i], cz[i])); hw.push(baseW * (1 + 0.24 * Math.sin(u * 0.57 + ph) + 0.12 * Math.sin(u * 1.9 + ph * 2))); continue; }
       const u = -L / 2 + (L * i) / N, m = A * (Math.sin(0.17 * u + ph) - Math.sin(ph));
       cx.push(P0.x + fx * u + nx * m); cz.push(P0.z + fz * u + nz * m);
       g.push(groundH(cx[i], cz[i])); hw.push(baseW * (1 + 0.26 * Math.sin(u * 0.57 + ph) + 0.12 * Math.sin(u * 1.9 + ph * 2)));
@@ -90,7 +96,7 @@ export function makeCreeks({ scene, D, groundH, world, getS, getDir, points, fal
       shape(x, z, h, raw) {
         if (x < minX || x > maxX || z < minZ || z > maxZ) return h;
         let best = 1e9, bw = 0, bh = 1;
-        const iu = Math.round(((x - P0.x) * fx + (z - P0.z) * fz + L / 2) / L * N); for (let i = Math.max(0, iu - 11), e = Math.min(N, iu + 11); i < e; i++) {
+        const iu = Math.round(((x - P0.x) * fx + (z - P0.z) * fz + L / 2) / L * N), wd = line ? N : 11; for (let i = Math.max(0, iu - wd), e = Math.min(N, iu + wd); i < e; i++) {
           const ax = cx[i], az = cz[i], bx = cx[i + 1] - ax, bz = cz[i + 1] - az, t = clamp(((x - ax) * bx + (z - az) * bz) / (bx * bx + bz * bz), 0, 1);
           const d2 = (x - ax - bx * t) ** 2 + (z - az - bz * t) ** 2;
           if (d2 < best) { best = d2; bw = wy[i] + (wy[i + 1] - wy[i]) * t; bh = hw[i] + (hw[i + 1] - hw[i]) * t; }
@@ -99,7 +105,7 @@ export function makeCreeks({ scene, D, groundH, world, getS, getDir, points, fal
         if (d > bh + 1.9) return h;
         const bed = d < bh ? bw - 0.36 * (1 - smooth(bh * 0.15, bh, d)) : bw + 0.1 * smooth(bh, bh + 1.9, d);
         const g = h + (bed - h) * (1 - smooth(bh * 0.85, bh + 1.9, d)); if (raw || pad.raw || d > bh * 1.15) return g;
-        const off = Math.abs(-(x - P0.x) * tz + (z - P0.z) * tx); return off < 1.1 ? Math.max(g, bw + 0.045 - 0.4 * smooth(0.55, 1.1, off)) : g;      // stepping stones carry the trail over
+        const off = Math.abs(-(x - P0.x) * tz + (z - P0.z) * tx); return off < 1.1 && !e.bridge ? Math.max(g, bw + 0.045 - 0.4 * smooth(0.55, 1.1, off)) : g;      // stepping stones carry the trail over
       }
     };
     pads.push(pad);
@@ -113,7 +119,7 @@ export function makeCreeks({ scene, D, groundH, world, getS, getDir, points, fal
     for (let i = 0; i < 46; i++) { const k = Math.floor(R() * (N + 1)), [ux, uz] = dirAt(k), side = (R() - 0.5) * 2.9 * hw[k], rx = cx[k] - uz * side, rz = cz[k] + ux * side, s = 0.09 + R() * R() * 0.46, along = (rx - P0.x) * tx + (rz - P0.z) * tz, off = Math.abs(-(rx - P0.x) * tz + (rz - P0.z) * tx); if (off < 1.1 + s && Math.abs(along) < hw[k] + 3) continue; stones.push({ x: rx, y: Math.max(groundH(rx, rz), wy[k] - 0.3) + s * 0.12, z: rz, s, ry: R() * 6.28, kind: R() < 0.6 ? 'mossrock' : 'rock', v: Math.floor(R() * 4), tilt: (R() - 0.5) * 0.5, wet: Math.abs(side) < hw[k] * 0.95 }); }
     for (let i = 1; i <= N; i++) if (ledge[i] > 0.35 && ledge[i] > ledge[i - 1]) for (let k = 0; k < 4; k++) { const [ux, uz] = dirAt(i), side = (k / 3 - 0.5) * 2 * hw[i] * 1.05 + (R() - 0.5) * 0.25, x = cx[i] - uz * side - ux * 0.25, z = cz[i] + ux * side - uz * 0.25; if (Math.abs(-(x - P0.x) * tz + (z - P0.z) * tx) < 1.3) continue; stones.push({ x, y: wy[Math.max(0, i - 1)] - 0.16 + R() * 0.1, z, s: 0.24 + R() * 0.2, ry: R() * 6.28, kind: 'mossrock', v: Math.floor(R() * 4), tilt: 0.1, wet: true }); }       // the rocks that make each ledge
     let bestI = 0, bd = 1e9; for (let i = 0; i <= N; i++) { const d = Math.hypot(cx[i] - P0.x, cz[i] - P0.z); if (d < bd) { bd = d; bestI = i; } }
-    for (let k = -4; k <= 4; k++) { const x = P0.x + tx * k * 0.72 + (R() - 0.5) * 0.16, z = P0.z + tz * k * 0.72 + (R() - 0.5) * 0.16, dd = Math.hypot(x - cx[bestI], z - cz[bestI]); if (dd < hw[bestI] * 1.2) stones.push({ x, y: wy[bestI] - 0.05, z, s: 0.33 + R() * 0.07, ry: R() * 6.28, flat: true, kind: 'slab', v: Math.floor(R() * 2), tilt: 0, wet: true }); }
+    if (!e.bridge) for (let k = -4; k <= 4; k++) { const x = P0.x + tx * k * 0.72 + (R() - 0.5) * 0.16, z = P0.z + tz * k * 0.72 + (R() - 0.5) * 0.16, dd = Math.hypot(x - cx[bestI], z - cz[bestI]); if (dd < hw[bestI] * 1.2) stones.push({ x, y: wy[bestI] - 0.05, z, s: 0.33 + R() * 0.07, ry: R() * 6.28, flat: true, kind: 'slab', v: Math.floor(R() * 2), tilt: 0, wet: true }); }
     // the water and its bed: two ribbons, uv = across (0..1) and metres along
     const NV = 12, pos = [], uv = [], aW = [], idx = [], bp = [], bu = [], bc = [], bi = [], BV = 12; let run = 0; pad.raw = true;
     for (let i = 0; i <= N; i++) {

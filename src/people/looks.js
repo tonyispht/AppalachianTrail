@@ -14,6 +14,7 @@ export const BEARDS = { none: 'Clean shaven', stubble: 'Stubble', short: 'Short 
 export const TOPS = { shell: 'Rain shell', fleece: 'Fleece', hoody: 'Sun hoody', buttonup: 'Sun shirt', longsleeve: 'Long sleeve', tee: 'T-shirt', crop: 'Short tee', tank: 'Tank top' };
 export const BOTTOMS = { pants: 'Hiking pants', cargo: 'Cargo pants', convertible: 'Zip-off pants', capri: 'Capris', baggy: 'Baggy shorts', kilt: 'Kilt', shorts: 'Shorts', runshorts: 'Running shorts', leggings: 'Leggings' };
 export { PATTERNS } from './patterns.js';
+export const SOCKS = { crew: 'Crew', ankle: 'Ankle', tab: 'Heel tab', low: 'Low cut', noshow: 'No-show' };
 export const SHOES = { boots: 'Hiking boots', runners: 'Trail runners' };
 // shape sliders, -1..1 with 0 as the body's own shape: [key, label], grouped as the creator shows them
 export const FACE_SLIDERS = {
@@ -43,7 +44,7 @@ export const LENS = ['#1f8fe0', '#2f3133', '#7a5a2a', '#c23b3b', '#3fae6a', '#c8
 const base = { v: 1, sex: 'm', age: 32, cm: 178, size: 0.45, muscle: 0.5, face: 0, skin: SKIN[2], freckles: 0, eyes: EYES.Brown,
   hair: { style: 'short', len: 0.5, color: HAIR['Dark brown'], grey: 0 }, beard: { style: 'none', len: 0.4 },
   top: { kind: 'shell', color: '#b8572e', accent: '#4f6577' }, bottom: { kind: 'pants', color: '#55583f' }, shoes: { kind: 'boots', color: '#6b4a30', accent: '#3a2c22' },
-  socks: '#8a8478', gaiters: false, hat: { kind: 'cap', color: '#2f3133' }, gloves: false, bandana: null, pack: { color: null, accent: null }, tattoos: [],
+  socks: '#8a8478', sockKind: 'crew', gaiters: false, hat: { kind: 'cap', color: '#2f3133' }, gloves: false, bandana: null, pack: { color: null, accent: null }, tattoos: [],
   fx: {}, brows: 'natural', browColor: null, lips: null, shadow: null, liner: 0, blush: 0, moles: 0, scar: 'none', earrings: 'none', fit: 'regular' };
 export const fktLook = (look) => {                // a trail runner's kit: short shorts, a bright shirt, light shoes, a cap and a small vest
   const l = JSON.parse(JSON.stringify(look || base));
@@ -98,7 +99,7 @@ export function randomHiker(seed) {
     beard: { style: sex === 'm' && !kid ? pick(keys(BEARDS)) : 'none', len: 0.2 + r() * 0.75 },
     top: { kind: top, color: c1, accent: r() < 0.5 ? c2 : c1, pattern: r() < 0.3 ? pick(['stripes', 'plaid', 'camo', 'tiedye', 'floral', 'dots', 'geo', 'fade', 'vstripes']) : 'none' }, bottom: { kind: light ? pick(['shorts', 'runshorts', 'leggings', 'baggy']) : pick(['pants', 'pants', 'convertible', 'shorts', 'cargo', 'capri']), color: r() < 0.3 ? pick(VIVID) : pick(['#55583f', '#4f5540', '#3a3c3e', '#2f3133', '#8a7d5a', '#b9a27c', '#2b3a52']), accent: pick(VIVID), pattern: r() < 0.2 ? pick(['stripes', 'plaid', 'camo', 'dots', 'floral', 'geo']) : 'none' },
     shoes: light || r() < 0.4 ? { kind: 'runners', color: pick(CLOTH), accent: pick(['#e0683a', '#c9a227', '#2f7f86', '#d9d9d2']) } : { kind: 'boots', color: pick(['#6b4a30', '#4a3a2c', '#7a5a3a', '#3a3a38']), accent: '#3a2c22' },
-    socks: pick(['#8a8478', '#5a5f66', '#9a9488', '#4f6577']), gaiters: !light && r() < 0.15, gloves: !light && r() < 0.3,
+    socks: pick(['#8a8478', '#5a5f66', '#9a9488', '#4f6577']), sockKind: light && r() < 0.6 ? ['ankle', 'ankle', 'tab', 'low', 'noshow'][seed % 5] || 'ankle' : 'crew', gaiters: !light && r() < 0.15, gloves: !light && r() < 0.3,
     hat: { kind: pick(['cap', 'cap', 'cap', 'none', 'beanie', 'bucket']), color: pick(CLOTH) }, bandana: r() < 0.15 ? pick(['#8a2f2f', '#2a62b8', '#c9a227']) : null,
     tattoos: !kid && r() < 0.25 ? [{ at: pick(['forearmL', 'forearmR', 'calfL', 'upperR']), design: pick(['mountains', 'compass', 'pine', 'paw', 'wave', 'moon', 'rose', 'feather']) }] : []
   });
@@ -132,7 +133,7 @@ export function importBuild(text) {
     bottom: { kind: key(bo.kind, BOTTOMS, 'pants'), color: hex(bo.color, '#55583f'), accent: hex(bo.accent, '#f2c94c'), pattern: key(bo.pattern, PAT, 'none') },
     shoes: { kind: key(sh.kind, SHOES, 'boots'), color: hex(sh.color, '#6b4a30'), accent: hex(sh.accent, '#3a2c22') },
     glasses: { style: key(obj(src.glasses).style, GLASSES, 'none'), lens: hex(obj(src.glasses).lens, '#1f8fe0'), frame: hex(obj(src.glasses).frame, '#15161a') },
-    socks: hex(src.socks, '#8a8478'), gaiters: !!src.gaiters, gloves: !!src.gloves, braless: !!src.braless, hat: { kind: key(ha.kind, HATS, 'none'), color: hex(ha.color, '#2f3133') },
+    socks: hex(src.socks, '#8a8478'), sockKind: key(src.sockKind, SOCKS, 'crew'), gaiters: !!src.gaiters, gloves: !!src.gloves, braless: !!src.braless, hat: { kind: key(ha.kind, HATS, 'none'), color: hex(ha.color, '#2f3133') },
     bandana: hex(src.bandana, null), pack: { color: hex(pk.color, null), accent: hex(pk.accent, null) },
     fx: Object.fromEntries(SHAPE_KEYS.map((k) => [k, num(obj(src.fx)[k], -1, 1, 0)]).filter((e) => e[1])),
     brows: key(src.brows, BROWS, 'natural'), browColor: hex(src.browColor, null), lips: hex(src.lips, null), shadow: hex(src.shadow, null),

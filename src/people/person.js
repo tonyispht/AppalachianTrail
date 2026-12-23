@@ -332,7 +332,7 @@ export class Person {
       fold: (i) => W.folds('top', F.chain[i], F.s[i], F.ang[i], NP0[i * 3 + 1], M) * (top === 'tank' || top === 'crop' ? 0.3 : 0.6 + ease * 0.4) });
     if (look.bandana) layer('bandana', W.region('bandana', look, M), () => 0.026, W.flatPainter(look.bandana, 0.12, 60), fabric('twill', 0.9, 'bandana'), { smooth: 6, cut: true });
     if (look.gloves) layer('gloves', W.region('gloves', look, M), () => 0.0035, W.flatPainter(look.gloveColor || '#3b3a36', 0.1, 120), fabric('knit', 0.9, 'gloves'), { smooth: 1, cut: true });
-    const strapGeo = buildStraps(D, P, N, M, pack, top, look.sex === 'f' && (look.age ?? 30) >= 18 ? 0.006 + Math.max(0, look.chest || 0) * 0.03 + Math.max(0, (look.size ?? 0.5) - 0.4) * 0.015 : 0, cloth);
+    const strapGeo = buildStraps(D, P, N, M, pack, top, look.sex === 'f' && (look.age ?? 30) >= 18 ? 0.006 + Math.max(0, look.chest || 0) * 0.03 + Math.max(0, look.chest || 0) ** 2 * 0.026 + Math.max(0, (look.size ?? 0.5) - 0.4) * 0.015 : 0, cloth);
     if (strapGeo) addSkinned(strapGeo, mat('standard', { color: new THREE.Color(pack.strap || '#24272b'), roughness: 0.85, normalMap: detailMap('mesh'), normalScale: new THREE.Vector2(0.4, 0.4), polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 }, (sh) => clothFx(sh, { depth: 0.35, size: 1.8 }), 'straps'), 'straps');
     // hair and beard
     const style = look.hair?.style || 'short', hl = look.hair?.len ?? 0.5, hatK = look.hat?.kind && look.hat.kind !== 'none' ? look.hat.kind : null;

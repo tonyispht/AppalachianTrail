@@ -287,12 +287,12 @@ export function buildShelter(scene, W, sh, dir = 1) {   // dir: -1 when hiking s
   const L = Math.hypot(b.x - a.x, b.z - a.z) || 1, fx = (b.x - a.x) / L, fz = (b.z - a.z) / L;
   // put it on the flatter side of the trail
   const flat = (side) => { const x = p.x - fz * side * 12, z = p.z + fx * side * 12; return Math.abs(D.demNear(D.latOf(z), D.lonOf(x)) - p.y); };
-  const side = flat(1) <= flat(-1) ? 1 : -1;
+  const side = sh.side || (flat(1) <= flat(-1) ? 1 : -1);                  // the surveyed side of the trail, where it is known
   const style = styleOf(sh), big = style === 'amchut', wide = big || ['quarry', 'fontana', 'blood', 'cabin', 'smokies', 'partnership'].includes(style);
   const off = (sh.off ? 15 : 9.5) + (big ? 3.5 : wide ? 1 : 0), nx = -fz * side, nz = fx * side;
   const cx = p.x + nx * off, cz = p.z + nz * off, y = p.y + 0.05;
   const padR = big ? 15 : wide ? 13 : 12;      // room for a ring of tents
-  const myPad = { x: cx, z: cz, y, r: padR }; pads.push(myPad); W.refresh([myPad]);
+  const myPad = { x: cx, z: cz, y, r: padR, keep: true }; pads.push(myPad); W.refresh([myPad]);
 
   const G = new THREE.Group(); G.position.set(cx, y, cz);
   G.rotation.y = Math.atan2(-nx, -nz);             // local +z faces the trail

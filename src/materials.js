@@ -299,7 +299,7 @@ export function bakeTrees(renderer, S, M, size) {
   const dims = [];
   for (const mode of [0, 1]) {
     const rt = mode ? nor : col; renderer.setClearColor(mode ? new THREE.Color().setRGB(0.5, 1, 0.5) : 0x000000, 0); rt.scissorTest = false; rt.viewport.set(0, 0, size, size); renderer.setRenderTarget(rt); renderer.clear();
-    for (const s of Object.values(S)) if (s.imp) for (const v of s.v) {
+    for (const s of Object.values(S)) if (s.imp) for (const v of s.v) { if (v.same) continue;
       const wd = v.reach * 1.02, ht = v.h + 0.1; dims[v.cell] = [wd * 2, ht]; cam.left = -wd; cam.right = wd; cam.bottom = 0; cam.top = ht; cam.updateProjectionMatrix();
       const ms = v.lods[0].map((p) => new THREE.Mesh(p.geo, bake(p.mat, mode))); ms.forEach((m) => { m.frustumCulled = false; sc.add(m); });
       for (let k = 0; k < VIEWS; k++) {

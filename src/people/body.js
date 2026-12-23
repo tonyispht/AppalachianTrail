@@ -121,7 +121,7 @@ function rawPoints(sh) {
   for (const [k, v] of Object.entries(sh.detail || {})) {
     if (!v) continue;
     const t = D.details[k + (v > 0 ? '+' : '-')]; if (!t) continue;
-    const a = Math.abs(v) * t.scale * (k === 'butt' && v > 0 ? 1 + 2.5 * v : 1);     // the top half of this slider opens up
+    const a = Math.abs(v) * t.scale * (v > 0 ? k === 'butt' ? 1 + 1.5 * v * v + 1.9 * v : k === 'chest' ? 1 + 1.1 * v * v : 1 : 1);     // the top half of this slider opens up
     for (let j = 0; j < t.idx.length; j++) { const i = t.idx[j] * 3; out[i] += t.d[j * 3] * a; out[i + 1] += t.d[j * 3 + 1] * a; out[i + 2] += t.d[j * 3 + 2] * a; }
   }
   return out;

@@ -5,7 +5,9 @@ import * as D from './data.js';
 import { ATM } from './sky.js';
 import { makeMaterials, bakeTrees, impostorMaterial, uHole, uHoleB, uGndR, uImp, uOpen, uNorth, VIEWS } from './materials.js';
 export { uHoleB, uOpen };
-import { biomeAt, isBald, rockiness } from './biome.js';
+import * as LAND from './land.js';
+import { treadAt } from './bridges.js';
+import { biomeAt, ownBiome, rockHere } from './biome.js';
 import { sectionAt } from './sections.js';
 import { makeFlora } from './flora.js';
 import { rng, hash2, noise2, clamp, lerp, smooth } from './util.js';
@@ -71,27 +73,32 @@ export const farBed = { fn: null };                  // lowers the distant terra
 export const pads = [];                              // flattened shelter sites {x,z,y,r}
 const demXZ = (x, z) => D.demNear(D.latOf(z), D.lonOf(x));
 export function groundH(x, z, info) {
-  let h = demXZ(x, z);
+  const la = D.latOf(z), lo = D.lonOf(x); let h = D.demNear(la, lo);
   const n = nearest(x, z, 160), ns = n ? n.s : -1, ny = n ? n.y : 0;      // (kept: a pad's shape may call nearest() too, which reuses the same object)
-  let d = 999, side = 0;
+  let d = 999, side = 0; const wet = farBed.fn ? 0 : smooth(0.3, 0.75, LAND.waterK(la, lo));       // under water the bed is smooth and lies about a metre down
   if (n) {
     d = n.d; side = n.side;
-    const corr = n.y - demXZ(n.x, n.z);
-    h += corr * (1 - smooth(10, 150, d));
+    const nf = D.demFine(D.latOf(n.z), D.lonOf(n.x)), real = nf === nf; let k = 1;                 // real: the lidar ground is loaded here
+    if (real && d < 60) { let f = D.demFine(la, lo); if (f === f) { if (wet > 0) f = Math.min(f, f + (h + 0.4 - f) * wet);      // (over a river the lidar sometimes caught the bridge)
+      const w = 1 - smooth(42, 60, d); h = lerp(h, f, w); k = 1 - w * 0.72; } }
+    const gap = n.y - nf;                                             // a path well above the measured ground is on a bridge: the banks stay as they are
+    h += real ? gap * (1 - smooth(1.2, 2.6, gap)) * (1 - smooth(3, 26, d)) : (n.y - demXZ(n.x, n.z)) * (1 - smooth(10, 150, d));
     const rough = (noise2(x * 0.16, z * 0.16) - 0.5) * 1.5 + (noise2(x * 0.55, z * 0.55) - 0.5) * 0.35;
-    h += rough * smooth(1.3, 8, d);
+    const sunk = wet * Math.max(smooth(5, 14, d), real ? smooth(1.2, 2.6, gap) : 0);
+    h += rough * smooth(1.3, 8, d) * k * (1 - sunk) - sunk * 1.1;                              // small bumps the 3 m cells cannot hold
     h += Math.min(Math.max(d - 0.9, 0), 2.5) * 0.16 * noise2(x * 0.07, z * 0.07);      // sunken tread
-    h = lerp(n.y + (noise2(x * 1.3, z * 1.3) - 0.5) * 0.07, h, smooth(0.6, 3.2, d));
+    const high = meshing && real ? smooth(1.2, 2.6, gap) : 0;                       // the drawn ground does not climb up to a high deck
+    h = lerp(lerp(n.y, h, high) + (noise2(x * 1.3, z * 1.3) - 0.5) * 0.07, h, smooth(0.6, 3.2, d));
     h -= 0.09 * (1 - smooth(0.35, 0.95, d));
   } else {
-    h += (noise2(x * 0.02, z * 0.02) - 0.5) * 6;
+    h += (noise2(x * 0.02, z * 0.02) - 0.5) * (LAND.canopy(la, lo) < 0 ? 6 : 0.8) * (1 - wet) - wet * 1.1;
   }
   for (const p of pads) {
     if (p.shape) { h = (meshing && p.under ? p.under : p.shape)(x, z, h); continue; }   // creek beds sink the ground to the water
     if (p.carve) { h -= p.carve(x, z); continue; }   // cliffs cut below a viewpoint
     if (p.clear) continue;                      // cleared of plants only
     const q = Math.hypot(x - p.x, z - p.z);
-    if (q < p.r + 7) h = lerp(p.y, h, smooth(p.r, p.r + 7, q));
+    if (q < p.r + 7) h = lerp(p.y, h, p.keep && d < 6 ? Math.max(smooth(p.r, p.r + 7, q), 1 - smooth(1.6, 6, d)) : smooth(p.r, p.r + 7, q));      // keep: the trail holds its own level past a camp
   }
   if (info) { info.d = d; info.side = side; info.s = ns; info.y = n ? ny : h; }
   return h;
@@ -104,6 +111,19 @@ let farmland = false;                // set while the hiker is near the Pinnacle
 function farColor(out, x, z, h, mi, lat, dPath) {
   if (h < 1) return { c: out.setRGB(0.05, 0.11, 0.17), f: 0 };
   let b = biomeAt(mi, h, lat);
+  // what is really there: the canopy height map near by, satellite land cover further out
+  const lon = D.lonOf(x), cv = LAND.cover(lat, lon), tall = cv < 0 ? -1 : LAND.canopy(lat, lon), kind = cv < 0 ? LAND.farCover(lat, lon) : cv, woods = tall >= 0 ? tall >= 4 : kind === 10;
+  if (kind === 80) return { c: out.setRGB(0.035, 0.075, 0.1), f: 0 };
+  if (kind > 0) {
+    if (woods) { if (b === 'bald' || b === 'alpine' || b === 'ledge' || b === 'snow') b = lat > 43 || h > 1500 ? 'sprucefir' : 'hardwood'; }
+    else if (b !== 'alpine' && b !== 'ledge' && b !== 'snow') {
+      const q = noise2(x * 0.012 + 5, z * 0.012), t = 0.82 + q * 0.4;
+      if (kind === 40) { const F = [[0.1, 0.2, 0.04], [0.25, 0.2, 0.08], [0.15, 0.11, 0.05], [0.17, 0.23, 0.06], [0.08, 0.15, 0.03]][Math.floor(hash2(Math.floor((x + z * 0.35) / 190), Math.floor((z - x * 0.35) / 150)) * 5) % 5]; return { c: out.setRGB(F[0] * t, F[1] * t, F[2] * t), f: 0.05 }; }
+      if (kind === 50) return { c: out.setRGB(0.13 * t, 0.14 * t, 0.1 * t), f: 0.25 };
+      if (kind === 60) return { c: out.setRGB(0.24 * t, 0.23 * t, 0.2 * t), f: 0 };
+      return { c: out.setRGB(0.15 * t, 0.2 * t, 0.055 * t), f: 0.1 };
+    }
+  }
   const v = noise2(x * 0.0021, z * 0.0021), v2 = noise2(x * 0.009, z * 0.009);
   if (b === 'snow') {
     if (dPath < 260 + v2 * 200) return { c: out.setRGB(0.55 + v * 0.2, 0.58 + v * 0.2, 0.64 + v * 0.2), f: 0.12 };
@@ -113,7 +133,7 @@ function farColor(out, x, z, h, mi, lat, dPath) {
     if (dPath < 60 + v2 * 80) return { c: out.setRGB(0.24 + v2 * 0.1, 0.23 + v2 * 0.1, 0.19 + v2 * 0.08), f: 0.1 };
     b = 'sprucefir';
   }
-  if (farmland && h < 235 && dPath > 250) {                                  // the patchwork below the Pennsylvania ridge
+  if (farmland && kind < 0 && h < 235 && dPath > 250) {                                  // the patchwork below the Pennsylvania ridge
     const k = hash2(Math.floor((x + z * 0.35) / 190), Math.floor((z - x * 0.35) / 150));
     if (noise2(x * 0.0016 + 31, z * 0.0016) < 0.66) {
       const F = [[0.1, 0.2, 0.04], [0.25, 0.2, 0.08], [0.15, 0.09, 0.05], [0.17, 0.23, 0.06], [0.06, 0.12, 0.03]][Math.floor(k * 5) % 5];
@@ -129,7 +149,7 @@ function farColor(out, x, z, h, mi, lat, dPath) {
   const conifer = b === 'sprucefir' || b === 'pine' || (lat > 43.4 && h > 700);
   if (conifer && v > 0.3) out.setRGB(0.022 + v2 * 0.015, 0.058 + v2 * 0.025, 0.035);
   else out.setRGB(0.045 + v * 0.05, 0.105 + v2 * 0.055, 0.022 + v * 0.012);
-  if (v2 > 0.83 && h < 700) out.setRGB(0.13, 0.16, 0.05);                                   // valley fields
+  if (kind < 0 && v2 > 0.83 && h < 700) out.setRGB(0.13, 0.16, 0.05);                                   // valley fields
   return { c: calm(out), f: 1 };
 }
 
@@ -171,12 +191,17 @@ export function regionRock(mi) {
 
 /* ---------- the world ---------- */
 const SPTINT = { hemlock: [0.92, 1.0, 0.95], whitepine: [0.95, 1.04, 1.06], pitchpine: [1.12, 1.0, 0.78], spruce: [0.82, 0.92, 0.98], tallspruce: [0.8, 0.9, 0.96], fir: [0.95, 1.05, 0.98], krumm: [0.95, 1.0, 0.95] };
+// the 19 kinds of tree the species maps tell apart (tools/real/pack.py): which model grows it, and its tint
+const KIND = [
+  ['oak', [1.05, 1.05, 1]], ['oak', [0.9, 0.96, 0.88]], ['oak', [0.96, 1.03, 0.84]], ['hickory', [1.02, 1.04, 0.86]], ['maple', [1.05, 0.98, 0.92]], ['maple', [0.95, 1.02, 0.94]], ['beech', [1, 1, 1]], ['poplar', [1, 1.05, 0.9]], ['ybirch', [1.08, 0.99, 0.82]], ['birch', [1, 1, 1]],
+  ['hickory', [0.94, 1, 0.94]], ['ybirch', [0.98, 1.05, 0.95]], ['hemlock'], ['whitepine'], ['pitchpine'], ['spruce'], ['fir'], ['hemlock', [1.02, 1.02, 0.84]], ['snag', [1, 1, 1]]];
+const SHADE = [0.05, 0.05, 0.05, 0.2, 0.9, 1, 1, 0.05, 0.6, 0.1, 0.15, 0, 1, 0.25, 0, 0.9, 1, 0.1, 0];       // how readily each grows up in the shade of the others
 const FOREST = new Set(['hardwood', 'laurel', 'rhodo', 'pine']);
 const SHADOWLESS = new Set(['grass', 'drygrass', 'meadow', 'blaze', 'galax']);
 const COVERS = new Set(['grass', 'herb', 'fern', 'evfern', 'galax', 'stone', 'stick', 'drygrass', 'meadow']);          // only drawn close by
 const BROADLEAF = new Set(['oak', 'maple', 'beech', 'birch', 'azalea', 'bush']);
 export const CLEAR = { half: 1.1, low: 0.85, high: 2.9 };   // metres the walker needs free of branches
-const TALL = ['oak', 'beech', 'maple', 'birch', 'sapling', 'spruce', 'fir', 'tallspruce', 'krumm', 'rhodo', 'laurel', 'azalea', 'bush', 'greenrhodo', 'pole', 'snag', 'hemlock', 'whitepine', 'pitchpine'];
+const TALL = ['oak', 'beech', 'maple', 'birch', 'poplar', 'hickory', 'ybirch', 'sapling', 'spruce', 'fir', 'tallspruce', 'krumm', 'rhodo', 'laurel', 'azalea', 'bush', 'greenrhodo', 'pole', 'snag', 'hemlock', 'whitepine', 'pitchpine'];
 const CC = new THREE.PerspectiveCamera(), FR = new THREE.Frustum(), SP = new THREE.Sphere();
 // add plant i of a packed group to a level's instance buffers (they double in size when full)
 function put(l, g, i) {
@@ -192,7 +217,7 @@ function flush(l) {
 }
 const V3 = new THREE.Vector3(), M4 = new THREE.Matrix4(), Q = new THREE.Quaternion(), E = new THREE.Euler(), P3 = new THREE.Vector3(), S3 = new THREE.Vector3();
 
-const TRUNKS = Object.fromEntries(['oak', 'maple', 'beech', 'hemlock', 'whitepine', 'pitchpine', 'tallspruce', 'birch'].map((n) => [n, 1]));
+const TRUNKS = Object.fromEntries(['oak', 'maple', 'beech', 'hemlock', 'whitepine', 'pitchpine', 'tallspruce', 'birch', 'poplar', 'hickory', 'ybirch'].map((n) => [n, 1]));
 function trunkR(v) { const a = []; const P = v.lods[0][0].geo.attributes.position; for (let i = 0; i < P.count; i++) if (P.getY(i) > 0.9 && P.getY(i) < 2.6) a.push(Math.hypot(P.getX(i), P.getZ(i))); a.sort((x, y) => x - y); return a.length > 6 ? a[Math.floor(a.length * 0.3)] : 0; }
 
 export class World {
@@ -255,8 +280,8 @@ export class World {
   // the ground changed only at these spots (a camp, a creek, a road or a landmark came or went): rebuild just the pieces they touch.
   // The land further out is left alone: rebuilding all of it on every about-face froze the game for a moment
   refresh(list) {
-    if (!list?.length) return; let far = false; const L = []; for (const p of list) { if (!isFinite(p.x) || !isFinite(p.z)) continue; if (p.carve) far = true; L.push([p.x, p.z, p.reach ?? (p.carve ? 150 : Math.max(p.r > 0 ? p.r : 0, p.shape && !(p.r > 0) ? 60 : 0) + 9)]); }
-    for (const [id, c] of this.chunks) { const x0 = c.cx * CH - 2, z0 = c.cz * CH - 2, w = CH + 4; if (L.some(([x, z, r]) => { const dx = Math.max(x0 - x, 0, x - x0 - w), dz = Math.max(z0 - z, 0, z - z0 - w); return dx * dx + dz * dz < r * r; })) { this.drop(c); this.chunks.delete(id); } }
+    if (!list?.length) return; let far = false; const L = []; for (const p of list) { if (!isFinite(p.x) || !isFinite(p.z)) continue; if (p.carve) far = true; L.push([p.x, p.z, p.reach ?? (p.carve ? 150 : Math.max(p.r > 0 ? p.r : 0, p.shape && !(p.r > 0) ? 60 : 0) + 9), p.touch]); }
+    for (const [id, c] of this.chunks) { const x0 = c.cx * CH - 2, z0 = c.cz * CH - 2, w = CH + 4; if (L.some(([x, z, r, touch]) => { const dx = Math.max(x0 - x, 0, x - x0 - w), dz = Math.max(z0 - z, 0, z - z0 - w); return dx * dx + dz * dz < r * r && (!touch || touch(x0, z0, w)); })) { this.drop(c); this.chunks.delete(id); } }
     if (far) this.midC = null; this.dirty = true;
   }
   reset() {
@@ -330,7 +355,7 @@ export class World {
     const gi = nearest(x0 + CH / 2, z0 + CH / 2, 170);
     const mid = gi ? gi.s / D.MI : this.playerMile;
     const lat = D.latOf(z0), y0 = groundH(x0 + CH / 2, z0 + CH / 2);
-    const bio = biomeAt(mid, D.trueY(gi ? gi.y : y0), lat), sec0 = sectionAt(mid), rk = Math.min(1.5, rockiness(mid, bio) + (sec0.rock || 0));
+    const bio = ownBiome(mid, D.trueY(gi ? gi.y : y0), lat), sec0 = sectionAt(mid), rk = rockHere(mid, bio, sec0), high = bio === 'bald' || bio === 'alpine' || bio === 'ledge';
     for (let j = 0; j < VN; j++) for (let i = 0; i < VN; i++) {
       const k = j * VN + i, x = x0 + i * step, z = z0 + j * step, h = groundH(x, z, info);
       P[k * 3] = x; P[k * 3 + 1] = h; P[k * 3 + 2] = z;
@@ -342,6 +367,8 @@ export class World {
       moss = Math.max(0, Math.min(0.95, moss + (sec0.moss || 0)));
       if (bio === 'bald') { grass = 0.95; moss = 0.6; }
       if (bio === 'alpine') { rock = 0.55 + noise2(x * 0.11, z * 0.11) * 0.45; grass = 0.45; moss = 0.3; }
+      { const gc = LAND.ground(D.latOf(z), D.lonOf(x)), cl = gc < 0 ? -1 : gc >> 5;       // grass, bare rock and woods where the photos show them
+        if (cl === 0 && bio === 'bald') { grass = 0.25; moss = 0.3; } else if (cl === 1 && !high) { grass = 0.9; moss = 0.45; } else if (cl === 2 && high) rock = Math.max(rock, 0.75); }
       if (info.d < 1.2) rock = rk * 0.6;
       const mi = info.s >= 0 ? info.s / D.MI : mid, zone = zoneAt(mi);
       if (zone) {
@@ -376,7 +403,8 @@ export class World {
   plant(c, bio, rk, mid) {
     const x0 = c.cx * CH, z0 = c.cz * CH, dens = this.q.density, pk = this.q.pack || 1, lush = pk < 1;
     const R = rng((Math.imul(Math.round(D.latOf(z0) * 4000), 73856093) ^ Math.imul(Math.round(D.lonOf(x0) * 4000), 19349663)) >>> 0);
-    const info = {}, items = c.items;
+    const info = {}, items = c.items, real = LAND.ready(mid * D.MI), mix = real && LAND.mixAt(mid * D.MI), glen = real ? LAND.coveAt(mid * D.MI) : 0;
+    const cls = (x, z) => { if (!real) return -1; const g = LAND.ground(D.latOf(z), D.lonOf(x)); return g < 0 ? -1 : g >> 5; };       // 0 woods 1 grass 2 bare 3 water 4 shrubs
     const add = (name, x, y, z, yaw, s, sy = s, rx = 0, rz = 0, tint) => {
       let a = items[name]; if (!a) a = items[name] = { m: [], c: [], v: [] };
       a.v.push(hash2(Math.round(x * 13), Math.round(z * 13)) * this.species[name].v.length | 0);
@@ -387,12 +415,12 @@ export class World {
       else { const h = R(); a.c.push(0.78 + h * 0.4, 0.82 + h * 0.2 + R() * 0.16, 0.78 + R() * 0.26); }
     };
     // anything whose branches would reach into the walking space is stood further back, or left out
-    const stand = (name, x, h, z, d, yaw, s, sy, rx, rz) => {
+    const stand = (name, x, h, z, d, yaw, s, sy, rx, rz, tint) => {
       const sm = this.samples[name];
-      if (!sm) return add(name, x, h, z, yaw, s, sy, rx, rz);
-      if (d > sm.reach * s + 1.4) return add(name, x, h, z, yaw, s, sy, rx, rz);
+      if (!sm) return add(name, x, h, z, yaw, s, sy, rx, rz, tint);
+      if (d > sm.reach * s + 1.4) return add(name, x, h, z, yaw, s, sy, rx, rz, tint);
       const t = nearest(x, z, sm.reach * s + 3);
-      if (!t) return add(name, x, h, z, yaw, s, sy, rx, rz);
+      if (!t) return add(name, x, h, z, yaw, s, sy, rx, rz, tint);
       const cx = t.x, cz = t.z, cs = t.s, len = Math.hypot(x - cx, z - cz) || 1, ox = (x - cx) / len, oz = (z - cz) / len;
       const a = D.pathPos(Math.max(0, cs - 2), {}), b = D.pathPos(cs + 2, {}), L = Math.hypot(b.x - a.x, b.z - a.z) || 1;
       const fx = (b.x - a.x) / L, fz = (b.z - a.z) / L, grade = (b.y - a.y) / L, y0 = groundH(cx, cz);
@@ -405,7 +433,7 @@ export class World {
           const along = (V3.x - cx) * fx + (V3.z - cz) * fz, across = Math.abs((V3.x - cx) * fz - (V3.z - cz) * fx), up = V3.y - y0 - grade * along;
           if (across < CLEAR.half && up > CLEAR.low && up < CLEAR.high && Math.abs(along) < 6) hits++;
         }
-        if (hits < 2) return add(name, px, py, pz, yaw, s, sy, rx, rz);
+        if (hits < 2) return add(name, px, py, pz, yaw, s, sy, rx, rz, tint);
       }
     };
     const pick = (list) => { let t = R(); for (const [n, w] of list) { if ((t -= w) <= 0) return n; } return null; };
@@ -420,7 +448,7 @@ export class World {
     // ridge "windows": thin the trees on the side where the mountain falls away
     const openCache = new Map();
     const windowed = (ps, side) => {
-      if (ps < 0) return 0;
+      if (ps < 0 || real) return 0;                              // the real openings are in the canopy map
       const k = Math.round(ps / 60) * 2 + (side > 0 ? 1 : 0);
       let v = openCache.get(k);
       if (v === undefined) {
@@ -442,7 +470,7 @@ export class World {
       bald: [['sapling', 0.004], ['fir', 0.004]],
       alpine: [['krumm', 0.07]], ledge: [['krumm', 0.42]], snow: [['krumm', 0.12]]
     };
-    const zone = zoneAt(mid), straw = zone?.straw, open = bio === 'bald' || bio === 'alpine' || bio === 'ledge' || bio === 'snow';
+    const zone = zoneAt(mid), straw = zone?.straw, open = bio === 'bald' || bio === 'alpine' || bio === 'ledge' || bio === 'snow', open0 = open;
     const mile = this.playerMile, rock = regionRock(mile), north = mile > 1513;
     if (north) {                                    // paper birch joins the woods from Massachusetts up
       TREES.hardwood = [['birch', 0.34], ['maple', 0.24], ['beech', 0.2], ['sapling', 0.18]];
@@ -450,9 +478,32 @@ export class World {
     }
     const sec = sectionAt(mid);
     if (sec.trees && FOREST.has(bio)) TREES[bio] = sec.trees;
+    // grow one tree of a kind to its real height
+    const grow = (k, H, x, h, z, d, side) => {
+      let [name, tint] = KIND[k]; const conifer = k >= 12 && k <= 17;
+      if (k === 15 && H > 16) name = 'tallspruce'; else if (conifer && H < 2.8 && (bio === 'alpine' || bio === 'ledge' || bio === 'sprucefir')) name = 'krumm'; else if (!conifer && k !== 18 && H < 7) name = 'sapling';
+      if (zone?.id === 'kuwohi' && R() < 0.2) { name = 'snag'; tint = [1, 1, 1]; }
+      const sy = clamp(H / this.species[name].v[0].h, 0.28, 2.1), s = Math.pow(sy, 0.8); if (tint) { const j = 0.88 + R() * 0.24, w = 0.95 + R() * 0.1; tint = [tint[0] * j * w, tint[1] * j, tint[2] * j]; }
+      stand(name, x, h - 0.05, z, d, R() * 7, s, sy, (R() - 0.5) * 0.06, d < 5 ? -side * 0.03 : (R() - 0.5) * 0.06, tint);
+    };
+    const kindOf = (w) => { let t = 0; for (let i = 0; i < w.length; i++) t += w[i]; t *= R(); for (let i = 0; i < w.length; i++) if ((t -= w[i]) <= 0) return i; return 4; };
+    if (real) {
+      const a = [D.latOf(z0), D.latOf(z0 + CH)], o = [D.lonOf(x0), D.lonOf(x0 + CH)];
+      LAND.trees(Math.min(...a), o[0], Math.max(...a), o[1], (la, lo, H, k) => {
+        let x = (lo - D.frame.lon0) * D.frame.kx, z = -(la - D.frame.lat0) * D.frame.kz, h = groundH(x, z, info); const side = info.side; let d = info.d; if (d >= 50 || R() > dens + 0.15) return;
+        if (d < 1.7) { const n = nearest(x, z, 8); if (!n) return; const l = Math.hypot(x - n.x, z - n.z) || 1, q = 1.75 + R() * 0.6; x = n.x + (x - n.x) / l * q; z = n.z + (z - n.z) / l * q; if (l < 0.05) x += q; h = groundH(x, z, info); d = info.d; if (d < 1.5) return; }       // a crown right over the path: its trunk stands beside it
+        if ((zone?.id !== 'kuwohi' && H > 5 && d < 45 && this.openedByVista(x, z, d)) || onPad(x, z, 2.5) || (this.hidden(info.s, d) && d < 3)) return;
+        grow(k, H * (0.94 + R() * 0.1), x, h, z, d, side);
+      });
+      // what the photos cannot see: young trees in the shade under the canopy
+      const under = mix.map((w, i) => w * SHADE[i] + (i === 4 || i === 6 ? 0.02 : 0));
+      const thick = bio === 'sprucefir';                          // spruce-fir woods are a thicket of young fir
+      scatter(thick ? 3.3 : 6.4, (x, h, z, d, side, ps) => { if (d < (thick ? 1.8 : 2) || d >= 50 || R() > dens * (thick ? 0.62 : 0.75) || onPad(x, z, 2) || this.hidden(ps, d)) return; const g = LAND.ground(D.latOf(z), D.lonOf(x)); if (g < 0 || (g >> 5 && !(thick && g >> 5 === 4)) || (g & 31) < (thick ? 2 : 9)) return; if (thick) return grow(R() < 0.85 ? 16 : 15, 1 + R() * R() * 5.5, x, h, z, d, side); grow(kindOf(under), 2.2 + R() * R() * Math.min(9, (g & 31) * 0.45), x, h, z, d, side); });
+    }
     if (zone?.id === 'kuwohi') TREES.sprucefir = [['spruce', 0.3], ['fir', 0.36], ['snag', 0.24]];
     scatter((bio === 'pine' || bio === 'sprucefir' ? 3.4 : bio === 'ledge' ? 2.8 : open ? 6 : 4.2) * (open ? 1 : 0.92 + 0.08 * pk), (x, h, z, d, side, ps) => {
       if (d < 1.9 || R() > dens + 0.1) return;
+      if (real) { if (d < 50 || R() > 0.55 || onPad(x, z, 6)) return; const c = LAND.canopy(D.latOf(z), D.lonOf(x)); if (c >= 3) grow(kindOf(mix), c * (0.72 + R() * 0.36), x, h, z, d, side); return; }        // beyond the photographed strip: right height, right kinds, about the right number
       if ((zone?.id !== 'kuwohi' && this.openedByVista(x, z, d)) || onPad(x, z, 6)) return;
       const w = open ? 0 : windowed(ps, side);
       if (straw) return;
@@ -483,7 +534,8 @@ export class World {
       const w = windowed(ps, side);
       if ((straw && (d < 35 || R() > 0.12)) || (bio === 'ledge' && d < 3.5)) return;
       if (zone?.hunt) return;
-      const n = pick(SHRUBS[bio]); if (!n) return;
+      const gc = cls(x, z); if (gc === 3 || (gc === 2 && R() < 0.85) || (gc === 1 && bio !== 'bald' && R() < 0.88) || (gc === 1 && bio === 'bald' && R() < 0.4)) return;
+      const n = pick(gc === 0 && bio === 'bald' ? SHRUBS.hardwood : SHRUBS[bio]); if (!n) return;
       if (d < 30 && R() < w * 0.75) return;
       let s = 0.6 + R() * 0.7;
       if (this.openedByVista(x, z, d) || w > 0.3) s *= 0.55;
@@ -496,7 +548,8 @@ export class World {
     if (south && (bio === 'hardwood' || bio === 'laurel' || bio === 'rhodo' || mid < 0.2)) scatter(2.5, (x, h, z, d, side, ps) => {
       if (d < 2.1 || d > 24 || onPad(x, z, 2) || R() > dens || this.hidden(ps, d) || straw) return;
       if (noise2(x * 0.045 + 7, z * 0.045) < (mid < 0.2 ? 0.28 : 0.36) || this.openedByVista(x, z, d) || R() < windowed(ps, side)) return;
-      const n = bio === 'rhodo' || R() < 0.45 ? 'greenrhodo' : 'laurel', s = (0.95 + R() * 0.65) * (d < 3.5 ? 0.72 : 1.15);
+      const gc = cls(x, z); if (gc > 0 && gc < 4) return; if (real && R() > (Math.abs(glen) > 25 ? 0.95 : 0.55)) return;       // rhododendron fills the coves, laurel the dry ridges
+      const n = (real ? R() * 60 - 30 > glen : bio === 'rhodo' || R() < 0.45) ? 'greenrhodo' : 'laurel', s = (0.95 + R() * 0.65) * (d < 3.5 ? 0.72 : 1.15);
       stand(n, x, h - 0.05, z, d, R() * 7, s, s, 0, 0);
     });
 
@@ -510,14 +563,15 @@ export class World {
     if (sec.cover && FOREST.has(bio)) COVER[bio] = sec.cover;
     scatter(0.98 * (lush ? 0.88 : 1), (x, h, z, d, side) => {
       if (d < 0.75 || onPad(x, z, 0)) return;
+      const gc = cls(x, z), field = gc === 1 && bio !== 'bald' && !open; if (gc === 3) return; if (gc === 2 && open && R() < 0.75) return;
       const patch = noise2(x * 0.11 + 40, z * 0.11), r = R();
       if (straw) {                                              // waist-high dry grass, thick to the path edge
         if (d < 1.0 || R() > dens + 0.2) return;
         for (let i = 0; i < 3; i++) { const s = 0.55 + R() * 0.6, t = R(); add(zone.green ? 'meadow' : 'drygrass', x + (R() - 0.5) * 1.1, h - 0.03, z + (R() - 0.5) * 1.1, R() * 7, s, s * (d < 2 ? 0.8 : 1.1 + R() * 0.5), (R() - 0.5) * 0.25, (R() - 0.5) * 0.25, zone.green ? [0.9 + t * 0.2, 0.95 + t * 0.2, 0.85 + R() * 0.2] : [0.8 + t * 0.35, 0.8 + t * 0.32, 0.78 + R() * 0.3]); }
         return;
       }
-      if (r > dens * (0.45 + patch * 1.1) + (bio === 'bald' ? 0.35 : 0)) return;
-      let n = pick(COVER[bio]); if (!n) return;
+      if (r > dens * (0.45 + patch * 1.1) + (bio === 'bald' || field ? 0.35 : 0)) return;
+      let n = pick(field ? COVER.bald : gc === 0 && bio === 'bald' ? COVER.hardwood : COVER[bio]); if (!n) return;
       if (d < 2.6 && (bio === 'hardwood' || bio === 'laurel') && R() < 0.5) n = 'grass';
       const s = (0.5 + R() * 0.75) * (d < 1.4 ? 0.55 : 1) * (bio === 'bald' ? 1.15 : open ? 0.62 : 1);
       add(n, x, h - 0.02, z, R() * 7, n === 'drygrass' ? s * 1.3 : n === 'galax' || n === 'evfern' ? s * 1.5 : s, n === 'drygrass' ? s * 0.45 : n === 'galax' || n === 'evfern' ? s * 1.3 : s, 0, 0, n === 'drygrass' ? (bio === 'snow' ? [0.62, 0.55, 0.46] : [0.55, 0.52, 0.45]) : n === 'herb' && sec.bloom && R() < 0.45 ? sec.bloom : undefined);
@@ -530,13 +584,18 @@ export class World {
     scatter(5, (x, h, z, d, side) => {
       if (d < 1.6 || onPad(x, z, 1) || straw) return;
       const r = R();
-      if (r < 0.05 + rk * 0.14) {
+      if (r < 0.05 + rk * 0.14 + (open && cls(x, z) === 2 ? 0.3 : 0)) {
         const s = 0.25 + R() * R() * (d > 4 ? 1.9 : 0.6);
         add(rock.sharp ? 'slab' : open ? 'rock' : 'mossrock', x, h + s * 0.12, z, R() * 7, s, s * (0.6 + R() * 0.7), 0, (R() - 0.5) * 0.3, rock.tint);
       } else if (r < 0.085 + rk * 0.14 && d > 3.6 && !open) {
         { const st = hash2(Math.round(x * 7), Math.round(z * 7)) < 0.28, ls = 0.6 + R() * 0.7; add(st ? 'stump' : 'log', x, h + (st ? 0.3 * ls : 0.16 * ls), z, R() * 7, ls, undefined, 0, (R() - 0.5) * 0.15); }
       }
     });
+    // boulder fields: where the lidar shows the ground broken into blocks (Tinker Cliffs, Dragon's Tooth, the Wildcats...), and the whole mile of Mahoosuc Notch
+    { const rl = real ? LAND.rockAt(mid * D.MI) : 0, notch = mid > 1921.6 && mid < 1922.85, blocks = notch ? 1 : clamp((rl - 88) / 130, 0, 0.75);
+      if (blocks > 0.04 && !straw) scatter(notch ? 2.7 : 3.6, (x, h, z, d) => {
+        if (d < 1.5 || d > 46 || R() > blocks * (notch && d < 9 ? 0.85 : 0.5) || onPad(x, z, 1)) return; const s = Math.min(d < 3 ? (d - 0.9) * 0.62 : 9, (notch ? 0.6 : 0.35) + R() * R() * (notch ? 2.7 : 1.7));
+        add(rock.sharp || R() < 0.35 ? 'rock' : 'mossrock', x, h + s * 0.1, z, R() * 7, s, s * (0.65 + R() * 0.55), (R() - 0.5) * 0.5, (R() - 0.5) * 0.5, rock.tint); }); }
     if (zone?.hunt) {
       scatter(1.75, (x, h, z, d) => {                               // granite heaped along the ridge
         if (d < 1.5 || onPad(x, z, 1) || noise2(x * 0.09 + 3, z * 0.09) < (d < 12 ? 0.36 : 0.45)) return;
@@ -570,7 +629,7 @@ export class World {
         const [x, h, z] = at(t, (R() - 0.5) * 0.2);
         add('step', x, h + 0.04, z, heading + (R() - 0.5) * 0.25, 0.75 + R() * 0.2, 0.9);
       }
-      const stones = 1 + rk * 7;
+      const stones = treadAt(p.s / D.MI) ? 0 : 1 + rk * 7;
       for (let i = 0; i < stones; i++) {
         if (straw || R() > 0.7) continue;
         const [x, h, z] = at(R() * 4, (R() - 0.5) * (R() < 0.6 ? 1.3 : 2.6));
@@ -583,12 +642,13 @@ export class World {
       }
       // New Jersey boardwalk and Maine bog bridges over the wet flats
       const bm = p.s / D.MI;
-      if (((bm > 1933.75 && bm < 1933.98) || (bm > 1934.33 && bm < 1934.55) || (mile > 1353 && mile < 1356) || (mile > 1990 && noise2(p.s / 260, 9) > 0.62)) && Math.abs(grade) < 0.05) for (let t = 0; t < 4; t += 0.36) {
+      const made = treadAt(bm);                                     // surveyed boardwalk; elsewhere in Maine, bog bridges over the wet flats
+      if ((!made && mile > 1990 && noise2(p.s / 260, 9) > 0.62 && Math.abs(grade) < 0.05))  for (let t = 0; t < 4; t += 0.36) {
         const [x, h, z] = at(t, 0);
         add('bogboard', x, h + 0.07, z, heading + (R() - 0.5) * 0.06, 0.8, 1, 0, 0, [0.95, 0.9, 0.82]);
       }
       // rhododendron tunnel: arching stems on both sides
-      if (bio === 'rhodo' && !this.hidden(p.s, 0)) for (const side of [-1, 1]) {
+      if (bio === 'rhodo' && !this.hidden(p.s, 0) && (!real || noise2(p.s / 85, 4) > 0.52)) for (const side of [-1, 1]) {
         if (R() > 0.88) continue;
         const [x, h, z] = at(R() * 4, side * (2.1 + R() * 1.2));
         if (onPad(x, z, 1)) continue;                              // not in a creek or on a shelter's ground
@@ -600,7 +660,7 @@ export class World {
         add('rock', x, h + 0.2, z, 0, 0.55, 0.6, 0, 0, rock.tint);
         add('blaze', x + Math.sin(heading) * 0.56, h + 0.45, z + Math.cos(heading) * 0.56, heading, 1, 1, 0, 0, [1, 1, 1]);
       } else if (u % 16 === 0) {
-        const side = hash2(u, 9) < 0.5 ? -1 : 1, [x, h, z] = at(2, side * 1.55);
+        const side = hash2(u, 9) < 0.5 ? -1 : 1, [x, h, z] = at(2, side * 1.55), gc = cls(x, z), open = gc < 0 ? open0 : gc !== 0;
         if (onPad(x, z, 0.2)) continue;
         add(open ? 'post' : 'trunk', x, h - 0.05, z, 0, 1);
         add('blaze', x + Math.sin(heading) * (open ? 0.085 : 0.17), h + 1.4, z + Math.cos(heading) * (open ? 0.085 : 0.17), heading, 1, 1, 0, 0, [1, 1, 1]);
@@ -696,6 +756,7 @@ export class World {
   buildImpostors(cx, cz) {
     const S = 11.5 / Math.sqrt(this.q.imp), half = this.q.impR, G = this.imp.geometry, A = G.attributes.iA.array, B = G.attributes.iB.array, C = G.attributes.iC.array, cap = this.imp.userData.cap, info = {};
     const cells = (names) => names.flatMap((n) => this.kindOf[n]), BL = { south: cells(['oak', 'maple', 'beech', 'oak']), north: cells(['birch', 'maple', 'beech', 'maple']) }, CO = { high: cells(['spruce', 'fir', 'tallspruce', 'fir']), low: cells(['hemlock', 'whitepine', 'tallspruce']) }, DV = this.playerMile > 469.7 && this.playerMile < 471.4;
+    const mixes = new Map(), near2 = (s) => { const k = Math.round(s / 400); let v = mixes.get(k); if (!v) { const w = (LAND.mixAt(k * 400) || LAND.mixAt(this.playerMile * D.MI) || [0.2, 0.2, 0.1, 0.1, 0.2, 0.1, 0.1]).slice(0, 18); while (w.length < 18) w.push(0); mixes.set(k, v = { w, t: w.reduce((a, b) => a + b, 1e-6) }); } return v; };
     let n = 0; const list = [];
     const i0 = Math.floor((cx - half) / S), i1 = Math.floor((cx + half) / S), j0 = Math.floor((cz - half) / S), j1 = Math.floor((cz + half) / S);
     for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
@@ -706,9 +767,14 @@ export class World {
     list.sort((a, b) => a[0] - b[0]);
     for (const [d2, x, z, i, j] of list) {
       if (n >= cap) break;
-      const h = groundH(x, z, info);
+      const h = groundH(x, z, info), la = D.latOf(z), tall = LAND.canopy(la, D.lonOf(x));
       const e = D.trueY(h);
       if (info.d < 6 || e < 2 || onPad(x, z, 4)) continue;
+      if (tall >= 0) {                                             // the real forest: none where there is none, as tall as it is, of the kinds that grow here
+        if (tall < 4 || (info.d < 45 && this.openedByVista(x, z, info.d))) continue; const w = near2(info.s >= 0 ? info.s : this.playerMile * D.MI); let t = hash2(i, j + 3) * w.t, q = 0; for (; q < 18; q++) if ((t -= w.w[q]) <= 0) break;
+        const [nm, tn] = KIND[q], k0 = this.kindOf[q === 15 && tall > 16 ? 'tallspruce' : nm], k = k0[hash2(i + 9, j + 4) * k0.length | 0], D2 = this.bake.dims[k.cell], tw = tn || SPTINT[k.name] || [1, 1, 1], H = tall * (0.78 + hash2(i + 5, j) * 0.32), wide = Math.pow(H / D2[1], 0.8) * (q >= 12 && q < 18 ? 1.25 : 1.6), m = 0.82 + hash2(i + 2, j + 2) * 0.34, wm = 0.92 + 0.2 * noise2(x * 0.02 + 5, z * 0.02);
+        A[n * 4] = x; A[n * 4 + 1] = h - 0.5; A[n * 4 + 2] = z; A[n * 4 + 3] = hash2(i, j + 11) * 6.283; B[n * 4] = D2[0] * wide; B[n * 4 + 1] = H + 0.5; B[n * 4 + 2] = k.cell; B[n * 4 + 3] = 1; C[n * 3] = m * tw[0] * wm; C[n * 3 + 1] = m * tw[1]; C[n * 3 + 2] = m * tw[2]; n++; continue;
+      }
       const mi = info.s >= 0 ? info.s / D.MI : this.playerMile;
       let b = biomeAt(mi, e, D.latOf(z));
       if (b === 'alpine' && e < 1080 && zoneAt(mi)?.hunt) b = 'sprucefir';
@@ -771,4 +837,4 @@ export class World {
   }
 }
 function onRoad(x, z) { for (const p of pads) if (p.road && Math.hypot(x - p.x, z - p.z) < p.r + 0.5) return true; return false; }
-function onPad(x, z, m) { for (const p of pads) if (p.avoid ? p.avoid(x, z, m) : Math.hypot(x - p.x, z - p.z) < p.r + m) return true; return false; }
+function onPad(x, z, m) { if (!farBed.fn && LAND.waterK(D.latOf(z), D.lonOf(x)) > 0.4) return true; for (const p of pads) if (p.avoid ? p.avoid(x, z, m) : Math.hypot(x - p.x, z - p.z) < p.r + m) return true; return false; }

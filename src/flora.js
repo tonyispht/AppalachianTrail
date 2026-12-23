@@ -157,8 +157,8 @@ export function makeFlora() {
   const S = {}; let cell = 0;
   // far: where each level of detail ends (metres, before the quality setting stretches it); imp: takes over as a baked picture after the last one
   const add = (name, variants, far, imp = false) => {
-    S[name] = { far, imp, v: variants.map((lods) => {
-      const v = { lods: lods.map((parts) => parts.filter(([b]) => b.p ? b.p.length : b.attributes.position.count).map(([b, mat]) => ({ geo: b.p ? b.geo() : b, mat }))), cell: imp ? cell++ : -1, reach: 0, h: 0 };
+    S[name] = { far, imp, v: variants.map((lods, vi) => {
+      const v = { lods: lods.map((parts) => parts.filter(([b]) => b.p ? b.p.length : b.attributes.position.count).map(([b, mat]) => ({ geo: b.p ? b.geo() : b, mat }))), cell: imp ? (vi ? cell - 1 : cell++) : -1, same: vi > 0, reach: 0, h: 0 };
       for (const { geo } of v.lods[0]) { const P = geo.attributes.position; for (let i = 0; i < P.count; i++) { v.reach = Math.max(v.reach, Math.hypot(P.getX(i), P.getZ(i))); v.h = Math.max(v.h, P.getY(i)); } }
       v.lods.forEach((parts, k) => { for (const { geo } of parts) { const n = geo.attributes.position.count, a = new Float32Array(n * 2); for (let i = 0; i < n; i++) { a[i * 2] = k ? far[k - 1] : 0; a[i * 2 + 1] = far[k]; } geo.setAttribute('aLod', new THREE.BufferAttribute(a, 2)); } });
       return v;
@@ -170,6 +170,10 @@ export function makeFlora() {
   add('maple', tree(hardwood, { ...HW, h: 18.5, rad: 0.3, crown: 0.46, spread: 3.3, limbs: 11, up0: 0.5, up1: 1.15, spray: 1.1 }, 'bark', 'maple', [21, 22]), T, true);
   add('beech', tree(hardwood, { ...HW, h: 14.5, rad: 0.24, crown: 0.3, spread: 3.6, limbs: 12, up0: 0.2, up1: 0.95, spray: 0.98, flare: 0.95 }, 'barkPale', 'beech', [31]), T, true);
   add('birch', tree(hardwood, { ...HW, h: 14, rad: 0.17, crown: 0.42, spread: 2.5, limbs: 11, up0: 0.55, up1: 1.1, spray: 0.9, lean: 1.3 }, 'barkBirch', 'birch', [41]), T, true);
+  // tulip poplar: the tallest tree of the southern coves, a bare straight column under a narrow crown; hickory (also ash, cherry, basswood): tall and slim; yellow and sweet birch, aspen
+  add('poplar', tree(hardwood, { ...HW, h: 26, rad: 0.33, crown: 0.6, spread: 3.2, limbs: 10, up0: 0.35, up1: 1.15, spray: 1.2, lean: 0.2, gnarl: 0.18, stubs: 5, flare: 0.5 }, 'bark', 'maple', [25]), T, true);
+  add('hickory', tree(hardwood, { ...HW, h: 21, rad: 0.25, crown: 0.52, spread: 2.9, limbs: 11, up0: 0.25, up1: 1.1, spray: 1.08, lean: 0.35, gnarl: 0.35, stubs: 6, flare: 0.5 }, 'bark', 'beech', [35]), T, true);
+  add('ybirch', tree(hardwood, { ...HW, h: 17, rad: 0.24, crown: 0.4, spread: 3.3, limbs: 11, up0: 0.35, up1: 1.05, spray: 0.98, gnarl: 0.6, flare: 1.0 }, 'barkPale', 'birch', [45]), T, true);
   add('sapling', tree(hardwood, { ...HW, h: 6.6, rad: 0.065, crown: 0.3, spread: 1.5, limbs: 9, up0: 0.25, up1: 0.95, spray: 0.6, lean: 0.9, gnarl: 0.45, subs: 2.2, dense: 5, flare: 0.4, stubs: 1 }, 'bark', 'beechKeep', [51]), [18, 46], true);
   const CF = { shape: 'spruce', n: 5, gap: 0.5, droop: 0.24, fat: 0.62, up0: -0.12, up1: 0.5, gaps: 0.06 };
   add('spruce', tree(conifer, { ...CF, h: 13, rad: 0.21, wide: 2.3, from: 0.2 }, 'barkFir', 'needle', [61]), T, true);
