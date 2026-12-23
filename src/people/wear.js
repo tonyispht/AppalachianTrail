@@ -123,7 +123,9 @@ export function folds(part, c, s, ang, y, M) {
 /* ---------- painting helpers ---------- */
 const lum = (c) => c[0] * 0.3 + c[1] * 0.59 + c[2] * 0.11;
 function shade(o, c, k) { o[0] = c[0] * k; o[1] = c[1] * k; o[2] = c[2] * k; }
-const blend = (o, c, t) => { o[0] += (c[0] - o[0]) * t; o[1] += (c[1] - o[1]) * t; o[2] += (c[2] - o[2]) * t; };
+const blend = (o, c, t) => { o[0] += (c[0] - o[0]) * t; o[1] += (c[1] - o[1]) * t; o[2] += (c[2] - o[2]) * t; }, mixIn = blend;
+// the same, on a see-through sheet: colour over colour, building up alpha
+const lay = (o, c, t) => { if (t <= 0) return; const a = o[3] / 255, n = t + a * (1 - t); for (let k = 0; k < 3; k++) o[k] = (c[k] * t + o[k] * a * (1 - t)) / n; o[3] = n * 255; };
 
 /* ---------- skin ---------- */
 export function skinPainter(look, M, tattoos) {
@@ -211,6 +213,34 @@ export function skinPainter(look, M, tattoos) {
   };
 }
 
+// what is drawn on top of photo skin: tattoos, make-up, moles and scars. Null when there is nothing to draw
+export function overlayPainter(look, M) {
+  const tattoos = tattooPainters(look, M, lay), L = M.L, base = rgb(look.skin || '#c69072'), scarC = mix3(base, [214, 150, 140], 0.55), moleC = mix3(base, [70, 40, 26], 0.75), scar = look.scar && look.scar !== 'none' ? look.scar : null;
+  if (!tattoos.length && !scar && !look.moles && !look.shadow && !look.liner && !look.blush && !look.paint) return null;
+  const sh = look.shadow && rgb(look.shadow), fp = look.paint && rgb(look.paint);
+  return (i, T, o) => {
+    o[0] = o[1] = o[2] = o[3] = 0;
+    const x = T.x[i], y = T.y[i], z = T.z[i], c = T.ch[i];
+    if (c === 1) {
+      for (const e of [L.eyeL, L.eyeR]) {
+        const side = Math.sign(e.x), dx = (x - e.x) * side, dy = y - e.y, r = Math.hypot(x - e.x, dy * 1.3), front = z - e.z;
+        if (front > -0.012 && r < 0.034) {
+          if (sh) lay(o, sh, 0.55 * smooth(0.001, 0.006, dy) * (1 - smooth(0.013, 0.026, r)));
+          if (look.liner) lay(o, [22, 16, 16], look.liner * 0.85 * (1 - smooth(0.0006, 0.0026, Math.abs(r - 0.0152))) * (dy > -0.001 ? 1 : 0.55));
+        }
+        if (look.blush && z > L.nose.z - 0.06) lay(o, [196, 76, 84], look.blush * 0.34 * (1 - smooth(0.008, 0.034, Math.hypot(x - side * 0.045, y - L.nose.y + 0.004))));
+        if (scar === 'brow' && side > 0 && z > e.z - 0.03) { const v = dy - 0.021; if (Math.abs(v) < 0.013) lay(o, scarC, 0.85 * (1 - smooth(0.0006, 0.0015, Math.abs(dx - 0.008 - v * 0.3)))); }
+      }
+      if (scar === 'cheek' && z > 0 && x < 0) { const u = (x + 0.046) * 0.8 + (y - L.nose.y + 0.012) * 0.6, v = (x + 0.046) * -0.6 + (y - L.nose.y + 0.012) * 0.8; if (Math.abs(v) < 0.017) lay(o, scarC, 0.8 * (1 - smooth(0.0006, 0.0018, Math.abs(u))) * (1 - smooth(0.012, 0.017, Math.abs(v)))); }
+      if (scar === 'chin' && z > L.mouth.z - 0.03) { const u = y - (L.mouth.y - 0.027) - x * 0.25; if (Math.abs(x - 0.008) < 0.013) lay(o, scarC, 0.8 * (1 - smooth(0.0006, 0.0017, Math.abs(u)))); }
+      if (fp && z > L.eyeL.z - 0.03) { const s = Math.abs(x); if (s > 0.024 && s < 0.062) for (const k of [0, 1]) lay(o, fp, 0.85 * (1 - smooth(0.0022, 0.0034, Math.abs(y - (L.nose.y + 0.002 - k * 0.0095 - (s - 0.024) * 0.12))))); }      // two stripes on each cheek
+    }
+    if (look.moles && (c === 1 ? z > L.skull.z : c <= 3)) { const q = 190, a = Math.floor(x * q), b = Math.floor(y * q), d = Math.floor(z * q); if (hash3(a, b, d) > 1 - look.moles * 0.012) lay(o, moleC, 0.8 * (1 - smooth(0.12, 0.42, Math.hypot(x * q - a - 0.5, y * q - b - 0.5, z * q - d - 0.5)))); }
+    for (const t of tattoos) t(i, T, o);
+    if (o[3] < 1) return false;
+  };
+}
+
 /* ---------- tattoos ---------- */
 export const TATTOO_SPOTS = {
   forearmL: { label: 'Left forearm', c: 2, s: [0.62, 0.92], a: 1.35, w: 1.7 }, forearmR: { label: 'Right forearm', c: 3, s: [0.62, 0.92], a: 1.35, w: 1.7 },
@@ -247,7 +277,7 @@ export function inkIcon(design) {
   for (let k = 0; k < m.R * m.R; k++) { img.data[k * 4] = 31; img.data[k * 4 + 1] = 42; img.data[k * 4 + 2] = 51; img.data[k * 4 + 3] = m.a[k]; }
   g.putImageData(img, 0, 0); return c;
 }
-export function tattooPainters(look, M) {
+export function tattooPainters(look, M, blend = mixIn) {
   const out = [], kid = look.age < 16;
   for (const t of look.tattoos || []) {
     const spot = TATTOO_SPOTS[t.at], mk = t.design && inkMask(t.design);

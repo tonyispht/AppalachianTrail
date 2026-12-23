@@ -36,7 +36,7 @@ export function makeFestival(X) {
     if (!st.fest) { const { journal, logs, ...rest } = st; st.fest = { day, visit: true, back: JSON.stringify(rest) }; if (title) st.fest.title = 1; stat().visits++; }
     st.fest.day = day; st.hour = hour; st.energy = 100; st.wet = 0;
     G.busy('Rolling into Damascus for Trail Days…'); await new Promise((r) => setTimeout(r, 60));
-    G.jumpTo(MILE.hub); L()?.tickNow(performance.now() / 1000); await new Promise((r) => setTimeout(r, 30)); L()?.finish(); G.busy(null); moving = false;
+    G.jumpTo(MILE.hub); L()?.tickNow(performance.now() / 1000); await new Promise((r) => setTimeout(r, 30)); await L()?.clothes?.(); L()?.finish(); G.busy(null); moving = false;
     seen = true; note('Went to Trail Days in Damascus.'); go('hub'); menu('You climb out of the van on Laurel Avenue. The whole street smells like barbecue and hikers.');
   }
   function goHome(msg) {

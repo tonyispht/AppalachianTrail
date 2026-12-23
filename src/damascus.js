@@ -327,7 +327,7 @@ export function buildDamascus(c) {
     splash() { const s = live.stand; let best = null, bd = 90; for (const a of agents) if (a.kind === 'march' && a.show) { const d = (a.x - s.x) ** 2 + (a.z - s.z) ** 2; if (d < bd) { bd = d; best = a; } } const tx = best ? best.x : s.x + Math.sin(s.yaw) * 6, tz = best ? best.z : s.z + Math.cos(s.yaw) * 6; squirt(s.x + Math.sin(s.yaw) * 0.4, s.y + 1.35, s.z + Math.cos(s.yaw) * 0.4, tx, s.y + 1.3, tz, 34, 0.9); if (best) best.pose = CHEER; return !!best; },
     // walk in the parade: you join the front of this year's class, mid-street
     join() { if (!parade.on || parade.head - parade.slot > UL - 150) { parade.on = false; start(uOf(150)); } const from = Math.max(6, parade.head - parade.slot), pts = []; for (let u = from; u < UL - 2; u += 3) { const p = along(route, u); pts.push({ x: p.x, z: p.z, y: gy(p.x, p.z) }); } parade.joined = true; return pts; },
-    finish() { crowd?.finish(); }, tickNow: tick, inside: (x, z) => outside(x, z) <= 0
+    clothes() { return crowd?.clothes(); }, finish() { crowd?.finish(); }, tickNow: tick, inside: (x, z) => outside(x, z) <= 0
   };
   live.place('hub'); c.ticks.push(tick); town.live = live;
   c.cleanup.push(() => { for (const o of root.children.filter((x) => x.userData.keep)) o.removeFromParent(); crowd?.dispose(); env?.audio?.fest?.(0, 0, 0); if (town.live === live) town.live = null; });

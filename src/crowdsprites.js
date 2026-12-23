@@ -3,7 +3,8 @@
 import * as THREE from 'three';
 import { atmo, SKY_GLSL, ATM } from './sky.js';
 import { Person } from './people/person.js';
-import { randomHiker, NAMED, NAMED_PACKS } from './people/looks.js';
+import { randomHiker, modernise, NAMED, NAMED_PACKS } from './people/looks.js';
+import { ready, prepare } from './people/wardrobe.js';
 
 const CW = 64, CH = 128, COLS = 32, ROWS = 16, POSES = 9, YAWS = 5, CELLS = POSES * YAWS;   // 45 cells a person, 2048 x 2048
 export const MAXP = Math.floor(COLS * ROWS / CELLS);                                          // 11 different people
@@ -13,7 +14,7 @@ export const WALK = 0, IDLE = 6, CHEER = 7, SIT = 8;
 function specOf(i) {
   if (i < 4) { const k = ['moss', 'juniper', 'tinman', 'biscuit'][i]; return { look: NAMED[k], pack: NAMED_PACKS[k] }; }
   const s = randomHiker([101, 118, 124, 137, 143, 152, 166, 171][i - 4]);
-  s.look.top.kind = ['tee', 'tank', 'hoody', 'buttonup', 'tee', 'crop', 'tee', 'hoody'][i - 4]; if (s.look.top.kind === 'crop' && s.look.sex !== 'f') s.look.top.kind = 'tee';
+  s.look.top.kind = ['tee', 'tank', 'hoodie', 'work', 'polo', 'crop', 'tee', 'camp'][i - 4]; if (s.look.top.kind === 'crop' && s.look.sex !== 'f') s.look.top.kind = 'tee'; s.look.top.two = 'none';
   s.look.gloves = false; s.look.gaiters = false;
   return i % 3 === 1 ? { look: s.look, pack: null } : s;
 }
@@ -73,9 +74,10 @@ export function makeCrowd({ renderer, scene, lights, max, near }) {
     if (pose < 6) { p.gait.phase = pose / 6; p.gait.update(0, st); }
     for (const pole of p.poles?.meshes || []) pole.visible = pose < 6;
   }
-  const add = () => {
-    if (made >= N) return false; const i = made++, s = specOf(i);
-    try { const p = new Person(s.look, { res: 256, skinRes: 512, pack: s.pack }); people[i] = { p, ready: false, pose: -1, user: null }; for (let pose = 0; pose < POSES; pose++) for (let k = 0; k < YAWS; k++) queue.push({ i, pose, k }); }
+  const specs = [...Array(N)].map((_, i) => specOf(i)); for (const s of specs) prepare(modernise(s.look));
+  const add = (now) => {
+    if (made >= N) return false; const i = made, s = specs[i]; if (!now && !ready(s.look)) return true; made++;      // their clothes are still on the way: try again in a moment
+    try { const p = new Person(s.look, { res: 256, skinRes: 512, pack: s.pack, once: true }); people[i] = { p, ready: false, pose: -1, user: null }; for (let pose = 0; pose < POSES; pose++) for (let k = 0; k < YAWS; k++) queue.push({ i, pose, k }); }
     catch (e) { console.warn('crowd person', e); people[i] = { p: null, ready: false }; }
     return true;
   };
@@ -83,8 +85,10 @@ export function makeCrowd({ renderer, scene, lights, max, near }) {
   return {
     mesh, shade, rt, people, N,
     get ready() { return made >= N && !queue.length; },
+    // wait (not for long) for everyone's clothes to download
+    clothes: () => Promise.race([Promise.all(specs.map((s) => prepare(s.look))), new Promise((r) => setTimeout(r, 9000))]),
     // build everyone at once (behind a menu), or a little at a time
-    finish() { while (add()); shoot(9999); },
+    finish() { while (add(true)); shoot(9999); },
     work(cells = 5) { if (queue.length) shoot(cells); else add(); },
     // agents: { x, y, z, yaw, id, pose, h (size), run?, show }
     draw(dt, agents, eye, t, night = 0, fire = null) {

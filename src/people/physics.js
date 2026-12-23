@@ -44,7 +44,7 @@ export class Physics {
       const kind = SWAY_KIND[o.name]; if (!kind || !o.isMesh) return;
       const pos = o.geometry.attributes.position, uv = o.geometry.attributes.uv, hw = o.geometry.attributes.hw, hs = o.geometry.attributes.hs?.array, w = new Float32Array(pos.count);
       for (let i = 0; i < pos.count; i++) w[i] = hw ? Math.pow(hw.getX(i), 1.5) : Math.pow(clamp((1 - uv.getY(i)) / 0.97, 0, 1), 1.5);   // draped hair: still on the scalp
-      this.sway.push({ hs, pos, rest: Float32Array.from(pos.array), w, spring: spring(kind), phase: Math.random() * 6.28, kind });
+      const idx = []; for (let i = 0; i < pos.count; i++) if (w[i] > 0.002) idx.push(i); if (idx.length) this.sway.push({ hs, pos, rest: Float32Array.from(pos.array), w, idx: Uint32Array.from(idx), spring: spring(kind), phase: Math.random() * 6.28, kind });
     });
     this.buildSoft(spring);
     this.init = false;
@@ -126,8 +126,8 @@ export class Physics {
     const idle = Math.sin(this.t * 1.3) * 0.004, idle2 = Math.cos(this.t * 0.9) * 0.003;
     for (const e of this.sway) {
       const s = e.spring.s, a = e.pos.array, r = e.rest, w = e.w;
-      for (let i = 0; i < w.length; i++) {
-        const k = w[i]; if (k < 0.002) continue;
+      for (const i of e.idx) {
+        const k = w[i];
         const q = e.hs ? e.hs[i] : 0;                                              // locks lying on the chest or back swing out from it, never into it
         if (q) { const z = s[2] + idle2; a[i * 3] = r[i * 3] + (s[0] + idle) * k * 0.4; a[i * 3 + 1] = r[i * 3 + 1] + s[1] * k * 0.5; a[i * 3 + 2] = r[i * 3 + 2] + (q > 0 ? Math.max(-0.002, z * 0.6 + Math.abs(s[0]) * 0.2) : Math.min(0.002, z * 0.5)) * k; continue; }
         a[i * 3] = r[i * 3] + (s[0] + idle) * k; a[i * 3 + 1] = r[i * 3 + 1] + s[1] * k + Math.abs(s[0]) * 0.15 * k * -1; a[i * 3 + 2] = r[i * 3 + 2] + (s[2] + idle2) * k;

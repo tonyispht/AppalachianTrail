@@ -11,14 +11,16 @@ GitHub Pages turned on, https://tonyispht.github.io/AppalachianTrail/
 ## Your hiker
 
 - **Make yourself:** male or female, any age from 10 to 85, height, body size, muscle, skin tone, freckles, face shape and eye colour. Children get a child's build and older hikers grey and line with age.
-- **Hair:** shaved, buzz, short, shoulder length, long, ponytail, braids or a bun, with length, colour and greying; beards and mustaches with their own length.
-- **Clothes:** rain shell, fleece, sun hoody, T-shirt or tank top; hiking pants, zip-offs, shorts or leggings; boots or trail runners, five kinds of socks (crew, ankle, heel tab, low cut, no-show), gaiters, fingerless gloves, a bandana and a cap, beanie or bucket hat, each in your colours.
+- **Hair:** 44 styles, from a buzz cut to bobs, curls, afros, dreadlocks, buns and six kinds of braid, with length, volume, colour, greying, dyed tips, dark roots or streaks. 11 beards and mustaches, 12 pairs of eyebrows, eyelashes.
+- **Face:** 8 face types and 36 shape sliders, photographed skin in any tone that ages with the hiker, freckles, moles, a scar, make-up, face paint.
+- **Clothes:** 22 tops, 18 pairs of pants, shorts and a kilt, 9 kinds of footwear, 18 hats. Dye them, print a pattern, add a second colour, roll or cut the sleeves, zip off the legs, tuck in the shirt. Five kinds of socks, gaiters, fingerless gloves and bandanas.
+- **Extras:** glasses and sunglasses, earrings, piercings, necklaces, bracelets, a bandana over the face.
 - **Tattoos:** ten designs on the forearms, upper arms, calves, backs of the hands or the neck, in five inks. Short sleeves and shorts show more of them.
 - **Your pack follows your gear list:** a light load rides in a small frameless pack, a heavy one in a big framed hauler. A foam pad rides outside, water bottles sit in the side pockets, and a bear canister, rope or ukulele shows if you carry one.
 - **Walk and run:** joint-angle walking and running cycles, with trekking poles planted in rhythm. Running is about two and a half times faster on the flat, slows on steep ground, and costs energy, water and feet.
 - **Other hikers** are built the same way: the four friends you keep meeting each have their own look, and strangers pass you going the other way, or overtake you.
 
-Bodies come from the [MakeHuman](http://www.makehumancommunity.org/) base mesh, skeleton, skin weights and body-shape targets (all CC0). Clothes, hair and hats are cut from the body's own surface, and their textures are painted onto it when the hiker is made, so they fit every body.
+Bodies come from the [MakeHuman](http://www.makehumancommunity.org/) base mesh, skeleton, skin weights and body-shape targets (all CC0). Hair, clothes, hats, shoes, glasses and skins were made by members of the MakeHuman community and shared under CC0 or CC-BY; who made what is in [CREDITS-PEOPLE.md](CREDITS-PEOPLE.md) and in the character creator. They are tied to the body point by point, so they fit every body, age and face.
 
 ## The thru-hike
 
@@ -115,6 +117,14 @@ To rebuild the people data (needs numpy and a copy of the MakeHuman repository's
 ```
 python3 -I tools/build_people.py path/to/makehuman/data .
 python3 tools/build_faces.py path/to/makehuman/data .   # face and body sliders
+```
+
+To rebuild the wardrobe (needs numpy, scipy, opencv-python, trimesh and embreex, the unpacked [asset packs](https://static.makehumancommunity.org/assets/assetpacks.html), and a folder where `npm install meshoptimizer` was run):
+```
+python3 -I tools/wardrobe/build.py path/to/makehuman/data path/to/packs . path/to/folder   # or add item ids to rebuild only those
+python3 -I tools/wardrobe/skins.py path/to/makehuman/data path/to/packs .
+python3 -I tools/wardrobe/credits.py path/to/packs .
+tools/wardrobe/lab/thumbs.sh      # the creator's pictures
 ```
 
 To rebuild the trail data from its sources (needs numpy, scipy, opencv-python,

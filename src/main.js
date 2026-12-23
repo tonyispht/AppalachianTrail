@@ -43,9 +43,10 @@ import { town, inDamascus } from './damascus.js';
 import { drawTrailMap } from './trailmap.js';
 import { clamp, lerp, smooth, noise2, PREVIEW, file, KEYX } from './util.js';
 import { loadPeople, loadFaces } from './people/body.js';
+import { prepare as prepareClothes, ready as clothesReady } from './people/wardrobe.js';
 import { Person } from './people/person.js';
 import { packFromGear } from './people/pack.js';
-import { defaultLook } from './people/looks.js';
+import { modernise, defaultLook } from './people/looks.js';
 import { makePassers } from './people/crowd.js';
 import { passerLine } from './passerby.js';
 import { makeTutorial } from './tutorial.js';
@@ -260,11 +261,14 @@ const playerSpec = () => { const pk = packFromGear(S, Gear), c = S.look?.pack ||
   return { ...pk, color: c.color || undefined, accent: c.accent || undefined }; };
 function ensurePlayer(force) {
   if (!S.look) S.look = defaultLook();
-  const spec = playerSpec(), lamp = !Gear.lacks(S, 'lamp'), key = JSON.stringify([S.look, spec, cfg.quality === 'low', lamp, S.tag || 0]);
+  const spec = playerSpec(), lamp = !Gear.lacks(S, 'lamp'), key = JSON.stringify([S.look, spec, cfg.quality === 'low' ? 0 : cfg.quality === 'med' ? 1 : 2, lamp, S.tag || 0]);
   if (!force && player && key === playerKey) return;
+  if (player && !clothesReady(modernise(S.look))) { prepareClothes(S.look).then(() => ensurePlayer(force)); return; }      // stay as you are until the new clothes have arrived
   playerKey = key;
   const old = player, low = cfg.quality === 'low';
-  player = new Person(S.look, { pack: spec, lamp, res: low ? 256 : 512, skinRes: low ? 512 : 1024 });
+  const fine = cfg.quality === 'high' || cfg.quality === 'ultra';
+  player = new Person(S.look, { pack: spec, lamp, res: low ? 256 : 512, skinRes: low ? 512 : 1024, div: low ? 2 : 1, skinDiv: low ? 4 : fine ? 1 : 2 });
+  player.onbuild = () => { if (S.tag && player.pack) hangTag(player.pack, S.tag); };
   // a rebuilt model takes over the old one's place at once (it used to be hidden for a frame: a flash)
   if (old) { player.group.visible = old.group.visible; player.group.position.copy(old.group.position); player.group.rotation.copy(old.group.rotation); } else player.group.visible = false;
   scene.add(player.group);
@@ -1926,6 +1930,7 @@ async function boot() {
   await loadPeople(B.people);
   // face and body sliders: a small separate file, and the hike still starts without it
   try { const r = await fetch(file('data/faces.bin')); if (r.ok) await loadFaces(await r.arrayBuffer()); } catch (e) { console.warn('face sliders unavailable', e); }
+  await lp(32, 'Lacing up your boots…'); S.look = modernise(S.look || defaultLook()); await Promise.race([prepareClothes(S.look), new Promise((r) => setTimeout(r, 12000))]);
   await lp(40, 'Painting bark, rock and moss…');
   const photo = await loadPhoto();
   let amb = null;                                                       // real bark, rock, leaves and snow (ambientCG); Low keeps the painted set

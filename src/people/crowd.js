@@ -1,13 +1,14 @@
 // Other hikers: the friends you keep meeting, and strangers who pass you on the trail.
 import { Person } from './person.js';
-import { NAMED, NAMED_PACKS, randomHiker } from './looks.js';
+import { NAMED, NAMED_PACKS, randomHiker, modernise } from './looks.js';
+import { prepare } from './wardrobe.js';
 
 const cache = new Map();
-const NPC = { res: 256, skinRes: 512 };
+const NPC = { res: 256, skinRes: 512 }, specOf = (id) => { const s = typeof id === 'string' ? { look: NAMED[id], pack: NAMED_PACKS[id] } : randomHiker(id); modernise(s.look); return s; };
 // a hiker by name ('moss') or by number (a stranger); built once and reused
 export function hiker(id) {
   if (cache.has(id)) { const p = cache.get(id); p.group.removeFromParent(); return p; }
-  const spec = typeof id === 'string' ? { look: NAMED[id], pack: NAMED_PACKS[id] } : randomHiker(id);
+  const spec = specOf(id);
   const p = new Person(spec.look, { ...NPC, pack: spec.pack });
   p.id = id; cache.set(id, p);
   return p;
@@ -18,7 +19,7 @@ export const spare = () => { for (const [id, p] of cache) if (typeof id === 'num
 // build a few people while the game is idle, so meeting them never stutters
 export function warm(ids) {
   const todo = ids.filter((id) => !cache.has(id));
-  const next = () => { const id = todo.shift(); if (id === undefined) return; try { hiker(id); } catch (e) { console.warn(e); } setTimeout(next, 700); };
+  const next = () => { const id = todo.shift(); if (id === undefined) return; prepare(specOf(id).look).then(() => { try { if (!cache.has(id)) hiker(id); } catch (e) { console.warn(e); } setTimeout(next, 700); }); };       // their clothes first, then the person
   setTimeout(next, 1500);
 }
 
@@ -68,7 +69,7 @@ export function makePassers({ D, scene, groundH }) {
       }
     },
     reset() { for (const w of live) w.p.group.removeFromParent(); live.length = 0; nextAt = null; },
-    get count() { return live.length; },
+    live, get count() { return live.length; },
     debug() { return live.map((w) => ({ s: w.s, dir: w.dir, pos: w.p.group.position.toArray().map((v) => +v.toFixed(2)), inScene: !!w.p.group.parent, vis: w.p.group.visible })); },
     gap(s) { return live.reduce((m, w) => Math.min(m, Math.abs(w.s - s)), 1e9); }
   };

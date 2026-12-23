@@ -58,10 +58,10 @@ export const SHENANDOAH = [865, 973];   // Waynesboro to Front Royal: the classi
 export const NO_RUSH_TOWNS = [31, 275, 344, 396, 471, 1027];
 export const NO_RUSH_LOOK = {
   cm: 180, sex: 'm', age: 64, size: 0.6, muscle: 0.5, skin: '#e9b796', freckles: 0.15, eyes: '#4a7aa8', face: 3,
-  hair: { style: 'medium', len: 0.55, color: '#e0c896', grey: 0.85 }, beard: { style: 'full', len: 0.6 },
-  top: { kind: 'buttonup', color: '#6a2f2a', accent: '#d8d2c0', pattern: 'plaid' },
-  bottom: { kind: 'pants', color: '#6b4a30' }, shoes: { kind: 'boots', color: '#4a3a2c', accent: '#3a2c22' }, socks: '#8a8478',
-  hat: { kind: 'bucket', color: '#8a8060' }, glasses: { style: 'specs', frame: '#15161a', lens: '#c8c8c0' }, gloves: false, gaiters: false, bandana: null, tattoos: [], pack: {}
+  hair: { style: 'straight', len: 0.4, color: '#e0c896', grey: 0.85 }, beard: { style: 'scruffy', len: 0.5 },
+  top: { kind: 'work', color: '#6a2f2a', accent: '#d8d2c0', pattern: 'plaid' },
+  bottom: { kind: 'jeans', color: '#4a5a70' }, shoes: { kind: 'boots', color: '#4a3a2c', accent: '#3a2c22' }, socks: '#8a8478',
+  hat: { kind: 'cloche', color: '#a89a70' }, glasses: { style: 'wire', frame: null, lens: '#c8c8c0' }, gloves: false, gaiters: false, bandana: null, tattoos: [], pack: {}
 };
 export const NO_RUSH_TALK = [
   'Mornin’. Coffee’s on. You ever watch the lights over the ridge at night? Those are not airplanes, friend.',

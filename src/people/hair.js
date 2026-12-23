@@ -6,7 +6,7 @@ import { hairColor } from './wear.js';
 import { atmo } from '../sky.js';
 
 const strandCache = new Map();
-function strandMat(look, braid) {
+export function strandMat(look, braid) {
   const col = hairColor(look), key = col.map(Math.round).join() + braid;
   if (strandCache.has(key)) return strandCache.get(key);
   const W = 256, H = 512, c = document.createElement('canvas'); c.width = W; c.height = H;
@@ -28,7 +28,7 @@ function strandMat(look, braid) {
 }
 
 // things the hair must lie on top of: the body (measured round the skull above the jaw, round the neck below) and the pack
-function collider(P, D, piv, box, skullZ, jawY) {
+export function collider(P, D, piv, box, skullZ, jawY) {
   const F = D.feat, Y0 = piv.hips.y, BIN = 64, rows = 100, prof = new Float32Array(rows * BIN);
   const cz = (y) => y > jawY ? skullZ : y < jawY - 0.04 ? piv.neck.z : piv.neck.z + (skullZ - piv.neck.z) * (y - jawY + 0.04) / 0.04;
   for (let i = 0; i < D.NB; i++) {

@@ -1,7 +1,8 @@
 // Real people on the trail: draws the nearest followed hikers and players with their names, and answers taps on them.
 import * as THREE from 'three';
 import { Person } from './people/person.js';
-import { randomHiker } from './people/looks.js';
+import { randomHiker, modernise } from './people/looks.js';
+import { ready, prepare } from './people/wardrobe.js';
 import { Kit, tentAt, mats } from './build.js';
 import { Critter, POSES } from './menagerie.js';
 
@@ -32,7 +33,7 @@ export function makeOthers({ scene, D, groundH, drawnH = groundH, camera }) {
       }
       for (const q of near) {
         let o = live.get(q.id);
-        if (!o) { if (build > 0 || !q.look) continue; build = 0.5; o = { id: q.id, s: q.s, src: q, p: new Person(q.look, { res: 256, skinRes: 512, pack: q.pack || randomHiker(100 + hash(q.name) % 9000).pack }), yaw: null, ph: hash(q.id) % 7 }; o.key = JSON.stringify(q.look); scene.add(o.p.group); live.set(q.id, o); label(o); }
+        if (!o) { if (build > 0 || !q.look) continue; if (!ready(modernise(q.look))) { prepare(q.look); continue; } build = 0.5; o = { id: q.id, s: q.s, src: q, p: new Person(q.look, { res: 256, skinRes: 512, pack: q.pack || randomHiker(100 + hash(q.name) % 9000).pack }), yaw: null, ph: hash(q.id) % 7 }; o.key = JSON.stringify(q.look); scene.add(o.p.group); live.set(q.id, o); label(o); }
         o.src = q; if (o.text !== q.name + '|' + q.sub) label(o);
         const gap = q.s - o.s; if (Math.abs(gap) > 60) o.s = q.s; const v = q.v > 0.05 ? q.v : 0, step = v * q.d * dt; o.s += step + (gap - step) * Math.min(1, dt * 0.5); const moving = Math.max(v, Math.min(2.2, Math.abs(gap) * 0.5) > 0.25 ? Math.min(2.2, Math.abs(gap) * 0.5) : 0);
         const at = spot(o, q.camp ? 3.4 : 0.95), G = o.p.group, dx = you.x - at.x, dz = you.z - at.z, dist = you.ghost ? 99 : Math.hypot(dx, dz), face = !moving && dist < 9 ? Math.atan2(dx, dz) : at.yaw + (q.camp ? 0.8 : 0); G.position.set(at.x, at.y, at.z); o.yaw = o.yaw === null ? face : o.yaw + Math.atan2(Math.sin(face - o.yaw), Math.cos(face - o.yaw)) * Math.min(1, dt * 4); G.rotation.y = o.yaw;
