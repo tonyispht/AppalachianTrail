@@ -89,10 +89,10 @@ export function atmo(mat, key, extra) {
     if (seeThru) sh.fragmentShader = 'uniform vec3 uSeeP; uniform float uSee;\n' + sh.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
       { vec3 ab = uSeeP - cameraPosition; float L = length(ab); vec3 dn = ab/max(L,0.001);
         float t = dot(vW - cameraPosition, dn);
-        float a = 0.85*(1.0 - smoothstep(0.35, 1.7, length(vW - cameraPosition)));
+        float a = 1.0 - smoothstep(0.45, 0.8, length(vW - cameraPosition));
         if (uSee > 0.5 && L > 1.5 && t > 0.3 && t < L - 0.5) {
           float dist = length(vW - (cameraPosition + dn*t));
-          a = max(a, 0.8*(1.0 - smoothstep(0.35, 1.25, dist)));
+          a = max(a, 0.85*(1.0 - smoothstep(0.4, 0.85, dist)));
         }
         if (uSee < -0.5) a = 0.0;
         if (a > 0.01 && fract(52.9829189*fract(dot(gl_FragCoord.xy, vec2(0.06711056,0.00583715)))) < a) discard; }`);

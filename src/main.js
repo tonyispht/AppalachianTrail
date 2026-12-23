@@ -101,12 +101,15 @@ function guessQuality() {
     const coarse = matchMedia('(pointer: coarse)').matches, cores = navigator.hardwareConcurrency || 4, mem = navigator.deviceMemory || 4;
     if (/swiftshader|llvmpipe|software|mali-(t\d+|g[2-5]\d\b|[2-4]\d\d\b)|adreno \(tm\) [1-5]\d\d|powervr|videocore/i.test(gpu)) return 'low';
     if (cores <= 4 && mem <= 2) return 'low';
+    if (coarse && /adreno \(tm\) (7[3-9]\d|8\d\d)|immortalis|mali-g(71[05]|72\d|9\d\d)|xclipse|apple (a1[5-9]|m\d)/i.test(gpu) && mem >= 6) return 'high';      // phones from about 2023 on
     if (coarse) return cores >= 8 && mem >= 4 ? 'med' : cores <= 4 ? 'low' : 'med';
     if (/intel.*(hd|uhd|iris)|radeon.*(vega|graphics)/i.test(gpu) && !/arc|iris xe max/i.test(gpu)) return 'med';
     return cores <= 4 ? 'med' : 'high';
   } catch { return cfg.quality; }
 }
-if (!hadQuality && !TEST && !TRAILER) cfg.quality = guessQuality();
+if (!TEST && !TRAILER && (!hadQuality || (cfg.autoQ && cfg.gfx !== 2))) cfg.quality = guessQuality();      // gfx 2: the plants were rebuilt (December 2026) and cost far less, so every device is judged afresh
+else if (cfg.autoQ && ['low', 'med', 'high'].includes(cfg.nextQ)) cfg.quality = cfg.nextQ;
+cfg.nextQ = ''; cfg.gfx = 2;
 { const qp = (location.href.match(/[?&#]q=(low|med|high|ultra)\b/) || [])[1]; if (qp) { cfg.quality = qp; cfg.autoQ = false; } }   // ?q=ultra forces a level (never saved over a menu choice until you change it)
 if (!QUALITY[cfg.quality]) cfg.quality = 'high';
 const QORDER = ['ultra', 'high', 'med', 'low'], QNAME = { ultra: 'Ultra', high: 'High', med: 'Medium', low: 'Low' }, perf = { n: 0, sum: 0, grace: 3, since: 99, slow: 0, fast: 0, warned: false };
@@ -116,18 +119,24 @@ const tipSeen = () => { try { return !!localStorage.getItem('at-ultra-tip'); } c
 let resK = 1;                 // adaptive resolution (automatic graphics only): a few pixels fewer keeps it smooth long before anything looks different
 function watchRes(fps) {
   if (!cfg.autoQ) { if (resK !== 1) { resK = 1; resize(); } return false; }
-  if (fps < 45 && resK > 0.71) { resK = Math.max(0.7, resK - (fps < 34 ? 0.15 : 0.08)); perf.up = 0; perf.tried = (perf.tried || 0) + 1; perf.grace = 0.6; resize(); return true; }
+  if (fps < 45 && resK > 0.76) { resK = Math.max(0.75, resK - (fps < 34 ? 0.15 : 0.08)); perf.up = 0; perf.tried = (perf.tried || 0) + 1; perf.grace = 0.6; resize(); return true; }
   if (fps > 57 && resK < 1 && (perf.tried || 0) < 6) { if (++perf.up >= 3) { perf.up = 0; resK = Math.min(1, resK + 0.08); perf.grace = 0.6; resize(); } } else perf.up = 0;
   return false;
+}
+// Graphics may go up again, but only at the next start, so the woods never change around you. A level that proved too much is not tried again for a week
+function climb(fps) {
+  if (!cfg.autoQ) return; perf.good = fps >= 55 && resK > 0.98 ? (perf.good || 0) + 1 : 0; if (perf.good !== 14) return;
+  const up = QORDER[QORDER.indexOf(cfg.quality) - 1]; if (!up || up === 'ultra' || (cfg.tooMuch?.q === up && Date.now() - cfg.tooMuch.t < 6048e5)) return; cfg.nextQ = up; save();
 }
 function watchPerf(dt) {
   perf.since += dt;
   const ultraFixed = cfg.quality === 'ultra' && !cfg.autoQ, auto = cfg.autoQ, tip = cfg.autoQ && cfg.quality === 'high' && !tipSeen();
-  if (TEST || TRAILER || !started || mode !== 'hike' || document.hidden || !(auto || ultraFixed)) { perf.n = perf.sum = 0; return; }
-  if (perf.grace > 0) { perf.grace -= dt; perf.n = perf.sum = 0; return; }
-  perf.n++; perf.sum += dt;
+  if (TEST || TRAILER || !started || mode !== 'hike' || document.hidden || !(auto || ultraFixed)) { perf.n = perf.sum = 0; perf.f = []; return; }
+  if (perf.grace > 0) { perf.grace -= dt; perf.n = perf.sum = 0; perf.f = []; return; }
+  perf.n++; perf.sum += dt; (perf.f ||= []).push(dt);
   if (perf.sum < 3 && perf.n < 150) return;                 // a window is 3 real seconds (or 150 frames on a fast screen)
-  const fps = perf.n / perf.sum; perf.n = perf.sum = 0;
+  const L = perf.f.sort((a, b) => a - b), fps = 1 / L[Math.floor(L.length * 0.6)]; perf.f = []; perf.n = perf.sum = 0;      // the usual frame: a hitch while something loads says nothing about the device
+  climb(fps);
   if (watchRes(fps)) return;
   if (tip) {
     perf.fast = fps >= 57 ? perf.fast + 1 : 0;
@@ -140,6 +149,7 @@ function watchPerf(dt) {
   if (fps >= 27) { perf.slow = 0; return; }
   if (cfg.quality === 'low' || ++perf.slow < 2 || perf.since < 12) return;
   perf.slow = 0; perf.since = 0; perf.grace = 3; resK = 0.85; perf.tried = 0;
+  cfg.tooMuch = { q: cfg.quality, t: Date.now() }; cfg.nextQ = '';
   cfg.quality = QORDER[Math.min(3, QORDER.indexOf(cfg.quality) + 1)];
   applyQuality(); save(); track('lowfps', { to: cfg.quality });
   toast('Graphics lowered for smoother play', `now ${QNAME[cfg.quality]} · change under Menu › Graphics`, 5);

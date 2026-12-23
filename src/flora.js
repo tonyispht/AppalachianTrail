@@ -9,12 +9,12 @@ const V = (x, y, z) => new THREE.Vector3(x, y, z), UP = V(0, 1, 0);
 const sm = (a, b, x) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 
 class Builder {
-  constructor() { this.p = []; this.n = []; this.u = []; this.c = []; this.i = []; }
+  constructor() { this.p = []; this.n = []; this.u = []; this.c = []; this.i = []; this.s = []; }      // s: the sprays, see thinned()
   vert(x, y, z, nx, ny, nz, u, v, c) { this.p.push(x, y, z); this.n.push(nx, ny, nz); this.u.push(u, v); this.c.push(c, c, c); return this.p.length / 3 - 1; }
   geo() {
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.Float32BufferAttribute(this.p, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(this.n, 3));
-    g.setAttribute('uv', new THREE.Float32BufferAttribute(this.u, 2)); g.setAttribute('color', new THREE.Float32BufferAttribute(this.c, 3)); g.setIndex(this.i);
+    g.setAttribute('uv', new THREE.Float32BufferAttribute(this.u, 2)); g.setAttribute('color', new THREE.Float32BufferAttribute(this.c, 3)); g.setIndex(this.i); if (this.g) g.setAttribute('aGrow', new THREE.BufferAttribute(this.g, 4));
     return g;
   }
 }
@@ -36,7 +36,7 @@ function tube(b, pts, rad, radial, segs, { vs = 0.4, around, shade = 1, dark = 0
 const X = V(0, 0, 0), Y = V(0, 0, 0), Z = V(0, 0, 0), Q = V(0, 0, 0);
 function spray(b, o, dir, roll, len, wid, cell, droop, shade, nrm, rows = 2, tent = 0) {
   Y.copy(dir).normalize(); X.crossVectors(Y, UP); if (X.lengthSq() < 1e-3) X.set(1, 0, 0); X.normalize().applyAxisAngle(Y, roll); Z.crossVectors(X, Y);
-  const u0 = (cell & 1) * 0.5 + 0.004, v0 = (cell & 2 ? 0 : 0.5) + 0.002, U = 0.492, W = 0.494, cols = tent ? 2 : 1, base = b.p.length / 3;
+  const u0 = (cell & 1) * 0.5 + 0.004, v0 = (cell & 2 ? 0 : 0.5) + 0.002, U = 0.492, W = 0.494, cols = tent ? 2 : 1, base = b.p.length / 3, i0 = b.i.length;
   for (let k = 0; k <= rows; k++) {
     const t = k / rows, s = typeof shade === 'function' ? shade(t) : shade;
     for (let j = 0; j <= cols; j++) {
@@ -45,12 +45,29 @@ function spray(b, o, dir, roll, len, wid, cell, droop, shade, nrm, rows = 2, ten
     }
   }
   const w = cols + 1; for (let k = 0; k < rows; k++) for (let j = 0; j < cols; j++) { const a = base + k * w + j; b.i.push(a, a + 1, a + w + 1, a, a + w + 1, a + w); }
+  b.s.push({ v: base, n: (rows + 1) * w, w, i0, i1: b.i.length, o: [o.x + Y.x * len * 0.5, o.y + Y.y * len * 0.5 - droop * len * 0.25, o.z + Y.z * len * 0.5] });
+}
+// Far away a plant needs fewer leaves, but it must not change shape on the way. So one spray in `every` is kept and slowly grows, while the others
+// shrink into their twigs one after another (aGrow, read by the leaf shader). At the far end of that only the kept ones are left, and the simpler
+// level is exactly those: the hand-over cannot be seen. Round crowns grow every spray from its middle; needles, grass and painted plants only get wider
+function thinned(b, every, k, round) {
+  const nv = b.p.length / 3, g = b.g = new Float32Array(nv * 4), L = new Builder(); for (let i = 0; i < nv; i++) g[i * 4 + 3] = 1;
+  b.s.forEach((s, q) => {
+    const keep = q % every === 0, h = 0.02 + 0.98 * ((q * 0.618034) % 1), at = L.p.length / 3;
+    for (let i = 0; i < s.n; i++) {
+      const v = (s.v + i) * 3, row = s.v + i - (i % s.w), mid = row + (s.w >> 1), c = round ? s.o : s.w === 2 ? [0, 1, 2].map((a) => (b.p[row * 3 + a] + b.p[row * 3 + 3 + a]) / 2) : [b.p[mid * 3], b.p[mid * 3 + 1], b.p[mid * 3 + 2]], o = (s.v + i) * 4;
+      const e = keep ? c : s.o; g[o] = e[0]; g[o + 1] = e[1]; g[o + 2] = e[2]; g[o + 3] = keep ? k : -h;
+      if (keep) { for (let a = 0; a < 3; a++) { L.p.push(c[a] + (b.p[v + a] - c[a]) * k); L.n.push(b.n[v + a]); L.c.push(b.c[v + a]); } L.u.push(b.u[(s.v + i) * 2], b.u[(s.v + i) * 2 + 1]); }
+    }
+    if (keep) for (let i = s.i0; i < s.i1; i++) L.i.push(b.i[i] - s.v + at);
+  });
+  return L;
 }
 const ang = (a, up) => V(Math.cos(a) * Math.cos(up), Math.sin(up), Math.sin(a) * Math.cos(up));
 
 /* ---------- broadleaf trees ---------- */
 function hardwood(o, seed) {
-  const r = rng(seed), W = [new Builder(), new Builder()], L = [new Builder(), new Builder()], H = o.h, R = o.rad, cb = o.crown, C = V(0, H * (cb + (1 - cb) * 0.5), 0), ry = H * (1 - cb) * 0.62, rx = o.spread * 1.25;
+  const r = rng(seed), W = [new Builder(), new Builder()], L = [new Builder(), new Builder()], rd0 = (L[0].round = true), H = o.h, R = o.rad, cb = o.crown, C = V(0, H * (cb + (1 - cb) * 0.5), 0), ry = H * (1 - cb) * 0.62, rx = o.spread * 1.25;
   const lean = V((r() - 0.5) * o.lean * 2, 0, (r() - 0.5) * o.lean * 2), pts = []; let wx = 0, wz = 0;
   for (let k = 0; k <= 6; k++) { const t = k / 6; if (k > 1) { wx += (r() - 0.5) * o.gnarl; wz += (r() - 0.5) * o.gnarl; } pts.push(V(lean.x * t + wx, k ? H * 0.94 * t : -0.5, lean.z * t + wz)); }
   const trunk = new THREE.CatmullRomCurve3(pts), lobes = 3 + (r() * 3 | 0), ph = r() * 7, bump = r() * 7;
@@ -88,6 +105,7 @@ function hardwood(o, seed) {
 /* ---------- conifers ---------- */
 function conifer(o, seed) {
   const r = rng(seed), W = [new Builder(), new Builder()], L = [new Builder(), new Builder()], D = new Builder(), H = o.h, R = o.rad, pts = [V(0, -0.5, 0), V((r() - 0.5) * 0.14, H * 0.33, (r() - 0.5) * 0.14), V((r() - 0.5) * 0.2, H * 0.68, (r() - 0.5) * 0.2), V(0, H, 0)], c = new THREE.CatmullRomCurve3(pts), ph = r() * 7;
+  if (o.shape === 'pine') L[0].round = L[0].pine = true;
   const rad = (t, a) => R * (1 - 0.93 * t) + R * 0.55 * Math.exp(-Math.max(0, t * H) / (R * 2.2)) * (0.5 + 0.6 * Math.pow(0.5 + 0.5 * Math.cos(a * 4 + ph), 2));
   tube(W[0], pts, rad, 10, 12, { vs: 0.36, dark: 0.45, around: Math.max(1, Math.round(R * 6)) }); tube(W[1], pts, rad, 5, 4, { vs: 0.36, dark: 0.45, around: Math.max(1, Math.round(R * 6)) });
   const span = H * (1 - o.from), tiers = Math.max(5, Math.round(span / o.gap));
@@ -98,7 +116,7 @@ function conifer(o, seed) {
       const a = i / n * 6.283 + t * 2.4 + (r() - 0.5) * 0.6, len = Math.max(0.22, o.wide * prof * (0.8 + r() * 0.4)), up = o.up0 + (o.up1 - o.up0) * k + (r() - 0.5) * 0.16, d = ang(a, up), p = c.getPoint(Math.min(1, (y + 0.4) / (H + 0.4))), nn = V(Math.cos(a) * 0.75, 0.62, Math.sin(a) * 0.75).normalize(), s = 0.72 + 0.3 * k;
       const sh = (q) => s * (0.32 + 0.74 * q);
       if (o.shape === 'pine') {                                   // a long bare limb carrying brushes of needles at its end
-        const e = p.clone().addScaledVector(d, len); tube(W[0], [p, p.clone().lerp(e, 0.5).add(V(0, -len * 0.04, 0)), e], (q) => 0.02 + R * 0.13 * (1 - q), 4, 3, { shade: 0.75, around: 1 });
+        const e = p.clone().addScaledVector(d, len); tube(W[0], [p, p.clone().lerp(e, 0.5).add(V(0, -len * 0.04, 0)), e], (q) => 0.02 + R * 0.13 * (1 - q), 4, 3, { shade: 0.75, around: 1 }); tube(W[1], [p, p.clone().lerp(e, 0.5).add(V(0, -len * 0.04, 0)), e], (q) => (0.02 + R * 0.13 * (1 - q)) * 1.15, 3, 1, { shade: 0.75, around: 1 });
         for (let j = 0; j < 4; j++) { const f = 0.45 + j * 0.17, q = p.clone().lerp(e, f), z = o.spray * (0.85 + r() * 0.35); spray(L[0], q, ang(a + (j % 2 ? 0.75 : -0.75) * (j < 3 ? 1 : 0.2), up + 0.25 + r() * 0.3), (r() - 0.5) * 1.2, z, z, r() * 4 | 0, 0.08, (v) => s * (0.55 + 0.45 * v), nn, 2, 0.12); }
         if (i % 2 === 0 || n < 5) { const z = Math.min(len * 1.1, o.spray * 2.3); spray(L[1], p.clone().lerp(e, 0.3), d, (r() - 0.5) * 0.7, z, z, r() * 4 | 0, 0.05, s * 0.9, nn, 1); }
       } else {
@@ -116,7 +134,7 @@ function conifer(o, seed) {
 
 /* ---------- shrubs: crooked stems, sprays at the ends ---------- */
 function shrub(o, seed) {
-  const r = rng(seed), W = [new Builder(), new Builder()], L = [new Builder(), new Builder()]; let n1 = 0;
+  const r = rng(seed), W = [new Builder(), new Builder()], L = [new Builder(), new Builder()], rd0 = (L[0].round = true); let n1 = 0;
   for (let i = 0; i < o.stems; i++) {
     const a = o.arch ? (r() - 0.5) * 1.1 : i / o.stems * 6.283 + r() * 0.8, reach = o.r * (0.45 + r() * 0.6), h = o.h * (0.62 + r() * 0.42), z0 = o.arch ? (r() - 0.5) * 2.2 : 0;
     const A = V((r() - 0.5) * 0.3 * o.r, -0.25, z0 * 0.5 + (r() - 0.5) * 0.3 * o.r), E = V(Math.cos(a) * reach * (o.arch ? 1.5 : 1), h, z0 + Math.sin(a) * reach), M = A.clone().lerp(E, 0.45).add(V((r() - 0.5) * 0.35 * o.r - (o.arch ? 0.45 : 0), h * 0.16, (r() - 0.5) * 0.35 * o.r)), P = [A, M, E], c = new THREE.CatmullRomCurve3(P);
@@ -153,14 +171,16 @@ function scan(name, lod, { scale = 1, cell = -1, rot = null, sy = 1, shade = 0 }
 }
 
 /* ---------- the catalogue ---------- */
-export function makeFlora() {
+export function makeFlora(covers = new Set()) {
+  // how a plant of n sprays is thinned down to about m of them
+  const thin = (lods) => { if (lods.length < 2) return lods; const out = lods.slice(); lods[0].forEach(([b, mat]) => { if (!b.s?.length || b.s.reduce((q, s) => q + s.n, 0) !== b.p.length / 3) return; const j = lods[1].findIndex(([q, m]) => m === mat && q.s?.length); if (j < 0) return; const every = b.pine ? 2 : Math.max(2, Math.min(3, Math.round(b.s.length / lods[1][j][0].s.length))); out[1] = out[1].slice(); out[1][j] = [thinned(b, every, b.round ? Math.sqrt(every) * 0.9 : Math.min(1.6, every * 0.72), !!b.round), mat]; }); return out; };
   const S = {}; let cell = 0;
   // far: where each level of detail ends (metres, before the quality setting stretches it); imp: takes over as a baked picture after the last one
   const add = (name, variants, far, imp = false) => {
-    S[name] = { far, imp, v: variants.map((lods, vi) => {
+    variants = variants.map(thin); S[name] = { far, imp, v: variants.map((lods, vi) => {
       const v = { lods: lods.map((parts) => parts.filter(([b]) => b.p ? b.p.length : b.attributes.position.count).map(([b, mat]) => ({ geo: b.p ? b.geo() : b, mat }))), cell: imp ? (vi ? cell - 1 : cell++) : -1, same: vi > 0, reach: 0, h: 0 };
       for (const { geo } of v.lods[0]) { const P = geo.attributes.position; for (let i = 0; i < P.count; i++) { v.reach = Math.max(v.reach, Math.hypot(P.getX(i), P.getZ(i))); v.h = Math.max(v.h, P.getY(i)); } }
-      v.lods.forEach((parts, k) => { for (const { geo } of parts) { const n = geo.attributes.position.count, a = new Float32Array(n * 2); for (let i = 0; i < n; i++) { a[i * 2] = k ? far[k - 1] : 0; a[i * 2 + 1] = far[k]; } geo.setAttribute('aLod', new THREE.BufferAttribute(a, 2)); } });
+      v.lods.forEach((parts, k) => { for (const { geo } of parts) { const n = geo.attributes.position.count, a = new Float32Array(n * 2); for (let i = 0; i < n; i++) { a[i * 2] = k ? far[k - 1] : 0; a[i * 2 + 1] = k < v.lods.length - 1 ? far[k] : imp ? -far[k] : far[k] + (covers.has(name) ? 2000 : 1000); } geo.setAttribute('aLod', new THREE.BufferAttribute(a, 2)); } });
       return v;
     }) };
   };
@@ -175,6 +195,9 @@ export function makeFlora() {
   add('hickory', tree(hardwood, { ...HW, h: 21, rad: 0.25, crown: 0.52, spread: 2.9, limbs: 11, up0: 0.25, up1: 1.1, spray: 1.08, lean: 0.35, gnarl: 0.35, stubs: 6, flare: 0.5 }, 'bark', 'beech', [35]), T, true);
   add('ybirch', tree(hardwood, { ...HW, h: 17, rad: 0.24, crown: 0.4, spread: 3.3, limbs: 11, up0: 0.35, up1: 1.05, spray: 0.98, gnarl: 0.6, flare: 1.0 }, 'barkPale', 'birch', [45]), T, true);
   add('sapling', tree(hardwood, { ...HW, h: 6.6, rad: 0.065, crown: 0.3, spread: 1.5, limbs: 9, up0: 0.25, up1: 0.95, spray: 0.6, lean: 0.9, gnarl: 0.45, subs: 2.2, dense: 5, flare: 0.4, stubs: 1 }, 'bark', 'beechKeep', [51]), [18, 46], true);
+  const bush = (o, leaf, seeds) => seeds.map((s) => { const [W, L] = shrub(o, s); return [[[W[0], 'bark'], [L[0], leaf]], [[W[1], 'bark'], [L[1], leaf]]]; }), B = [13, 44];
+  add('azalea', bush({ stems: 6, r: 0.9, h: 2.0, stem: 0.024, sprays: 8, spray: 0.6, t0: 0.35 }, 'azalea', [84]), B, true);
+  add('bush', bush({ stems: 7, r: 0.75, h: 1.25, stem: 0.014, sprays: 7, spray: 0.5, t0: 0.25 }, 'bush', [85, 86]), B, true);
   const CF = { shape: 'spruce', n: 5, gap: 0.5, droop: 0.24, fat: 0.62, up0: -0.12, up1: 0.5, gaps: 0.06 };
   add('spruce', tree(conifer, { ...CF, h: 13, rad: 0.21, wide: 2.3, from: 0.2 }, 'barkFir', 'needle', [61]), T, true);
   add('fir', tree(conifer, { ...CF, h: 9.5, rad: 0.14, wide: 1.75, from: 0.1, gap: 0.42 }, 'barkFir', 'needle', [62]), T, true);
@@ -184,14 +207,11 @@ export function makeFlora() {
   add('pitchpine', tree(conifer, { ...CF, shape: 'pine', h: 10.5, rad: 0.21, wide: 2.3, from: 0.36, gap: 0.75, n: 3, up0: 0.0, up1: 0.8, spray: 1.1, gaps: 0.16, dead: 2.4 }, 'barkFir', 'pine', [66]), T, true);
   add('pole', tree(hardwood, { ...HW, h: 18, rad: 0.18, crown: 0.66, spread: 2.0, limbs: 8, up0: 0.5, up1: 1.15, spray: 0.95, lean: 0.5, stubs: 9, flare: 0.5 }, 'bark', 'oak', [71]), T, true);
   { const [W] = conifer({ ...CF, h: 11, rad: 0.17, wide: 0.4, from: 0.98, dead: 4.5 }, 72); add('snag', [[[[W[0], 'barkPale'], [W[0].dead, 'barkPale']], [[W[1], 'barkPale']]]], T, true); }
-  add('krumm', tree(conifer, { ...CF, h: 2.0, rad: 0.07, wide: 1.25, from: 0.02, gap: 0.17, n: 6, dead: 0 }, 'barkFir', 'needle', [73]), [16, 60]);
+  add('krumm', tree(conifer, { ...CF, h: 2.0, rad: 0.07, wide: 1.25, from: 0.02, gap: 0.17, n: 6, dead: 0 }, 'barkFir', 'needle', [73]), [16, 60], true);
   { const [W, L] = hardwood({ ...HW, h: 17, rad: 0.17, crown: 0.6, spread: 2.2, limbs: 9, up0: 0.5, up1: 1.1, spray: 1, lean: 0, gnarl: 0, stubs: 0, flare: 0.35 }, 74); add('trunk', [[[[W[0], 'bark'], [L[0], 'oak']], [[W[1], 'bark'], [L[1], 'oak']]]], [26, 80]); }     // the blazed tree beside the tread: straight, no twigs in your face
-  const bush = (o, leaf, seeds) => seeds.map((s) => { const [W, L] = shrub(o, s); return [[[W[0], 'bark'], [L[0], leaf]], [[W[1], 'bark'], [L[1], leaf]]]; }), B = [13, 44];
-  add('rhodo', bush({ stems: 7, r: 1.6, h: 5.2, stem: 0.075, sprays: 11, spray: 0.82, t0: 0.42, arch: true }, 'rhodo', [81]), [18, 60]);
-  add('laurel', bush({ stems: 6, r: 0.95, h: 1.9, stem: 0.035, sprays: 9, spray: 0.56, t0: 0.3 }, 'laurel', [82, 83]), B);
-  add('azalea', bush({ stems: 6, r: 0.9, h: 2.0, stem: 0.024, sprays: 8, spray: 0.6, t0: 0.35 }, 'azalea', [84]), B);
-  add('bush', bush({ stems: 7, r: 0.75, h: 1.25, stem: 0.014, sprays: 7, spray: 0.5, t0: 0.25 }, 'bush', [85, 86]), B);
-  add('greenrhodo', bush({ stems: 6, r: 1.05, h: 2.0, stem: 0.045, sprays: 8, spray: 0.74, t0: 0.32 }, 'rhodo', [87, 88]), B);
+  add('rhodo', bush({ stems: 7, r: 1.6, h: 5.2, stem: 0.075, sprays: 11, spray: 0.82, t0: 0.42, arch: true }, 'rhodo', [81]), [18, 60], true);
+  add('laurel', bush({ stems: 6, r: 0.95, h: 1.9, stem: 0.035, sprays: 9, spray: 0.56, t0: 0.3 }, 'laurel', [82, 83]), B, true);
+  add('greenrhodo', bush({ stems: 6, r: 1.05, h: 2.0, stem: 0.045, sprays: 8, spray: 0.74, t0: 0.32 }, 'rhodo', [87, 88]), B, true);
 
   const sc = (name, mat, o) => SCANS[name].lods.map((_, k) => [[scan(name, k, o), mat]]);
   add('fern', ['fern0', 'fern1', 'fern2'].map((n, i) => sc(n, 'fern', { scale: [0.62, 0.58, 0.46][i], sy: 1.35, shade: 0.45 })), [6.5, 17, 90]);

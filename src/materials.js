@@ -4,18 +4,30 @@ import { atmo } from './sky.js';
 import { PHOTO2 } from './textures.js';
 
 export const uHole = { value: new THREE.Vector4() }, uHoleB = { value: new THREE.Vector4() };
-export const uGndR = { value: 40 }, uImp = { value: 70 }, uOpen = { value: 0.5 }, uNorth = { value: 0 };   // uOpen: how much sky a puddle can see; uNorth: maple and needle floor instead of oak
+export const uGndR = { value: 40 }, uEdgeR = { value: 80 }, uImp = { value: 70 }, uOpen = { value: 0.5 }, uNorth = { value: 0 };   // uOpen: how much sky a puddle can see; uNorth: maple and needle floor instead of oak
 
 const IGN = 'fract(52.9829189*fract(dot(gl_FragCoord.xy, vec2(0.06711056,0.00583715))))';
-// levels of detail melt into each other through a fine dither, so nothing ever pops
-const LOD_V = `attribute vec2 aLod; varying vec2 vLod;
-  vec2 lodFade(vec2 xz){ float d = distance(xz, cameraPosition.xz); return vec2(aLod.x > 0.0 ? clamp((d - aLod.x*uLodK + 0.7)/1.4, 0.0, 1.0) : 1.0, aLod.y > 0.0 ? clamp((d - aLod.y*uLodK + 0.7)/1.4, 0.0, 1.0) : 0.0); }`;
+// Levels of detail. aLod = where this one starts and ends. The end is negative when a picture takes over there (a long, soft hand-over); 1000 and more
+// means nothing follows: such a plant shrinks into the ground, each one at its own distance, so there is never a line where they all appear.
+const LOD_V = `attribute vec2 aLod; varying vec2 vLod; uniform float uGndR, uEdgeR; float vSize, lodD;
+  float plantH(){
+    #ifdef USE_INSTANCING
+      return fract(abs(instanceMatrix[0][0])*7.13 + abs(instanceMatrix[0][2])*11.71);
+    #else
+      return 0.9;
+    #endif
+  }
+  vec2 lodFade(vec2 xz){ float d = distance(xz, cameraPosition.xz), E = aLod.y, q = 0.0; lodD = d; vSize = 1.0;
+    if (E > 999.0) { bool low = E > 1999.0; float e = min((E - (low ? 2000.0 : 1000.0))*uLodK, low ? uGndR : uEdgeR)*(low ? 0.40 + 0.60*plantH() : 0.60 + 0.40*plantH()); vSize = 1.0 - smoothstep(e*0.68, e, d); }
+    else if (E < 0.0) { float e = -E*uLodK; q = clamp((d - e*0.84)/(e*0.16), 0.0, 1.0); }
+    else if (E > 0.0) q = clamp((d - E*uLodK + 0.7)/1.4, 0.0, 1.0);
+    return vec2(aLod.x > 0.0 ? clamp((d - aLod.x*uLodK + 0.7)/1.4, 0.0, 1.0) : 1.0, q); }`;
 const LOD_F = `{ float ig = ${IGN}; if (ig >= vLod.x + 0.001 || ig < vLod.y - 0.001) discard; }`;
 const INST = `vec3 ip = vec3(0.0);
   #ifdef USE_INSTANCING
     ip = instanceMatrix[3].xyz;
   #endif
-  vec3 ipw = (modelMatrix*vec4(ip,1.0)).xyz; vLod = lodFade(ipw.xz);`;
+  vec3 ipw = (modelMatrix*vec4(ip,1.0)).xyz; vLod = lodFade(ipw.xz); if (vSize <= 0.0) vLod.x = 0.0;`;
 // past the edge of the sun's shadow map the woods keep a painted-in shade, so the forest never turns flat and bright at 30 metres
 const FARSHADE = (occ) => `{ float fz = uForest*smoothstep(uShR-9.0, uShR-1.0, distance(vW, cameraPosition)); float fs = mix(1.0, ${occ}, fz); reflectedLight.directDiffuse *= fs; reflectedLight.directSpecular *= fs; }`;
 const BUMP = `vec3 bumpN(vec3 N0, vec2 tn, vec2 uv){ vec3 q0=dFdx(-vViewPosition), q1=dFdy(-vViewPosition); vec2 s0=dFdx(uv), s1=dFdy(uv); vec3 a=cross(q1,N0), b=cross(N0,q0);
@@ -24,8 +36,9 @@ const BUMP = `vec3 bumpN(vec3 N0, vec2 tn, vec2 uv){ vec3 q0=dFdx(-vViewPosition
 export function makeMaterials(T) {
   const G = T.g;
   const wind = (sh, amt) => {
+    sh.uniforms.uGndR = uGndR; sh.uniforms.uEdgeR = uEdgeR;
     // a prevailing wind with gust fronts that sweep across the forest: whole bands of trees lean together, then ease back
-    sh.vertexShader = LOD_V.replace('attribute', 'uniform float uTime, uWind, uLodK; uniform vec2 uWindDir; varying vec3 vRest;\nattribute') + '\n' + sh.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
+    sh.vertexShader = LOD_V.replace('attribute', 'uniform float uTime, uWind, uLodK; uniform vec2 uWindDir; varying vec3 vRest;\nattribute vec4 aGrow; attribute') + '\n' + sh.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
       // the leaf's position before the wind moves it: the seasonal leaf-fall and snow patterns hash this, so they stay put while the foliage sways
       vRest = (modelMatrix*vec4(position,1.0)).xyz;
       #ifdef USE_INSTANCING
@@ -33,6 +46,8 @@ export function makeMaterials(T) {
       #endif
       ${INST}
       if (vLod.x <= 0.0 || vLod.y >= 1.0) { transformed *= 0.0; } else {
+      if (aGrow.w != 1.0 && aLod.y > 0.0) { float F = aLod.y*uLodK, g = clamp((lodD - F*0.25)/(F*0.75 - 1.0), 0.0, 1.0); transformed = aGrow.xyz + (transformed - aGrow.xyz)*(aGrow.w > 0.0 ? mix(1.0, aGrow.w, g) : 1.0 - smoothstep(-aGrow.w*0.7, -aGrow.w*0.7 + 0.3, g)); }
+      transformed *= vSize;
       float sway = clamp(length(position.xz)*0.3+position.y*0.07, 0.0, 1.3);
       float ph = uTime*1.25 + ipw.x*0.31 + ipw.z*0.23 + position.x*0.8 + position.z*0.7;
       float gp = dot(ipw.xz, uWindDir)*0.035 - uTime*(0.8 + uWind*1.3);
@@ -62,12 +77,8 @@ export function makeMaterials(T) {
       diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.6,0.66,0.74), uSnow*0.75*smoothstep(0.5,0.66, cs_n(vRest.xz*7.0+vRest.y*3.0)*0.55 + cs_n(vRest.xz*23.0)*0.25 + cs_n(vRest.xz*1.7)*0.3)); }`;
   // glow: how much light passes through; gloss: 0 matt .. 1 waxy; flat: scans are lit by their own shape, sprays by the shape of the crown
   const leaf = (key, amt, glow, season = '', { gloss = 0.3, fade = season === 'ground', scan = false, tex = G[key], bump = 1 } = {}) => {
-    const m = atmo(new THREE.MeshStandardMaterial({ map: tex.map, alphaMap: tex.nrm || null, vertexColors: true, side: THREE.DoubleSide, alphaTest: 0.4, roughness: 0.92 - gloss * 0.5, metalness: 0, alphaToCoverage: true }), 'leaf' + amt + glow + season + gloss + (fade ? 'f' : '') + (scan ? 's' : '') + (tex.nrm ? 'n' : '') + bump, (sh) => {
+    const m = atmo(new THREE.MeshStandardMaterial({ map: tex.map, alphaMap: tex.nrm || null, vertexColors: true, side: THREE.DoubleSide, alphaTest: 0.4, roughness: 0.92 - gloss * 0.26, metalness: 0, alphaToCoverage: true }), 'leaf' + amt + glow + season + gloss + (fade ? 'f' : '') + (scan ? 's' : '') + (tex.nrm ? 'n' : '') + bump, (sh) => {
       wind(sh, amt);
-      if (fade) {             // ground cover thins out smoothly with distance, rather than a whole block of it blinking off
-        sh.uniforms.uGndR = uGndR;
-        sh.vertexShader = 'uniform float uGndR;\n' + sh.vertexShader.replace('#include <project_vertex>', 'transformed *= 1.0 - smoothstep(uGndR - 12.0, uGndR, distance(vRest.xz, cameraPosition.xz));\n#include <project_vertex>');
-      }
       sh.fragmentShader = 'varying vec3 vRest; varying vec2 vLod;\n' + sh.fragmentShader
         .replace('void main() {', `${BUMP}\nvoid main() {\n ${LOD_F}`)
         .replace('#include <alphatest_fragment>', `
@@ -94,7 +105,7 @@ export function makeMaterials(T) {
   };
   const solid = (t, rough, ns, extra = '', o = {}) => {
     const m = atmo(new THREE.MeshStandardMaterial({ map: t.map, normalMap: t.normal, normalScale: new THREE.Vector2(ns, o.scan ? -ns : ns), roughness: rough, vertexColors: true }), 'solid' + extra + (o.scan ? 's' : '') + (o.detail ? 'd' : ''), (sh) => {
-      sh.vertexShader = LOD_V.replace('attribute', 'uniform float uLodK;\nattribute') + '\n' + sh.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>\n { ${INST} if (vLod.x <= 0.0 || vLod.y >= 1.0) transformed *= 0.0; }`);
+      sh.uniforms.uGndR = uGndR; sh.uniforms.uEdgeR = uEdgeR; sh.vertexShader = LOD_V.replace('attribute', 'uniform float uLodK;\nattribute') + '\n' + sh.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>\n { ${INST} if (vLod.x <= 0.0 || vLod.y >= 1.0) transformed *= 0.0; else transformed *= vSize; }`);
       sh.fragmentShader = 'varying vec2 vLod;\n' + sh.fragmentShader.replace('void main() {', `void main() {\n ${LOD_F}`).replace('#include <lights_fragment_begin>', '#include <lights_fragment_begin>\n' + FARSHADE('0.35'));
       if (o.detail) {        // close up, a scan gets the grain of a second rock texture
         sh.uniforms.tDetail = { value: T.rock.map };
@@ -285,28 +296,28 @@ export function makeMaterials(T) {
 }
 
 /* ---------- distant trees: pictures of the real 3D trees, taken from eight sides at start-up ---------- */
-export const VIEWS = 8, COLS = 16, ROWS = 8;
+export const VIEWS = 8, COLS = 16; export let ROWS = 16;
 export function bakeTrees(renderer, S, M, size) {
-  const opt = { type: THREE.UnsignedByteType, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter, depthBuffer: true, anisotropy: 4 }, col = new THREE.WebGLRenderTarget(size, size, opt), nor = new THREE.WebGLRenderTarget(size, size, opt);
-  const cw = size / COLS, ch = size / ROWS, cam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.1, 100), sc = new THREE.Scene(), mats = new Map();
+  ROWS = Math.ceil(Object.values(S).reduce((q, s) => Math.max(q, ...(s?.v || []).map((v) => v.cell + 1)), 0) * VIEWS / COLS); const H = size / COLS * 2 * ROWS;
+  const opt = { type: THREE.UnsignedByteType, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter, depthBuffer: true, anisotropy: 4 }, col = new THREE.WebGLRenderTarget(size, H, opt), nor = new THREE.WebGLRenderTarget(size, H, opt);
+  const cw = size / COLS, ch = H / ROWS, cam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.1, 100), sc = new THREE.Scene(), mats = new Map();
   const bake = (name, mode) => {
     const k = name + mode; if (mats.has(k)) return mats.get(k); const u = M[name].userData, leaf = u.bake === 'leaf';
     const m = new THREE.ShaderMaterial({ side: THREE.DoubleSide, uniforms: { map: { value: u.map }, al: { value: u.nrm || u.map } }, vertexShader: 'attribute vec3 color; varying vec2 vU; varying vec3 vN, vC; void main(){ vU=uv; vN=normal; vC=color; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0); }',
-      fragmentShader: `uniform sampler2D map, al; varying vec2 vU; varying vec3 vN, vC; void main(){ ${leaf ? 'if (texture2D(al,vU).g < 0.36) discard;' : ''} ${mode ? `gl_FragColor = vec4(normalize(vN)*0.5+0.5, ${leaf ? '0.0' : '1.0'});` : 'gl_FragColor = vec4(sqrt(texture2D(map,vU).rgb*vC), 1.0);'} }` });
+      fragmentShader: `uniform sampler2D map, al; varying vec2 vU; varying vec3 vN, vC; void main(){ ${leaf ? 'if (texture2D(al,vU).g < 0.36) discard;' : ''} ${mode ? `vec3 q = normalize(vN); q.y = max(q.y, 0.0); q /= abs(q.x) + q.y + abs(q.z) + 0.0001; gl_FragColor = vec4(q.x*0.5+0.5, q.z*0.5+0.5, vC.g, ${leaf ? '0.0' : '1.0'});` : 'gl_FragColor = vec4(sqrt(texture2D(map,vU).rgb*vC), 1.0);'} }` });
     mats.set(k, m); return m;
   };
   const old = renderer.getRenderTarget(), oc = new THREE.Color(), oa = renderer.getClearAlpha(); renderer.getClearColor(oc); const ac = renderer.autoClear; renderer.autoClear = false;
   const dims = [];
   for (const mode of [0, 1]) {
-    const rt = mode ? nor : col; renderer.setClearColor(mode ? new THREE.Color().setRGB(0.5, 1, 0.5) : 0x000000, 0); rt.scissorTest = false; rt.viewport.set(0, 0, size, size); renderer.setRenderTarget(rt); renderer.clear();
+    const rt = mode ? nor : col; renderer.setClearColor(mode ? new THREE.Color().setRGB(0.5, 0.5, 0.8) : 0x000000, 0); rt.scissorTest = false; rt.viewport.set(0, 0, size, H); renderer.setRenderTarget(rt); renderer.clear();
     for (const s of Object.values(S)) if (s.imp) for (const v of s.v) { if (v.same) continue;
       const wd = v.reach * 1.02, ht = v.h + 0.1; dims[v.cell] = [wd * 2, ht]; cam.left = -wd; cam.right = wd; cam.bottom = 0; cam.top = ht; cam.updateProjectionMatrix();
-      const ms = v.lods[0].map((p) => new THREE.Mesh(p.geo, bake(p.mat, mode))); ms.forEach((m) => { m.frustumCulled = false; sc.add(m); });
+      const ms = v.lods[v.lods.length - 1].map((p) => new THREE.Mesh(p.geo, bake(p.mat, mode))); ms.forEach((m) => { m.frustumCulled = false; sc.add(m); });
       for (let k = 0; k < VIEWS; k++) {
         const a = k / VIEWS * Math.PI * 2, id = v.cell * VIEWS + k, x = (id % COLS) * cw, y = Math.floor(id / COLS) * ch; cam.position.set(Math.sin(a) * 50, 0, Math.cos(a) * 50); cam.lookAt(0, 0, 0); cam.updateMatrixWorld();
-        // a coloured backing first, so mip levels average leaves with leaf colour instead of black
+        // nothing behind the leaves: colour comes out multiplied by coverage and is divided again when drawn, so no edge ever turns dark
         rt.viewport.set(x + 1, y + 1, cw - 2, ch - 2); rt.scissor.set(x + 1, y + 1, cw - 2, ch - 2); rt.scissorTest = true; renderer.setRenderTarget(rt);
-        if (!mode) { renderer.setClearColor(new THREE.Color().setRGB(0.17, 0.23, 0.11), 0); renderer.clear(); }
         renderer.render(sc, cam);
       }
       ms.forEach((m) => sc.remove(m));
@@ -316,34 +327,41 @@ export function bakeTrees(renderer, S, M, size) {
   renderer.setRenderTarget(old); renderer.setClearColor(oc, oa); renderer.autoClear = ac;
   return { col, nor, dims };
 }
-export function impostorMaterial(B, r0) {
+export function impostorMaterial(B) {
   return atmo(new THREE.MeshStandardMaterial({ roughness: 0.95, alphaTest: 0.4, alphaToCoverage: true, side: THREE.DoubleSide, map: B.col.texture }), 'impostor', (sh) => {
-    Object.assign(sh.uniforms, { uImp, tNor: { value: B.nor.texture }, uIn: { value: r0 } });
-    sh.vertexShader = `uniform float uImp, uLodK, uIn; attribute vec4 iA, iB; attribute vec3 iC; varying vec4 vCell; varying vec3 vTint, vRest; varying float vF, vW2; varying vec2 vRot;
+    Object.assign(sh.uniforms, { uImp, tNor: { value: B.nor.texture }, });
+    sh.vertexShader = `float cs_h(vec2 p){ return fract(52.9829189*fract(dot(p, vec2(0.0671106,0.0058371)))); } uniform float uImp, uLodK; attribute vec4 iA, iB; attribute vec3 iC; varying vec4 vCell; varying vec3 vTint, vRest; varying float vF, vW2; varying vec2 vRot;
     ` + sh.vertexShader.replace('#include <uv_vertex>', '').replace('#include <begin_vertex>', `
       vec2 tc = cameraPosition.xz - iA.xz; float dc = length(tc), th = atan(tc.x, tc.y), k = (th - iA.w)/6.2831853*${VIEWS}.0; k = mod(k + ${VIEWS * 4}.0, ${VIEWS}.0);
-      float k0 = floor(k), k1 = mod(k0+1.0, ${VIEWS}.0); vF = smoothstep(0.35,0.65,fract(k)); bool farT = iB.w > 0.5;
-      float edge = smoothstep(uImp-14.0, uImp-2.0, dc); vW2 = farT ? edge : clamp((dc - uIn*uLodK + 0.7)/1.4, 0.0, 1.0)*(1.0-edge);
+      float k0 = floor(k), k1 = mod(k0+1.0, ${VIEWS}.0); vF = smoothstep(0.35,0.65,fract(k)); bool farT = iB.w < 0.0;      // iB.w: where the grown plant hands over to its picture; negative for the woods beyond the mapped plants
+      float e0 = uImp - 46.0*cs_h(floor(iA.xz*3.0)), edge = smoothstep(e0 - 9.0, e0, dc); float w0 = -iB.w; bool strip = w0 > 9999.0; if (strip) w0 -= 10000.0;
+      // the ring of real patches ends at uImp, along the trail at 400 m; from there the woods beyond show the same trees. Further out they thin, one by one
+      if (strip) { e0 = 400.0 - 40.0*cs_h(floor(iA.xz*3.0)); edge = smoothstep(e0 - 14.0, e0, max(abs(cameraPosition.x - iA.x), abs(cameraPosition.z - iA.z))); }
+      vW2 = farT ? edge*(1.0 - smoothstep(w0*0.86, w0, dc)) : clamp((dc - iB.w*uLodK*0.84)/(iB.w*uLodK*0.16), 0.0, 1.0)*(iB.y < 3.2 ? 1.0 - edge : 1.0);
+      if (!farT) { float b0 = 400.0 - 40.0*cs_h(floor(iA.xz*3.0)); vW2 *= 1.0 - smoothstep(b0 - 14.0, b0, max(abs(cameraPosition.x - iA.x), abs(cameraPosition.z - iA.z))); }
       vec2 q = position.xy; vec2 c = vec2(q.x+0.5, q.y); vec2 A = vec2(mod(iB.z*${VIEWS}.0+k0, ${COLS}.0), floor((iB.z*${VIEWS}.0+k0)/${COLS}.0)), B2 = vec2(mod(iB.z*${VIEWS}.0+k1, ${COLS}.0), floor((iB.z*${VIEWS}.0+k1)/${COLS}.0));
       vec2 sz = vec2(${COLS}.0, ${ROWS}.0); c = mix(vec2(0.012,0.006), vec2(0.988,0.994), c); vCell = vec4((A+c)/sz, (B2+c)/sz);
-      vec3 rt = vec3(cos(th),0.0,-sin(th)); vec3 transformed = iA.xyz + rt*(q.x*iB.x) + vec3(0.0, q.y*iB.y, 0.0); vRest = iA.xyz + vec3(q.x*2.0, q.y*iB.y, 0.0); if (vW2 <= 0.0) transformed = iA.xyz;
+      vec3 rt = vec3(cos(th),0.0,-sin(th)); vec3 transformed = iA.xyz + rt*(q.x*iB.x*(1.0 + 0.35*smoothstep(170.0, 520.0, dc))) + vec3(0.0, q.y*iB.y, 0.0); vRest = iA.xyz + vec3(q.x*2.0, q.y*iB.y, 0.0); if (vW2 <= 0.0) transformed = iA.xyz;
       vTint = iC; vRot = vec2(cos(iA.w), sin(iA.w));`);
-    sh.fragmentShader = `uniform sampler2D tNor; varying vec4 vCell; varying vec3 vTint, vRest; varying float vF, vW2; varying vec2 vRot;
+    sh.fragmentShader = `uniform sampler2D tNor; vec4 unp(vec4 t){ return vec4(min(t.rgb/max(t.a, 0.06), 1.0), t.a); } varying vec4 vCell; varying vec3 vTint, vRest; varying float vF, vW2; varying vec2 vRot;
     ` + sh.fragmentShader.replace('#include <map_fragment>', `
-        float ig = ${IGN}; if (ig >= vW2 + 0.001) discard; vec2 cu = fract(ig*7.31) < vF ? vCell.zw : vCell.xy; vec4 tx = texture2D(map, cu), nx = texture2D(tNor, cu);
+        float ig = ${IGN}; if (ig >= vW2 + 0.001) discard; vec2 cu = vF > 0.5 ? vCell.zw : vCell.xy; vec4 tx = unp(texture2D(map, vCell.xy)), nx = texture2D(tNor, vCell.xy);
+        if (vF > 0.01) { vec4 ty = unp(texture2D(map, vCell.zw)), ny = texture2D(tNor, vCell.zw); float wa = tx.a*(1.0-vF), wb = ty.a*vF, ww = max(wa+wb, 0.001); tx = vec4((tx.rgb*wa + ty.rgb*wb)/ww, mix(tx.a, ty.a, vF)); nx = mix(nx, ny, wb/ww); }      // walking round a tree, one picture melts into the next
         diffuseColor.rgb = tx.rgb*tx.rgb*vTint*(1.0 + 0.55*smoothstep(80.0,420.0,distance(vW,cameraPosition))); { vec2 t2 = vCell.xy*vec2(textureSize(map,0)); vec2 dx=dFdx(t2), dy=dFdy(t2); diffuseColor.a = tx.a*(1.0 + max(0.0, 0.5*log2(max(dot(dx,dx),dot(dy,dy))))*0.3); }
-        float leafy = 1.0 - smoothstep(0.4,0.6,nx.a/max(tx.a,0.05)), broad = step(0.5, vHard);`)
+        float leafy = 1.0 - smoothstep(0.4,0.6,nx.a/max(tx.a,0.05)), broad = step(0.5, vHard), snw = 0.0;`)
       .replace('#include <color_fragment>', `
         { float l = dot(diffuseColor.rgb, vec3(0.3,0.59,0.11)); float h = cs_h(floor(vRest.xz*0.34));
           vec3 fallC = h < 0.3 ? vec3(3.0,0.62,0.22) : h < 0.55 ? vec3(3.0,1.4,0.2) : h < 0.8 ? vec3(2.7,2.0,0.3) : vec3(1.7,0.95,0.45);
           float bl = leafy*broad; diffuseColor.rgb = mix(diffuseColor.rgb, l*fallC, uFall*bl*0.92); diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb*vec3(1.35,1.4,0.85), uFresh*bl);
           if (uBare > 0.01 && bl > 0.5) { if (cs_h(floor(cu*vec2(textureSize(map,0))*0.5)) < uBare*0.72) discard; diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.085,0.07,0.058), uBare); }
-          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.6,0.65,0.73), uSnow*0.4*leafy*(1.0-uBare*broad)); }`)
-      .replace('#include <normal_fragment_begin>', `vec3 on = normalize(nx.rgb*2.0-1.0); vec3 normal = normalize((viewMatrix*vec4(on.x*vRot.x + on.z*vRot.y, on.y, on.z*vRot.x - on.x*vRot.y, 0.0)).xyz); vec3 nonPerturbedNormal = normal;`)
+          snw = uSnow*0.4*leafy*(1.0-uBare*broad); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.6,0.65,0.73), snw); }`)
+      .replace('#include <normal_fragment_begin>', `vec2 oq = nx.rg*2.0-1.0; vec3 on = normalize(vec3(oq.x, max(0.02, 1.0-abs(oq.x)-abs(oq.y)), oq.y)); vec3 normal = normalize((viewMatrix*vec4(on.x*vRot.x + on.z*vRot.y, on.y, on.z*vRot.x - on.x*vRot.y, 0.0)).xyz); vec3 nonPerturbedNormal = normal;`)
       .replace('#include <lights_fragment_begin>', `#include <lights_fragment_begin>
           #if NUM_DIR_LIGHTS > 0
-          { float back = max(dot(-geometryViewDir, directLight.direction), 0.0); reflectedLight.directDiffuse += directLight.color*diffuseColor.rgb*vec3(1.55,1.35,0.35)*(0.07 + 0.3*back*back*back)*leafy; reflectedLight.indirectDiffuse += diffuseColor.rgb*vec3(1.4,1.25,0.35)*uSunCol*uGlow*0.8*leafy; }
-          #endif`);
+          { leafy *= 1.0 - min(1.0, snw*2.4);      // snow on a branch does not glow like a leaf
+            float back = max(dot(-geometryViewDir, directLight.direction), 0.0); reflectedLight.directDiffuse += directLight.color*diffuseColor.rgb*vec3(1.55,1.35,0.35)*(0.07 + 0.3*back*back*back)*leafy; reflectedLight.indirectDiffuse += diffuseColor.rgb*vec3(1.4,1.25,0.35)*uSunCol*uGlow*0.8*leafy; }
+          #endif
+          { float fz = uForest*smoothstep(uShR-9.0, uShR-1.0, distance(vW, cameraPosition)); float occ = mix(0.35, 0.24 + 0.76*smoothstep(0.55, 0.98, nx.b), leafy); float fs = mix(1.0, occ, fz); reflectedLight.directDiffuse *= fs; reflectedLight.directSpecular *= fs; }`);
     // conifers and bare snags keep their colour all year: the tree's own number says which it is
     sh.vertexShader = 'varying float vHard;\n' + sh.vertexShader.replace('vTint = iC;', 'vTint = iC; vHard = iB.z < BROAD_CELLS ? 1.0 : 0.0;').replace('BROAD_CELLS', B.broad.toFixed(1)); sh.fragmentShader = 'varying float vHard;\n' + sh.fragmentShader;
   });

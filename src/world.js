@@ -3,7 +3,7 @@ import { zoneAt, zoneFade } from './places.js';
 import * as THREE from 'three';
 import * as D from './data.js';
 import { ATM } from './sky.js';
-import { makeMaterials, bakeTrees, impostorMaterial, uHole, uHoleB, uGndR, uImp, uOpen, uNorth, VIEWS } from './materials.js';
+import { makeMaterials, bakeTrees, impostorMaterial, uHole, uHoleB, uGndR, uEdgeR, uImp, uOpen, uNorth, VIEWS } from './materials.js';
 export { uHoleB, uOpen };
 import * as LAND from './land.js';
 import { treadAt } from './bridges.js';
@@ -15,12 +15,12 @@ import { rng, hash2, noise2, clamp, lerp, smooth } from './util.js';
 const CH = 24, VN0 = 17, HALF_B = 1200, CELL_B = 12;
 // r: how far real plants are grown (m); lod: stretches the distances at which plants change to simpler versions; imp: density of the distant woods, impR: how far they reach
 export const QUALITY = {
-  low: { r: 62, ground: 20, density: 0.62, imp: 0.5, impR: 520, lod: 0.62, shadow: 1024, pr: 1, msaa: 0, det: 0 },
-  med: { r: 84, ground: 32, density: 0.85, imp: 0.85, impR: 700, lod: 0.72, shadow: 1536, pr: 1.35, msaa: 2, det: 1 },
-  high: { r: 108, ground: 48, density: 1, imp: 1.1, impR: 900, lod: 1, shadow: 2048, pr: 1.8, msaa: 4, det: 1 },
+  low: { r: 62, ground: 32, density: 0.62, imp: 0.5, impR: 520, lod: 0.82, shadow: 1024, pr: 1.25, msaa: 0, det: 0 },
+  med: { r: 84, ground: 48, density: 0.85, imp: 0.85, impR: 700, lod: 0.92, shadow: 1536, pr: 1.35, msaa: 2, det: 1 },
+  high: { r: 108, ground: 66, density: 1, imp: 1.1, impR: 900, lod: 1.15, shadow: 2048, pr: 1.8, msaa: 4, det: 1 },
   // Ultra: for flagship phones and gaming PCs. Wider and denser woods (pack < 1 packs the scatter grids tighter), finer terrain mesh (vn),
   // 4K sun shadows over a wider box, volumetric fog and light shafts, sharper AO and soft focus (see post.js), sun flare.
-  ultra: { r: 132, ground: 84, density: 1.25, imp: 1.6, impR: 1100, lod: 1.7, shadow: 4096, pr: 2.2, msaa: 4, ultra: true, vn: 25, pack: 0.86, shadowExt: 42, det: 2 }
+  ultra: { r: 132, ground: 100, density: 1.25, imp: 1.6, impR: 1100, lod: 1.7, shadow: 4096, pr: 2.2, msaa: 4, ultra: true, vn: 25, pack: 0.86, shadowExt: 42, det: 2 }
 };
 
 /* ---------- where is the trail? ---------- */
@@ -204,6 +204,10 @@ export const CLEAR = { half: 1.1, low: 0.85, high: 2.9 };   // metres the walker
 const TALL = ['oak', 'beech', 'maple', 'birch', 'poplar', 'hickory', 'ybirch', 'sapling', 'spruce', 'fir', 'tallspruce', 'krumm', 'rhodo', 'laurel', 'azalea', 'bush', 'greenrhodo', 'pole', 'snag', 'hemlock', 'whitepine', 'pitchpine'];
 const CC = new THREE.PerspectiveCamera(), FR = new THREE.Frustum(), SP = new THREE.Sphere();
 // add plant i of a packed group to a level's instance buffers (they double in size when full)
+const WILD = 4, thinAt = (rho) => 170 / Math.pow(Math.max(rho, 0.02), 0.55);                          // how far off a tree of that rank still stands
+const STRIP = 430;                                     // the mapped trees beside the trail stand this far ahead and behind
+const OUT = 3, clampN = (v, a, b) => Math.max(a, Math.min(b, v));      // rings of picture-only patches round the grown ones
+const WS = 7;                                          // numbers kept per plant: middle x y z, radius, width, height, place in the order
 function put(l, g, i) {
   const a0 = l.meshes[0]; if (!a0) return; let cap = a0.instanceMatrix.count;
   if (l.n >= cap) for (const m of l.meshes) { const nm = new Float32Array(cap * 32), nc = new Float32Array(cap * 6); nm.set(m.instanceMatrix.array); nc.set(m.instanceColor.array); m.dispose(); m.instanceMatrix = new THREE.InstancedBufferAttribute(nm, 16); m.instanceColor = new THREE.InstancedBufferAttribute(nc, 3); }
@@ -224,7 +228,7 @@ export class World {
   constructor(scene, farScene, T, renderer, quality) {
     this.scene = scene; this.farScene = farScene;
     this.M = makeMaterials(T);
-    const F = makeFlora(); this.species = F.S;
+    const F = makeFlora(COVERS); this.species = F.S;
     this.samples = {};
     for (const name of TALL) {
       const pts = []; let reach = 0;
@@ -252,7 +256,7 @@ export class World {
       const k = { name, v: vi, far: sp.far, h: v.h, reach: v.reach, cell: v.cell, cover: COVERS.has(name), lods: v.lods.map((l) => ({ meshes: mk(l, false), n: 0 })), sh: SHADOWLESS.has(name) ? null : { meshes: mk(v.lods[Math.min(v.lods.length - 1, sp.imp || !COVERS.has(name) ? 1 : v.lods.length - 1)], true), n: 0 } };
       this.kinds.push(k); (this.kindOf[name] ||= []).push(k);
     });
-    this.chunks = new Map(); this.queue = []; this.q = QUALITY.med; this.dirty = true; this.vistas = [];
+    this.chunks = new Map(); this.outer = new Map(); this.queue = []; this.q = QUALITY.med; this.dirty = true; this.vistas = [];
     // mid terrain
     const nb = HALF_B * 2 / CELL_B + 1;
     this.nb = nb;
@@ -265,15 +269,15 @@ export class World {
     gf.setAttribute('aForest', new THREE.BufferAttribute(new Float32Array(this.nf * this.nf), 1));
     this.far = new THREE.Mesh(gf, this.M.far); this.far.frustumCulled = false; farScene.add(this.far);
     // distant trees: baked pictures of the trees above, lit live. near = the grown trees past their last level, wide = the woods beyond
-    this.bake = bakeTrees(renderer, F.S, this.M, 2048);
-    this.bake.broad = Math.max(...['oak', 'maple', 'beech', 'birch', 'sapling'].flatMap((n) => F.S[n].v.map((v) => v.cell))) + 1;
-    this.M.impostor = impostorMaterial(this.bake, F.S.oak.far[1]);
+    this.bake = bakeTrees(renderer, F.S, this.M, quality === 'high' || quality === 'ultra' ? 2048 : 1536);
+    this.bake.broad = Math.max(...['oak', 'maple', 'beech', 'birch', 'sapling', 'azalea', 'bush'].flatMap((n) => F.S[n].v.map((v) => v.cell))) + 1;
+    this.M.impostor = impostorMaterial(this.bake);
     const card = (cap) => {
       const g = new THREE.InstancedBufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute([-0.5, 0, 0, 0.5, 0, 0, 0.5, 1, 0, -0.5, 1, 0], 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute([0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0], 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute([0, 0, 1, 0, 1, 1, 0, 1], 2)); g.setIndex([0, 1, 2, 0, 2, 3]);
       g.setAttribute('iA', new THREE.InstancedBufferAttribute(new Float32Array(cap * 4), 4)); g.setAttribute('iB', new THREE.InstancedBufferAttribute(new Float32Array(cap * 4), 4)); g.setAttribute('iC', new THREE.InstancedBufferAttribute(new Float32Array(cap * 3), 3)); g.instanceCount = 0;
       const m = new THREE.Mesh(g, this.M.impostor); m.frustumCulled = false; m.receiveShadow = false; m.userData.cap = cap; scene.add(m); return m;
     };
-    this.imp = card(16000); this.impNear = card(3000); this.imp.renderOrder = 4; this.impNear.renderOrder = 3;
+    this.imp = card(22000); this.impNear = card(12000); this.impOut = card(26000); this.impOut.renderOrder = 4; this.impNear = card(3000); this.imp.renderOrder = 4; this.impNear.renderOrder = 3;
     this.midC = null; this.farC = null; this.camKey = null; this.shKey = null;
   }
 
@@ -282,11 +286,12 @@ export class World {
   refresh(list) {
     if (!list?.length) return; let far = false; const L = []; for (const p of list) { if (!isFinite(p.x) || !isFinite(p.z)) continue; if (p.carve) far = true; L.push([p.x, p.z, p.reach ?? (p.carve ? 150 : Math.max(p.r > 0 ? p.r : 0, p.shape && !(p.r > 0) ? 60 : 0) + 9), p.touch]); }
     for (const [id, c] of this.chunks) { const x0 = c.cx * CH - 2, z0 = c.cz * CH - 2, w = CH + 4; if (L.some(([x, z, r, touch]) => { const dx = Math.max(x0 - x, 0, x - x0 - w), dz = Math.max(z0 - z, 0, z - z0 - w); return dx * dx + dz * dz < r * r && (!touch || touch(x0, z0, w)); })) { this.drop(c); this.chunks.delete(id); } }
+    for (const [id, c] of this.outer) { const x0 = c.cx * CH - 2, z0 = c.cz * CH - 2, w = CH + 4; if (L.some(([x, z, r, touch]) => { const dx = Math.max(x0 - x, 0, x - x0 - w), dz = Math.max(z0 - z, 0, z - z0 - w); return dx * dx + dz * dz < r * r && (!touch || touch(x0, z0, w)); })) c.stale = true; }
     if (far) this.midC = null; this.dirty = true;
   }
   reset() {
     for (const c of this.chunks.values()) this.drop(c);
-    this.chunks.clear(); this.queue = []; this.midC = this.farC = null; this.dirty = true;
+    this.chunks.clear(); this.outer.clear(); this.outDirty = true; this.queue = []; this.midC = this.farC = null; this.dirty = true;
   }
   // keep shrubs out of the spots where someone or something stands beside the trail
   keepClear(metres) {
@@ -343,10 +348,37 @@ export class World {
   }
   // a tree trunk within r metres: { x, z, y, r } with r its radius at a squirrel's height
   trunkNear(x, z, r, seed = 0) {
-    const L = []; for (const c of this.chunks.values()) { if (Math.abs((c.cx + 0.5) * CH - x) > CH + r || Math.abs((c.cz + 0.5) * CH - z) > CH + r) continue; for (const p of c.packed || []) { const w = TRUNKS[p.k.name]; if (!w) continue; for (let i = 0; i < p.n; i++) { const d = Math.hypot(p.w[i * 6] - x, p.w[i * 6 + 2] - z); if (d < r && d > 0.8) L.push([d, p, i]); } } }
-    if (!L.length) return null; L.sort((a, b) => a[0] - b[0]); const [d, p, i] = L[Math.min(L.length - 1, seed)], k = p.k; k.tr ??= trunkR(this.species[k.name].v[k.v]); return k.tr ? { x: p.w[i * 6], z: p.w[i * 6 + 2], y: p.m[i * 16 + 13], r: k.tr * p.w[i * 6 + 4], h: k.h * p.w[i * 6 + 5], d } : null;
+    const L = []; for (const c of this.chunks.values()) { if (Math.abs((c.cx + 0.5) * CH - x) > CH + r || Math.abs((c.cz + 0.5) * CH - z) > CH + r) continue; for (const p of c.packed || []) { const w = TRUNKS[p.k.name]; if (!w) continue; for (let i = 0; i < p.n; i++) { const d = Math.hypot(p.w[i * WS] - x, p.w[i * WS + 2] - z); if (d < r && d > 0.8) L.push([d, p, i]); } } }
+    if (!L.length) return null; L.sort((a, b) => a[0] - b[0]); const [d, p, i] = L[Math.min(L.length - 1, seed)], k = p.k; k.tr ??= trunkR(this.species[k.name].v[k.v]); return k.tr ? { x: p.w[i * WS], z: p.w[i * WS + 2], y: p.m[i * 16 + 13], r: k.tr * p.w[i * WS + 4], h: k.h * p.w[i * WS + 5], d } : null;
   }
 
+  // The woods away from the mapped strip along the trail: one possible tree to every 4 m square, always the same one whoever asks: the grown woods round
+  // you, the ring of pictures beyond and the hillsides behind. rho (0..1) = its rank: far off, high ranks are left out first
+  wild(i, j, far = 0) {
+    const rk = hash2(i + 8, j + 1), p = 0.55 * Math.min(1, this.q.density + 0.1); if (rk > p || (far && far > thinAt(rk / p))) return null;
+    const x = (i + hash2(i, j)) * WILD, z = (j + hash2(j, i + 7)) * WILD, cp = LAND.canopy(D.latOf(z), D.lonOf(x)); if (!(cp >= 3)) return null;
+    return { x, z, cp, rho: rk / p, rnd: rng((Math.imul(i, 73856093) ^ Math.imul(j, 19349663)) >>> 0) };
+  }
+  // what grows round here, by the nearest mile of trail (kept for each 96 m square, so it never changes while you walk)
+  mixFor(x, z) {
+    if (this.mixId !== D.frame.id) { this.mixId = D.frame.id; this.mixes = new Map(); } const a = Math.floor(x / 96), b = Math.floor(z / 96), k = a + ',' + b; let v = this.mixes.get(k); if (v) return v;
+    const t = nearest((a + 0.5) * 96, (b + 0.5) * 96, 1300), s = t ? t.s : this.playerMile * D.MI, m = LAND.mixAt(s) || LAND.mixAt(this.playerMile * D.MI); v = { mix: m || [0.2, 0.2, 0.1, 0.1, 0.2, 0.1, 0.1], mi: s / D.MI }; if (m) this.mixes.set(k, v); return v;
+  }
+  // its kind, size and colour
+  treeOf(k, H, high, R, snag = 0) {
+    let [name, tint] = KIND[k]; const conifer = k >= 12 && k <= 17;
+    if (k === 15 && H > 16) name = 'tallspruce'; else if (conifer && H < 2.8 && high) name = 'krumm'; else if (!conifer && k !== 18 && H < 7) name = 'sapling';
+    if (snag && R() < snag) { name = 'snag'; tint = [1, 1, 1]; } tint ||= SPTINT[name] || [1, 1, 1];
+    const sy = clamp(H / this.species[name].v[0].h, 0.28, 2.1), j = 0.88 + R() * 0.24, w = 0.95 + R() * 0.1; return { name, sy, s: Math.pow(sy, 0.8), tint: [tint[0] * j * w, tint[1] * j, tint[2] * j], yaw: R() * 7 };
+  }
+  highAt(mi, h, z) { const b = biomeAt(mi, D.trueY(h), D.latOf(z)); return b === 'alpine' || b === 'ledge' || b === 'sprucefir'; }
+  // the same patch as buildChunk would make, but only its trees and shrubs, as pictures (trees: the trees alone)
+  buildOuter(cx, cz, trees = false) {
+    meshing = true; try {
+      const x = (cx + 0.5) * CH, z = (cz + 0.5) * CH, gi = nearest(x, z, 170), mid = gi ? gi.s / D.MI : this.playerMile, bio = ownBiome(mid, D.trueY(gi ? gi.y : groundH(x, z)), D.latOf(cz * CH));
+      const c = { cx, cz, items: {} }; this.plant(c, bio, rockHere(mid, bio, sectionAt(mid)), mid, trees ? 2 : 1); this.pack(c); const o = this.cards(c); o.trees = trees; return o;
+    } finally { meshing = false; }
+  }
   buildChunk(cx, cz) { meshing = true; try { return this.buildChunk0(cx, cz); } finally { meshing = false; } }
   buildChunk0(cx, cz) {
     const VN = this.q.vn || VN0, x0 = cx * CH, z0 = cz * CH, step = CH / (VN - 1);
@@ -400,7 +432,7 @@ export class World {
     return c;
   }
 
-  plant(c, bio, rk, mid) {
+  plant(c, bio, rk, mid, outer = 0) {
     const x0 = c.cx * CH, z0 = c.cz * CH, dens = this.q.density, pk = this.q.pack || 1, lush = pk < 1;
     const R = rng((Math.imul(Math.round(D.latOf(z0) * 4000), 73856093) ^ Math.imul(Math.round(D.lonOf(x0) * 4000), 19349663)) >>> 0);
     const info = {}, items = c.items, real = LAND.ready(mid * D.MI), mix = real && LAND.mixAt(mid * D.MI), glen = real ? LAND.coveAt(mid * D.MI) : 0;
@@ -479,14 +511,11 @@ export class World {
     const sec = sectionAt(mid);
     if (sec.trees && FOREST.has(bio)) TREES[bio] = sec.trees;
     // grow one tree of a kind to its real height
-    const grow = (k, H, x, h, z, d, side) => {
-      let [name, tint] = KIND[k]; const conifer = k >= 12 && k <= 17;
-      if (k === 15 && H > 16) name = 'tallspruce'; else if (conifer && H < 2.8 && (bio === 'alpine' || bio === 'ledge' || bio === 'sprucefir')) name = 'krumm'; else if (!conifer && k !== 18 && H < 7) name = 'sapling';
-      if (zone?.id === 'kuwohi' && R() < 0.2) { name = 'snag'; tint = [1, 1, 1]; }
-      const sy = clamp(H / this.species[name].v[0].h, 0.28, 2.1), s = Math.pow(sy, 0.8); if (tint) { const j = 0.88 + R() * 0.24, w = 0.95 + R() * 0.1; tint = [tint[0] * j * w, tint[1] * j, tint[2] * j]; }
-      stand(name, x, h - 0.05, z, d, R() * 7, s, sy, (R() - 0.5) * 0.06, d < 5 ? -side * 0.03 : (R() - 0.5) * 0.06, tint);
+    const grow = (k, H, x, h, z, d, side, rnd = R, high = bio === 'alpine' || bio === 'ledge' || bio === 'sprucefir') => {
+      const t = this.treeOf(k, H, high, rnd, zone?.id === 'kuwohi' ? 0.2 : 0);
+      stand(t.name, x, h - 0.05, z, d, t.yaw, t.s, t.sy, (rnd() - 0.5) * 0.06, d < 5 ? -side * 0.03 : (rnd() - 0.5) * 0.06, t.tint);
     };
-    const kindOf = (w) => { let t = 0; for (let i = 0; i < w.length; i++) t += w[i]; t *= R(); for (let i = 0; i < w.length; i++) if ((t -= w[i]) <= 0) return i; return 4; };
+    const kindOf = (w, rnd = R) => { let t = 0; for (let i = 0; i < w.length; i++) t += w[i]; t *= rnd(); for (let i = 0; i < w.length; i++) if ((t -= w[i]) <= 0) return i; return 4; };
     if (real) {
       const a = [D.latOf(z0), D.latOf(z0 + CH)], o = [D.lonOf(x0), D.lonOf(x0 + CH)];
       LAND.trees(Math.min(...a), o[0], Math.max(...a), o[1], (la, lo, H, k) => {
@@ -501,9 +530,13 @@ export class World {
       scatter(thick ? 3.3 : 6.4, (x, h, z, d, side, ps) => { if (d < (thick ? 1.8 : 2) || d >= 50 || R() > dens * (thick ? 0.62 : 0.75) || onPad(x, z, 2) || this.hidden(ps, d)) return; const g = LAND.ground(D.latOf(z), D.lonOf(x)); if (g < 0 || (g >> 5 && !(thick && g >> 5 === 4)) || (g & 31) < (thick ? 2 : 9)) return; if (thick) return grow(R() < 0.85 ? 16 : 15, 1 + R() * R() * 5.5, x, h, z, d, side); grow(kindOf(under), 2.2 + R() * R() * Math.min(9, (g & 31) * 0.45), x, h, z, d, side); });
     }
     if (zone?.id === 'kuwohi') TREES.sprucefir = [['spruce', 0.3], ['fir', 0.36], ['snag', 0.24]];
-    scatter((bio === 'pine' || bio === 'sprucefir' ? 3.4 : bio === 'ledge' ? 2.8 : open ? 6 : 4.2) * (open ? 1 : 0.92 + 0.08 * pk), (x, h, z, d, side, ps) => {
+    // beyond the photographed strip: right height, right kinds, about the right number
+    if (real) for (let j = 0; j < CH / WILD; j++) for (let i = 0; i < CH / WILD; i++) {
+      const t = this.wild(Math.round(x0 / WILD) + i, Math.round(z0 / WILD) + j); if (!t) continue; const h = groundH(t.x, t.z, info), d = info.d, side = info.side; if (d < 50 || onPad(t.x, t.z, 6)) continue; const m = this.mixFor(t.x, t.z), R2 = t.rnd;
+      grow(kindOf(m.mix, R2), t.cp * (0.72 + R2() * 0.36), t.x, h, t.z, d, side, R2, this.highAt(m.mi, h, t.z));
+    }
+    if (!real) scatter((bio === 'pine' || bio === 'sprucefir' ? 3.4 : bio === 'ledge' ? 2.8 : open ? 6 : 4.2) * (open ? 1 : 0.92 + 0.08 * pk), (x, h, z, d, side, ps) => {
       if (d < 1.9 || R() > dens + 0.1) return;
-      if (real) { if (d < 50 || R() > 0.55 || onPad(x, z, 6)) return; const c = LAND.canopy(D.latOf(z), D.lonOf(x)); if (c >= 3) grow(kindOf(mix), c * (0.72 + R() * 0.36), x, h, z, d, side); return; }        // beyond the photographed strip: right height, right kinds, about the right number
       if ((zone?.id !== 'kuwohi' && this.openedByVista(x, z, d)) || onPad(x, z, 6)) return;
       const w = open ? 0 : windowed(ps, side);
       if (straw) return;
@@ -519,6 +552,7 @@ export class World {
       stand(n, x, h - 0.05, z, d, R() * 7, s * (d < 3 ? 0.75 : 1), s, (R() - 0.5) * 0.08, lean);
     });
 
+    if (outer === 2) return;
     // evergreens carry the winter woods: thickest in the south
     const lat = D.latOf(z0), south = lat < 38.5, middle = lat < 42;
     if (bio === 'hardwood' && south && !sec.trees) TREES.hardwood = [['spruce', 0.12], ...TREES.hardwood];
@@ -553,6 +587,7 @@ export class World {
       stand(n, x, h - 0.05, z, d, R() * 7, s, s, 0, 0);
     });
 
+    if (outer) return;                                                      // (everything above draws its random numbers in the same order either way)
     if (mid < 0.2) SHRUBS.bald = [['laurel', 0.34], ['greenrhodo', 0.22], ['bush', 0.08]];       // Springer's summit is ringed with laurel
     const COVER = {
       hardwood: [['galax', south ? 0.22 : 0.08], ['evfern', 0.12], ['herb', south ? 0.26 : 0.32], ['fern', 0.2], ['grass', 0.22]], laurel: [['herb', 0.28], ['fern', 0.2], ['grass', 0.3]],
@@ -684,15 +719,31 @@ export class World {
     for (const [name, a] of Object.entries(c.items)) this.kindOf[name].forEach((k, vi) => {
       const ids = []; for (let i = 0; i < a.v.length; i++) if (a.v[i] === vi) ids.push(i);
       if (!ids.length) return;
-      const n = ids.length, m = new Float32Array(n * 16), t = new Float32Array(n * 3), w = new Float32Array(n * 6);
+      const n = ids.length, m = new Float32Array(n * 16), t = new Float32Array(n * 3), w = new Float32Array(n * WS);
       ids.forEach((i, j) => {
         for (let q = 0; q < 16; q++) m[j * 16 + q] = a.m[i * 16 + q]; for (let q = 0; q < 3; q++) t[j * 3 + q] = a.c[i * 3 + q];
         const o = i * 16, s = Math.hypot(a.m[o], a.m[o + 1], a.m[o + 2]), sy = Math.hypot(a.m[o + 4], a.m[o + 5], a.m[o + 6]), h = k.h * sy, x = a.m[o + 12], y = a.m[o + 13], z = a.m[o + 14];
-        w[j * 6] = x; w[j * 6 + 1] = y + h * 0.5; w[j * 6 + 2] = z; w[j * 6 + 3] = Math.hypot(h * 0.5, k.reach * s) + 0.2; w[j * 6 + 4] = s; w[j * 6 + 5] = sy; lo = Math.min(lo, y); hi = Math.max(hi, y + h);
+        w[j * WS] = x; w[j * WS + 1] = y + h * 0.5; w[j * WS + 2] = z; w[j * WS + 3] = Math.hypot(h * 0.5, k.reach * s) + 0.2; w[j * WS + 4] = s; w[j * WS + 5] = sy; w[j * WS + 6] = (Math.abs(a.m[o]) * 7.13 + Math.abs(a.m[o + 2]) * 11.71) % 1; lo = Math.min(lo, y); hi = Math.max(hi, y + h);
       });
       c.packed.push({ k, n, m, t, w });
     });
     c.items = null; if (lo > hi) lo = hi = 0; c.cy = (lo + hi) / 2; c.rad = Math.hypot(CH * 0.72, (hi - lo) / 2) + 5;
+  }
+  // the pictures of one patch's trees and shrubs. Beyond the grown patches there is a wide ring of patches that are only this: the very same plants you
+  // will walk up to later, so nothing changes places on the way
+  cards(c) {
+    let n = 0; for (const g of c.packed) if (g.k.cell >= 0) n += g.n; const A = new Float32Array(n * 4), B = new Float32Array(n * 4), C = new Float32Array(n * 3); let q = 0;
+    for (const g of c.packed) if (g.k.cell >= 0) for (let i = 0; i < g.n; i++) this.card(g, i, A, B, C, q++);
+    return { cx: c.cx, cz: c.cz, A, B, C, n };
+  }
+  card(g, i, A, B, C, q) {
+    const k = g.k, D2 = this.bake.dims[k.cell], w = g.w, o = i * WS, m = g.m, e = i * 16, a = q * 4;
+    A[a] = w[o]; A[a + 1] = m[e + 13]; A[a + 2] = w[o + 2]; A[a + 3] = Math.atan2(-m[e + 2], m[e]); B[a] = D2[0] * w[o + 4]; B[a + 1] = D2[1] * w[o + 5]; B[a + 2] = k.cell; B[a + 3] = k.far[k.lods.length - 1]; C[q * 3] = g.t[i * 3]; C[q * 3 + 1] = g.t[i * 3 + 1]; C[q * 3 + 2] = g.t[i * 3 + 2];
+  }
+  setOuter() {
+    this.outDirty = false; const G = this.impOut.geometry, cap = this.impOut.userData.cap, [a, b, c] = ['iA', 'iB', 'iC'].map((k) => G.attributes[k]); let n = 0;
+    for (const o of this.outer.values()) { const k = Math.min(o.n, cap - n); if (k <= 0) continue; a.array.set(k < o.n ? o.A.subarray(0, k * 4) : o.A, n * 4); b.array.set(k < o.n ? o.B.subarray(0, k * 4) : o.B, n * 4); c.array.set(k < o.n ? o.C.subarray(0, k * 3) : o.C, n * 3); n += k; }
+    G.instanceCount = n; for (const x of [a, b, c]) { x.clearUpdateRanges(); x.addUpdateRange(0, n * x.itemSize); x.needsUpdate = true; }
   }
   compose() { this.camKey = null; this.shKey = null; }
 
@@ -703,23 +754,21 @@ export class World {
     this.camKey = { x: p.x, y: p.y, z: p.z, qx: q.x, qy: q.y, qz: q.z, qw: q.w, fov, a: cam.aspect };
     CC.fov = Math.min(150, fov + 9); CC.aspect = cam.aspect * 1.06; CC.near = 0.1; CC.far = 400; CC.updateProjectionMatrix(); CC.position.copy(p); CC.quaternion.copy(q); CC.updateMatrixWorld(); CC.matrixWorldInverse.copy(CC.matrixWorld).invert();
     FR.setFromProjectionMatrix(M4.multiplyMatrices(CC.projectionMatrix, CC.matrixWorldInverse));
-    const pl = FR.planes, LK = this.q.lod, gmax = this.q.ground + 1, iA = this.impNear.geometry.attributes.iA.array, iB = this.impNear.geometry.attributes.iB.array, iC = this.impNear.geometry.attributes.iC.array, icap = this.impNear.userData.cap; let ni = 0;
+    const pl = FR.planes, LK = this.q.lod, gR = uGndR.value, eR = uEdgeR.value, iA = this.impNear.geometry.attributes.iA.array, iB = this.impNear.geometry.attributes.iB.array, iC = this.impNear.geometry.attributes.iC.array, icap = this.impNear.userData.cap; let ni = 0;
     for (const k of this.kinds) for (const l of k.lods) l.n = 0;
     const list = []; for (const c of this.chunks.values()) { SP.center.set((c.cx + 0.5) * CH, c.cy, (c.cz + 0.5) * CH); SP.radius = c.rad; if (FR.intersectsSphere(SP)) list.push([(SP.center.x - p.x) ** 2 + (SP.center.z - p.z) ** 2, c]); }
     list.sort((a, b) => a[0] - b[0]);                                            // near first: early depth rejection saves the most work
     for (const [d2, c] of list) for (const g of c.packed) {
-      const k = g.k, far = k.far, L = k.lods.length, w = g.w, max = k.cover ? gmax : k.cell >= 0 ? 1e9 : far[L - 1] * LK + 2;
+      const k = g.k, far = k.far, L = k.lods.length, w = g.w, F = far[L - 1] * LK, last = k.cell >= 0 ? 1e9 : Math.min(F, k.cover ? gR : eR), max = last + 1;
       if (d2 > (max + CH) ** 2) continue;
-      for (let i = 0, o = 0; i < g.n; i++, o += 6) {
-        const x = w[o], y = w[o + 1], z = w[o + 2], r = w[o + 3], d = Math.hypot(x - p.x, z - p.z); if (d > max) continue;
+      for (let i = 0, o = 0; i < g.n; i++, o += WS) {
+        const x = w[o], y = w[o + 1], z = w[o + 2], r = w[o + 3], d = Math.hypot(x - p.x, z - p.z); if (d > max || (last < 1e9 && d > last * (k.cover ? 0.4 + 0.6 * w[o + 6] : 0.6 + 0.4 * w[o + 6]) + 0.8)) continue;
         let out = false; for (let j = 0; j < 5; j++) { const P = pl[j]; if (P.normal.x * x + P.normal.y * y + P.normal.z * z + P.constant < -r) { out = true; break; } } if (out) continue;
         for (let l = 0; l < L; l++) {                                            // both levels are drawn while one melts into the other
           if (l && d < far[l - 1] * LK - 2.3) break; if (d > far[l] * LK + 2.3) continue;
           put(k.lods[l], g, i);
         }
-        if (k.cell >= 0 && d > far[L - 1] * LK - 2.3 && ni < icap) {
-          const D2 = this.bake.dims[k.cell], q4 = ni * 4, m = g.m, e = i * 16; iA[q4] = x; iA[q4 + 1] = m[e + 13]; iA[q4 + 2] = z; iA[q4 + 3] = Math.atan2(-m[e + 2], m[e]); iB[q4] = D2[0] * w[o + 4]; iB[q4 + 1] = D2[1] * w[o + 5]; iB[q4 + 2] = k.cell; iB[q4 + 3] = 0; iC[ni * 3] = g.t[i * 3]; iC[ni * 3 + 1] = g.t[i * 3 + 1]; iC[ni * 3 + 2] = g.t[i * 3 + 2]; ni++;
-        }
+        if (k.cell >= 0 && d > F * 0.84 - 1.2 && ni < icap) this.card(g, i, iA, iB, iC, ni++);
       }
     }
     for (const k of this.kinds) for (const l of k.lods) flush(l);
@@ -731,33 +780,47 @@ export class World {
     const R = (this.q.shadowExt || 32) + 5, low = this.q.det === 0, near = low ? 0 : 14 * this.q.lod;
     for (const k of this.kinds) if (k.sh) k.sh.n = 0;
     for (const c of this.chunks.values()) { if (Math.abs((c.cx + 0.5) * CH - x) > R + CH || Math.abs((c.cz + 0.5) * CH - z) > R + CH) continue;
-      for (const g of c.packed) { if (!g.k.sh) continue; const lim = g.k.cover ? near : R + 4; if (!lim) continue; for (let i = 0; i < g.n; i++) if (Math.hypot(g.w[i * 6] - x, g.w[i * 6 + 2] - z) < lim + (g.k.cover ? 0 : g.w[i * 6 + 3] * 0.5)) put(g.k.sh, g, i); } }
+      for (const g of c.packed) { if (!g.k.sh) continue; const lim = g.k.cover ? near : R + 4; if (!lim) continue; for (let i = 0; i < g.n; i++) if (Math.hypot(g.w[i * WS] - x, g.w[i * WS + 2] - z) < lim + (g.k.cover ? 0 : g.w[i * WS + 3] * 0.5)) put(g.k.sh, g, i); } }
     for (const k of this.kinds) if (k.sh) { flush(k.sh); for (const m of k.sh.meshes) { m.userData.n = m.count; if (m.userData.broad && this.leafShade === false) m.visible = false; m.count = 0; } }
   }
   shadowPass(on) { for (const k of this.kinds) if (k.sh) for (const m of k.sh.meshes) m.visible = on && m.userData.n > 0 && !(m.userData.broad && this.leafShade === false); }
 
-  buildMid(px, pz) { meshing = true; try { this.buildMid0(px, pz); } finally { meshing = false; } }
-  buildMid0(px, pz) {
-    const cx = Math.round(px / 120) * 120, cz = Math.round(pz / 120) * 120, n = this.nb, g = this.mid.geometry;
-    const P = g.attributes.position.array, C = g.attributes.color.array, F = g.attributes.aForest.array, info = {};
-    for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
-      const k = j * n + i, x = cx - HALF_B + i * CELL_B, z = cz - HALF_B + j * CELL_B, h = groundH(x, z, info);
-      P[k * 3] = x; P[k * 3 + 1] = h; P[k * 3 + 2] = z;
-      const { c, f } = farColor(COL, x, z, h, info.s >= 0 ? info.s / D.MI : this.playerMile, D.latOf(z), info.d);
-      C[k * 3] = c.r; C[k * 3 + 1] = c.g; C[k * 3 + 2] = c.b; F[k] = f * 0.8;
+  // ---- the wider land is rebuilt a slice at a time in spare arrays and swapped in whole, so walking never stutters ----
+  *midJob(px, pz) {
+    const cx = Math.round(px / 120) * 120, cz = Math.round(pz / 120) * 120, n = this.nb, info = {}, P = new Float32Array(n * n * 3), C = new Float32Array(n * n * 3), F = new Float32Array(n * n);
+    for (let j = 0; j < n; j++) {
+      meshing = true;
+      for (let i = 0; i < n; i++) {
+        const k = j * n + i, x = cx - HALF_B + i * CELL_B, z = cz - HALF_B + j * CELL_B, h = groundH(x, z, info); P[k * 3] = x; P[k * 3 + 1] = h; P[k * 3 + 2] = z;
+        const { c, f } = farColor(COL, x, z, h, info.s >= 0 ? info.s / D.MI : this.playerMile, D.latOf(z), info.d); C[k * 3] = c.r; C[k * 3 + 1] = c.g; C[k * 3 + 2] = c.b; F[k] = f * 0.8;
+      }
+      meshing = false; if (j % 3 === 2) yield;
     }
-    gridNormals(g, n);
-    for (const a of Object.values(g.attributes)) a.needsUpdate = true;
-    this.midC = [cx, cz];
-    uHoleB.value.set(cx - HALF_B, cz - HALF_B, cx + HALF_B, cz + HALF_B);
-    this.buildImpostors(cx, cz);
+    const imp = this.impostorList(cx, cz); let r; while (!(r = imp.next()).done) yield;
+    const g = this.mid.geometry; g.attributes.position.array.set(P); g.attributes.color.array.set(C); g.attributes.aForest.array.set(F); gridNormals(g, n); for (const a of Object.values(g.attributes)) a.needsUpdate = true;
+    this.midC = [cx, cz]; uHoleB.value.set(cx - HALF_B, cz - HALF_B, cx + HALF_B, cz + HALF_B); this.setImpostors(r.value);
   }
-
-  buildImpostors(cx, cz) {
-    const S = 11.5 / Math.sqrt(this.q.imp), half = this.q.impR, G = this.imp.geometry, A = G.attributes.iA.array, B = G.attributes.iB.array, C = G.attributes.iC.array, cap = this.imp.userData.cap, info = {};
+  setImpostors({ A, B, C, n }) { const G = this.imp.geometry; for (const [k, v, w] of [['iA', A, 4], ['iB', B, 4], ['iC', C, 3]]) { const a = G.attributes[k]; a.array.set(v.subarray(0, n * w)); a.clearUpdateRanges(); a.addUpdateRange(0, n * w); a.needsUpdate = true; } G.instanceCount = n; }
+  // run what is waiting: a few milliseconds a frame, or all of it when there is nothing to show yet
+  work(ms) { const t = performance.now(), j = this.job; if (!j) return; do { if (j.next().done) { this.job = null; return; } } while (ms === 0 || performance.now() - t < ms); }
+  // the hillsides: the very same trees as the grown ones
+  *impostorList(cx, cz) {
+    const S = 11.5 / Math.sqrt(this.q.imp), half = this.q.impR, cap = this.imp.userData.cap, A = new Float32Array(cap * 4), B = new Float32Array(cap * 4), C = new Float32Array(cap * 3), info = {};
     const cells = (names) => names.flatMap((n) => this.kindOf[n]), BL = { south: cells(['oak', 'maple', 'beech', 'oak']), north: cells(['birch', 'maple', 'beech', 'maple']) }, CO = { high: cells(['spruce', 'fir', 'tallspruce', 'fir']), low: cells(['hemlock', 'whitepine', 'tallspruce']) }, DV = this.playerMile > 469.7 && this.playerMile < 471.4;
     const mixes = new Map(), near2 = (s) => { const k = Math.round(s / 400); let v = mixes.get(k); if (!v) { const w = (LAND.mixAt(k * 400) || LAND.mixAt(this.playerMile * D.MI) || [0.2, 0.2, 0.1, 0.1, 0.2, 0.1, 0.1]).slice(0, 18); while (w.length < 18) w.push(0); mixes.set(k, v = { w, t: w.reduce((a, b) => a + b, 1e-6) }); } return v; };
-    let n = 0; const list = [];
+    let n = 0, work = 0; const list = [];
+    if (LAND.ready(this.playerMile * D.MI)) {
+      const kindOf = (w, rnd) => { let t = 0; for (let i = 0; i < w.length; i++) t += w[i]; t *= rnd(); for (let i = 0; i < w.length; i++) if ((t -= w[i]) <= 0) return i; return 4; };
+      const a0 = Math.floor((cx - half) / WILD), a1 = Math.floor((cx + half) / WILD), b0 = Math.floor((cz - half) / WILD), b1 = Math.floor((cz + half) / WILD);
+      for (let j = b0; j <= b1; j++) { for (let i = a0; i <= a1; i++) { const x = (i + 0.5) * WILD, z = (j + 0.5) * WILD, d2 = (x - cx) ** 2 + (z - cz) ** 2; if (d2 > half * half) continue; const t = this.wild(i, j, Math.max(1, Math.sqrt(d2) - 175)); if (t) list.push([d2, t]); } if (j % 6 === 0) yield; }
+      list.sort((a, b) => a[0] - b[0]);
+      for (const [, wt] of list) {
+        if (n >= cap) break; if (++work % 200 === 0) yield; const { x, z } = wt, h = groundH(x, z, info); if (D.trueY(h) < 2 || onPad(x, z, 6)) continue;
+        const near = info.d < 50, m = this.mixFor(x, z), R2 = wt.rnd, t = this.treeOf(kindOf(m.mix, R2), wt.cp * (0.72 + R2() * 0.36), this.highAt(m.mi, h, z), R2), ks = this.kindOf[t.name], v = ks[hash2(Math.round(x * 13), Math.round(z * 13)) * ks.length | 0], D2 = this.bake.dims[v.cell]; if (v.cell < 0) continue;
+        A[n * 4] = x; A[n * 4 + 1] = h - 0.35; A[n * 4 + 2] = z; A[n * 4 + 3] = Math.atan2(Math.sin(t.yaw), Math.cos(t.yaw)); B[n * 4] = D2[0] * t.s; B[n * 4 + 1] = D2[1] * t.sy + 0.3; B[n * 4 + 2] = v.cell; B[n * 4 + 3] = -Math.min(8000, thinAt(wt.rho)) - (near ? 10000 : 0); C[n * 3] = t.tint[0]; C[n * 3 + 1] = t.tint[1]; C[n * 3 + 2] = t.tint[2]; n++;      // near: the strip along the trail has its own mapped trees, out to where the ring of patches ends
+      }
+      return { A, B, C, n };
+    }
     const i0 = Math.floor((cx - half) / S), i1 = Math.floor((cx + half) / S), j0 = Math.floor((cz - half) / S), j1 = Math.floor((cz + half) / S);
     for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
       const x = (i + hash2(i, j)) * S, z = (j + hash2(j, i + 7)) * S, d2 = (x - cx) ** 2 + (z - cz) ** 2;
@@ -773,7 +836,7 @@ export class World {
       if (tall >= 0) {                                             // the real forest: none where there is none, as tall as it is, of the kinds that grow here
         if (tall < 4 || (info.d < 45 && this.openedByVista(x, z, info.d))) continue; const w = near2(info.s >= 0 ? info.s : this.playerMile * D.MI); let t = hash2(i, j + 3) * w.t, q = 0; for (; q < 18; q++) if ((t -= w.w[q]) <= 0) break;
         const [nm, tn] = KIND[q], k0 = this.kindOf[q === 15 && tall > 16 ? 'tallspruce' : nm], k = k0[hash2(i + 9, j + 4) * k0.length | 0], D2 = this.bake.dims[k.cell], tw = tn || SPTINT[k.name] || [1, 1, 1], H = tall * (0.78 + hash2(i + 5, j) * 0.32), wide = Math.pow(H / D2[1], 0.8) * (q >= 12 && q < 18 ? 1.25 : 1.6), m = 0.82 + hash2(i + 2, j + 2) * 0.34, wm = 0.92 + 0.2 * noise2(x * 0.02 + 5, z * 0.02);
-        A[n * 4] = x; A[n * 4 + 1] = h - 0.5; A[n * 4 + 2] = z; A[n * 4 + 3] = hash2(i, j + 11) * 6.283; B[n * 4] = D2[0] * wide; B[n * 4 + 1] = H + 0.5; B[n * 4 + 2] = k.cell; B[n * 4 + 3] = 1; C[n * 3] = m * tw[0] * wm; C[n * 3 + 1] = m * tw[1]; C[n * 3 + 2] = m * tw[2]; n++; continue;
+        A[n * 4] = x; A[n * 4 + 1] = h - 0.5; A[n * 4 + 2] = z; A[n * 4 + 3] = hash2(i, j + 11) * 6.283; B[n * 4] = D2[0] * wide; B[n * 4 + 1] = H + 0.5; B[n * 4 + 2] = k.cell; B[n * 4 + 3] = -8000; C[n * 3] = m * tw[0] * wm; C[n * 3 + 1] = m * tw[1]; C[n * 3 + 2] = m * tw[2]; n++; continue;
       }
       const mi = info.s >= 0 ? info.s / D.MI : this.playerMile;
       let b = biomeAt(mi, e, D.latOf(z));
@@ -782,10 +845,10 @@ export class World {
       const con = b === 'sprucefir' || b === 'pine' ? hash2(i, j + 3) < 0.85 : hash2(i, j + 3) < 0.13 + 0.25 * smooth(0.6, 0.8, noise2(x * 0.006, z * 0.006));
       const set = con ? (b === 'sprucefir' ? CO.high : CO.low) : mi > 1513 ? BL.north : BL.south, k = set[hash2(i + 9, j + 4) * set.length | 0], D2 = this.bake.dims[k.cell];
       const s = (0.78 + hash2(i + 5, j) * 0.55) * (1 + Math.min(0.35, Math.sqrt(d2) / 2600)) * (DV ? 1.3 : 1), t = 0.82 + hash2(i + 2, j + 2) * 0.34, tw = SPTINT[k.name] || [1, 1, 1], wm = 0.92 + 0.2 * noise2(x * 0.02 + 5, z * 0.02);
-      A[n * 4] = x; A[n * 4 + 1] = h - 0.5; A[n * 4 + 2] = z; A[n * 4 + 3] = hash2(i, j + 11) * 6.283; B[n * 4] = D2[0] * s * 1.42; B[n * 4 + 1] = D2[1] * s * 0.94; B[n * 4 + 2] = k.cell; B[n * 4 + 3] = 1;
+      A[n * 4] = x; A[n * 4 + 1] = h - 0.5; A[n * 4 + 2] = z; A[n * 4 + 3] = hash2(i, j + 11) * 6.283; B[n * 4] = D2[0] * s * 1.42; B[n * 4 + 1] = D2[1] * s * 0.94; B[n * 4 + 2] = k.cell; B[n * 4 + 3] = -8000;
       C[n * 3] = t * tw[0] * wm; C[n * 3 + 1] = t * tw[1]; C[n * 3 + 2] = t * tw[2]; n++;
     }
-    G.instanceCount = n; for (const a of ['iA', 'iB', 'iC']) G.attributes[a].needsUpdate = true;
+    return { A, B, C, n };
   }
 
   buildFar(px, pz) {
@@ -810,24 +873,35 @@ export class World {
     this.playerMile = s / D.MI;
     farmland = this.playerMile > 1224 && this.playerMile < 1236;
     if (needsPathIndex(s)) { buildPathIndex(s); this.setVistas(s); }
-    const R = this.q.r, k = Math.ceil(R / CH), pcx = Math.floor(px / CH), pcz = Math.floor(pz / CH);
-    const want = [];
-    for (let j = -k; j <= k; j++) for (let i = -k; i <= k; i++) {
-      const cx = pcx + i, cz = pcz + j, id = cx + ',' + cz;
-      if (!this.chunks.has(id)) want.push([i * i + j * j, id, cx, cz]);
+    const R = this.q.r, k = Math.ceil(R / CH), ko = k + OUT, pcx = Math.floor(px / CH), pcz = Math.floor(pz / CH), all = budget >= 25;
+    const want = [], out = [];
+    for (let j = -ko; j <= ko; j++) for (let i = -ko; i <= ko; i++) {
+      const cx = pcx + i, cz = pcz + j, id = cx + ',' + cz, r = Math.max(Math.abs(i), Math.abs(j));
+      if (r <= k) { if (!this.chunks.has(id)) want.push([i * i + j * j, id, cx, cz]); continue; }
+      const o = this.outer.get(id); if (!this.chunks.has(id) && (!o || o.stale || o.trees)) out.push([i * i + j * j, id, cx, cz]);
     }
+    if (!this.strip || Math.hypot(px - this.strip.x, pz - this.strip.z) > 40 || this.strip.id !== D.frame.id) { const set = new Map(); for (let q = 0; q < pts.length; q += 3) { const p = pts[q]; if (Math.max(Math.abs(p.x - px), Math.abs(p.z - pz)) > STRIP) continue; for (const a of [-50, -25, 0, 25, 50]) for (const b of [-50, -25, 0, 25, 50]) { const cx = Math.floor((p.x + a) / CH), cz = Math.floor((p.z + b) / CH); set.set(cx + ',' + cz, [cx, cz]); } } this.strip = { x: px, z: pz, id: D.frame.id, set }; }
+    const more = []; for (const [id, [cx, cz]] of this.strip.set) { const o = this.outer.get(id); if (Math.max(Math.abs(cx - pcx), Math.abs(cz - pcz)) > ko && (!o || o.stale) && !this.chunks.has(id)) more.push([(cx - pcx) ** 2 + (cz - pcz) ** 2, id, cx, cz, 1]); }
     want.sort((a, b) => a[0] - b[0]);
-    for (const [, id, cx, cz] of want.slice(0, budget)) { this.chunks.set(id, this.buildChunk(cx, cz)); this.dirty = true; }
-    for (const [id, c] of this.chunks) if (Math.abs(c.cx - pcx) > k + 1 || Math.abs(c.cz - pcz) > k + 1) { this.drop(c); this.chunks.delete(id); this.dirty = true; }
+    const calm = !all && want.length && want[0][0] > 4;                    // only the outer edge is missing: one patch every other frame, the pictures of it are there already
+    for (const [, id, cx, cz] of want.slice(0, calm ? ((this.beat = !this.beat) ? 1 : 0) : budget)) { this.chunks.set(id, this.buildChunk(cx, cz)); this.dirty = true; if (this.outer.delete(id)) this.outDirty = true; }
+    // the wide ring fills in between, one patch every other frame: there is time, it starts long before anyone gets there
+    if (more.length && !out.length && !want.length && (this.tick = !this.tick)) { more.sort((a, b) => a[0] - b[0]); const [, id, cx, cz] = more[0]; this.outer.set(id, this.buildOuter(cx, cz, true)); this.outDirty = true; }
+    if (out.length && (all || (!want.length && (this.tick = !this.tick)))) { out.sort((a, b) => a[0] - b[0]); for (const [, id, cx, cz] of out.slice(0, all ? 1e9 : 1)) this.outer.set(id, this.buildOuter(cx, cz)); this.outDirty = true; }
+    for (const [id, c] of this.chunks) if (Math.abs(c.cx - pcx) > k + 1 || Math.abs(c.cz - pcz) > k + 1) { this.outer.set(id, this.cards(c)); this.outDirty = true; this.drop(c); this.chunks.delete(id); this.dirty = true; }
+    for (const [id, c] of this.outer) if ((Math.abs(c.cx - pcx) > ko + 1 || Math.abs(c.cz - pcz) > ko + 1) && !this.strip.set.has(id)) { this.outer.delete(id); this.outDirty = true; }
+    if (this.outDirty) this.setOuter();
     // the hole in the mid terrain = the block of detail chunks that is complete
     let r = 0;
     ring: for (; r <= k; r++) for (let j = -r; j <= r; j++) for (let i = -r; i <= r; i++) if (!this.chunks.has((pcx + i) + ',' + (pcz + j))) { break ring; }
     r--;
     if (r >= 1) uHole.value.set((pcx - r) * CH, (pcz - r) * CH, (pcx + r + 1) * CH, (pcz + r + 1) * CH); else uHole.value.set(0, 0, 0, 0);
-    uImp.value = Math.max(20, r * CH + 6);
+    // how far the real plants reach: fixed numbers, so nothing at the edge ever moves in and out while patches are still being made
+    uEdgeR.value = k * CH - 3; { let near = ko * CH; if (out.length) for (const [, , cx, cz] of out) near = Math.min(near, Math.max(Math.abs((cx + 0.5) * CH - px), Math.abs((cz + 0.5) * CH - pz)) - CH / 2); near = Math.max(k * CH, near) - 4; uImp.value = all || near < uImp.value - 60 ? near : uImp.value + clampN(near - uImp.value, -1.5, 0.5); }
     let did = want.length > 0;
-    if (!this.midC || Math.hypot(px - this.midC[0], pz - this.midC[1]) > 170) { this.buildMid(px, pz); did = true; }
-    else if (!this.farC || Math.hypot(px - this.farC[0], pz - this.farC[1]) > 800) { this.buildFar(px, pz); did = true; }
+    if (this.jobId !== D.frame.id) { this.jobId = D.frame.id; this.job = null; } if (!this.midC) { this.job = this.midJob(px, pz); this.work(0); did = true; } else if (!this.job && Math.hypot(px - this.midC[0], pz - this.midC[1]) > 170) this.job = this.midJob(px, pz);
+    this.work(want.length ? 2 : 4);
+    if (!this.farC || Math.hypot(px - this.farC[0], pz - this.farC[1]) > 800) { this.buildFar(px, pz); did = true; }
     if (!this.farC) this.buildFar(px, pz);
     uGndR.value = this.q.ground;
     uNorth.value = smooth(1150, 1600, this.playerMile);
