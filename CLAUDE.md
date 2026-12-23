@@ -221,3 +221,4 @@ hostels, groceries and outfitters is in `src/towns.js` (keyed by the town mile i
 - Clean screen for filming (owner key or dev mode): ☰ > 🎬, or H. Tap walks, double tap/H/Esc brings the controls back; trail stops are skipped meanwhile.
 - Real Hike: gear always counts (`Gear.counts`), no checkbox. Cash on the plan sheet: $0 to $50,000 (0 is a real value, never `||` it).
 - Socks (`SOCKS`): crew, ankle, tab, low, noshow; the last three (`SHORT_SOCK` in wear.js) stay hidden inside boots.
+- **Choose your trail** (2026-12-23): `src/trails.js` (`trailMenu`, opened by `#trailsBtn` on the title screen and `#trailsMenu` in ☰) and `assets/trails/*.jpg` are the same files in all four trail games (AppalachianTrail, PCT, CDT, FloridaTrail). It reads each game's saved hike from localStorage (`at-`, `pct-`, `cdt-`, `ft-hike-v1`) and `trails-done` (finished trails, Triple Crown). Change it in one repo, copy it to the other three, rebuild all.

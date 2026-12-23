@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import * as D from './data.js';
+import { trailMenu, markDone } from './trails.js';
 import { ATM, SEE, makeSky, makeLights, applyTime, tuneShadow } from './sky.js';
 import { World, buildPathIndex, groundH, nearest, pads, QUALITY, uOpen } from './world.js';
 import * as LAND from './land.js';
@@ -1150,7 +1151,7 @@ function finish() {
   setWalking(false); mode = 'finish';
   track('finish', { days: trail.day(), mode: S.mode, type: S.type || 'hiker', route: S.route }); boardPost(true);
   const where = dir() > 0 ? 'Katahdin' : 'Springer Mountain';
-  trail.note(`${S.name || 'I'} reached ${where}. 2,197.9 miles.`);
+  trail.note(`${S.name || 'I'} reached ${where}. 2,197.9 miles.`);  if (S.hiked / D.MI > 1978) markDone('at', S.name || 'A hiker');
   const fktBlock = S.type === 'fkt' ? (() => { const h = fktHours(), d = h / 24; return `<p><b>FKT time: ${fmtDH(h)}</b>${S.mode === 'peaceful' ? ' (peaceful mode)' : ''}</p><p>${d < REC_SUP ? 'That beats the supported record of 40d 18h 5m (Tara Dower, 2024).' : d < REC_UNS ? 'The supported record is 40d 18h 5m (Tara Dower, 2024). You beat the unsupported record of 54d 7h 48m (Heather Anderson, 2015).' : 'The records are 40d 18h 5m supported and 54d 7h 48m unsupported.'}</p>`; })() : '';
   $('statsBox').innerHTML = `<h2>🏔️ ${where}. You made it, ${S.name || 'hiker'}.</h2><p>2,197.9 miles, day ${trail.day()} on the trail.</p>${trail.moments.finale(where).map((l) => `<p>${esc(l)}</p>`).join('')}${(S.yellow || 0) > 0.5 ? `<p>Well… ${(S.hiked / D.MI).toFixed(0)} of them on foot. ${S.yellow.toFixed(0)} miles went by ${S.aqua > 0.5 ? 'car and canoe' : 'car'}. The purists at the summit sign politely say nothing. Hike your own hike.</p>` : ''}<img id="finCard" alt="Your finish card" style="min-height:120px"><div class="choices"><button data-card="share">📤 Share my finish card</button><button data-card="save">⬇️ Save the image</button><button data-board>🏆 See the leaderboard</button></div>` + fktBlock + statsHTML(S, mile(), cfg.hpd, SHELTERS.length, trail.prog()) + '<div class="choices"><a class="coffee" href="https://buymeacoffee.com/Tonyispht" target="_blank" rel="noopener">☕ Buy me a coffee</a><button data-close>Take in the view</button></div>';
   show('statsBox');
@@ -1338,7 +1339,7 @@ $('time').oninput = (e) => { S.hour = +e.target.value; $('clockLabel').textConte
 $('packBtn').onclick = () => { closeAll(); trail.packSheet(); };
 $('photoBtn').onclick = () => (Gear.canShoot(S) ? trail.snapshot() : toast('No camera in your pack', 'add a phone or camera from 🎒', 4));
 $('journalBtn').onclick = () => { closeAll(); trail.journal(); };
-$('boardBtn').onclick = openLeaderboard;
+$('boardBtn').onclick = openLeaderboard; $('trailsBtn').onclick = $('trailsMenu').onclick = () => { closeAll(); trailMenu({ here: 'at', save: () => { if (started) save(); } }); };
 $('festBtn').onclick = () => { closeAll(); trail.fest.open(); };
 $('festMenu').onclick = () => { closeAll(); if (mode !== 'hike') return toast('Finish what you are doing first', 'then open the menu again', 4); if (trail.fest.here()) trail.fest.open(); else if (guideOk()) { roam = null; document.body.classList.remove('roam'); trail.fest.visit(); } };
 $('planBtn').onclick = () => { closeAll(); trail.planner(); };
