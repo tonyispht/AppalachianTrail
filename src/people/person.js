@@ -271,7 +271,12 @@ export class Person {
   rebuild() {
     const g0 = this.gait, own = [this.rig, ...(this.poles?.meshes || [])], vis = (this.poles?.meshes || []).map((m) => m.visible);
     for (const o of own) { free(o); o.removeFromParent(); } this.pack = this.poles = this.phys = null; this.group.userData._dressK = undefined;
-    this.build(); for (const k of ['phase', 'wWalk', 'wRun', 't', 'look']) this.gait[k] = g0[k]; this.poles?.meshes.forEach((m, i) => { m.visible = vis[i] !== false; });
+    // built standing at the world's origin, like the first time: the skeleton is measured in world space, and measured anywhere else every joint would swing
+    // about a point hundreds of metres away (skin stretched across the sky, December 2026)
+    const G = this.group, home = G.parent, at = G.position.clone(), turn = G.quaternion.clone(), size = G.scale.clone();
+    G.removeFromParent(); G.position.set(0, 0, 0); G.quaternion.identity(); G.scale.set(1, 1, 1); G.updateMatrixWorld(true);
+    try { this.build(); } finally { G.position.copy(at); G.quaternion.copy(turn); G.scale.copy(size); home?.add(G); G.updateMatrixWorld(true); }
+    for (const k of ['phase', 'wWalk', 'wRun', 't', 'look']) this.gait[k] = g0[k]; this.poles?.meshes.forEach((m, i) => { m.visible = vis[i] !== false; });
     this.onbuild?.();
   }
   build() {
