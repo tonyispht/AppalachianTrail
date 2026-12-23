@@ -1,5 +1,5 @@
 // Small animals living beside the trail: squirrels that race up a tree, rabbits at dawn and dusk, snakes sunning on the path, lizards, frogs by the creeks and
-// toads out in the rain. One or two at a time, where and when you would really see them. They are shy and never harm or stop anybody.
+// toads out in the rain. One or two at a time, where and when you would really see them. They are shy and never stop anybody. Tap one to meet it (src/wildmeet.js): only a foolish choice gets you hurt.
 import * as THREE from 'three';
 import { Critter, KINDS } from './menagerie.js';
 import { clamp, smooth } from './util.js';

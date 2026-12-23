@@ -194,6 +194,9 @@ body.cine #waveBar,body.town #waveBar{opacity:0;pointer-events:none}
 #tour.look .card{background:rgba(14,24,17,.86)}
 #tour h2{margin:0 0 5px;font-size:18px}#tour p{margin:0 0 8px;font-size:14px;line-height:1.42}#tour p i{opacity:.65;white-space:nowrap}#tour .todo{color:#ffd27a;font-weight:600}
 #tour .row{border:0;display:flex;gap:8px;align-items:center;justify-content:flex-end}#tour .row span{margin:0 auto;font-size:12px;opacity:.65}#tour .row button{min-height:44px;padding:8px 14px;font-size:14px}#tour .row .go{background:#6c8434;color:#fff;font-weight:700}
+/* the maker's clean screen for filming: only the 3D view (and its fades) stay */
+body.clean > *:not(#view):not(#fade):not(#whiteout):not(#cleanTip){opacity:0!important;visibility:hidden!important;pointer-events:none!important}
+#cleanTip{display:none}body.clean #cleanTip{display:block;position:fixed;left:50%;bottom:calc(env(safe-area-inset-bottom) + 24px);transform:translateX(-50%);font:600 13px/18px system-ui,sans-serif;color:#fff;background:rgba(12,22,15,.6);padding:7px 14px;border-radius:16px;white-space:nowrap;pointer-events:none;transition:opacity .5s}#cleanTip.gone{opacity:0}
 </style></head><body>
 <canvas id="view" aria-label="Hiking the Appalachian Trail"></canvas>
 <div id="whiteout"></div>
@@ -216,6 +219,7 @@ body.cine #waveBar,body.town #waveBar{opacity:0;pointer-events:none}
   </div>
 </div>
 <div id="toast" style="opacity:0"></div>
+<div id="cleanTip" class="gone">Tap: walk or stop · Double tap: controls back</div>
 <div id="arrive" class="panel hidden"></div>
 <div id="camp" class="panel hidden"></div>
 <div id="statsBox" class="modal panel hidden"></div>
@@ -247,6 +251,7 @@ body.cine #waveBar,body.town #waveBar{opacity:0;pointer-events:none}
     <button id="hikersBtn">👥 Hikers: see who is on the trail</button>
     <button id="beastBtn" class="hidden">🐾 Become an animal (only you see this)</button>
     <button id="spawnBtn" class="hidden">🐻 Spawn animals nearby (only you see this)</button>
+    <button id="cleanBtn" class="hidden">🎬 Clean screen for filming (only you see this)</button>
     <button id="boardBtn">🏆 Leaderboard</button>
     <button id="festMenu">🎪 Trail Days festival, Damascus</button>
     <button id="journalBtn">📓 Journal and photos</button>
@@ -260,7 +265,7 @@ body.cine #waveBar,body.town #waveBar{opacity:0;pointer-events:none}
     <button data-close>Close</button>
   </div>
   <p>Tap the mile number to hide or show the details. Drag to look around; scroll or pinch to move the camera in and out. Keys: W or Space walk, R or Shift run, S or ↓ turn around, A D steer off the trail, ← → look, V camera, F full screen. Hold ◀ ▶ to leave the trail and explore the woods; watch out for cliffs.</p>
-  <p style="opacity:.65">Version %VERSION%. Trail line: National Park Service / ATC. Shelter miles: 2026 A.T. Thru-Hikers' Companion, via tnlandforms.us. Elevation: SRTM and 3DEP via AWS Terrain Tiles (slopes drawn 1.6× taller; the numbers are true). Resupply towns: The Trek. Water: Georgia ATC, National Park Service and shelter sites, with made-up trickles in gaps. Hikers and logbook entries are fictional. A game, not a navigation aid.</p>
+  <p style="opacity:.65">Version %VERSION%. Trail line: National Park Service / ATC. Shelter miles: 2026 A.T. Thru-Hikers' Companion, via tnlandforms.us. Ground: USGS 1 m lidar, true to scale. Trees: aerial photos (USDA NAIP), canopy heights (Meta and World Resources Institute, CC BY 4.0) and species maps (US Forest Service). Streams: USGS 3D Hydrography. Roads: Overture Maps, © OpenStreetMap contributors. Land cover: ESA WorldCover (CC BY 4.0). Resupply towns: The Trek. Water: Georgia ATC, National Park Service and shelter sites, with made-up trickles in gaps. Hikers and logbook entries are fictional. A game, not a navigation aid.</p>
 </div>
 <div id="dev" class="modal panel hidden">
   <h2>Developer mode</h2>
@@ -268,7 +273,7 @@ body.cine #waveBar,body.town #waveBar{opacity:0;pointer-events:none}
   <input id="devSlide" type="range" min="0" step="0.1" aria-label="Position on the trail">
   <div id="devNudge"><button data-d="-10">−10</button><button data-d="-1">−1</button><button data-d="-0.5">−.5</button><button data-d="-0.1">−.1</button><button data-d="0.1">+.1</button><button data-d="0.5">+.5</button><button data-d="1">+1</button><button data-d="10">+10</button></div>
   <label class="opt" style="min-height:40px"><span>Keep the mile buttons on my screen</span><input id="devPin" type="checkbox" style="width:24px;height:24px"></label>
-  <div class="choices" style="margin:4px 0 8px"><button id="devWatch">👁 Watch a hiker</button><button id="devSpawn">🐾 Spawn animals</button></div>
+  <div class="choices" style="margin:4px 0 8px"><button id="devWatch">👁 Watch a hiker</button><button id="devSpawn">🐾 Spawn animals</button><button id="devClean">🎬 Clean screen</button></div>
   <input id="devFind" type="search" placeholder="Find a shelter, town, mountain…" autocomplete="off">
   <div id="devList"></div>
   <div class="choices"><button id="devBack">↩ Return to my real hike</button><button id="devKeep">📌 Stay here for good</button><button data-close>Close</button></div>

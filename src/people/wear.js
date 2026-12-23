@@ -25,6 +25,8 @@ function headQ(x, y, z, M) { const L = M.L; return { qx: x, qy: y - L.skull.y, q
 
 /* ---------- regions ---------- */
 // each takes the vertex/texel's neutral data: x y z, chain c, limb distance s, angle round the limb a
+// how far above the ankle joint each short sock reaches (m); k is 1 at the heel, -1 at the front
+const SHORT_SOCK = { low: () => 0.027, tab: (k) => 0.012 + 0.04 * Math.max(0, Math.min(1, (k - 0.55) / 0.25)), noshow: () => -0.03 };
 export function region(kind, look, M) {
   const top = look.top?.kind || 'shell', bot = look.bottom?.kind || 'pants', shoe = look.shoes?.kind || 'boots';
   switch (kind) {
@@ -53,7 +55,10 @@ export function region(kind, look, M) {
       const h = shoe === 'boots' ? 0.135 : 0.045;
       return (x, y, z, c, s, a) => c >= 4 ? s - (M.ankle - h + (shoe === 'runners' ? Math.max(0, -Math.cos(a)) * 0.025 : 0)) : -1;
     }
-    case 'socks': return (x, y, z, c, s) => c >= 4 ? s - (M.ankle - (baseBottom(look.bottom?.kind) === 'shorts' ? 0.14 : 0.1)) : -1;
+    case 'socks': if (SHORT_SOCK[look.sockKind]) {                // the ones that stop below the ankle bone; in boots they all stay hidden
+      const f = SHORT_SOCK[look.sockKind], b = (look.shoes?.kind || 'boots') === 'boots'; return (x, y, z, c, s, a) => c >= 4 ? s - (M.ankle - (b ? 0.03 : f(-Math.cos(a)))) : -1;
+    }
+    return (x, y, z, c, s) => c >= 4 ? s - (M.ankle - (look.sockKind === 'ankle' ? (look.shoes?.kind || 'boots') === 'boots' ? 0.146 : 0.058 : baseBottom(look.bottom?.kind) === 'shorts' ? 0.14 : 0.1)) : -1;     // ankle socks: just a band above the shoe
     case 'gaiters': return (x, y, z, c, s) => c >= 4 ? Math.min(s - (M.ankle - 0.19), M.ankle + 0.035 - s) : -1;
     case 'gloves': return (x, y, z, c, s) => (c === 2 || c === 3) ? Math.min(s - (M.wrist - 0.025), M.wrist + (M.tip - M.wrist) * 0.5 - s) : -1;
     case 'bandana': return (x, y, z, c) => c === 1 || c === 0 ? Math.min(y - (M.neckY - 0.015), M.neckY + 0.035 - y) : -1;

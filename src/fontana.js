@@ -29,9 +29,9 @@ export function finder(q) {
 
 /* ---------- the lakes: water on both sides of the dam, seen from the crest, the shelter and the climb to Shuckstack ---------- */
 const WATER_VERT = 'varying vec3 vW; void main(){ vec4 w = modelMatrix*vec4(position,1.0); vW = w.xyz; gl_Position = projectionMatrix*viewMatrix*w; }';
-export const lakeMaterial = (deep = 1) => new THREE.ShaderMaterial({ uniforms: { ...ATM, uBox: { value: new THREE.Vector4() }, uClip: { value: 0 }, uDeep: { value: deep } }, vertexShader: WATER_VERT, fragmentShader: WATER_FRAG, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 });
+export const lakeMaterial = (deep = 1, tint = [1, 1, 1]) => new THREE.ShaderMaterial({ uniforms: { ...ATM, uBox: { value: new THREE.Vector4() }, uClip: { value: 0 }, uDeep: { value: deep }, uTint: { value: new THREE.Vector3(...tint) } }, vertexShader: WATER_VERT, fragmentShader: WATER_FRAG, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 });
 const WATER_FRAG = `${SKY_GLSL}
-varying vec3 vW; uniform vec3 uLitDir; uniform vec4 uBox; uniform float uClip, uDeep;
+varying vec3 vW; uniform vec3 uLitDir; uniform vec4 uBox; uniform float uClip, uDeep; uniform vec3 uTint;
 float wv(vec2 p){ return cs_n(p*0.9 + vec2(uTime*0.55,uTime*0.2))*0.5 + cs_n(p*2.3 - vec2(uTime*0.5,-uTime*0.7))*0.3 + cs_n(p*5.1 + vec2(-uTime*0.9,uTime*0.8))*0.2; }
 void main(){
   if (uClip > 0.5 && (vW.x < uBox.x || vW.x > uBox.z || vW.z < uBox.y || vW.z > uBox.w)) discard;
@@ -44,7 +44,7 @@ void main(){
   float F = 0.03 + 0.97*pow(1.0 - max(dot(N,V),0.0), 5.0);
   vec3 R = reflect(-V, N); R.y = abs(R.y);
   float day = (0.12 + 0.88*(1.0-uNight))*(1.0 - 0.4*uRain);
-  vec3 body = mix(vec3(0.018,0.115,0.135), vec3(0.03,0.17,0.165), patch_)*uDeep*day;
+  vec3 body = mix(vec3(0.018,0.115,0.135), vec3(0.03,0.17,0.165), patch_)*uTint*uDeep*day;
   vec3 hills = mix(vec3(0.05,0.085,0.055)*day, uAir*0.6*day, 0.35);        // the wooded shores mirrored near the horizon
   vec3 refl = mix(hills, skyBase(normalize(vec3(R.x, R.y+0.03, R.z))), smoothstep(0.03, 0.2, R.y + swell*0.05));
   vec3 col = mix(body, refl, clamp(F*0.92, 0.0, 0.85));
@@ -87,7 +87,7 @@ export function makeFontanaLake({ scene, world }) {
     pads.unshift(pad);
     farBed.fn = (x, z, t) => t < 512.5 && t > 440 ? (east(x, z) ? 494 : t) : t < 397 && x > X0 && x < dx + 600 && !east(x, z) ? 380 : t;
     // near water: exact along the trail side so it meets the dam; far water: a grid that follows the curve of the earth
-    const mat = (clip, deep) => new THREE.ShaderMaterial({ uniforms: { ...ATM, uBox: uHoleB, uClip: { value: clip }, uDeep: { value: deep } }, vertexShader: WATER_VERT, fragmentShader: WATER_FRAG, side: THREE.DoubleSide });
+    const mat = (clip, deep) => new THREE.ShaderMaterial({ uniforms: { ...ATM, uBox: uHoleB, uClip: { value: clip }, uDeep: { value: deep }, uTint: { value: new THREE.Vector3(1, 1, 1) } }, vertexShader: WATER_VERT, fragmentShader: WATER_FRAG, side: THREE.DoubleSide });
     const mesh = (pos, idx, m, to) => { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx); const o = new THREE.Mesh(g, m); o.frustumCulled = false; to.add(o); return o; };
     const grid = (x0, x1, z0, z1, st, y, keep, curve) => {
       const pos = [], idx = [], nx = Math.ceil((x1 - x0) / st), nz = Math.ceil((z1 - z0) / st), id = new Map();

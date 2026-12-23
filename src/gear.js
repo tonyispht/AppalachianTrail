@@ -65,10 +65,12 @@ export const ozOf = (S, id) => S.gear[id]?.oz ?? variant(id, S.gear[id])[2];
 export const costOf = (S, id) => S.gear[id]?.cost ?? variant(id, S.gear[id])[3];
 export const variantName = (S, id) => variant(id, S.gear[id])[1];
 export const has = (S, id) => !!S.gear?.[id]?.on;
-export const packless = (S) => S.gearFx !== false && !has(S, 'backpack');   // hiking with no pack, and the hiker wants that to matter
-export const lacks = (S, id) => S.gearFx !== false && !has(S, id);   // going without only matters if the hiker wants it to
-export const canShoot = (S) => S.gearFx === false || has(S, 'phone') || has(S, 'camera');
-export const canMap = (S) => S.gearFx === false || has(S, 'phone') || has(S, 'map');
+// What you carry or leave behind always matters in a Real Hike. Only a Peaceful Walk may switch it off.
+export const counts = (S) => S.mode !== 'peaceful' || S.gearFx !== false;
+export const packless = (S) => counts(S) && !has(S, 'backpack');   // hiking with no pack, and the hiker wants that to matter
+export const lacks = (S, id) => counts(S) && !has(S, id);
+export const canShoot = (S) => !counts(S) || has(S, 'phone') || has(S, 'camera');
+export const canMap = (S) => !counts(S) || has(S, 'phone') || has(S, 'map');
 export function totals(S) {
   let oz = S.waterCap * BOTTLE.oz, cost = S.waterCap * BOTTLE.cost, n = 0;
   for (const it of ITEMS) if (has(S, it.id)) { oz += ozOf(S, it.id); cost += costOf(S, it.id); n++; }

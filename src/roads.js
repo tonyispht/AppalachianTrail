@@ -25,6 +25,14 @@ export function roadTexture() {
   roadTex.wrapS = THREE.ClampToEdgeWrapping; roadTex.wrapT = THREE.RepeatWrapping; roadTex.anisotropy = 4;
   return roadTex;
 }
+// forest roads and drives: two worn wheel tracks in gravel and dirt, grass between, no paint
+let dirtTex; function dirtTexture() {
+  if (dirtTex) return dirtTex; const W = 128, H = 256, c = document.createElement('canvas'); c.width = W; c.height = H; const g = c.getContext('2d');
+  for (let x = 0; x < W; x++) { const u = x / W, e = Math.min(u, 1 - u), a = Math.min(1, Math.max(0, (e - 0.03) / 0.14)), mid = Math.exp(-(((u - 0.5) / 0.1) ** 2)); g.fillStyle = `rgba(${118 - mid * 38},${103 - mid * 14},${82 - mid * 34},${(a * (0.93 - mid * 0.4)).toFixed(3)})`; g.fillRect(x, 0, 1, H); }
+  g.globalCompositeOperation = 'source-atop'; for (let i = 0; i < 2600; i++) { const v = 60 + Math.random() * 110, s = 1 + Math.random() * 2.4; g.fillStyle = `rgba(${v},${v * 0.92},${v * 0.8},${0.2 + Math.random() * 0.35})`; g.fillRect(Math.random() * W, Math.random() * H, s, s); }
+  dirtTex = new THREE.CanvasTexture(c); dirtTex.colorSpace = THREE.SRGBColorSpace; dirtTex.wrapS = THREE.ClampToEdgeWrapping; dirtTex.wrapT = THREE.RepeatWrapping; dirtTex.anisotropy = 4; return dirtTex;
+}
+const WIDE = { motorway: 11, trunk: 10.5, primary: 10, secondary: 9, tertiary: 8, unclassified: 6.6, residential: 7.2, living_street: 6, service: 4.6, track: 3.6, unknown: 4 }, small = (e) => e.dirt || /^(track|service|unknown|living_street)$/.test(e.cls || '');
 function signMat(text) {
   if (signCache.has(text)) return signCache.get(text);
   const c = document.createElement('canvas'); c.width = 512; c.height = 256; const g = c.getContext('2d');
@@ -61,7 +69,7 @@ function realBuilding(K, q, y, h, seed, road) {
 }
 
 export function makeRoads({ scene, D, groundH, world, getS, getDir, crossText, hasDepot }) {
-  const live = new Map(), W = 9, STEP = 9, NSTEP = 20;      // each way: 20 steps of 9 m = 180 m of road
+  const live = new Map(), STEP = 9, NSTEP = 20;      // each way: 20 steps of 9 m = 180 m of road
   const hash = (v) => Math.abs(Math.floor(v * 100000)) % 9973;
   const SMOOTH = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
   // Follow the hillside like a real mountain road: at each step choose the heading that keeps the road level
@@ -90,7 +98,7 @@ export function makeRoads({ scene, D, groundH, world, getS, getDir, crossText, h
   // 0..1: how close this point is to a part of the trail that is not the crossing itself
   const beside = (x, z, s0) => { const n = nearest(x, z, 34); return n && Math.abs(n.s - s0) > 40 ? 1 - n.d / 34 : 0; };
   // the real road from OpenStreetMap that the trail meets here (null while it has not loaded or if there is none)
-  function realRoad(p, lat, lon, s0) {
+  function realRoad(p, lat, lon, s0, cls) {
     const ways = cached('r', lat, lon, 260); if (!ways?.length) return null;
     const F = D.frame, tw = ([la, lo]) => ({ x: (lo - F.lon0) * F.kx, z: -(la - F.lat0) * F.kz });
     let best = null;
@@ -100,7 +108,7 @@ export function makeRoads({ scene, D, groundH, world, getS, getDir, crossText, h
         const dx = q[i + 1].x - q[i].x, dz = q[i + 1].z - q[i].z, l2 = dx * dx + dz * dz || 1, t = Math.min(1, Math.max(0, ((p.x - q[i].x) * dx + (p.z - q[i].z) * dz) / l2));
         bd = Math.min(bd, Math.hypot(q[i].x + dx * t - p.x, q[i].z + dz * t - p.z));
       }
-      const rank = bd + (/^(service|living_street)$/.test(w.c) ? 14 : 0);
+      const rank = bd + (cls && w.c === cls ? -12 : /^(service|living_street|track|unknown|path|footway)$/.test(w.c) ? 14 : 0);
       if (!best || rank < best.rank) best = { rank, d: bd, w, q };
     }
     if (!best || best.d > 45) return null;
@@ -126,12 +134,13 @@ export function makeRoads({ scene, D, groundH, world, getS, getDir, crossText, h
     const run = (a, b, n) => { const t = trace(a.x, a.z, groundH(a.x, a.z), Math.atan2(a.x - b.x, a.z - b.z), s0), o = []; for (let i = 1; i < t.length && o.length < n; i++) o.push({ x: (t[i - 1].x + t[i].x) / 2, z: (t[i - 1].z + t[i].z) / 2 }, { x: t[i].x, z: t[i].z }); return o; };
     if (pl.length - 1 - near < 30) pl.push(...run(pl[pl.length - 1], pl[pl.length - 2], 30 - (pl.length - 1 - near)));
     if (near < 30) { const o = run(pl[0], pl[1], 30 - near); pl.unshift(...o.reverse()); near += o.length; }
-    // heights: start where the trail meets it and follow the ground at no more than about 6 % true grade (heights are drawn 1.6 times)
+    // heights: start where the trail meets it and follow the ground at no more than about 15 % grade (forest roads are steep)
     const ys = new Array(pl.length); ys[near] = p.y;
-    for (let dir = -1; dir <= 1; dir += 2) { let y = p.y; for (let i = near + dir; i >= 0 && i < pl.length; i += dir) { const g = groundH(pl[i].x, pl[i].z); y += Math.max(-0.4, Math.min(0.4, g - y)); ys[i] = y; } }
+    for (let dir = -1; dir <= 1; dir += 2) { let y = p.y; for (let i = near + dir; i >= 0 && i < pl.length; i += dir) { const g = groundH(pl[i].x, pl[i].z); y += Math.max(-0.6, Math.min(0.6, g - y)); ys[i] = y; } }
     return { chain: pl.map((a, i) => ({ x: a.x, z: a.z, y: ys[i] })), name: best.w.n };
   }
   function build(e) {
+    const W = e.dirt ? Math.min(4.6, WIDE[e.cls] || 4) : WIDE[e.cls] || 9;
     const a = D.pathPos(Math.max(0, e.s - 3), {}), b = D.pathPos(Math.min(D.TOTAL_M, e.s + 3), {}), p = D.pathPos(e.s, {});
     const L = Math.hypot(b.x - a.x, b.z - a.z) || 1, tx = (b.x - a.x) / L, tz = (b.z - a.z) / L, rx = -tz, rz = tx;
     // which way does the ground run level here? (the contour), as close to square across the trail as it allows
@@ -141,7 +150,7 @@ export function makeRoads({ scene, D, groundH, world, getS, getDir, crossText, h
     let ang = Math.atan2(cx, cz);                                                                 // heading of the road axis
     const cross = cx * tz - cz * tx;                                                              // sin of the angle between road and trail
     if (Math.abs(cross) < 0.64) { const base = Math.atan2(rx, rz), want = Math.sign(Math.sin(ang - base) || 1) * 0.69; ang = base + want; }
-    const lat = D.latAt(e.s), lon = D.lonAt(e.s), real = realRoad(p, lat, lon, e.s);
+    const lat = D.latAt(e.s), lon = D.lonAt(e.s), real = realRoad(p, lat, lon, e.s, e.cls);
     let chain;
     if (real) chain = real.chain;
     else { const fwd = trace(p.x, p.z, p.y, ang, e.s), back = trace(p.x, p.z, p.y, ang + Math.PI, e.s); chain = [...back.slice(1).reverse(), ...fwd]; }
@@ -168,8 +177,8 @@ export function makeRoads({ scene, D, groundH, world, getS, getDir, crossText, h
       const n = nearest(x, z, 16); if (n) { const own = SMOOTH(12, 34, Math.abs(n.s - e.s)) * (1 - SMOOTH(2.5, 15, n.d)); g += (h - g) * own; }      // away from the crossing the trail keeps its own ground
       return g;
     } };
-    const added = [{ x: p.x, z: p.z, y: p.y, r: 6, road: true }, bench];
-    for (let i = 0; i < sp.length; i += 2) added.push({ x: sp[i].x, z: sp[i].z, y: sp[i].y, r: 6.5, clear: true, road: true });   // no trees on the road
+    const added = [{ x: p.x, z: p.z, y: p.y, r: Math.min(6, W * 0.7), road: true }, bench];
+    for (let i = 0; i < sp.length; i += 2) added.push({ x: sp[i].x, z: sp[i].z, y: sp[i].y, r: W / 2 + 1.6, clear: true, road: true });   // no trees on the road
     const depot = hasDepot?.(e) === 'depot' ? buildDepot({ scene, sp, ci, groundH, pads, added }) : hasDepot?.(e) ? buildShop({ scene, sp, ci, groundH, pads, added, name: hasDepot(e) }) : null;     // the Troutdale Depot, or a storefront, stands beside this road
     added.splice(added.indexOf(bench), 1); added.push(bench);           // the road bed is applied last so nothing (depot lot, crossing pad) raises a bump on it
     // the town's real buildings (OpenStreetMap footprints), kept clear of the road, the trail and the hand-built storefront
@@ -199,21 +208,22 @@ export function makeRoads({ scene, D, groundH, world, getS, getDir, crossText, h
       const A = sp[Math.max(0, i - 1)], B = sp[Math.min(sp.length - 1, i + 1)], dl = Math.hypot(B.x - A.x, B.z - A.z) || 1, nx = -(B.z - A.z) / dl, nz = (B.x - A.x) / dl;
       if (i) run += Math.hypot(sp[i].x - sp[i - 1].x, sp[i].z - sp[i - 1].z);
       const k = Math.min(i, sp.length - 1 - i), alpha = SMOOTH(2, 11, k);
-      for (const side of [-1, 1]) {
-        const x = sp[i].x + nx * side * W / 2, z = sp[i].z + nz * side * W / 2;
-        pos.push(x, groundH(x, z) + 0.05, z); uv.push(side < 0 ? 0 : 1, run / 9); nor.push(0, 1, 0); col.push(1, 1, 1, alpha);
+      for (let j = 0; j <= 4; j++) {                            // five points across, so the surface lies on the ground and not under its bumps
+        const side = j / 2 - 1, x = sp[i].x + nx * side * W / 2, z = sp[i].z + nz * side * W / 2;
+        pos.push(x, groundH(x, z) + 0.06, z); uv.push(j / 4, run / 9); nor.push(0, 1, 0); col.push(1, 1, 1, alpha);
       }
-      if (i) { const q = i * 2; idx.push(q - 2, q - 1, q, q - 1, q + 1, q); }
+      if (i) for (let j = 0; j < 4; j++) { const q = i * 5 + j; idx.push(q - 5, q - 4, q, q - 4, q + 1, q); }
     }
     const geo = new THREE.BufferGeometry();
     geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); geo.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); geo.setAttribute('color', new THREE.Float32BufferAttribute(col, 4)); geo.setIndex(idx);
-    const mat = atmo(new THREE.MeshStandardMaterial({ map: roadTexture(), roughness: 0.95, side: THREE.DoubleSide, vertexColors: true, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }));
+    const mat = atmo(new THREE.MeshStandardMaterial({ map: e.dirt ? dirtTexture() : roadTexture(), roughness: 0.95, side: THREE.DoubleSide, vertexColors: true, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }));
     const mesh = new THREE.Mesh(geo, mat); mesh.receiveShadow = true; mesh.renderOrder = 1; scene.add(mesh);
     // sign beside the trail, facing whoever walks up to it
     const d = getDir(), sx = p.x - tx * d * 14 + (-tz * d) * 2.2, sz = p.z - tz * d * 14 + (tx * d) * 2.2;
     const post = new THREE.Group(); post.position.set(sx, groundH(sx, sz), sz); post.rotation.y = Math.atan2(-tx * d, -tz * d);
     const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, 1.9, 6), atmo(new THREE.MeshStandardMaterial({ color: 0x6b6f73, roughness: 0.6 }))); pole.position.y = 0.95; post.add(pole);
-    const face = new THREE.Mesh(new THREE.PlaneGeometry(0.9, 0.45), signMat(real?.name || crossText(e))); face.position.set(0, 1.75, 0.05); post.add(face);
+    const face = new THREE.Mesh(new THREE.PlaneGeometry(0.9, 0.45), signMat(e.kind === 'road' ? e.name || real?.name || 'Forest road' : real?.name || crossText(e))); face.position.set(0, 1.75, 0.05); post.add(face);
+    if (!e.name && !real?.name) post.visible = false;                // no sign on a nameless track
     scene.add(post);
     if (depot) {                                                  // walk on the shoulder, on the same side as the business, never down the middle
       const nrm = (i) => { const A = sp[Math.max(0, i - 1)], B = sp[Math.min(sp.length - 1, i + 1)], l = Math.hypot(B.x - A.x, B.z - A.z) || 1; return [-(B.z - A.z) / l, (B.x - A.x) / l]; };
@@ -231,13 +241,14 @@ export function makeRoads({ scene, D, groundH, world, getS, getDir, crossText, h
   }
   const asked = new Set();
   return {
+    reset() { for (const o of live.values()) drop(o); live.clear(); },              // the ground is being laid again: roads are rebuilt on it
     depotOf: (e) => live.get(e)?.depot || null,
     hit(ray) { for (const [e, o] of live) { if (!o.depot) continue; o.depot.roots.forEach((g) => g.updateMatrixWorld(true)); const h = ray.intersectObjects(o.depot.roots, true); if (h.length && h[0].distance < 170) return e; } return null; },
     tick(dt, points) {
       const s = getS(), d = getDir();
       for (const e of points) {
         const ahead = (e.s - s) * d, o = live.get(e);
-        if (ahead < 3500 && ahead > -400 && !asked.has(e)) { asked.add(e); const la = D.latAt(e.s), lo = D.lonAt(e.s); roadsAt(la, lo).then(() => buildingsAt(la, lo)); }
+        if (ahead < 3500 && ahead > -400 && !asked.has(e)) { asked.add(e); const la = D.latAt(e.s), lo = D.lonAt(e.s); roadsAt(la, lo).then(() => { if (!small(e)) buildingsAt(la, lo); }); }
         if (o && !o.real && !o.tried && ahead > 150 && cached('r', D.latAt(e.s), D.lonAt(e.s), 260)?.length) { drop(o); live.delete(e); continue; }   // the real road arrived: rebuild it out of sight (once: when the map's road is too far off to use, trying again would rebuild it every frame)
         if (!o && ahead < 250 && ahead > -40) live.set(e, build(e));
         else if (o && (ahead > 330 || ahead < -80) && (Math.abs(ahead) > 900 || o.away())) { drop(o); live.delete(e); }
@@ -246,7 +257,7 @@ export function makeRoads({ scene, D, groundH, world, getS, getDir, crossText, h
         const near = Math.abs((e.s - s) * d) < 14;
         o.depot?.tick(ATM.uNight.value);
         o.next -= dt;
-        if (o.next <= 0 && !near && o.cars.length < 3) {
+        if (o.next <= 0 && !near && o.cars.length < 3 && !small(e)) {
           const dirn = Math.random() < 0.5 ? 1 : -1, c = car(CAR[Math.floor(Math.random() * CAR.length)]);
           scene.add(c);
           o.cars.push({ g: c, u: dirn > 0 ? 6 : o.len - 6, dirn, lane: -1.6 * dirn, v: 11 + Math.random() * 6 });

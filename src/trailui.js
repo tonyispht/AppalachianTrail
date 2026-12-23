@@ -15,6 +15,9 @@ import { TOWNS, PRICE } from './towns.js';
 import { fktLook } from './people/looks.js';
 import { makeRoads } from './roads.js';
 import { SNAP, ROADS } from './crossings.js';
+import ROADX from '../data/roads.json';
+import FEAT from '../data/features.json';
+import { meetWild } from './wildmeet.js';
 import { DOGS, petWords } from './dog.js';
 import { PIECES, atPiece } from './pieces.js';
 import { HIKER_PRESETS, presetById } from './presets.js';
@@ -44,9 +47,22 @@ export function createTrail(G) {
     if (src !== 'end') water.push([m, name, src]);
     prev = m;
   }
-  const points = [...towns, ...water.map(([m, name, src]) => ({ kind: 'water', m, name, src })), ...C.encounters(TOTAL).filter((e) => !inDamascus(e.m)), ...wild(TOTAL).filter((e) => !inDamascus(e.m)), ...[...PIECES, ...MOMENTS].map((p) => ({ ...p, pick: 0.2 + 0.6 * (p.m % 1) }))]
+  // real stream crossings (USGS 3D Hydrography): a listed stream moves to the crossing it means, and named or larger streams nobody listed become water too
+  const used = new Set(), low = (n) => n.toLowerCase();
+  for (const w of water) if (w[2] === 'stream') {
+    let b = -1, bc = 0.35; FEAT.creeks.forEach(([m, n], i) => { const d = Math.abs(m - w[0]), c = d + (n && low(n) === low(w[1]) ? -0.12 : n && !/stream|spring|gap/i.test(w[1]) ? 0.12 : 0); if (d < 0.35 && c < bc && !used.has(i)) { bc = c; b = i; } });
+    if (b >= 0) { used.add(b); w[0] = FEAT.creeks[b][0]; w[3] = FEAT.creeks[b]; }
+  }
+  const brooks = []; FEAT.creeks.forEach((c, i) => { if (used.has(i) || inDamascus(c[0]) || (c[0] > 166.2 && c[0] < 168)) return; const [m, n, o] = c; if ((n || o >= 2) && !water.some((w) => Math.abs(w[0] - m) < 0.12)) water.push([m, n || 'stream', 'stream', c]); else brooks.push([m, n, 'brook', c]); });
+  const mapped = (c) => (c ? { order: c[2], head: c[3], bridge: c[4], big: c[2] > 4 } : {});
+  const points = [...towns, ...water.map(([m, name, src, c]) => ({ kind: 'water', m, name, src, ...mapped(c) })), ...C.encounters(TOTAL).filter((e) => !inDamascus(e.m)), ...wild(TOTAL).filter((e) => !inDamascus(e.m)), ...[...PIECES, ...MOMENTS].map((p) => ({ ...p, pick: 0.2 + 0.6 * (p.m % 1) }))]
     .map((e) => Object.assign(e, { s: (e.kind === 'town' ? SNAP[e.m] ?? e.m : e.m) * MI })).sort((a, b) => a.s - b.s);
-  const roadOnly = ROADS.filter(([m]) => (m < 166.3 || m > 167.9) && !inDamascus(m)).map(([m, name]) => ({ kind: 'road', m, name, s: m * MI }));   // crossings with nothing to do there, but the road is still drawn
+  // every road and forest road the trail really crosses (Overture Maps x the official centerline), with the club's name for the place where it has one.
+  // Interstates and railways run over or under the path, so they are not drawn as crossings.
+  const stops = points.filter((e) => e.kind === 'town').map((e) => e.s / MI);
+  const roadOnly = ROADX.filter(([m, , c, , over]) => c !== 'motorway' && c !== 'rail' && !over && (m < 166.3 || m > 167.9) && !inDamascus(m) && !stops.some((q) => Math.abs(q - m) < 0.045))
+    .map(([m, n, cls, dirt]) => { let gap = '', d = 0.11; for (const [q, g] of ROADS) if (Math.abs(q - m) < d) { d = Math.abs(q - m); gap = g; } n = /^\d+$/.test(n) ? 'Route ' + n : n; return { kind: 'road', m, name: gap && n && !gap.includes(n) ? `${gap} · ${n}` : gap || n, cls, dirt: !!dirt, s: m * MI }; });
+  { const T = points.filter((e) => e.kind === 'town'); for (const e of T) { const r = ROADX.filter(([m, , c]) => c !== 'rail' && Math.abs(m - e.s / MI) < 0.06).sort((a, b) => Math.abs(a[0] - e.s / MI) - Math.abs(b[0] - e.s / MI))[0]; if (r && !r[3]) e.cls = /^(service|track|unknown)$/.test(r[2]) ? 'tertiary' : r[2] === 'motorway' ? 'primary' : r[2]; } }   // crossings with nothing to do there, but the road is still drawn
   for (let i = points.length - 1; i >= 0; i--) if (points[i].kind === 'water' && inDamascus(points[i].m)) points.splice(i, 1);
   G.world.keepClear(points.filter((e) => STANDOFF[e.kind]).map((e) => e.s));
 
@@ -114,7 +130,7 @@ export function createTrail(G) {
     if ('lockMode' in form) lockMode = form.lockMode; if (lockMode) form = { ...form, mode: lockMode };
     const st = S(), name = form.name || st.name || C.NAMES[Math.floor(Math.random() * C.NAMES.length)];
     Gear.ensure(st);
-    const f = { route: 'nobo', mpd: 16, days: 4, mode: st.mode || 'challenge', kind: st.type || 'hiker', cash: st.cash0 || 1500, ...form };
+    const f = { route: 'nobo', mpd: 16, days: 4, mode: st.mode || 'challenge', kind: st.type || 'hiker', cash: st.cash0 ?? 1500, ...form };
     sheet(`<h2>${lockMode === 'peaceful' ? 'Plan your peaceful walk' : lockMode === 'challenge' ? 'Plan your real hike' : 'Plan your thru-hike'}</h2>
       <label class="opt"><span>Trail name</span><span><input id="su_name" maxlength="18" value="${esc(name)}"> <button data-s="dice" title="Another name">🎲</button></span></label>
       <p style="font-size:11.5px;opacity:.65;margin:-2px 0 6px">Your trail name and stats show on the public leaderboard (you can hide yourself from the menu).</p>
@@ -125,7 +141,7 @@ export function createTrail(G) {
       <label class="opt"><span>Hiker type</span><select id="su_kind"><option value="hiker">Thru-hiker: the whole trail at your own pace</option><option value="fkt">FKT runner: Fastest Known Time, the whole trail as fast as you can</option></select></label>
       <label class="opt"><span>Trail companion</span><select id="su_dog"><option value="none">None</option>${Object.entries(DOGS).map(([k, d]) => `<option value="${k}">${d.name}, ${/^[aeiou]/i.test(d.desc) ? 'an' : 'a'} ${d.desc.toLowerCase()}</option>`).join('')}</select></label>
       <label class="opt${lockMode ? ' hidden' : ''}"><span>Style of hike</span><select id="su_mode"><option value="peaceful">Peaceful: no eating, drinking, blisters or bears. Just walk.</option><option value="challenge">Challenge: food, water, feet, weather and wildlife all matter</option></select></label>
-      <label class="opt" id="su_cashrow"><span>Spending money</span><select id="su_cash">${[500, 1000, 1500, 2500, 4000].map((n) => `<option value="${n}">$${n.toLocaleString()}</option>`).join('')}</select></label>
+      <label class="opt" id="su_cashrow"><span>Spending money</span><select id="su_cash">${[0, 100, 250, 500, 750, 1000, 1500, 2000, 2500, 3000, 4000, 5000, 7500, 10000, 15000, 20000, 25000, 30000, 40000, 50000].map((n) => `<option value="${n}">$${n.toLocaleString()}</option>`).join('')}</select></label>
       <label class="opt" id="su_mpdrow"><span>Calendar pace</span><select id="su_mpd">${[6, 8, 10, 12, 14, 16, 18, 20].map((n) => `<option value="${n}"${n === 16 ? ' selected' : ''}>${n} miles a day</option>`).join('')}</select></label>
       <p id="su_fkt" class="note hidden">The record for the whole trail, with a crew and pacers, is 40 days 18 hours 5 minutes (Tara Dower, 2024); the unsupported record is 54 days 7 hours 48 minutes (Heather “Anish” Anderson, 2015). You carry a small vest pack, meet your crew at road crossings, and sleep in short naps. The clock runs on your moving time plus every stop.</p>
       <button data-s="look" style="width:100%;margin-bottom:6px">👤 Your hiker: looks, clothes and tattoos</button>
@@ -153,7 +169,7 @@ export function createTrail(G) {
     sacts.gear = () => {
       const keep = { ...val(), name: $('su_name').value, days: f.days };
       if (!st.hiked) st.water = st.waterCap;
-      gearSheet(st, (html) => (sheet(html), sacts), { days: keep.days, onDays: (d) => { keep.days = d; }, onClose: () => setup(begin, keep) });
+      st.mode = keep.mode; gearSheet(st, (html) => (sheet(html), sacts), { mode: keep.mode, days: keep.days, onDays: (d) => { keep.days = d; }, onClose: () => setup(begin, keep) });
     };
     sacts.look = () => { const keep = { ...val(), name: $('su_name').value, days: f.days }; closeSheet(); G.creator(() => setup(begin, keep)); };
     sacts.dice = () => { $('su_name').value = C.NAMES[Math.floor(Math.random() * C.NAMES.length)]; };
@@ -542,19 +558,26 @@ export function createTrail(G) {
     ask('🐻 Black bear', '<p>About forty feet ahead, nosing through the leaves. It has noticed you.</p>', [
       ['👏 Stand tall and make noise', () => go(['The bear ambles off', 'exactly right'], 'Met a black bear. Made myself big and loud, and it left.')],
       ['↩️ Back away slowly and wait', () => { G.passTime(0.25); go(['You give it room', 'a quarter hour later the trail is clear']); }],
+      ['👀 Watch it from right here', () => { G.passTime(0.2); st.energy = Math.min(100, st.energy + 4); go(['It turns over a log and licks up the ants', 'then wanders off. Best ten minutes of the day'], 'Watched a black bear hunt for ants from a good way off. It never minded me.'); }],
       ...(Gear.canShoot(st) ? [['📷 Step closer for a photo', () => {
         snapshot('A black bear, too close');
         if (e.pick < 0.45) { const lost = Math.min(st.food, 2); st.food -= lost; st.energy = Math.max(0, st.energy - 20); go(['Bluff charge!', `you drop your food bag: ${lost.toFixed(1)} lb gone`], 'Got too close to a bear. It charged and kept my dinner.'); }
         else go(['You got the shot', 'and got lucky'], 'Photographed a black bear. Closer than I should have.');
       }]] : []),
+      // things nobody should do
+      ['🤚 Walk up and pet it', () => { dare(); if (e.pick > 0.86) return go(['It huffs, swats the ground and leaves', 'your hand was a foot away. Never again'], 'Tried to pet a bear. It let me off with a warning.'); go(['It is not a dog', 'one swipe and you are on the ground'], 'Tried to pet a black bear. It swatted me.'); G.hurt('bear'); }],
+      ...(st.food > 0.3 ? [['🥪 Offer it a snack', () => { dare(); const lost = st.food; st.food = 0; if (e.pick < 0.4) { go(['It wants the hand too', 'and then the whole food bag'], 'Fed a bear by hand. It took the food bag and a piece of me.'); return G.hurt('bear'); } st.energy = Math.max(0, st.energy - 15); go(['It likes it. It wants the rest', `it takes the whole bag: ${lost.toFixed(1)} lb gone`], 'Gave a bear a snack and it took all my food. A fed bear is a dead bear, the ranger says. I feel awful.'); }]] : []),
+      ...(Gear.canShoot(st) ? [['🤳 Selfie, arm around it', () => { dare(); snapshot('The last photo before the hospital'); if (e.pick < 0.8) { go(['Say cheese', 'it did not like the flash'], 'Took a selfie with a bear. The photo is great. The arm is not.'); return G.hurt('bear'); } go(['Got the selfie', 'the bear looks as shocked as you do'], 'Took a selfie with a bear and lived. Do not try this.'); }]] : []),
       ['🏃 Run', () => { st.energy = Math.max(0, st.energy - 30); st.blisters = Math.min(100, st.blisters + 10); go(['Never run from a bear', 'it chased a few steps. Your legs and feet paid'], 'Ran from a bear. Do not do that again.'); }]
     ]);
   }
+  const dare = () => { S().dares = (S().dares || 0) + 1; };             // bad ideas, counted in the stats
   function atMoose(e) {
     const st = S();
     const go = (msg, entry) => { leave(e); note(entry || 'A moose standing in the trail, big as a truck.'); done(msg); };
     ask('🫎 Moose', '<p>A moose is standing square in the trail, ears up.</p>', [
       ['🌲 Loop wide around through the trees', () => { st.hiked += 0.2 * MI; st.energy = Math.max(0, st.energy - 5); G.passTime(0.2); go(['Given plenty of room']); }],
+      ['🤚 Pat it on the nose', () => { dare(); if (e.pick > 0.88) return go(['It snorts all over you', 'and strolls off. You are very lucky'], 'Patted a moose on the nose. It sneezed on me.'); go(['Ears back, head down', 'half a ton of moose comes straight at you'], 'Patted a moose. It ran me over.'); G.hurt('moose'); }],
       ['⏳ Wait for it to move', () => { G.passTime(0.5); go(['It wanders off', 'half an hour well spent']); }],
       ...(Gear.canShoot(st) ? [['📷 Walk up for a photo', () => {
         snapshot('Moose!');
@@ -580,6 +603,7 @@ export function createTrail(G) {
     return best;
   }
   const moments = makeMoments({ G, S, ask, done, note, calm, MI, date, esc, snapshot, sheet, setSacts: (o) => { sacts = o; }, closeSheet, dir, HIKERS: C.HIKERS, points, prog, total: TOTAL, leave, fade: (e) => { const o = objs.get(e); if (o) o.gone = 1; }, crossings: () => [...roadPts] });
+  points.brooks = brooks.map(([m, name, src, c]) => ({ kind: 'water', m, name, src, s: m * MI, ...mapped(c) }));      // little unnamed runs: drawn, but no stop
   const roads = makeRoads({ scene, D, groundH, world: G.world, getS: () => S().s, getDir: () => dir(), crossText: (e) => (TOWNS[e.m]?.cross || e.name).replace(/\s*·.*/, ''), hasDepot: (e) => (TOWNS[e.m] ? (TOWNS[e.m].depot ? 'depot' : (TOWNS[e.m].name || e.name)) : null) });
   const roadPts = [...points.filter((e) => e.kind === 'town' && e.m !== 471), ...roadOnly].sort((a, b) => a.s - b.s);
   const townD = points.find((e) => e.kind === 'town' && e.m === 471);
@@ -613,13 +637,17 @@ export function createTrail(G) {
     fest.tick();
     for (const e of [...roadPts, townD]) { const k = key(e); if (S().past[k] && Math.abs(e.s - s) > 26) delete S().past[k]; }   // walk away and come back (or turn round) and the road stops you again
     for (const e of points) {
-      if (!STANDOFF[e.kind] || e.kind === 'town' || e.kind === 'piece' || (calm() && SKIP_CALM.has(e.kind))) continue;
+      if (!STANDOFF[e.kind] || e.kind === 'town' || e.kind === 'piece' || (calm() && e.kind === 'fork')) continue;
       const ahead = (e.s - s) * d;
       let o = objs.get(e);
       const want = ahead < 90 && ahead > -25 && (o || !moments.offSeason(e)) && !o?.gone && (!o || o.leaving < (o.g[0]?.o.userData.person ? 25 : 6));
       if (o && !want) { drop(o); objs.delete(e); continue; }
       if (!o && want && !S().past[key(e)]) { o = build(e); objs.set(e, o); }
       if (!o) continue;
+      if (calm() && SKIP_CALM.has(e.kind) && !o.leaving) {       // Peaceful Walk: big animals are about but never stop you; tap one to meet it, or walk on and it moves off
+        if (ahead < 26 && !o.told) { o.told = 1; G.toast({ bear: '🐻 Black bear ahead', moose: '🫎 Moose ahead', snake: '🐍 Rattlesnake by the trail' }[e.kind], 'it will move off if you keep walking · tap it to stop', 5); }
+        if (ahead < { bear: 11, moose: 13, snake: 2.4 }[e.kind]) { o.leaving = 0.001; S().past[key(e)] = 1; }
+      }
       for (const { o: m, rx, rz, fx, fz } of o.g) {
         if (o.leaving && m.userData.person) {                    // a friend heads on up the trail
           const v = 1.35 * (G.pace?.() || 1); m.position.x += fx * dt * v; m.position.z += fz * dt * v; m.position.y = groundH(m.position.x, m.position.z);
@@ -636,7 +664,13 @@ export function createTrail(G) {
       if (o.leaving) o.leaving += dt;
     }
   }
-  const reset = () => { for (const o of objs.values()) drop(o); objs.clear(); $('event').classList.add('hidden'); closeSheet(); };
+  // a tap on an animal: how close it came to one (screen metres are worked out by `near`), then its menu
+  function tapWild(near) {
+    for (const [e, o] of objs) if (SKIP_CALM.has(e.kind) && e.kind !== 'fork' && !o.leaving && o.g[0] && near(o.g[0].o.position, { bear: 0.6, moose: 1.1, snake: 0.1 }[e.kind], 32)) { G.setWalking(false); S().past[key(e)] = 1; HANDLE[e.kind](e); return true; }
+    return false;
+  }
+  const meet = (kind, K, gone) => meetWild(kind, K, S(), { ask, done, note, dare, gone, hurt: G.hurt, shoot: () => Gear.canShoot(S()), snapshot, passTime: G.passTime, hard: () => !calm() });
+  const reset = () => { for (const o of objs.values()) drop(o); objs.clear(); roads.reset(); $('event').classList.add('hidden'); closeSheet(); };
   // after an about-face the people and animals beside the trail are set out again facing the new way
   const turn = () => { for (const o of objs.values()) drop(o); objs.clear(); };
   // where to look while stopped in front of something
@@ -714,5 +748,5 @@ export function createTrail(G) {
     sacts = { csv: () => download('AT itinerary.csv', 'text/csv', toCSV(days)), close: closeSheet };
   }
 
-  return { townHere, waterHere, openWater: (e, walking) => atWater(e, true, walking), depotOf: (e) => roads.depotOf(e), fest, moments, tapTown, openTown, next, fire, tick, refresh, reset, turn, focus, setup, packSheet, logbook, journal, planner, snapshot, note, ahead: ahead2, day, date, temp, season, sun, prog, dir, points, water, ask, done };
+  return { tapWild, meet, townHere, waterHere, openWater: (e, walking) => atWater(e, true, walking), depotOf: (e) => roads.depotOf(e), fest, moments, tapTown, openTown, next, fire, tick, refresh, reset, turn, focus, setup, packSheet, logbook, journal, planner, snapshot, note, ahead: ahead2, day, date, temp, season, sun, prog, dir, points, water, ask, done };
 }

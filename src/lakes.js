@@ -5,7 +5,7 @@ import { lakesAt } from './osm.js';
 export function makeLakes({ scene, D, groundH }) {
   const group = new THREE.Group(); scene.add(group);
   let at = -1e9, token = 0, lastFrame = -1;
-  const mat = lakeMaterial(0.9);
+  const mat = lakeMaterial(0.9, [1.6, 0.62, 0.42]);
   function clear() { for (const m of [...group.children]) { group.remove(m); m.geometry.dispose(); } }
   function draw(list) {
     clear(); const F = D.frame;

@@ -1,6 +1,9 @@
 // Real trail data: NPS/ATC centerline, published shelter mileages, and public elevation tiles.
 import META from '../data/trail.json';
+import * as LAND from './land.js';
+import FEAT from '../data/features.json';
 META.shelters = META.shelters.filter((h) => !(h.m > 470.12 && h.m < 471.12));      // The Place, in Damascus, is a hostel on the town street now (src/damascus.js)
+{ const F = new Map(FEAT.shelters.map((x) => [x[0], x])); for (const h of META.shelters) { const f = F.get(h.m); if (f) { h.side = f[1]; h.away = f[2]; } } }   // which side of the trail it really stands on, and how many metres off
 export { META };
 export const MI = 1609.344;
 export const TOTAL_M = META.total * MI;
@@ -45,16 +48,12 @@ class Dem {
 
 export async function loadData(B) {
   const [path, nh, nd, fh, fd] = await Promise.all([B.path, B.nearHead, B.near, B.farHead, B.far].map(gunzip));
-  const n = META.n, d = new Int16Array(path.buffer);
-  LAT = new Float64Array(n); LON = new Float64Array(n); ELE = new Float32Array(n);
-  let [a, o, e] = META.base;
-  for (let i = 0; i < n; i++) {
-    a += d[i]; o += d[n + i]; e += d[2 * n + i];
-    LAT[i] = a / 1e6; LON[i] = o / 1e6; ELE[i] = e / 10;
-  }
+  // one point every META.step (5) metres: second differences of latitude, longitude (1e-6 degrees) and height (5 cm)
+  const n = META.n; LAT = new Float64Array(n); LON = new Float64Array(n); ELE = new Float32Array(n);
+  [LAT, LON, ELE].forEach((A, q) => { const o = q * 2 * n, k = q === 2 ? 20 : 1e6; let v = META.base[q], d = 0; for (let i = 0; i < n; i++) { const z = path[o + i] | (path[o + n + i] << 8); d += (z >>> 1) ^ -(z & 1); v += d; A[i] = v / k; } });
   // Damascus: the mapped line wobbles a few metres either side of the sidewalk it follows; draw it straight down Laurel Avenue
   { const i0 = Math.round(470.6 * MI / META.step), i1 = Math.round(471.02 * MI / META.step), n = Math.round(40 * (8 / META.step) ** 2); for (const A of [LAT, LON]) for (let k = 0; k < n; k++) { let p = A[i0]; for (let i = i0 + 1; i < i1; i++) { const c = A[i]; A[i] = (p + 2 * c + A[i + 1]) / 4; p = c; } }
-    const j0 = i0 + 4, j1 = i0 + 9; for (const A of [LAT, LON]) { const d = (A[j1] - A[j0]) / (j1 - j0); for (let i = i0 + 1; i < j0; i++) A[i] += (A[j0] - d * (j0 - i) - A[i]) * (i === i0 + 1 ? 0.6 : 1); } }
+    const j0 = i0 + Math.round(80 / META.step), j1 = i0 + Math.round(180 / META.step); for (const A of [LAT, LON]) { const d = (A[j1] - A[j0]) / (j1 - j0); for (let i = i0 + 1; i < j0; i++) A[i] += (A[j0] - d * (j0 - i) - A[i]) * (i === i0 + 1 ? 0.6 : 1); } }
   NEAR = new Dem(META.near, nh, nd);
   FAR = new Dem(META.far, fh, fd);
 }
@@ -70,17 +69,19 @@ export const lonAt = (s) => cr(LON, s);
 export const eleAt = (s) => cr(ELE, s);
 export const gradeAt = (s) => (eleAt(s + 15) - eleAt(s - 15)) / 30;
 
-// The public elevation data smooths off the sharp pitches and a screen flattens what is left, so the
-// scene is drawn VEX times taller around the hiker. eleAt and gradeAt stay true for everything shown.
-export const VEX = 1.6;
+// Heights are drawn true to scale (VEX 1): with 1 m lidar the steep pitches are really in the ground. (Until December 2026 the ground came
+// from 110 m cells that smoothed them away, and was drawn 1.6 times taller to make up for it.)
+export const VEX = 1;
 let datum = 0;
 export const rY = (e) => datum + (e - datum) * VEX;        // true elevation -> scene height
 export const trueY = (y) => datum + (y - datum) / VEX;     // scene height -> true elevation
-const farRaw = (lat, lon) => { const h = FAR.at(lat, lon); return Number.isNaN(h) ? 200 : h; };
+const farRaw = (lat, lon) => { let h = LAND.farH(lat, lon); if (h === h) return h; h = FAR.at(lat, lon); return h === h ? h : 200; };
 export function demNear(lat, lon) {
-  const h = NEAR.at(lat, lon);
+  let h = LAND.midH(lat, lon); if (h !== h) h = NEAR.at(lat, lon);
   return rY(Number.isNaN(h) ? farRaw(lat, lon) : h);
 }
+// the 3 m lidar ground beside the trail (NaN away from it)
+export const demFine = (lat, lon) => rY(LAND.fineH(lat, lon));
 export function demFar(lat, lon) { return rY(farRaw(lat, lon)); }
 
 // Local flat frame in metres: x east, z south, y elevation

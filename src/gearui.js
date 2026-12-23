@@ -6,7 +6,7 @@ const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&l
 const num = (v, max) => Math.max(0, Math.min(max, +v || 0));
 const fields = (key, oz, cost, label) => `<label><input type="number" inputmode="decimal" min="0" step="0.5" data-oz="${key}" value="${oz}" aria-label="${label} weight in ounces"> oz</label><label>$<input type="number" inputmode="decimal" min="0" step="1" data-cost="${key}" value="${cost}" aria-label="${label} price"></label>`;
 
-export function gearHTML(S, { days, msg } = {}) {
+export function gearHTML(S, { days, msg, mode } = {}) {
   G.ensure(S);
   let group = '', rows = '';
   for (const it of G.ITEMS) {
@@ -26,7 +26,7 @@ export function gearHTML(S, { days, msg } = {}) {
     <label class="opt"><span>Water you can carry</span><select data-cap>${G.CAPS.filter((c) => !G.packless(S) || c <= G.PACKLESS_WATER).map((c) => `<option value="${c}"${c === S.waterCap ? ' selected' : ''}>${c} L</option>`).join('')}</select></label>
     ${days === undefined ? '' : `<label class="opt"><span>Food to start with</span><select data-days>${[0, 1, 2, 3, 4, 5, 6].map((d) => `<option value="${d}"${d === days ? ' selected' : ''}>${d ? `${d} day${d > 1 ? 's' : ''} (${d * 2} lb)` : 'None'}</option>`).join('')}</select></label>
     <label class="opt"><span>Moleskin patches</span><select data-kits>${[0, 1, 2, 3, 4, 6].map((d) => `<option${d === S.kits ? ' selected' : ''}>${d}</option>`).join('')}</select></label>`}
-    <label class="opt"><span>Going without changes the hike<br><small>Off: only the weight counts</small></span><input type="checkbox" data-fx${S.gearFx === false ? '' : ' checked'}></label>
+    ${(mode || S.mode) !== 'peaceful' ? '<p class="note">In a Real Hike every ounce counts: your pack weight slows you, wears your feet and drains your energy, and anything you leave behind is missed.</p>' : `<label class="opt"><span>Going without changes the hike<br><small>Off: only the weight counts</small></span><input type="checkbox" data-fx${S.gearFx === false ? '' : ' checked'}></label>`}
     ${rows}
     <h3>Your own things</h3>${own}
     <div class="gear add"><input id="own_name" maxlength="28" placeholder="Something else…"><div class="spec"><label><input id="own_oz" type="number" inputmode="decimal" min="0" placeholder="0"> oz</label><label>$<input id="own_cost" type="number" inputmode="decimal" min="0" placeholder="0"></label><button data-s="add">Add</button></div></div>
@@ -39,17 +39,17 @@ export function summary(S) {
 }
 
 // show the gear list in the sheet; `open(html)` paints it and returns the table of button actions
-export function gearSheet(S, open, { days, onDays, onClose, msg } = {}) {
+export function gearSheet(S, open, { days, onDays, onClose, msg, mode } = {}) {
   const root = document.getElementById('sheet');
-  const sacts = open(gearHTML(S, { days, msg }));
+  const sacts = open(gearHTML(S, { days, msg, mode }));
   const sum = () => { S.water = Math.min(S.water, S.waterCap); document.getElementById('gearSum').innerHTML = summary(S); };
-  const redraw = (opts = {}) => { const y = root.scrollTop; gearSheet(S, open, { days, onDays, onClose, ...opts }); root.scrollTop = y; };
+  const redraw = (opts = {}) => { const y = root.scrollTop; gearSheet(S, open, { days, onDays, onClose, mode, ...opts }); root.scrollTop = y; };
   const entry = (key) => (key[0] === 'c' && S.custom[+key.slice(1)]) || S.gear[key];
   root.onchange = (ev) => {
     const el = ev.target, d = el.dataset;
     if (d.on !== undefined) {
       entry(d.on).on = el.checked; el.closest('.gear').classList.toggle('off', !el.checked);
-      if (d.on === 'backpack' && S.gearFx !== false) {                     // with no pack, what does not fit in a pocket stays home
+      if (d.on === 'backpack' && G.counts(S)) {                     // with no pack, what does not fit in a pocket stays home
         if (!el.checked) { for (const it of G.ITEMS) if (!G.PACKLESS_OK.has(it.id) && it.id !== 'backpack') S.gear[it.id].on = false; S.waterCap = Math.min(S.waterCap, G.PACKLESS_WATER); S.food = Math.min(S.food, G.PACKLESS_FOOD); }
         S.water = Math.min(S.water, S.waterCap); return redraw();
       }

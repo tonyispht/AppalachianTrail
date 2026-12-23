@@ -21,6 +21,8 @@ function get(k, text, shape) {
   const p = overpass(text).then((j) => { pending.delete(k); if (!j || !j.elements) return null; const v = shape(j.elements); save(k, v); return v; });
   pending.set(k, p); return p;
 }
+// roads that came with the land files (Overture Maps, December 2026): no need to ask the map server
+export const seedRoads = (lat, lon, ways) => { if (ways?.length) mem.set(key('r', lat, lon, 260), ways); };
 const pts = (g) => (g || []).map((q) => [+q.lat.toFixed(6), +q.lon.toFixed(6)]);
 const ROAD = /^(motorway|trunk|primary|secondary|tertiary|unclassified|residential|service|living_street|motorway_link|trunk_link|primary_link|secondary_link|tertiary_link)$/;
 export const roadsAt = (lat, lon, r = 260) => get(key('r', lat, lon, r), `[out:json][timeout:20];way(around:${r},${lat},${lon})[highway];out geom 120;`,
