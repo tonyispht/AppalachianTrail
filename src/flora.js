@@ -6,7 +6,7 @@ import { rng, file } from './util.js';
 import SCANS from '../data/scans.json';
 
 const V = (x, y, z) => new THREE.Vector3(x, y, z), UP = V(0, 1, 0);
-const sm = (a, b, x) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+const lerp1 = (a, b, t) => a + (b - a) * t, sm = (a, b, x) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 
 class Builder {
   constructor() { this.p = []; this.n = []; this.u = []; this.c = []; this.i = []; this.s = []; }      // s: the sprays, see thinned()
@@ -75,6 +75,7 @@ function hardwood(o, seed) {
   tube(W[0], pts, rad, 12, 16, { vs: 0.34, dark: 0.45, around: Math.max(1, Math.round(R * 6)) }); tube(W[1], pts, rad, 6, 6, { vs: 0.34, dark: 0.45, around: Math.max(1, Math.round(R * 6)) });
   const shadeAt = (p) => { const d = Math.hypot((p.x - lean.x * 0.7) / rx, (p.y - C.y) / ry, (p.z - lean.z * 0.7) / rx); return (0.34 + 0.72 * sm(0.25, 1.0, d)) * (0.74 + 0.3 * sm(-0.9, 0.7, (p.y - C.y) / ry)); };
   const nrm = (p) => V((p.x - lean.x * 0.7) / rx, (p.y - C.y) / ry * 0.75 + 0.5, (p.z - lean.z * 0.7) / rx).normalize();
+  const perch = (W[0].perch = []);                               // where a bird can sit: points along the big limbs { x, y, z on the bark, r, a: way the limb runs }
   let n1 = 0; const leafy = (p, d, big = 1) => {
     const n = nrm(p), s = shadeAt(p), ln = o.spray * (0.8 + r() * 0.45) * big;
     spray(L[0], p, d, (r() - 0.5) * 1.5, ln, ln, r() * 4 | 0, 0.12 + r() * 0.3, (t) => s * (0.8 + 0.25 * t), n, 2);
@@ -85,6 +86,7 @@ function hardwood(o, seed) {
     tube(W[0], P, (t) => r0 * (1 - 0.78 * t) + 0.004, depth ? 4 : 6, depth ? 3 : 5, { shade: 0.8, around: 1 }); if (!depth) tube(W[1], P, (t) => r0 * 1.15 * (1 - 0.7 * t) + 0.01, 3, 2, { shade: 0.75, around: 1 });
     const c = new THREE.CatmullRomCurve3(P), dir = (t) => c.getTangent(t);
     if (!depth) {
+      for (const t of [0.3, 0.5, 0.68]) { const p = c.getPoint(t), q = c.getTangent(t), rr = r0 * (1 - 0.78 * t) + 0.004; if (Math.abs(q.y) < 0.86) perch.push({ x: p.x, y: p.y + rr * Math.sqrt(1 - q.y * q.y), z: p.z, r: rr, a: Math.atan2(q.x, q.z) }); }
       const n = Math.max(2, Math.round(len * o.subs)); for (let i = 0; i < n; i++) { const t = 0.28 + 0.66 * (i + r() * 0.5) / n, q = i % 2 ? 1 : -1; limb(c.getPoint(t), a + q * (0.6 + r() * 0.5), up * 0.6 + (r() - 0.35) * 0.55, len * (0.5 - 0.24 * t) * (0.8 + r() * 0.4), r0 * 0.42, 1); }
       for (let i = 0; i < 3; i++) leafy(end, ang(a + (i - 1) * 0.75, up * 0.5 + (r() - 0.3) * 0.6));
     } else {
@@ -126,6 +128,7 @@ function conifer(o, seed) {
       }
     }
   }
+  { const perch = (W[0].perch = [{ x: 0, y: H * 0.985, z: 0, r: 0.03, a: 0, top: 1 }]), pine = o.shape === 'pine'; const q = rng(seed + 5); for (let k = 0; k < 14; k++) { const y = lerp1(o.from + 0.08, 0.93, k / 13) * H, a = q() * 6.283, w = o.wide * (pine ? 0.42 : 0.4 * (1 - y / H) + 0.05), up = o.up0 + (o.up1 - o.up0) * (y / H), p = c.getPoint(Math.min(1, (y + 0.4) / (H + 0.4))); if (w > 0.16 && o.wide > 1) perch.push({ x: p.x + Math.cos(a) * w, y: p.y + Math.sin(up) * w + 0.03, z: p.z + Math.sin(a) * w, r: 0.03, a: Math.atan2(Math.cos(a), Math.sin(a)) }); } }      // the very top, and boughs near the trunk
   for (let i = 0; i < 4; i++) for (const q of L) spray(q, V(0, H - 0.7, 0), ang(i * 1.57 + 0.4, 1.32), 0, 0.95, 0.5, i, 0, 0.95, V(Math.cos(i * 1.57) * 0.6, 0.7, Math.sin(i * 1.57) * 0.6), 1);
   // dead lower branches, broken off at all lengths
   const dead = Math.round(o.from * H * (o.dead ?? 1.6)); for (let i = 0; i < dead; i++) { const y = 0.9 + r() * Math.max(0.2, o.from * H - 0.9), p = c.getPoint((y + 0.4) / (H + 0.4)), A = r() * 7, l = (0.25 + r() * r() * 1.5) * Math.min(1, R * 6), e = p.clone().addScaledVector(ang(A, 0.05 - r() * 0.4), l); tube(D, [p, p.clone().lerp(e, 0.5).add(V(0, 0.05, 0)), e], (q) => 0.018 * (1 - 0.75 * q), 3, 3, { shade: 0.65, around: 1 }); }
@@ -177,8 +180,8 @@ export function makeFlora(covers = new Set()) {
   const S = {}; let cell = 0;
   // far: where each level of detail ends (metres, before the quality setting stretches it); imp: takes over as a baked picture after the last one
   const add = (name, variants, far, imp = false) => {
-    variants = variants.map(thin); S[name] = { far, imp, v: variants.map((lods, vi) => {
-      const v = { lods: lods.map((parts) => parts.filter(([b]) => b.p ? b.p.length : b.attributes.position.count).map(([b, mat]) => ({ geo: b.p ? b.geo() : b, mat }))), cell: imp ? (vi ? cell - 1 : cell++) : -1, same: vi > 0, reach: 0, h: 0 };
+    const perches = variants.map((l) => l[0].map(([b]) => b.perch).find(Boolean) || null); variants = variants.map(thin); S[name] = { far, imp, v: variants.map((lods, vi) => {
+      const v = { lods: lods.map((parts) => parts.filter(([b]) => b.p ? b.p.length : b.attributes.position.count).map(([b, mat]) => ({ geo: b.p ? b.geo() : b, mat }))), cell: imp ? (vi ? cell - 1 : cell++) : -1, same: vi > 0, reach: 0, h: 0, perch: perches[vi] };
       for (const { geo } of v.lods[0]) { const P = geo.attributes.position; for (let i = 0; i < P.count; i++) { v.reach = Math.max(v.reach, Math.hypot(P.getX(i), P.getZ(i))); v.h = Math.max(v.h, P.getY(i)); } }
       v.lods.forEach((parts, k) => { for (const { geo } of parts) { const n = geo.attributes.position.count, a = new Float32Array(n * 2); for (let i = 0; i < n; i++) { a[i * 2] = k ? far[k - 1] : 0; a[i * 2 + 1] = k < v.lods.length - 1 ? far[k] : imp ? -far[k] : far[k] + (covers.has(name) ? 2000 : 1000); } geo.setAttribute('aLod', new THREE.BufferAttribute(a, 2)); } });
       return v;

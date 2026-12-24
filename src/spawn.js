@@ -17,6 +17,11 @@ export function makeSpawn(X, N) {
   function step(p, dt) {
     if ((p.call -= dt) < 0) { p.call = rnd(25, 70); sound(p); }
     let to = p.to, stop = 0.3;
+    if (KINDS[p.beast].g === 'bird') {                              // birds circle overhead (over a hiker, if they follow one), or stand where they were put. v = height / 10, see others.js
+      if (p.how === 'stay') { p.v = Math.max(0, p.v - dt * 0.4); p.pose = p.v > 0.03 ? 5 : 0; return; }
+      const R = 7 + KINDS[p.beast].h * 22, w = 3 + KINDS[p.beast].h * 14; let c = { s: p.hs, o: p.ho }; if (p.how === 'follow') { const b = X.targets().sort((a, q) => Math.abs(a.s - p.s) - Math.abs(q.s - p.s))[0]; if (b && Math.abs(b.s - p.s) < 160) c = b; } p.cs = (p.cs ?? c.s) + (c.s - (p.cs ?? c.s)) * Math.min(1, dt * 0.5); p.co = (p.co ?? c.o) + (c.o - (p.co ?? c.o)) * Math.min(1, dt * 0.5);
+      p.ang = (p.ang ?? rnd(0, 6)) + dt * w / R; p.s = Math.max(1, Math.min(X.D.TOTAL_M - 1, p.cs + Math.cos(p.ang) * R)); p.o = p.co + Math.sin(p.ang) * R; p.y = -Math.atan2(Math.cos(p.ang), -Math.sin(p.ang)); p.v += ((1.1 + KINDS[p.beast].h * 2.2) - p.v) * Math.min(1, dt * 0.4); p.pose = Math.sin(p.ang * 1.3) > -0.2 && KINDS[p.beast].h > 0.3 ? 6 : 5; return;
+    }
     if (p.how === 'follow') { let b = null; for (const q of X.targets()) { const d = Math.hypot(q.s - p.s, q.o - p.o); if (d < 90 && (!b || d < b.d)) b = { ...q, d }; } to = b; stop = Math.max(2.6, KINDS[p.beast].h * 3); }
     else if (p.how === 'stay') to = null;
     else if (!to && (p.wait -= dt) < 0) { const a = rnd(0, 6.28), r = rnd(3, 10); to = p.to = { s: p.hs + Math.cos(a) * r, o: Math.max(-16, Math.min(16, p.ho + Math.sin(a) * r)) }; }
@@ -30,7 +35,7 @@ export function makeSpawn(X, N) {
     box.innerHTML = `<h2>🐾 Spawn animals nearby</h2><p>Players close by see and hear them too. They are only for show: nobody gets hurt. They leave when you close the game.</p>
       ${pets.length ? `<h3>Out there now (${pets.length} of ${MAX})</h3>${pets.map((p) => `<div class="hkp"><b>${KINDS[p.beast].e} ${esc(nm(p.beast))}</b> <span>${Math.round(Math.abs(p.s - X.S().s))} m away</span><button data-how="${p.n}">${MODES[p.how]}</button><button data-say="${p.n}" aria-label="Make a noise">🔊</button><button data-off="${p.n}" aria-label="Send away">✕</button></div>`).join('')}<div class="choices"><button data-off="all">🧹 Send them all away</button></div>` : ''}
       <h3>Where</h3>${row(PLACES, where, 'where')}<h3>What it does</h3>${row(MODES, how, 'mode')}
-      <h3>Wild</h3>${grid(([, q]) => !q.pet && !q.g)}<h3>Snakes</h3>${grid(([, q]) => q.g === 'snake')}<h3>Frogs and lizards</h3>${grid(([, q]) => q.g === 'cold')}<h3>Dogs and cats</h3>${grid(([, q]) => q.pet)}<div class="choices"><button data-close>Close</button></div>`;
+      <h3>Birds</h3>${grid(([, q]) => q.g === 'bird')}<h3>Wild</h3>${grid(([, q]) => !q.pet && !q.g)}<h3>Snakes</h3>${grid(([, q]) => q.g === 'snake')}<h3>Frogs and lizards</h3>${grid(([, q]) => q.g === 'cold')}<h3>Dogs and cats</h3>${grid(([, q]) => q.pet)}<div class="choices"><button data-close>Close</button></div>`;
   }
   box?.addEventListener('click', (e) => { const b = e.target.closest('button'), d = b?.dataset; if (!d || d.close !== undefined) return; const p = pets.find((q) => q.n === +(d.how || d.say || d.off)), y = box.scrollTop;
     if (d.add) { const n = pets.length; add(d.add); if (pets.length > n) X.closeAll(); return; } if (d.where) where = d.where; if (d.mode) how = d.mode;

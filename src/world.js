@@ -238,6 +238,8 @@ const V3 = new THREE.Vector3(), M4 = new THREE.Matrix4(), Q = new THREE.Quaterni
 const TRUNKS = Object.fromEntries(['oak', 'maple', 'beech', 'hemlock', 'whitepine', 'pitchpine', 'tallspruce', 'birch', 'poplar', 'hickory', 'ybirch'].map((n) => [n, 1]));
 function trunkR(v) { const a = []; const P = v.lods[0][0].geo.attributes.position; for (let i = 0; i < P.count; i++) if (P.getY(i) > 0.9 && P.getY(i) < 2.6) a.push(Math.hypot(P.getX(i), P.getZ(i))); a.sort((x, y) => x - y); return a.length > 6 ? a[Math.floor(a.length * 0.3)] : 0; }
 
+// the kind of woods at a place well away from the trail: by its own height (the trail's own rule only knows the path)
+const wildBiome = (x, z, mi) => { const n = nearest(x, z, 600); return n ? ownBiome(n.s / D.MI, D.trueY(n.y), D.latOf(z)) : biomeAt(mi, D.trueY(demXZ(x, z)), D.latOf(z)).replace('bald', 'hardwood'); };
 export class World {
   constructor(scene, farScene, T, renderer, quality) {
     this.scene = scene; this.farScene = farScene;
@@ -373,11 +375,18 @@ export class World {
     if (!L.length) return null; L.sort((a, b) => a[0] - b[0]); const [d, p, i] = L[Math.min(L.length - 1, seed)], k = p.k; k.tr ??= trunkR(this.species[k.name].v[k.v]); return k.tr ? { x: p.w[i * WS], z: p.w[i * WS + 2], y: p.m[i * 16 + 13], r: k.tr * p.w[i * WS + 4], h: k.h * p.w[i * WS + 5], d } : null;
   }
 
+  // branches a bird could land on within r metres: { x, y, z (on the bark), r (half its thickness), yaw (the way the limb runs), top (the tip of a tree) }. Only trees that are really standing there
+  perches(x, z, r) {
+    const L = [], p = V3; for (const c of this.chunks.values()) { if (Math.abs((c.cx + 0.5) * CH - x) > CH + r || Math.abs((c.cz + 0.5) * CH - z) > CH + r) continue;
+      for (const g of c.packed || []) { const P = this.species[g.k.name].v[g.k.v].perch; if (!P?.length) continue; for (let i = 0; i < g.n; i++) { if (Math.hypot(g.w[i * WS] - x, g.w[i * WS + 2] - z) > r + g.k.reach) continue; M4.fromArray(g.m, i * 16); const s = g.w[i * WS + 4], yaw = Math.atan2(g.m[i * 16 + 8], g.m[i * 16 + 10]); for (const q of P) { p.set(q.x, q.y, q.z).applyMatrix4(M4); if (Math.hypot(p.x - x, p.z - z) < r) L.push({ x: p.x, y: p.y, z: p.z, r: q.r * s, yaw: yaw + q.a, top: q.top || 0 }); } } } }
+    return L;
+  }
+
   // The woods away from the mapped strip along the trail: one possible tree to every 4 m square, always the same one whoever asks: the grown woods round
   // you, the ring of pictures beyond and the hillsides behind. rho (0..1) = its rank: far off, high ranks are left out first
   wild(i, j, far = 0) {
     const rk = hash2(i + 8, j + 1), p = 0.55 * Math.min(1, this.q.density + 0.1); if (rk > p || (far && far > thinAt(rk / p))) return null;
-    const x = (i + hash2(i, j)) * WILD, z = (j + hash2(j, i + 7)) * WILD, cp = LAND.canopy(D.latOf(z), D.lonOf(x)); if (!(cp >= 3)) return null;
+    const x = (i + hash2(i, j)) * WILD, z = (j + hash2(j, i + 7)) * WILD, la = D.latOf(z), lo = D.lonOf(x); let cp = LAND.canopy(la, lo); if (cp < 0) cp = LAND.farCanopy(la, lo); if (!(cp >= 3)) return null;
     return { x, z, cp, rho: rk / p, rnd: rng((Math.imul(i, 73856093) ^ Math.imul(j, 19349663)) >>> 0) };
   }
   // what grows round here, by the nearest mile of trail (kept for each 96 m square, so it never changes while you walk)
@@ -396,7 +405,7 @@ export class World {
   // the same patch as buildChunk would make, but only its trees and shrubs, as pictures (trees: the trees alone)
   buildOuter(cx, cz, trees = false) {
     meshing = true; try {
-      const x = (cx + 0.5) * CH, z = (cz + 0.5) * CH, gi = nearest(x, z, 170), mid = gi ? gi.s / D.MI : this.playerMile, bio = ownBiome(mid, D.trueY(gi ? gi.y : groundH(x, z)), D.latOf(cz * CH));
+      const x = (cx + 0.5) * CH, z = (cz + 0.5) * CH, gi = nearest(x, z, 170), mid = gi ? gi.s / D.MI : this.playerMile, bio = gi ? ownBiome(mid, D.trueY(gi.y), D.latOf(cz * CH)) : wildBiome(x, z, mid);
       const c = { cx, cz, items: {} }; this.plant(c, bio, rockHere(mid, bio, sectionAt(mid)), mid, trees ? 2 : 1); this.pack(c); const o = this.cards(c); o.trees = trees; return o;
     } finally { meshing = false; }
   }
@@ -408,7 +417,7 @@ export class World {
     const gi = nearest(x0 + CH / 2, z0 + CH / 2, 170);
     const mid = gi ? gi.s / D.MI : this.playerMile;
     const lat = D.latOf(z0), y0 = groundH(x0 + CH / 2, z0 + CH / 2);
-    const bio = ownBiome(mid, D.trueY(gi ? gi.y : y0), lat), sec0 = sectionAt(mid), rk = rockHere(mid, bio, sec0), high = bio === 'bald' || bio === 'alpine' || bio === 'ledge';
+    const bio = gi ? ownBiome(mid, D.trueY(gi.y), lat) : wildBiome(x0 + CH / 2, z0 + CH / 2, mid), sec0 = sectionAt(mid), rk = rockHere(mid, bio, sec0), high = bio === 'bald' || bio === 'alpine' || bio === 'ledge';
     for (let j = 0; j < VN; j++) for (let i = 0; i < VN; i++) {
       const k = j * VN + i, x = x0 + i * step, z = z0 + j * step, h = groundH(x, z, info);
       P[k * 3] = x; P[k * 3 + 1] = h; P[k * 3 + 2] = z;
@@ -421,6 +430,7 @@ export class World {
       if (bio === 'bald') { grass = 0.95; moss = 0.6; }
       if (bio === 'alpine') { rock = 0.55 + noise2(x * 0.11, z * 0.11) * 0.45; grass = 0.45; moss = 0.3; }
       { const gc = LAND.ground(D.latOf(z), D.lonOf(x)), cl = gc < 0 ? -1 : gc >> 5;       // grass, bare rock and woods where the photos show them
+        if (gc < 0 && info.d > 170) { const k2 = LAND.cover(D.latOf(z), D.lonOf(x)), k3 = k2 < 0 ? LAND.farCover(D.latOf(z), D.lonOf(x)) : k2; if (k3 === 30 || k3 === 40) { grass = 0.9; moss = 0.45; } }
         if (cl === 0 && bio === 'bald') { grass = 0.25; moss = 0.3; } else if (cl === 1 && !high) { grass = 0.9; moss = 0.45; } else if (cl === 2 && high) rock = Math.max(rock, 0.75); }
       if (info.d < 1.2) rock = rk * 0.6;
       const mi = info.s >= 0 ? info.s / D.MI : mid, zone = zoneAt(mi);

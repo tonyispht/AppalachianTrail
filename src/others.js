@@ -4,7 +4,8 @@ import { Person } from './people/person.js';
 import { randomHiker, modernise } from './people/looks.js';
 import { ready, prepare } from './people/wardrobe.js';
 import { Kit, tentAt, mats } from './build.js';
-import { Critter, POSES } from './menagerie.js';
+import { Critter, KINDS, POSES } from './menagerie.js';
+import { wingsOf } from './flight.js';
 
 const SEE = 130, DROP = 190, MAX = 5, V = new THREE.Vector3(), hash = (t) => { let h = 7; for (const c of String(t)) h = (h * 31 + c.charCodeAt(0)) >>> 0; return h; };
 export const lookFor = (name) => randomHiker(100 + hash(name) % 9000).look;
@@ -22,14 +23,18 @@ export function makeOthers({ scene, D, groundH, drawnH = groundH, camera }) {
   return {
     // list: [{ id, kind 'real'|'player', name, sub, s, d, v, look, pack, camp, mate }]; you: { s, x, z, hidden }
     tick(dt, list, you, night) {
-      const beasts = list.filter((q) => q.kind === 'beast' && Math.abs(q.s - you.s) < (live.has(q.id) ? DROP : SEE)).sort((a, b) => Math.abs(a.s - you.s) - Math.abs(b.s - you.s)).slice(0, 8), near = list.filter((q) => q.kind !== 'beast' && Math.abs(q.s - you.s) < (live.has(q.id) ? DROP : SEE)).sort((a, b) => Math.abs(a.s - you.s) - Math.abs(b.s - you.s)).slice(0, MAX), ids = new Set([...near, ...beasts].map((q) => q.id)); for (const id of [...live.keys()]) if (!ids.has(id) || you.hidden) free(id); if (you.hidden) return;
+      const beasts = list.filter((q) => q.kind === 'beast' && Math.abs(q.o) < 299.5 && Math.abs(q.s - you.s) < (live.has(q.id) ? DROP : SEE)).sort((a, b) => Math.abs(a.s - you.s) - Math.abs(b.s - you.s)).slice(0, 8), near = list.filter((q) => q.kind !== 'beast' && Math.abs(q.s - you.s) < (live.has(q.id) ? DROP : SEE)).sort((a, b) => Math.abs(a.s - you.s) - Math.abs(b.s - you.s)).slice(0, MAX), ids = new Set([...near, ...beasts].map((q) => q.id)); for (const id of [...live.keys()]) if (!ids.has(id) || you.hidden) free(id); if (you.hidden) return;
       build -= dt;
       for (const q of beasts) {                                        // no name, no label: just an animal in the woods
         let o = live.get(q.id); const at = (o || { s: 0, src: q }); at.s = q.s; at.src = { d: 1 }; const T = spot(at, q.o);
         if (!o) { o = { id: q.id, src: q, c: new Critter(q.beast), x: T.x, z: T.z, yaw: T.yaw + q.y, v: 0 }; scene.add(o.c.group); live.set(q.id, o); }
         o.src = q; const dx = T.x - o.x, dz = T.z - o.z, gap = Math.hypot(dx, dz); if (gap > 40) { o.x = T.x; o.z = T.z; } else { const k = Math.min(1, dt * 2.6); o.x += dx * k; o.z += dz * k; }
         const now = gap > 40 || dt <= 0 ? 0 : gap * Math.min(1, dt * 2.6) / dt; o.v += ((now < 0.25 ? 0 : now) - o.v) * Math.min(1, dt * 5); const want = o.v > 0.5 && gap > 0.4 ? Math.atan2(dx, dz) : T.yaw + q.y; o.yaw += Math.atan2(Math.sin(want - o.yaw), Math.cos(want - o.yaw)) * Math.min(1, dt * 5);
-        o.dist = Math.hypot(you.x - o.x, you.z - o.z); o.c.pose = POSES[q.pose] || 'stand'; o.c.put(o.x, o.z, o.yaw, drawnH); o.c.update(dt, o.v, camera.position.distanceTo(o.c.group.position));
+        o.dist = Math.hypot(you.x - o.x, you.z - o.z); o.c.pose = POSES[q.pose] || 'stand';
+        // a bird sends its height above the ground in place of its speed (a tenth of it, see airborne() in main.js)
+        let v = o.v; if (KINDS[o.c.kind].g === 'bird') { o.alt = o.alt === undefined ? q.v * 10 : o.alt + (q.v * 10 - o.alt) * Math.min(1, dt * 2.6); const sits = o.c.pose === 'perch', rate = dt > 0 && o.yaw0 !== undefined ? Math.atan2(Math.sin(o.yaw - o.yaw0), Math.cos(o.yaw - o.yaw0)) / dt : 0; o.yaw0 = o.yaw; o.roll = (o.roll || 0) + (Math.max(-0.75, Math.min(0.75, -rate * 0.8)) - (o.roll || 0)) * Math.min(1, dt * 3); o.wt = (o.wt || 0) + dt; o.dist = Math.hypot(o.dist, o.alt);
+          if (o.alt > 0.25 || o.c.pose === 'fly' || o.c.pose === 'soar') { const f = o.c.pose === 'soar' ? 0 : wingsOf(o.c.kind, o.wt, { work: o.v < 4 }); o.c.fly = { y: groundH(o.x, o.z) + o.alt, air: { perch: sits ? 1 : 0, flap: sits ? 0 : f, soar: f || sits ? 0 : 1, dive: 0, brake: 0, launch: 0, roll: sits ? 0 : o.roll, pitch: 0 } }; v = 0; } else o.c.fly = null; }
+        o.c.put(o.x, o.z, o.yaw, drawnH); o.c.update(dt, v, camera.position.distanceTo(o.c.group.position));
       }
       for (const q of near) {
         let o = live.get(q.id);

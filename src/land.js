@@ -105,6 +105,8 @@ export function hzH(lat, lon) {
 }
 
 export const farCover = (lat, lon) => { const v = cell(far, GT, GLA, GLO, lat, lon, 'k'); return v < 0 ? -1 : (v & 15) * 10; };
+// woods beyond the 22 m cells, from the 110 m map: metres of canopy, or -1 where nothing is known
+export const farCanopy = (lat, lon) => { const k = farCover(lat, lon); return k < 0 ? -1 : k === 10 ? 15 + 6 * Math.sin(lat * 900) * Math.cos(lon * 700) : k === 90 ? 6 : 0; };
 export const farEver = (lat, lon) => { const v = cell(far, GT, GLA, GLO, lat, lon, 'k'); return v > 0 && v & 16 ? 1 : 0; };      // spruce and fir
 // ground right beside the trail: class (0 woods 1 grass 2 bare or rock 3 water 4 shrubs) * 32 + canopy height, or -1
 export function ground(lat, lon) { const gx = lon / (FT * FLO), gy = lat / (FT * FLA), x = Math.floor(gx), y = Math.floor(gy), t = fine.get(K(x, y)); return t ? t.c[Math.floor((gy - y) * 8) * 8 + Math.floor((gx - x) * 8)] : -1; }

@@ -92,6 +92,13 @@ export function setFrame(s) {
   datum = eleAt(s);
   frame.id++;
 }
+// a frame round a spot away from the trail (a bird that has flown off)
+export function setFrameAt(s, lat, lon) { setFrame(s); frame.lat0 = lat; frame.lon0 = lon; frame.kx = 111320 * Math.cos(lat * Math.PI / 180); }
+// the nearest point of the whole trail to any place on the map: [metres along it, metres away]
+export function nearestS(lat, lon) {
+  const kx = 111320 * Math.cos(lat * Math.PI / 180), kz = 110950, d2 = (i) => ((LON[i] - lon) * kx) ** 2 + ((LAT[i] - lat) * kz) ** 2; let b = 0, bd = 1e18; for (let i = 0; i < META.n; i += 40) { const d = d2(i); if (d < bd) { bd = d; b = i; } }
+  for (let i = Math.max(0, b - 40), e = Math.min(META.n - 1, b + 40); i <= e; i++) { const d = d2(i); if (d < bd) { bd = d; b = i; } } return [b * META.step, Math.sqrt(bd)];
+}
 export const latOf = (z) => frame.lat0 - z / frame.kz;
 export const lonOf = (x) => frame.lon0 + x / frame.kx;
 export function pathPos(s, out) {
