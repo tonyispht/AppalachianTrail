@@ -189,7 +189,7 @@ def convert(it, A, B, bn, node, out):
     arr = dict(idx=b['idx'].astype('<u2'), w=np.clip(np.round(b['w'] * 8192), -32767, 32767).astype('<i2'), off=np.round(b['off'] / osc).astype('<i2'), map=mp.astype('<u2'), uv=np.round((uv - u0) / us * 65535).astype('<u2'), tri=tri.astype('<u2'))
     rf = os.path.join(a['dir'], 'rest.npy')
     if os.path.exists(rf):                                            # cut from the body by Born To Live: place on the neutral body (dm), distance to the hem, how tight it is pulled
-        q = np.load(rf)[pv]; arr['re'] = np.round(np.clip(q[:, :3] / 9, -1, 1) * 32767).astype('<i2'); arr['sd'] = np.round(np.clip(q[:, 3] / 4, 0, 1) * 65535).astype('<u2'); arr['tn'] = np.round(np.clip(q[:, 4], 0, 1) * 255).astype('|u1')
+        q = np.load(rf)[pv]; arr['re'] = np.round(np.clip(q[:, :3] / 9, -1, 1) * 32767).astype('<i2'); arr['sd'] = np.round(np.clip(q[:, 3] / 4, 0, 1) * 65535).astype('<u2'); arr['tn'] = np.where(q[:, 4] > 1.5, 255, np.round(np.clip(q[:, 4], 0, 1) * 254)).astype('|u1')
     # 4. what it covers, and the shade inside it
     fn = np.cross(P[pt[:, 1]] - P[pt[:, 0]], P[pt[:, 2]] - P[pt[:, 0]]); nn = np.zeros((len(pv), 3))
     for k in range(3): np.add.at(nn, pt[:, k], fn)

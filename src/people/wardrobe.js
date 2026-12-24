@@ -81,7 +81,7 @@ function parse(raw) {
     for (const [z, len] of it.z) { const twin = new Map(); for (let t = at; t < at + len; t++) { const r = tri[t]; if (own[r] < 0) own[r] = z; else if (own[r] !== z) { if (!twin.has(r)) { twin.set(r, it.nr + map.length); map.push(it.map[r]); uvs.push(it.uv[r * 2], it.uv[r * 2 + 1]); extra.push(z); } tri[t] = twin.get(r); } } at += len; }
     const n = it.nr + map.length, M = new Uint16Array(n), V = new Float32Array(n * 2); M.set(it.map); M.set(map, it.nr); V.set(it.uv); V.set(uvs, it.nr * 2); it.zone = new Int8Array(n); it.zone.set(own); it.zone.set(extra, it.nr); it.map = M; it.uv = V; it.nr = n; it.tri = n > 65535 ? tri : Uint16Array.from(tri);
   }
-  if (A.re) { it.re = new Float32Array(H.nv * 4); it.ten = new Float32Array(H.nv); for (let v = 0; v < H.nv; v++) { for (let c = 0; c < 3; c++) it.re[v * 4 + c] = A.re[v * 3 + c] / 32767 * 9; it.re[v * 4 + 3] = A.sd[v] / 65535 * 4; it.ten[v] = A.tn[v] / 255; } }
+  if (A.re) { it.re = new Float32Array(H.nv * 4); it.ten = new Float32Array(H.nv); for (let v = 0; v < H.nv; v++) { for (let c = 0; c < 3; c++) it.re[v * 4 + c] = A.re[v * 3 + c] / 32767 * 9; it.re[v * 4 + 3] = A.sd[v] / 65535 * 4; it.ten[v] = A.tn[v] === 255 ? 0 : A.tn[v] / 254; } it.lip = []; for (let v = 0; v < H.nv; v++) if (A.tn[v] === 255) it.lip.push(v); }
   it.rest = place(it, people().neutral);                             // where it sits on the neutral body: for painting, hat lines and trimming
   // neighbours of every vertex, for smoothing
   const nb = Array.from({ length: it.nv }, () => new Set()), m = it.map, t = it.tri; for (let i = 0; i < t.length; i += 3) { const a = m[t[i]], b = m[t[i + 1]], c = m[t[i + 2]]; nb[a].add(b).add(c); nb[b].add(a).add(c); nb[c].add(a).add(b); }

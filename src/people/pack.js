@@ -69,6 +69,11 @@ export function buildStraps(D, P, N, M, spec, top, bust = 0, cloth = null) {
     const S = P.slice(), under = top === 'shell' || top === 'fleece' ? 0.016 : 0.009; bust = 0;
     for (let i = 0; i < D.NB; i++) for (let c = 0; c < 3; c++) S[i * 3 + c] = cloth.inside[i] ? cloth.Q[i * 3 + c] : P[i * 3 + c] + N[i * 3 + c] * under;
     P = S;
+    if (cloth.soft) {                                                 // on a sculpted chest: webbing spans the hollows and lies flat, whatever the skin under it does
+      const F = D.neutral, on = (i) => F[i * 3 + 1] > M.chestY - 0.16 && F[i * 3 + 1] < yT0 && Math.abs(F[i * 3]) < 0.17 && F[i * 3 + 2] > -0.02, yT0 = M.neckY; N = N.slice(); const Q0 = S.slice();
+      for (let r = 0; r < 24; r++) { const a = N.slice(), b = S.slice(); for (let i = 0; i < D.NB; i++) if (on(i)) { let n = 0; const u = [0, 0, 0], w = [0, 0, 0]; for (let k = D.adjStart[i]; k < D.adjStart[i + 1]; k++) { const j = D.adj[k]; n++; for (let c = 0; c < 3; c++) { u[c] += a[j * 3 + c]; w[c] += b[j * 3 + c]; } } const l = Math.hypot(...u) || 1; for (let c = 0; c < 3; c++) { N[i * 3 + c] = u[c] / l; S[i * 3 + c] = b[i * 3 + c] * 0.5 + w[c] / n * 0.5; } } }
+      for (let i = 0; i < D.NB; i++) if (on(i)) { const d = (S[i * 3] - Q0[i * 3]) * N[i * 3] + (S[i * 3 + 1] - Q0[i * 3 + 1]) * N[i * 3 + 1] + (S[i * 3 + 2] - Q0[i * 3 + 2]) * N[i * 3 + 2]; if (d < 0) for (let c = 0; c < 3; c++) S[i * 3 + c] -= N[i * 3 + c] * d; }
+    }
   }
   const yTop = M.neckY - 0.055, yS = M.chestY + 0.035, yHip = L.hips.y + 0.055, kid = 1;
   for (const s of [1, -1]) {

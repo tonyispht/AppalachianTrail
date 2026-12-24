@@ -30,7 +30,7 @@ if __name__ == '__main__':
     for i, e in enumerate(json.load(open(SRC + '/cut/list.json'))):
         g = json.load(open(f'{SRC}/cut/{i}.json')); n, n0 = g['n'], g['n0']; V = A(g['V'], '<f4').reshape(-1, 3)[:n].astype(float); sd = np.zeros(n); s = A(g['sd'], '<f4'); sd[:len(s)] = s[:n]; tn = np.zeros(n); t = A(g['ten'], '<f4'); tn[:len(t)] = t
         T = A(g['ix'], '<u4').reshape(-1, 3); rp = A(g['rp'], '<u4'); T = T[(rp[T[:, 0]] != rp[T[:, 1]]) & (rp[T[:, 1]] != rp[T[:, 2]]) & (rp[T[:, 0]] != rp[T[:, 2]])]
-        write('cut_' + slug(e['l']), V, rp, A(g['uv'], '<f4').reshape(-1, 2), T, np.c_[V, sd, tn]); print(e['c'], e['l'], n, len(T))
+        write('cut_' + slug(e['l']), V, rp, A(g['uv'], '<f4').reshape(-1, 2), T, np.c_[V, sd, np.where(np.arange(n) >= n0, 2, tn)])      # 2 = the turned-under edge; print(e['c'], e['l'], n, len(T))
     if os.path.exists(SRC + '/tongue.json'):
         g = json.load(open(SRC + '/tongue.json')); V = np.array(g['V0']).reshape(-1, 3); q = np.array(g['q']).reshape(-1, 4); t = np.array(g['t']).reshape(-1, 4); uv = np.array(g['uv']).reshape(-1, 2); u, iv = np.unique(q, return_inverse=True); iv = iv.reshape(q.shape)
         ut, it = np.unique(t, return_inverse=True); it = it.reshape(t.shape); rp = np.zeros(len(ut), int); rp[it.ravel()] = iv.ravel(); write('cut_tongue', V[u], rp, uv[ut], np.concatenate([it[:, [0, 1, 2]], it[:, [0, 2, 3]]]))

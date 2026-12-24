@@ -74,6 +74,9 @@ export class Layers {
     if (it.ten) {                                                     // cut from the body: pulled taut on this one, outwards only, so it spans hollows instead of sinking into them
       const N1 = Wd.normals(it, pos), { adj, adjS, ten } = it, before = pos.slice();
       for (let r = 0; r < (it.under ? 26 : 16); r++) for (let v = 0; v < nv; v++) { const w = ten[v], a = adjS[v], b = adjS[v + 1]; if (!w || a === b) continue; const p = v * 3, nx = N1[p], ny = N1[p + 1], nz = N1[p + 2]; let x = 0, y = 0, z = 0; for (let i = a; i < b; i++) { const q = adj[i] * 3; x += pos[q]; y += pos[q + 1]; z += pos[q + 2]; } const c = 1 / (b - a), e = (x * c - pos[p]) * nx + (y * c - pos[p + 1]) * ny + (z * c - pos[p + 2]) * nz; if (e > 0) { const g = e * w * 1.3; pos[p] += nx * g; pos[p + 1] += ny * g; pos[p + 2] += nz * g; } }
+      // the turned-under edge sits just inside the hem it belongs to
+      if (!it.lipOf) { const L = new Set(it.lip); it.lipOf = it.lip.map((v) => { let b = -1, bd = 9; for (let i = adjS[v]; i < adjS[v + 1]; i++) { const q = adj[i]; if (L.has(q)) continue; const e = Math.hypot(it.rest[q * 3] - it.rest[v * 3], it.rest[q * 3 + 1] - it.rest[v * 3 + 1], it.rest[q * 3 + 2] - it.rest[v * 3 + 2]); if (e < bd) { bd = e; b = q; } } return b; }); }
+      it.lip.forEach((v, i) => { const q = it.lipOf[i]; if (q >= 0) for (let c = 0; c < 3; c++) pos[v * 3 + c] = pos[q * 3 + c] - O[q * 3 + c] * 0.005; });
       for (let v = 0; v < nv; v++) d[v] += Math.max(0, (pos[v * 3] - before[v * 3]) * O[v * 3] + (pos[v * 3 + 1] - before[v * 3 + 1]) * O[v * 3 + 1] + (pos[v * 3 + 2] - before[v * 3 + 2]) * O[v * 3 + 2]);
     }
     // cut lines, and which skin is out of sight under it
@@ -221,7 +224,7 @@ export function hairMat(it, look, o = {}) {
           c = mix(c, uHair2, w); if (uHx.x > 0.5) c = mix(c, uTipC, smoothstep(uHx.y-0.28, uHx.y+0.28, vAlong)); if (uHx.z > 0.001) c = mix(c, uStrC, smoothstep(1.0-uHx.z*0.75, 1.05-uHx.z*0.45, cs_n(vec2(vLock*61.0 + th*24.0, vHead.y*0.6 + vLock*5.0))));
           c = mix(c, vec3(0.56, 0.55, 0.52), smoothstep(1.0-uGrey, 1.45-uGrey, 0.55*fine + 0.3*hm.r + 0.3*st)*0.96);
           if (uStreak > 0.0) c = mix(c, vec3(0.5, 0.49, 0.46), uStreak*smoothstep(0.24, 0.05, abs(vHead.x) + (fine-0.5)*0.12)*(0.45+0.55*hm.r));
-          hrK = hm.r; c *= mix(pow(0.42 + 1.16*hm.r, 1.5)*(0.86 + 0.28*fine), (0.10 + 0.95*hm.r*hm.r + 0.22*hm.r)*(0.62 + 0.76*fine), min(uRich, 1.0)); if (uRich > 1.5) c *= 1.35 + 0.25*hm.r;
+          hrK = hm.r; c *= mix(pow(0.42 + 1.16*hm.r, 1.5)*(0.86 + 0.28*fine), (0.10 + 0.95*hm.r*hm.r + 0.22*hm.r)*(0.62 + 0.76*fine), min(uRich, 1.0)); if (uRich > 1.5) c *= 0.95 + 0.35*hm.r;
           if (vFp.y > uFadeY.x) hm.a *= smoothstep(0.42, 0.6, 1.0 - (vFp.y-uFadeY.x)/(uFadeY.y-uFadeY.x) + (cs_n(vec2(vFp.z*2300.0+vFp.x*600.0, vFp.y*260.0))*0.6 + cs_n(vec2(vFp.z*4200.0, vFp.y*700.0))*0.4 - 0.5)*1.05); c *= 0.34 + 0.66*vAO; diffuseColor.rgb *= c; diffuseColor.a *= hm.a; }`)
       .replace('#include <normal_fragment_begin>', 'float faceDirection = 1.0; vec3 normal = normalize(vNormal); { vec3 ve = normalize(vViewPosition); float nv = dot(normal, ve); if (nv < 0.15) normal = normalize(normal + ve*(0.15 - nv)*1.3); } vec3 nonPerturbedNormal = normal;')
       .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
@@ -229,15 +232,16 @@ export function hairMat(it, look, o = {}) {
           #if NUM_DIR_LIGHTS > 0
           { vec3 Hh = normalize(directLight.direction + V); float th1 = dot(T, Hh), sp = pow(max(0.0, 1.0 - th1*th1), 26.0), wrap = smoothstep(-0.25, 0.4, dot(normal, directLight.direction)); reflectedLight.directSpecular += directLight.color*tone*sp*wrap*(0.02+0.18*uHx.w)*vAO*lie*(0.4+hrK); }
           #endif
-          { vec3 Hh = normalize(vec3(0.0, 0.7, 0.35) + V); float th1 = dot(T, Hh); reflectedLight.indirectSpecular += tone*pow(max(0.0, 1.0 - th1*th1), 14.0)*0.022*vAO*lie*hrK; } }`);
+          { vec3 Hh = normalize(vec3(0.0, 0.7, 0.35) + V); float th1 = dot(T, Hh); reflectedLight.indirectSpecular += tone*pow(max(0.0, 1.0 - th1*th1), 14.0)*0.022*vAO*lie*hrK; }
+          if (uRich > 0.5) { reflectedLight.directSpecular = min(reflectedLight.directSpecular*(0.2+1.2*hrK*hrK), diffuseColor.rgb*0.55 + 0.03 + 0.05*uHx.w); reflectedLight.indirectSpecular = min(reflectedLight.indirectSpecular*(0.1+0.55*hrK*hrK), diffuseColor.rgb*0.35 + 0.012); } }`);
   });
 }
 // brows laid hair by hair
-export const strandMat = (color, blink) => atmo(new THREE.MeshStandardMaterial({ color, roughness: 0.85, side: THREE.DoubleSide }), 'person-strands' + (blink ? 'b' : ''), ((s) => { s.fragmentShader = s.fragmentShader.replace('clamp(dot(normal, normalize(vViewPosition)), 0.0, 1.0)', '1.0').replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\n reflectedLight.directSpecular *= 0.15; reflectedLight.indirectSpecular *= 0.0;'); if (!blink) return; s.uniforms.uBlink = blink; s.vertexShader = 'attribute vec3 aLid; uniform float uBlink;\n' + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n transformed += aLid*uBlink;'); }));
+export const strandMat = (color, blink, far) => atmo(new THREE.MeshStandardMaterial({ color, roughness: 0.85, side: THREE.DoubleSide }), 'person-strands' + (blink ? 'b' : '') + (far ? 'f' : ''), ((s) => { if (far) s.fragmentShader = s.fragmentShader.replace('void main() {', `void main() {\n if (length(vViewPosition) > ${far.toFixed(1)}) discard;`); s.fragmentShader = s.fragmentShader.replace('clamp(dot(normal, normalize(vViewPosition)), 0.0, 1.0)', '1.0').replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\n reflectedLight.directSpecular *= 0.15; reflectedLight.indirectSpecular *= 0.0;'); if (!blink) return; s.uniforms.uBlink = blink; s.vertexShader = 'attribute vec3 aLid; uniform float uBlink;\n' + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n transformed += aLid*uBlink;'); }));
 // brows and lashes: thin cards that melt into the skin
-export function wispMat(it, color, opacity, div, blink) {
+export function wispMat(it, color, opacity, div, blink, under) {
   const m = new THREE.MeshStandardMaterial({ map: Wd.texture(it.tex.m, 1), color, transparent: true, opacity, depthWrite: false, roughness: 0.9, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2 });
-  return atmo(m, 'person-wisp', (sh) => { sh.uniforms.uBlink = blink || { value: 0 }; sh.vertexShader = 'attribute vec3 aLid; uniform float uBlink;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n transformed += aLid*uBlink;'); sh.fragmentShader = sh.fragmentShader.replace('clamp(dot(normal, normalize(vViewPosition)), 0.0, 1.0)', '1.0').replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\n reflectedLight.directSpecular *= 0.0; reflectedLight.indirectSpecular *= 0.0;'); });      // no shine: a bright edge on a lash reads as a white dash
+  return atmo(m, 'person-wisp' + (under ? 'u' : ''), (sh) => { if (under) sh.fragmentShader = sh.fragmentShader.replace('#include <alphatest_fragment>', '#include <alphatest_fragment>\n diffuseColor.a *= mix(0.3, 1.0, smoothstep(1.4, 2.6, length(vViewPosition)));'); sh.uniforms.uBlink = blink || { value: 0 }; sh.vertexShader = 'attribute vec3 aLid; uniform float uBlink;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n transformed += aLid*uBlink;'); sh.fragmentShader = sh.fragmentShader.replace('clamp(dot(normal, normalize(vViewPosition)), 0.0, 1.0)', '1.0').replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\n reflectedLight.directSpecular *= 0.0; reflectedLight.indirectSpecular *= 0.0;'); });      // no shine: a bright edge on a lash reads as a white dash
 }
 
 /* ---------- where a hat's edge runs: angle round the head (0 = face) to height over the skull centre, on this head ---------- */

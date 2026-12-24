@@ -5,6 +5,7 @@ import { Person } from '@people/person.js';
 import * as K from '@people/looks.js';
 import { ATM } from '@src/sky.js';
 import { HIKER_PRESETS } from '@src/presets.js';
+import { SK } from '@people/fineskin.js';
 import * as Extra from '@extra';
 import * as Wd from '@people/wardrobe.js';
 const W = 1400, H = 1000;
@@ -26,7 +27,7 @@ const PACK = { kind: 'frame', liters: 48, pad: 'foam', poles: 'alu', bottles: 2 
 let shown = [];
 const clear = () => { for (const p of shown) p.dispose(); shown = []; };
 window.lab = {
-  K, HIKER_PRESETS, Extra, THREE, Wd, scene, renderer, cam, people, key,
+  K, SK, HIKER_PRESETS, Extra, THREE, Wd, scene, renderer, cam, people, key,
   async init() { await loadPeople(await b64('/data/people.bin')); await loadFaces(await (await fetch('/data/faces.bin')).arrayBuffer()); await loadLife(await (await fetch('/data/life.bin')).arrayBuffer()); if (Extra.init) await Extra.init(); return people().NB; },
   // list: [{ look, pack, yaw, pose }]; view: 'body' | 'face' | 'bust' | { d, y, ty, fov }
   async shoot(list, { view = 'body', w = W, h = H, cols, gap, speed = 0, frames = 1, bg, steps = 6 } = {}) {

@@ -78,7 +78,7 @@ export function bornCloth(it, o) {
       ${flat ? 'bc_dress(col, base, vR, qr, bmp);' : ''}
       ${e.gfx ? 'if(vR.z>.55&&vG.x>0.&&vG.x<1.&&vG.y>0.&&vG.y<1.){ vec4 t=texture2D(uGx,vG); col=mix(col,t.rgb*.92,t.a*.96); bmp+=t.a*.0004; }' : ''}
       ${e.zip ? 'bc_zips(col, vR, vG.x, bmp);' : ''} ${e.fray ? 'if(vR.y<.2) bc_fray(col, vR, bmp);' : ''}
-      col *= mix(1., .62+.48*wv.b, uWeave); col *= 0.5 + 0.5*vWe.x; if (!gl_FrontFacing) col *= 0.7;
+      col *= mix(1., .62+.48*wv.b, uWeave); col *= ${flat ? '0.72 + 0.28*vWe.x' : '0.5 + 0.5*vWe.x'}; if (!gl_FrontFacing${flat ? ' && vR.w > 0.02' : ''}) col *= 0.7;
       if (uDirt > 0.0) { float dk = smoothstep(-0.38, -0.86, vWe.z)*uDirt; dk *= smoothstep(0.3, 0.75, bt_vn(vR.xy*1.3+vR.z)*.6 + bt_vn(vR.xy*4.1+vR.z*3.)*.4 + dk*0.35); col = mix(col, vec3(0.085, 0.055, 0.034), dk); }
       diffuseColor.rgb *= col; }`);
     f = rep(f, '#include <roughnessmap_fragment>', `float roughnessFactor = clamp(roughness${orm ? '*orm.g' : ''} + uRadd, .05, 1.);`);

@@ -1,5 +1,6 @@
 // Ready-made hikers, the palette the creator offers, and random hikers for the trail.
 import { seeded } from './noise.js';
+import BORN from './bornlooks.json';
 import { PATTERNS as PAT0 } from './patterns.js';
 import { PRINTS } from './borncloth.js';
 import { cleanPose, cleanPhys } from './pose.js';
@@ -111,7 +112,7 @@ export const PRESETS = [
   { name: 'Night owl', look: L({ cm: 174, sex: 'm', age: 24, size: 0.3, skin: SKIN[6], eyes: EYES['Dark brown'], hair: { style: 'dreads', len: 0.35, color: HAIR.Black }, beard: { style: 'chin', len: 0.2 }, top: { kind: 'sweat', color: '#c9a227', accent: '#2f3133', two: 'chest' }, bottom: { kind: 'trek', color: '#3a3c3e' }, shoes: { kind: 'runners', color: '#8a2f2f', accent: '#d9d9d2' }, hat: { kind: 'none' }, pierce: 'bar' }) },
   { name: 'Junior hiker', look: L({ cm: 142, sex: 'm', age: 11, size: 0.45, skin: SKIN[0], eyes: EYES.Blue, hair: { style: 'messy', len: 0.5, color: HAIR.Brown }, top: { kind: 'rain', color: '#2a62b8', accent: '#1f3f7a', two: 'yoke' }, bottom: { kind: 'trek', color: '#b9a27c' }, hat: { kind: 'ball', color: '#2a62b8' } }) },
   { name: 'Trail scout', look: L({ cm: 136, sex: 'f', age: 10, size: 0.45, skin: SKIN[0], eyes: EYES.Hazel, hair: { style: 'twobraids', len: 0.45, color: HAIR.Brown }, top: { kind: 'sweat', color: '#2aa0a8', accent: '#6a4a8a', two: 'raglan' }, bottom: { kind: 'trek', color: '#b9a27c' }, shoes: { kind: 'boots', color: '#6b4a30', accent: '#7a4a8a' }, hat: { kind: 'watch', color: '#7a4a9a' } }) }
-];
+].concat(BORN.more);                                                  // and the starting looks of Born To Live
 export const defaultLook = () => JSON.parse(JSON.stringify(PRESETS[0].look));
 
 // the people you keep meeting have fixed looks

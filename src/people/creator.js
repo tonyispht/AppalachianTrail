@@ -8,6 +8,8 @@ import { HIKER_PRESETS } from '../presets.js';
 import { TATTOO_SPOTS, TATTOOS, inkIcon } from './wear.js';
 import { ITEMS, GROWN, prepare, ready } from './wardrobe.js';
 import { file } from '../util.js';
+import { SK, SKC, cleanSkin } from './fineskin.js';
+import { POSE, PHYS } from './pose.js';
 import { SCULPT_GROUPS, sculptReady, fetchSculpt } from './sculpt.js';
 import { sharedHiker, sameLook } from '../myhiker.js';
 import THUMBS from './thumbs.json';
@@ -94,7 +96,7 @@ export function openCreator({ look, pack, gear, Gear, onDone, tab: tab0, here, o
       <div class="pics one rm"></div>
       <details class="more credits"><summary>Who made the hair and clothes</summary><div class="cred">…</div></details>
       </details>
-      <div class="tabs">${['Body', 'Face', 'Shape', 'Hair', 'Clothes', 'Extras', 'Pack', 'Tattoos'].map((t, i) => `<button data-tab="${t}" class="${t === (tab0 || 'Body') ? 'on' : ''}">${t}</button>`).join('')}</div>
+      <div class="tabs">${['Body', 'Face', 'Shape', 'Skin', 'Hair', 'Clothes', 'Extras', 'Pose', 'Pack', 'Tattoos', 'Studio'].map((t, i) => `<button data-tab="${t}" class="${t === (tab0 || 'Body') ? 'on' : ''}">${t}</button>`).join('')}</div>
       <div class="body"></div>
       <label class="all4"><input type="checkbox" class="same"${own ? '' : ' checked'}> <span>Same hiker on all four trails</span></label><button class="bring" data-act="bring" hidden></button>
       <div class="foot"><button data-act="cancel">Cancel</button><button data-act="done" class="primary">Hit the trail</button></div></div>`;
@@ -133,7 +135,7 @@ export function openCreator({ look, pack, gear, Gear, onDone, tab: tab0, here, o
     const want = view === 'back' ? Math.PI + 0.5 : spin;
     if (person) {
       person.group.rotation.y += (want - person.group.rotation.y) * Math.min(1, dt * 6);
-      person.update(dt, { speed: anim === 'walk' ? 1.35 : anim === 'run' ? 3 : 0, run: anim === 'run', load: 0.3 });
+      person.update(dt, { speed: anim === 'walk' ? 1.35 : anim === 'run' ? 3 : 0, run: anim === 'run', load: tab === 'Pose' ? 0 : 0.3 });
     }
     cam.position.set(0, camNow.y, camNow.d); cam.lookAt(0, camNow.ty, 0);
     // the game's air would fog a close-up: clear it while drawing the stage
@@ -152,7 +154,7 @@ export function openCreator({ look, pack, gear, Gear, onDone, tab: tab0, here, o
       requestAnimationFrame(() => setTimeout(() => {
         if (t !== building) return;
         const look = clone(L); if (tab === 'Hair' && look.hat) look.hat.kind = 'none';                              // the hat comes off while you choose hair
-        const p = new Person(look, { pack: { ...pack, color: L.pack.color || undefined, accent: L.pack.accent || undefined }, res: quick ? 256 : 512, skinRes: quick ? 512 : 1024, div: 1, skinDiv: COARSE && !quick ? 1 : quick ? 2 : 1, once: true });
+        const p = new Person(look, { pack: { ...pack, ...(tab === 'Pose' ? { poles: null } : {}), color: L.pack.color || undefined, accent: L.pack.accent || undefined }, res: quick ? 256 : 512, skinRes: quick && !look.sk ? 512 : 1024, div: 1, skinDiv: COARSE && !quick ? 1 : quick ? 2 : 1, once: true });
         if (person) { p.group.rotation.y = person.group.rotation.y; person.dispose(); }
         person = p; scene.add(p.group); frameCam();
         if (needCm) { needCm = false; L.cm = Math.round(p.height * 100); draw(); }
@@ -201,7 +203,7 @@ export function openCreator({ look, pack, gear, Gear, onDone, tab: tab0, here, o
   const tile = (id) => (at[id] === undefined ? '<b>∅</b>' : `<b style="background-image:url(${sheet});background-size:${THUMBS.cols * W0}px ${rowsN * W0}px;background-position:-${at[id] % THUMBS.cols * W0}px -${Math.floor(at[id] / THUMBS.cols) * W0}px"></b>`);
   const pics = (label, path, pre, opts, o = {}) => { const v0 = String(get(path) ?? o.none ?? ''), kid = L.age < 18, list = Object.entries(opts).filter(([k]) => !(kid && GROWN[pre + k]) && (!o.only || o.only(k) || k === v0));
     return `<div class="row"><div class="lab">${label}<i>${esc(opts[v0] || '')}</i></div>${o.chips || ''}<div class="pics${list.length < 6 ? ' one' : ''}" data-seg="${path}" data-strip="${path}">${list.map(([k, t]) => `<button data-v="${esc(k)}" class="${k === v0 ? 'on' : ''}" title="${esc(t)}">${tile(pre + k)}<span>${esc(t)}</span></button>`).join('')}</div></div>`; };
-  const slider = (label, path, min, max, step, fmt) => { const v = get(path) ?? (min < 0 ? 0 : min); return `<div class="row"><div class="lab">${label}<i data-out="${path}">${fmt(v)}</i></div><div class="rng"><input type="range" data-range="${path}" min="${min}" max="${max}" step="${step}" value="${v}"></div></div>`; };
+  const slider = (label, path, min, max, step, fmt, d) => { const v = get(path) ?? d ?? (min < 0 ? 0 : min); return `<div class="row"><div class="lab">${label}<i data-out="${path}">${fmt(v)}</i></div><div class="rng"><input type="range" data-range="${path}" min="${min}" max="${max}" step="${step}" value="${v}"></div></div>`; };
   const swatch = (label, path, colors, none) => `<div class="row"><div class="lab">${label}</div><div class="sw" data-sw="${path}">${none ? `<button data-v="" title="${none === true ? 'None' : none}" style="${none === true ? 'background:repeating-linear-gradient(45deg,#555 0 4px,#333 4px 8px)' : 'width:auto;padding:0 10px;border-radius:14px;font-size:11.5px;background:rgba(240,232,200,.12)'}" class="${get(path) ? '' : 'on'}">${none === true ? '' : none}</button>` : ''}${colors.map((c) => `<button data-v="${c}" title="${c}" style="background:${c}" class="${get(path) === c ? 'on' : ''}"></button>`).join('')}<input type="color" data-color="${path}" value="${/^#[0-9a-f]{6}$/i.test(get(path) || '') ? get(path) : '#888888'}" title="Any colour"></div></div>`;
   const shape = (v) => (Math.abs(v) < 0.005 ? '0' : (v > 0 ? '+' : '−') + Math.round(Math.abs(v) * 100));
   const sliders = (list) => list.map(([k, label]) => slider(label, 'fx.' + k, -1, 1, 0.01, shape)).join('');
@@ -209,10 +211,19 @@ export function openCreator({ look, pack, gear, Gear, onDone, tab: tab0, here, o
   const colorNone = (label, path, colors, none = true) => swatch(label, path, colors, none);
   const fmt = { age: (v) => `${Math.round(v)} years`, pct: (v) => ['very slim', 'slim', 'average', 'sturdy', 'heavy', 'very heavy'][Math.min(5, Math.floor(v * 6))],
     rel: (v) => Math.abs(v) < 0.05 ? 'average' : (v > 0 ? 'bigger ' : 'smaller ') + Math.round(Math.abs(v) * 100) + '%', mus: (v) => ['soft', 'average', 'fit', 'athletic'][Math.min(3, Math.floor(v * 4))], h: (v) => feet(v / 100), len: (v) => `${Math.round(v * 100)}%`, grey: (v) => v < 0.05 ? 'none' : `${Math.round(v * 100)}%`, f: (v) => v < 0.05 ? 'none' : v < 0.5 ? 'a few' : 'lots' };
-  let tab = tab0 || 'Body', spot = 'forearmL', hairCut = 'All', part = 'face', side = 'both';
-  const PARTS = { face: 'Face', eyes: 'Eyes', nose: 'Nose', mouth: 'Mouth', ears: 'Ears', body: 'Body' };
+  let tab = tab0 || 'Body', spot = 'forearmL', hairCut = 'All', part = 'face', side = 'both', skinPart = 'Skin', topCut = 'All', botCut = 'All';
+  const PARTS = { build: 'Build', face: 'Face', eyes: 'Eyes', nose: 'Nose', mouth: 'Mouth', ears: 'Ears', body: 'Body' };
   const CLOTH = K.CLOTH, BOTTOM_COLORS = ['#55583f', '#4f5540', '#3a3c3e', '#2f3133', '#8a7d5a', '#b9a27c', '#2b3a52', '#35506f', '#6b4a30', ...CLOTH.slice(0, 6), ...K.VIVID];
   const CUTS = { All: () => true, Short: (k) => /^(bald|buzz|crop|swept|sidefringe|combed|quiff|messy|spikes|ridges|shortafro|mohawk)$/.test(k), Medium: (k) => /bob$|^(lob|curlylob|grunge|puffs|cornrows|rocker|dreads)$/.test(k), Long: (k) => /^(straight|sideparted|layers|flowing|wispy|longbangs|longcurls|bigcurls|frontlocks|wild|halfup)$/.test(k), 'Tied up': (k) => /^(tail|sidetail|lowbun|halfup|sidebraid|twobraids|loosebraid|braidbun|longbraid|puffs)$/.test(k), Curly: (k) => /curl|afro|puffs|dreads|cornrows|wavy|flowing/.test(k) };
+  // clothes by kind
+  const kindOf = (id) => { const it = ITEMS[id]; return it?.cat || (id.startsWith('t-') ? (/^(shell|fleece|hoody)$/.test(it?.like) ? 'Warm' : /^(tank|crop)$/.test(it?.like) ? 'Tanks' : 'Shirts') : /^(shorts|baggy|runshorts)$/.test(it?.like) || id === 'p-kilt' ? 'Shorts' : 'Long'); };
+  const TOPCUTS = ['All', 'Shirts', 'Tanks', 'Warm', 'Outfits', 'Swim', 'Underwear'], BOTCUTS = ['All', 'Long', 'Shorts', 'Swim', 'Underwear'], cuts = (list, cur, name) => `<div class="chips">${list.filter((k) => L.age >= 18 || !/Swim|Under|Outfits/.test(k)).map((k) => `<button data-${name}="${k}" class="${k === cur ? 'on' : ''}">${k}</button>`).join('')}</div>`;
+  const signed = (v) => shape(v), skS = (label, k) => slider(label, 'sk.' + k, SK[k][0], SK[k][1], 0.01, SK[k][0] < 0 ? signed : fmt.len, SK[k][2]), skC = (label, k, colors) => { L.sk[k] ??= undefined; const h = swatch(label, 'sk.' + k, colors); return L.sk[k] ? h : h.replace('value="#888888"', `value="${SKC[k]}"`); }, skN = (label, k, names) => seg(label, 'sk.' + k, Object.fromEntries(names.map((n, i) => [i, n])), 'num').replace(L.sk[k] ? '\0' : 'data-v="0" class=""', 'data-v="0" class="on"');
+  const PAINTS = ['#a51d26', '#c2473d', '#d98a86', '#e6b0a2', '#7c2b4f', '#5a2f7a', '#2c4a8f', '#2f8a86', '#3d7a3a', '#d9a63a', '#efe7da', '#171314', '#6b4632'], IRIS = ['#3a1f10', '#6b3f1c', '#a06a2c', '#8a8a3a', '#4f7a45', '#3f7f8a', '#4a7fb5', '#8fb3cf', '#9a9da0', '#d9a520', '#c0392b', '#8e5bb5', '#f2f2f2'], IRIS2 = ['#1c0f08', '#3f2412', '#5f4a20', '#33502f', '#1f4f5c', '#1f3f73', '#5d7f9f', '#5b6066', '#8a5a10', '#7a1414', '#4d2673', '#cfd6dc'];
+  // how strong a dye is, how shiny the cloth, how roomy the cut, and the size of a print
+  const wearMore = (slot, it) => { const o = L[slot] || {}, b = (it?.born || it?.fine || /^b-/.test(o.pattern || '')) && !(o.two && o.two !== 'none') && !(o.pattern && o.pattern !== 'none' && !/^b-/.test(o.pattern)); return (b && o.color ? slider('Dye strength', slot + '.amt', 0, 1, 0.01, fmt.len, 1) : '') + (b ? slider('Shiny / matte', slot + '.gloss', -0.6, 0.4, 0.01, signed, 0) : '') + (slot === 'top' || slot === 'bottom' ? (/^b-/.test(o.pattern || '') && o.pattern !== 'b-plain' ? slider('Print size', slot + '.ps', 0.4, 2.2, 0.01, fmt.len, 1) : '') + slider('Looser cut', slot + '.loose', 0, 1.2, 0.01, fmt.len, 0) : ''); };
+  const stage = { rot: 0.65, up: 0.9, key: 1, rim: 1, amb: 1, keyC: '#fff0dc', rimC: '#b8d4ff', bg: null, lens: 30 };
+  function light() { const r = 4.6, c = Math.cos(stage.up) * r; key.position.set(Math.sin(stage.rot) * c, Math.sin(stage.up) * r, Math.cos(stage.rot) * c); key.intensity = 2.8 * stage.key; key.color.set(stage.keyC); rim.intensity = 1.6 * stage.rim; rim.color.set(stage.rimC); scene.children.find((o) => o.isHemisphereLight).intensity = 1.15 * stage.amb; root.style.background = stage.bg || ''; const f = cam.fov; cam.fov = stage.lens; if (f !== cam.fov) { cam.updateProjectionMatrix(); frameCam(); } }
   const made = (id) => (ITEMS[id]?.photo ? 'As made' : false), item = (pre, o) => ITEMS[pre + o?.kind], two = (id) => id && ((L.top.two && L.top.two !== 'none') || (L.top.pattern && L.top.pattern !== 'none'));
   function draw() {
     const m = L.sex === 'm', keep = {}, y = body.scrollTop, same = body.dataset.tab === tab; body.querySelectorAll('[data-strip]').forEach((e) => { keep[e.dataset.strip] = [e.scrollLeft, e.scrollTop]; }); body.dataset.tab = tab;
@@ -229,30 +240,48 @@ export function openCreator({ look, pack, gear, Gear, onDone, tab: tab0, here, o
       + head('Skin and make-up') + colorNone('Lip colour', 'lips', K.LIPS) + colorNone('Eyeshadow', 'shadow', K.SHADOWS) + slider('Eyeliner', 'liner', 0, 1, 0.01, fmt.len) + (L.age >= 16 ? slider('Blush', 'blush', 0, 1, 0.01, fmt.len) : '')
       + colorNone('Face paint', 'paint', ['#e8e6df', '#d23b3b', '#2a62b8', '#e8b820', '#3f8f4a', '#1d1d1f']) + slider('Moles', 'moles', 0, 1, 0.01, fmt.f) + seg('Scar', 'scar', K.SCARS);
     if (tab === 'Shape') {                                            // the finer sliders from Born To Live
-      const kid = L.age < 18, P = kid ? Object.fromEntries(Object.entries(PARTS).filter(([k]) => k !== 'body')) : PARTS; if (!P[part]) part = 'face';
+      const kid = L.age < 18, P = kid ? Object.fromEntries(Object.entries(PARTS).filter(([k]) => k !== 'body' && k !== 'build')) : PARTS; if (!P[part]) part = 'face';
       if (!sculptReady()) fetchSculpt().then((ok) => { if (tab === 'Shape') { if (ok) draw(); else body.innerHTML = '<p class="note">The finer sliders need a connection the first time. The Body and Face tabs work without one.</p>'; } });
       const groups = SCULPT_GROUPS.filter((g) => g[0] === part), two = groups.some((g) => g[2].some((s) => s[2]));
       body.innerHTML = `<div class="chips" style="margin-top:8px">${Object.entries(P).map(([k, t]) => `<button data-part="${k}" class="${k === part ? 'on' : ''}">${t}</button>`).join('')}</div>` + (two ? `<div class="chips">${Object.entries({ both: 'Both sides', left: 'Left only', right: 'Right only' }).map(([k, t]) => `<button data-side="${k}" class="${k === side ? 'on' : ''}">${t}</button>`).join('')}</div>` : '')
-        + (part === 'face' ? slider('Expression lines', 'lines', 0, 1, 0.01, fmt.len) : '') + groups.map(([, t, list]) => head(t) + list.map(([k, label, s2, max, lo]) => { const path = 'sculpt.' + k + (s2 && side === 'right' ? '#r' : ''); const v = get(path) ?? get('sculpt.' + k) ?? 0; return `<div class="row"><div class="lab">${label}<i data-out="${path}">${shape(v)}</i></div><div class="rng"><input type="range" data-range="${path}" data-two="${s2}" min="${lo < 0 ? 0 : -1}" max="${max}" step="0.01" value="${v}"></div></div>`; }).join('')).join('')
-        + `<div class="row"><button data-act="resetshape">↺ Reset ${P[part].toLowerCase()} shape</button></div><p class="note">These add to the Body and Face tabs. Your build stays as you made it when you change clothes or trails.</p>`;
+        + (part === 'build' ? (L.body ? slider('Fem / masc', 'body.sex', m ? 0.5 : 0, m ? 1 : 0.49, 0.01, fmt.len) + slider('Muscle', 'body.m', 0, 1, 0.01, fmt.len) + slider('Weight', 'body.w', 0, 2.2, 0.01, fmt.len) + slider('Proportions', 'body.prop', 0, 1, 0.01, fmt.len) + (m ? '' : slider('Bust size', 'body.cup', 0, 1.5, 0.01, fmt.len) + slider('Lift', 'body.firm', 0, 1, 0.01, fmt.len)) + head('Ancestry blend') + slider('African', 'body.mix.0', 0, 1, 0.01, fmt.len) + slider('Asian', 'body.mix.1', 0, 1, 0.01, fmt.len) + slider('European', 'body.mix.2', 0, 1, 0.01, fmt.len) + '<div class="row"><button data-act="nobody">↺ Back to the simple build</button></div>'
+          : '<p class="note">The exact build has its own sliders for weight, proportions, bust and ancestry, as in Born To Live. It replaces the face type and size on the first tabs.</p><div class="row"><button data-act="exact" class="primary">Use the exact build</button></div>') : '') + (part === 'face' ? slider('Expression lines', 'lines', 0, 1, 0.01, fmt.len) : '') + groups.map(([, t, list]) => head(t) + list.map(([k, label, s2, max, lo]) => { const path = 'sculpt.' + k + (s2 && side === 'right' ? '#r' : ''); const v = get(path) ?? get('sculpt.' + k) ?? 0; return `<div class="row"><div class="lab">${label}<i data-out="${path}">${shape(v)}</i></div><div class="rng"><input type="range" data-range="${path}" data-two="${s2}" min="${lo < 0 ? 0 : -1}" max="${max}" step="0.01" value="${v}"></div></div>`; }).join('')).join('')
+        + (part === 'build' ? '' : `<div class="row"><button data-act="resetshape">↺ Reset ${P[part].toLowerCase()} shape</button></div><p class="note">These add to the Body and Face tabs. Your build stays as you made it when you change clothes or trails.</p>`);
     }
+    if (tab === 'Skin') {                                             // the skin, eyes and make-up of Born To Live
+      if (L.age < 18) body.innerHTML = '<p class="note">The finer skin is made for grown-ups. The Face tab has skin tone, freckles and more for younger hikers.</p>';
+      else if (!L.sk) body.innerHTML = '<p class="note">The finer skin from Born To Live: pores, blood under the skin, living eyes, brows laid hair by hair, make-up, face paint and patterns. On Low graphics the plain skin is used.</p><div class="row"><button data-act="fine" class="primary">✨ Use the finer skin</button></div>';
+      else {
+        const f = skinPart, chips = `<div class="chips" style="margin-top:8px">${['Skin', 'Marks', 'Eyes', 'Brows', 'Make-up', 'Paint & ink'].map((k) => `<button data-skp="${k}" class="${k === f ? 'on' : ''}">${k}</button>`).join('')}</div>`;
+        body.innerHTML = chips + (f === 'Skin' ? swatch('Skin tone', 'skin', [...K.SKIN_TONES, '#9fb08a', '#6f8c5a', '#8fb4c9', '#8d86b5', '#c9c2c0', '#b5544a']) + skS('Cool / warm', 'warmth') + skS('Flush', 'redness') + skS('Tan', 'tan') + skS('Depth', 'contrast') + head('Surface') + skS('Pores', 'pores') + skS('Wrinkles', 'wrinkles') + slider('Expression lines', 'lines', 0, 1, 0.01, fmt.len) + skS('Muscle definition', 'muscleDef') + skS('Oil and sweat', 'oil') + skS('Softness', 'skinRough') + skS('Translucency', 'sss') + skS('Peach fuzz', 'fuzz') + skS('Fem / masc skin', 'gender') + '<div class="row"><button data-act="plain">Use the plain skin instead</button></div>'
+          : f === 'Marks' ? slider('Freckles', 'freckles', 0, 1, 0.01, fmt.f) + skS('Freckle size', 'freckleSize') + slider('Moles', 'moles', 0, 1, 0.01, fmt.f) + skS('Under-eye shadow', 'eyeDark') + skS('Eye scar', 'scar') + skS('Vitiligo', 'vitiligo') + skS('Veins', 'veins') + skS('Dirt', 'dirt') + head('Shaved hair') + skS('Scalp density', 'scalp') + (m ? skS('Stubble', 'stubble') + skS('Stubble coverage', 'stubbleCover') : '')
+          : f === 'Eyes' ? swatch('Inner iris', 'eyes', IRIS) + skC('Outer iris', 'irisOut', IRIS2) + skC('Eye white', 'sclera', ['#efeae6', '#e9e2dc', '#e8d9b8', '#c9b8b0', '#6b1a1a', '#101010']) + skS('Iris size', 'irisSize') + skS('Pupil size', 'pupil') + skN('Pupil', 'pupilShape', ['Round', 'Cat', 'Goat', 'Star']) + skS('Limbal ring', 'limbal') + skS('Iris detail', 'fibre') + skS('Redness', 'eyeVein') + skS('Glow', 'eyeGlow') + skN('Two different eyes', 'hetero', ['Off', 'On']) + (L.sk.hetero ? skC('Other inner iris', 'iris2In', IRIS) + skC('Other outer iris', 'iris2Out', IRIS2) : '') + skS('Look left / right', 'gazeX') + skS('Look down / up', 'gazeY') + skS('Teeth whiteness', 'teethTone')
+          : f === 'Brows' ? seg('Eyebrows, hair by hair', 'sk.brow', { 1: 'Thin arch', 3: 'Natural', 5: 'Straight', 6: 'Bold', 10: 'Angled', '': 'Drawn' }) + colorNone('Brow colour', 'browColor', Object.values(K.HAIR), 'Same as hair') + seg('Eyelashes', 'lashes', K.LASHES) + skC('Lash colour', 'lashC', ['#0d0b0b', ...Object.values(K.HAIR), ...K.VIVID.slice(0, 11)]) + (m ? seg('Moustache with the beard', 'sk.stache', { false: 'No', true: 'Yes' }, 'bool') : '')
+          : f === 'Make-up' ? skC('Lip colour', 'lipC', PAINTS) + skS('Lip strength', 'lipOp') + skS('Lip gloss', 'lipGloss') + skC('Eyeshadow', 'shadowC', PAINTS) + skS('Shadow strength', 'shadowOp') + skC('Eyeliner', 'linerC', PAINTS) + skS('Liner strength', 'linerOp') + skC('Blush', 'blushC', PAINTS) + skS('Blush strength', 'blushOp')
+          : skN('Face paint', 'paintType', ['None', 'Eye band', 'War stripes', 'Half face', 'Center line', 'Tear streaks', 'Skull', 'Full face']) + (L.sk.paintType ? skC('Paint', 'paintC', PAINTS) + skS('Strength', 'paintOp') + skS('Metallic', 'paintMetal') : '') + skN('Skin pattern', 'tatType', ['None', 'Norse knots', 'Tiger', 'Leopard', 'Vines', 'Circuit']) + (L.sk.tatType ? skC('Ink', 'tatC', [...PAINTS, '#1c2a30', '#3fd0c0']) + skS('Strength', 'tatOp') + skS('Glow', 'tatGlow') : '') + skS('Scales', 'scales') + '<p class="note">Small tattoos have a tab of their own.</p>');
+      }
+    }
+    if (tab === 'Pose') body.innerHTML = head('Stance') + '<p class="note">How you stand still. Walking keeps the trail walk, with your head and back as set here. With poles in hand, the arms stay on the poles.</p>' + POSE.map(([k, l, a, b, d]) => slider(l, 'pose.' + k, a, b, 0.01, signed, d)).join('') + `<div class="row"><button data-act="resetpose">↺ Relaxed stance</button></div>` + head('Movement') + PHYS.map(([k, l, a, b, d]) => slider(l, 'phys.' + k, a, b, 0.01, fmt.len, d)).join('');
+    if (tab === 'Studio') { const S1 = (l, k, a, b) => `<div class="row"><div class="lab">${l}<i data-out="stage.${k}">${k === 'lens' ? Math.round(stage[k]) + '°' : fmt.len(stage[k])}</i></div><div class="rng"><input type="range" data-range="stage.${k}" min="${a}" max="${b}" step="0.01" value="${stage[k]}"></div></div>`, S2 = (l, k, cs) => swatch(l, 'stage.' + k, cs).replace('value="#888888"', `value="${stage[k] || '#3c4a3a'}"`);
+      body.innerHTML = '<p class="note">Light for looking at your hiker in here. On the trail, the sun does it.</p>' + S1('Light direction', 'rot', -3.14, 3.14) + S1('Light height', 'up', 0.05, 1.35) + S1('Key light', 'key', 0, 2.5) + S1('Rim light', 'rim', 0, 3) + S1('Ambient', 'amb', 0, 2) + S2('Key colour', 'keyC', ['#ffffff', '#fff0dc', '#ffd2a0', '#ffb0a0', '#b8d4ff', '#c9a8ff']) + S2('Rim colour', 'rimC', ['#ffffff', '#b8d4ff', '#ffc890', '#ff6f6f', '#5fc0ff', '#a56bff', '#4fe0b0']) + S2('Backdrop', 'bg', ['#e8e2da', '#b9aea5', '#8b817b', '#4d4645', '#1d1a1c', '#6f2f2f', '#3e5560', '#54613f', '#7a5a78']) + S1('Lens', 'lens', 12, 50); }
     if (tab === 'Hair') body.innerHTML = pics('Style', 'hair.style', 'h-', K.HAIR_STYLES, { only: CUTS[hairCut], chips: `<div class="chips">${Object.keys(CUTS).map((k) => `<button data-cut="${k}" class="${k === hairCut ? 'on' : ''}">${k}</button>`).join('')}</div>` }) + (L.hair.style === 'bald' ? '' : slider('Length', 'hair.len', 0, 1, 0.01, fmt.len) + (ITEMS['h-' + L.hair.style] ? slider('Volume', 'hair.vol', -1, 1, 0.01, fmt.rel) : ''))
       + (L.hat?.kind && L.hat.kind !== 'none' ? '<p class="note">The hat is off while you choose. It goes back on when you leave this tab.</p>' : '') + swatch('Colour', 'hair.color', [...Object.values(K.HAIR), ...K.VIVID.slice(0, 11)]) + slider('Greying', 'hair.grey', 0, 1, 0.01, fmt.grey)
-      + (ITEMS['h-' + L.hair.style] ? seg('Second colour', 'hair.mix', K.MIX) + (L.hair.mix && L.hair.mix !== 'none' ? swatch('', 'hair.color2', [...Object.values(K.HAIR), ...K.VIVID.slice(0, 11)]) : '') : '');
+      + (ITEMS['h-' + L.hair.style] ? slider('Width', 'hair.wide', -1, 1, 0.01, signed) + slider('Depth', 'hair.deep', -1, 1, 0.01, signed) + slider('Hairline', 'hair.up', -1, 1, 0.01, signed) + slider('Shine', 'hair.shine', 0, 1, 0.01, fmt.len, 0.5) + colorNone('Tips', 'hair.tip', [...Object.values(K.HAIR), ...K.VIVID.slice(0, 11)], 'Same') + (L.hair.tip ? slider('Tip position', 'hair.tipAt', 0, 1, 0.01, fmt.len, 0.55) : '') + slider('Fine streaks', 'hair.streakA', 0, 1, 0.01, fmt.len) + (L.hair.streakA ? swatch('Streak colour', 'hair.streakC', [...Object.values(K.HAIR), ...K.VIVID.slice(0, 11)]) : '') + seg('Second colour', 'hair.mix', K.MIX) + (L.hair.mix && L.hair.mix !== 'none' ? swatch('', 'hair.color2', [...Object.values(K.HAIR), ...K.VIVID.slice(0, 11)]) : '') : '');
     if (tab === 'Clothes') { const T = item('t-', L.top), B = item('p-', L.bottom), S = item('s-', L.shoes), sleeves = ['work', 'camp', 'long', 'hoodie', 'sweat', 'rib', 'fisher', 'cable', 'rain', 'field', 'norse'].includes(L.top.kind), legs = ['trek', 'utility', 'rugged', 'jeans', 'faded', 'wool', 'skinny', 'tights', 'harem'].includes(L.bottom.kind), pt = L.top.pattern && L.top.pattern !== 'none', pb = L.bottom.pattern && L.bottom.pattern !== 'none', tt = L.top.two && L.top.two !== 'none', tb = L.bottom.two && L.bottom.two !== 'none';
-      body.innerHTML = seg('Fit', 'fit', K.FITS) + pics('Top', 'top.kind', 't-', K.TOPS) + colorNone('Top colour', 'top.color', CLOTH, made('t-' + L.top.kind))
-      + (L.top.color || !T?.photo ? seg('Pattern', 'top.pattern', K.PATTERNS) + seg('Second colour on', 'top.two', K.TWO) + (pt || tt || T?.zoned ? swatch('Second colour', 'top.accent', CLOTH) : '') : '<p class="note">Pick a colour to dye it, add a pattern or a second colour.</p>')
+      body.innerHTML = seg('Fit', 'fit', K.FITS) + pics('Top', 'top.kind', 't-', L.sex === 'm' && L.age >= 18 ? K.TOPS : Object.fromEntries(Object.entries(K.TOPS).filter(([k]) => k !== 'none')), { chips: cuts(TOPCUTS, topCut, 'tcut'), only: (k) => topCut === 'All' || kindOf('t-' + k) === topCut }) + colorNone('Top colour', 'top.color', CLOTH, made('t-' + L.top.kind))
+      + (L.top.color || !T?.photo ? seg('Pattern', 'top.pattern', K.PATTERNS) + seg('Second colour on', 'top.two', K.TWO) + (pt || tt || T?.zoned ? swatch('Second colour', 'top.accent', CLOTH) : '') : seg('Print', 'top.pattern', { none: 'As made', ...K.PRINTS }) + (/^b-/.test(L.top.pattern || '') ? swatch('Print colour', 'top.accent', CLOTH) : '') + '<p class="note">Dye it for more patterns or a second colour.</p>') + wearMore('top', T)
       + (sleeves ? seg('Sleeves', 'top.sleeves', K.SLEEVES) : '') + (!T?.thick && !T?.hem ? seg('Shirt', 'top.tuck', { false: 'Hanging out', true: 'Tucked in' }, 'bool') : '')
-      + pics('Bottoms', 'bottom.kind', 'p-', K.BOTTOMS) + colorNone('Bottoms colour', 'bottom.color', BOTTOM_COLORS, made('p-' + L.bottom.kind)) + (L.bottom.kind === 'kilt' || L.bottom.color || !B?.photo ? seg('Pattern', 'bottom.pattern', K.PATTERNS) + (L.bottom.kind === 'kilt' ? '' : seg('Second colour on', 'bottom.two', K.TWO_LEG)) + (pb || tb ? swatch('Second colour', 'bottom.accent', CLOTH) : '') : '') + (legs ? seg('Leg length', 'bottom.leg', K.LEGS) : '')
-      + pics('Footwear', 'shoes.kind', 's-', K.SHOES) + colorNone('Footwear colour', 'shoes.color', ['#6b4a30', '#4a3a2c', '#7a5a3a', '#3a3a38', ...CLOTH], made('s-' + L.shoes.kind)) + (L.shoes.kind === 'runners' ? swatch('Sole and trim', 'shoes.accent', ['#e0683a', '#c9a227', '#2f7f86', '#d9d9d2', '#2f3133']) : '')
+      + (T?.whole ? '<p class="note">This is a whole outfit, so there is nothing to choose below it.</p>' : pics('Bottoms', 'bottom.kind', 'p-', K.BOTTOMS, { chips: cuts(BOTCUTS, botCut, 'bcut'), only: (k) => botCut === 'All' || kindOf('p-' + k) === botCut }) + colorNone('Bottoms colour', 'bottom.color', BOTTOM_COLORS, made('p-' + L.bottom.kind)) + (L.bottom.kind === 'kilt' || L.bottom.color || !B?.photo ? seg('Pattern', 'bottom.pattern', K.PATTERNS) + (L.bottom.kind === 'kilt' ? '' : seg('Second colour on', 'bottom.two', K.TWO_LEG)) + (pb || tb ? swatch('Second colour', 'bottom.accent', CLOTH) : '') : seg('Print', 'bottom.pattern', { none: 'As made', ...K.PRINTS }) + (/^b-/.test(L.bottom.pattern || '') ? swatch('Print colour', 'bottom.accent', CLOTH) : '')) + wearMore('bottom', B) + (legs ? seg('Leg length', 'bottom.leg', K.LEGS) : ''))
+      + pics('Footwear', 'shoes.kind', 's-', K.SHOES) + colorNone('Footwear colour', 'shoes.color', ['#6b4a30', '#4a3a2c', '#7a5a3a', '#3a3a38', ...CLOTH], made('s-' + L.shoes.kind)) + wearMore('shoes', S) + (L.shoes.kind === 'runners' ? swatch('Sole and trim', 'shoes.accent', ['#e0683a', '#c9a227', '#2f7f86', '#d9d9d2', '#2f3133']) : '')
       + seg('Socks', 'sockKind', K.SOCKS) + swatch('Sock colour', 'socks', ['#8a8478', '#5a5f66', '#9a9488', '#4f6577', '#2f3133', '#e8e6df'])
       + (!m && L.age >= 18 ? seg('Bra', 'braless', { false: 'Wearing one', true: 'None' }, 'bool') : ''); }
     if (tab === 'Extras') { const H = item('c-', L.hat), jewel = [L.earrings, L.pierce, L.neck].some((x) => x && x !== 'none');
       body.innerHTML = pics('Hat', 'hat.kind', 'c-', K.HATS, { none: 'none' }) + (L.hat?.kind && L.hat.kind !== 'none' && L.hat.kind !== 'outdoor76' ? colorNone('Hat colour', 'hat.color', ['#dcc08e', ...CLOTH], made('c-' + L.hat.kind)) + (H?.zoned && (L.hat.color || !H.photo) ? swatch('Hat band', 'hat.accent', CLOTH) : '') : '')
-      + pics('Glasses', 'glasses.style', 'g-', K.GLASSES, { none: 'none' }) + (L.glasses?.style && L.glasses.style !== 'none' ? (['classic', 'aviator', 'roundgold', 'sporty'].includes(L.glasses.style) ? swatch('Lens colour', 'glasses.lens', ['#2b2d30', ...K.LENS]) : '') + colorNone('Frame colour', 'glasses.frame', ['#15161a', '#6b4a30', '#9a9894', '#c9a227', '#8a2f2f', '#2a62b8', '#e8e6df'], 'As made') : '')
+      + pics('Glasses', 'glasses.style', 'g-', K.GLASSES, { none: 'none' }) + (L.glasses?.style && L.glasses.style !== 'none' ? slider('Lens tint', 'glasses.tint', 0, 1.5, 0.01, fmt.len, ['classic', 'aviator', 'roundgold', 'sporty'].includes(L.glasses.style) ? 1.4 : 0) + (L.glasses.tint > 0.05 || ['classic', 'aviator', 'roundgold', 'sporty'].includes(L.glasses.style) ? swatch('Lens colour', 'glasses.lens', ['#2b2d30', ...K.LENS]) : '') + colorNone('Frame colour', 'glasses.frame', ['#15161a', '#6b4a30', '#9a9894', '#c9a227', '#8a2f2f', '#2a62b8', '#e8e6df'], 'As made') : '')
       + pics('Earrings', 'earrings', 'j-', K.EARRINGS, { none: 'none' }) + (L.age >= 16 ? pics('Piercing', 'pierce', 'j-', K.PIERCINGS, { none: 'none' }) : '') + pics('Necklace', 'neck', 'j-', K.NECKS, { none: 'none' }) + (jewel ? seg('Metal', 'metal', K.METALS) : '') + pics('Wrist', 'wrist', 'j-', K.WRISTS, { none: 'none' })
       + pics('Over the face', 'mask', 'j-', K.MASKS, { none: 'none' }) + (L.mask && L.mask !== 'none' ? colorNone('Bandana colour', 'maskColor', CLOTH, 'As made') : '') + seg('Neck bandana', 'bandana', { '': 'None', '#8a2f2f': 'Red', '#2a62b8': 'Blue', '#c9a227': 'Gold', '#3f5a45': 'Green' })
       + pics('On the hip', 'hip', 'j-', K.HIPS, { none: 'none' }) + (L.hip && L.hip !== 'none' ? swatch('Hip bandana colour', 'hipColor', ['#e3267f', '#c1272d', '#1f3f8a', '#17171a', '#efe9df', '#e0a52a', '#2f7d4f', '#6d3a91']) : '')
+      + (L.age >= 18 ? seg('Nails', 'nails.kind', K.NAILS) + (L.nails?.kind && L.nails.kind !== 'none' ? swatch('Polish', 'nails.color', [...PAINTS, '#e8c4b4']) + slider('Nail shine', 'nails.shine', 0, 1, 0.01, fmt.len, 0.8) : '') : '')
       + seg('Gloves', 'gloves', { false: 'None', true: 'Fingerless' }, 'bool') + seg('Gaiters', 'gaiters', { false: 'None', true: 'Over the boots' }, 'bool'); }
     if (tab === 'Pack') {
       const t = Gear && gear ? Gear.totals(gear) : null;
@@ -281,7 +310,8 @@ export function openCreator({ look, pack, gear, Gear, onDone, tab: tab0, here, o
     const b = e.target.closest('button'); if (!b) return;
     if (b.dataset.part) { part = b.dataset.part; draw(); body.scrollTop = 0; view = part === 'body' ? 'body' : 'face'; setCamBtn(); frameCam(); return; }
     if (b.dataset.side) { side = b.dataset.side; draw(); return; }
-    if (b.dataset.cut) { hairCut = b.dataset.cut; draw(); return; }
+    if (b.dataset.cut) { hairCut = b.dataset.cut; draw(); return; } if (b.dataset.tcut) { topCut = b.dataset.tcut; draw(); return; } if (b.dataset.bcut) { botCut = b.dataset.bcut; draw(); return; }
+    if (b.dataset.skp) { skinPart = b.dataset.skp; draw(); body.scrollTop = 0; return; }
     const sg = b.closest('[data-seg]'), sw = b.closest('[data-sw]');
     if (sg) {
       const path = sg.dataset.seg, a = sg.dataset.after; let v = b.dataset.v;
@@ -294,12 +324,14 @@ export function openCreator({ look, pack, gear, Gear, onDone, tab: tab0, here, o
       if (part) { const it = ITEMS[pre + v], was = ITEMS[pre + part.kind]; if (it?.photo && part.kind !== v) { if (part.color) part.dye = part.color; part.color = null; } else if (!it?.photo && !part.color) part.color = part.dye || was?.tone || '#6f7f3a'; }
       if (path === 'hair.mix' && v !== 'none' && !L.hair.color2) L.hair.color2 = '#c8a46a';
       if (path === 'top.two' && v !== 'none' && !L.top.accent) L.top.accent = '#d9d9d2'; if (path === 'bottom.two' && v !== 'none' && !L.bottom.accent) L.bottom.accent = '#d9d9d2';
-      set(path, v); look2(path);
+      if (part) { delete part.amt; delete part.gloss; } if (path === 'sk.brow') v = v || undefined; if (path === 'nails.kind' && !L.nails) L.nails = { color: '#a51d26', shine: 0.8 };
+      set(path, v); look2(path); const mate = path === 'top.kind' && { rashguard: 'boardshorts' }[v] || v; if (path === 'top.kind' && ITEMS['t-' + v]?.under && !ITEMS['t-' + v].whole && ITEMS['p-' + mate]) L.bottom = { ...L.bottom, kind: mate, color: null, pattern: 'none', two: 'none' };      // a two-piece comes as a pair
       if (path === 'sex') delete L.body;                             // an exact build belongs to the body it was made on
       if (path === 'hip' && !L.hipColor) L.hipColor = '#e3267f';
       if (path === 'sex' && v === 'f') L.beard = { style: 'none', len: 0.4 };
       draw(); rebuild(); return;
     }
+    if (sw?.dataset.sw.startsWith('stage.')) { stage[sw.dataset.sw.slice(6)] = b.dataset.v; light(); draw(); return; }
     if (sw) { set(sw.dataset.sw, b.dataset.v || null); look2(sw.dataset.sw); draw(); rebuild(); return; }
     if (b.closest('[data-spot]')) { spot = b.dataset.v; draw(); return; }
     if (b.dataset.ink !== undefined) {
@@ -311,7 +343,7 @@ export function openCreator({ look, pack, gear, Gear, onDone, tab: tab0, here, o
   });
   // the camera goes to what is being changed
   function look2(path) {
-    const v = /^(hair|beard|brow|lash|eyes|glasses|earrings|pierce|hat|mask|lips|shadow|paint|scar|face)/.test(path) ? 'face' : /^(top|neck|bandana)/.test(path) ? 'top' : /^(bottom|shoes|sock|gaiters|hip)/.test(path) ? 'legs' : null;
+    const v = /^nails/.test(path) ? 'body' : /^(sk\.|hair|beard|brow|lash|eyes|glasses|earrings|pierce|hat|mask|lips|shadow|paint|scar|face)/.test(path) ? 'face' : /^(top|neck|bandana)/.test(path) ? 'top' : /^(bottom|shoes|sock|gaiters|hip)/.test(path) ? 'legs' : null;
     if (v && view !== 'back' && view !== v) { view = v; zoom = 1; setCamBtn(); frameCam(); }
   }
   // sliders move only on a sideways drag, so scrolling the panel up and down never changes them
@@ -340,20 +372,22 @@ export function openCreator({ look, pack, gear, Gear, onDone, tab: tab0, here, o
   }
   body.addEventListener('input', (e) => {
     const r = e.target.dataset.range, c = e.target.dataset.color;
+    if (r && r.startsWith('stage.')) { stage[r.slice(6)] = +e.target.value; const o = body.querySelector(`[data-out="${r}"]`); if (o) o.textContent = r === 'stage.lens' ? Math.round(+e.target.value) + '°' : fmt.len(+e.target.value); light(); return; }
+    if (c && c.startsWith('stage.')) { stage[c.slice(6)] = e.target.value; light(); return; }
     if (r && r.startsWith('fx.')) { set(r, +e.target.value); const o = body.querySelector(`[data-out="${r}"]`); if (o) o.textContent = shape(+e.target.value); rebuild(true); }
     else if (r && r.startsWith('sculpt.')) {
       const v = +e.target.value, k = r.slice(7).replace('#r', ''), S = (L.sculpt ||= {}), was = S[k] || 0, right = S[k + '#r'] ?? was;
       if (e.target.dataset.two !== '1' || side === 'both') { S[k] = v; delete S[k + '#r']; } else if (side === 'left') { S[k] = v; S[k + '#r'] = right; } else { S[k] = was; S[k + '#r'] = v; }
       const o = [...body.querySelectorAll('[data-out]')].find((x) => x.dataset.out === r); if (o) o.textContent = shape(v); rebuild(true);
     }
-    else if (r) { set(r, +e.target.value); const o = body.querySelector(`[data-out="${r}"]`); const f = { 'hair.vol': fmt.rel, 'beard.streak': fmt.grey, moles: fmt.f, age: fmt.age, cm: fmt.h, size: fmt.pct, muscle: fmt.mus, bicep: fmt.rel, legs: fmt.rel, chest: fmt.rel, butt: fmt.rel, freckles: fmt.f, 'hair.grey': fmt.grey }[r] || fmt.len; if (o) o.textContent = f(+e.target.value); rebuild(true); }
+    else if (r) { set(r, +e.target.value); const o = body.querySelector(`[data-out="${r}"]`); const f = { 'hair.vol': fmt.rel, 'beard.streak': fmt.grey, moles: fmt.f, age: fmt.age, cm: fmt.h, size: fmt.pct, muscle: fmt.mus, bicep: fmt.rel, legs: fmt.rel, chest: fmt.rel, butt: fmt.rel, freckles: fmt.f, 'hair.grey': fmt.grey }[r] || (+e.target.min < 0 ? signed : fmt.len); if (o) o.textContent = f(+e.target.value); rebuild(true); }
     if (c) { set(c, e.target.value); rebuild(true); }
   });
   body.addEventListener('change', (e) => {
-    if (e.target.dataset.range) { rebuild(); if (e.target.dataset.range === 'age') draw(); }
+    if (e.target.dataset.range) { rebuild(); if (/^(age|hair.streakA|glasses.tint)$/.test(e.target.dataset.range)) draw(); }
     if (e.target.dataset.color) { draw(); rebuild(); }
   });
-  root.querySelector('.tabs').addEventListener('click', (e) => { const b = e.target.closest('button'); if (!b) return; const hair = tab === 'Hair' || b.dataset.tab === 'Hair'; tab = b.dataset.tab; root.querySelectorAll('.tabs button').forEach((x) => x.classList.toggle('on', x === b)); b.scrollIntoView({ inline: 'center', block: 'nearest' }); draw(); if (hair && L.hat?.kind && L.hat.kind !== 'none') rebuild(); if (tab === 'Face' || (tab === 'Shape' && part !== 'body') || tab === 'Hair' || tab === 'Extras') { view = 'face'; setCamBtn(); frameCam(); } else if (tab === 'Pack') { view = 'back'; setCamBtn(); } else if (view !== 'body') { view = 'body'; setCamBtn(); frameCam(); } });
+  root.querySelector('.tabs').addEventListener('click', (e) => { const b = e.target.closest('button'); if (!b) return; const hair = tab === 'Hair' || b.dataset.tab === 'Hair', posed = tab === 'Pose' || b.dataset.tab === 'Pose'; tab = b.dataset.tab; root.querySelectorAll('.tabs button').forEach((x) => x.classList.toggle('on', x === b)); b.scrollIntoView({ inline: 'center', block: 'nearest' }); draw(); if (posed || (hair && L.hat?.kind && L.hat.kind !== 'none')) rebuild(); if (tab === 'Face' || (tab === 'Shape' && part !== 'body') || tab === 'Skin' || tab === 'Hair' || tab === 'Extras') { view = 'face'; setCamBtn(); frameCam(); } else if (tab === 'Pack') { view = 'back'; setCamBtn(); } else if (view !== 'body') { view = 'body'; setCamBtn(); frameCam(); } });
   let pickedDog;
   root.querySelector('.hp').innerHTML = HIKER_PRESETS.map((p) => `<button data-hp="${p.id}" title="${esc(p.blurb)}">${tile('hp-' + p.id)}<span>${esc(p.name)}</span></button>`).join('');
   root.querySelector('.rm').innerHTML = K.PRESETS.map((p, i) => `<button data-preset="${i}">${tile('pr-' + i)}<span>${esc(p.name)}</span></button>`).join('');
@@ -380,6 +414,11 @@ export function openCreator({ look, pack, gear, Gear, onDone, tab: tab0, here, o
     if (a === 'export') exportLook();
     if (a === 'btl') { const t = root.querySelector('.btl textarea'); if (t.value.trim()) { loadText(t.value); t.value = ''; } else say('Copy a code in Born To Live first: Characters, then Copy character code'); }
     if (a === 'resetshape') { for (const g of SCULPT_GROUPS) if (g[0] === part) for (const s of g[2]) { delete L.sculpt?.[s[0]]; delete L.sculpt?.[s[0] + '#r']; } draw(); rebuild(); }
+    if (a === 'fine') { L.sk = cleanSkin({ gender: L.sex === 'f' ? 0 : 1, brow: '3' }); draw(); rebuild(); }
+    if (a === 'plain') { delete L.sk; draw(); rebuild(); }
+    if (a === 'resetpose') { delete L.pose; draw(); rebuild(); }
+    if (a === 'exact') { const m0 = L.muscle ?? 0.5, w0 = L.size ?? 0.5; L.body = { sex: L.sex === 'f' ? 0 : 1, m: 0.25 + m0 * 0.55, w: 0.15 + w0 * 1.4, mix: [0.33, 0.33, 0.34], prop: 0.5, cup: 0.5, firm: 0.5, m0, w0 }; draw(); rebuild(); }
+    if (a === 'nobody') { delete L.body; draw(); rebuild(); }
     if (a === 'import') root.querySelector('.io input').click();
     if (a === 'paste') navigator.clipboard?.readText().then(loadText, () => say('Paste is blocked here. Use Import with the file instead.'));
     if (a === 'bring') { L = K.modernise(clone(mine.look)); L.pack ||= {}; L.tattoos ||= []; L.fx ||= {}; root.querySelector('.bring').hidden = true; root.querySelector('.same').checked = true; draw(); rebuild(); say('Here is your hiker'); }

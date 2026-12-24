@@ -412,7 +412,7 @@ export class Person {
     sew(shoeG, 'shoes', { color: H.color, accent: H.accent, ...own(H), rough: 0.72, fold: 0.05, dirt: 0.8 });
     sew(botG, 'bottom', { color: B.color, accent: B.accent, pattern: B.pattern, ...own(B), rough: look.bottom?.kind === 'leggings' ? 0.7 : 0.9, fold: look.bottom?.kind === 'leggings' ? 0.12 : undefined, dirt: 0.5 }, { kind: B.two, slot: 'bottom' });
     sew(topG, 'top', { color: T.color, accent: T.accent, pattern: T.pattern, ...own(T), dirt: whole ? 0.5 : 0, rough: jacket ? 0.6 : 0.9 }, { kind: T.two, slot: 'top' });
-    const cloth = { Q: LY.skin(LY.lo), inside: LY.on };
+    const cloth = { Q: LY.skin(LY.lo), inside: LY.on, soft: !!full.body };
     const strapGeo = buildStraps(D, P, N, M, pack, top, look.sex === 'f' && (look.age ?? 30) >= 18 ? 0.006 + Math.max(0, look.chest || 0) * 0.03 + Math.max(0, look.chest || 0) ** 2 * 0.026 + Math.max(0, (look.size ?? 0.5) - 0.4) * 0.015 : 0, cloth);
     if (strapGeo) addSkinned(strapGeo, mat('standard', { color: new THREE.Color(pack.strap || '#24272b'), roughness: 0.85, normalMap: detailMap('mesh'), normalScale: new THREE.Vector2(0.4, 0.4), polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 }, (sh) => clothFx(sh, { depth: 0.35, size: 1.8 }), 'straps'), 'straps');
     if (use.hip) sew(LY.fit(use.hip, { gap: 0.004, soft: 2, loose: true }), 'hipband', { color: full.hipColor || '#e3267f', fold: 0.2 });
@@ -435,8 +435,8 @@ export class Person {
     // seen close by: darker roots between the hairs, and sideburns that thin out towards the ears
     const rich = (it) => { if (!full.sk || div !== 1) return {}; if (it.id !== 'b-trimmed') return { rich: true }; const Q = Wd.place(it, P); let a = 9, b = -9; for (let i = 1; i < Q.length; i += 3) { a = Math.min(a, Q[i]); b = Math.max(b, Q[i]); } return { rich: true, fade: [b - (b - a) * 0.36, b] }; };
     if (use.beard && !muffled) strands(use.beard, Dr.fitBeard(use.beard, HX), 'beard-hang', { color: Dr.beardColor(full), plain: true, streak: full.beard.streak || 0, ...rich(use.beard) });
-    if (use.fbrows && full.sk && div === 1) { const at = Wd.place(use.fbrows, P); addSkinned(Wd.geometry(use.fbrows, at, Wd.normals(use.fbrows, at), Wd.skinning(use.fbrows, D, headB)), Dr.strandMat(Dr.browColor(full)), 'brows', false); }
-    else if (use.brows) addSkinned(Wd.geometry(use.brows, Wd.place(use.brows, P), Wd.normals(use.brows, Wd.place(use.brows, P)), Wd.skinning(use.brows, D, headB)), Dr.wispMat(use.brows, Dr.browColor(full), 0.92), 'brows', false);
+    if (use.fbrows && full.sk && div === 1) { const at = Wd.place(use.fbrows, P); addSkinned(Wd.geometry(use.fbrows, at, Wd.normals(use.fbrows, at), Wd.skinning(use.fbrows, D, headB)), Dr.strandMat(Dr.browColor(full), null, 2.6), 'brows', false); }
+    if (use.brows) addSkinned(Wd.geometry(use.brows, Wd.place(use.brows, P), Wd.normals(use.brows, Wd.place(use.brows, P)), Wd.skinning(use.brows, D, headB)), Dr.wispMat(use.brows, Dr.browColor(full), 0.92, 1, null, !!(use.fbrows && full.sk && div === 1)), 'brows', false);      // single hairs are too fine to see from afar: there the drawn brows take over
     const fine = full.sk && !young && opts.fine !== false && div === 1 && skinRes >= 1024;      // the Born To Live skin, eyes and brows: for the hiker you look at closely
     // blinking: the lids and the lashes on them close together (uBlink 0..1), for people seen from close by
     const lidK = D.lid ? point(P, 'eye.L', new THREE.Vector3()).distanceTo(point(P, 'eye.R', new THREE.Vector3())) / point(D.neutral, 'eye.L', new THREE.Vector3()).distanceTo(point(D.neutral, 'eye.R', new THREE.Vector3())) : 0, blink = this.blink = D.lid && div < 4 ? { value: 0 } : null;
