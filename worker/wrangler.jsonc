@@ -5,5 +5,7 @@
   "compatibility_date": "2026-11-01",
   "observability": { "enabled": true },
   "durable_objects": { "bindings": [{ "name": "TRAIL", "class_name": "TrailRoom" }] },
+  // same-account workers cannot fetch each other by address (error 1042), so the owner key is checked through this binding
+  "services": [{ "binding": "SHOWCASE", "service": "ai-showcase-api" }],
   "migrations": [{ "tag": "v1", "new_sqlite_classes": ["TrailRoom"] }]
 }

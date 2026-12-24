@@ -59,9 +59,13 @@ async function track(req, origin) {
   return json({ error: 'bad request' }, origin, 400);
 }
 
-// The owner key is the one the AI Showcase worker already checks; this worker never learns or stores it.
-async function ownerKey(key, url = 'https://ai-showcase-api.tonyispht.workers.dev/api/admin/pulse?site=appalachian') { if (!/^.{6,200}$/.test(key)) return false; try { return (await fetch(url, { headers: { Authorization: 'Bearer ' + key } })).status === 200; } catch { return false; } }
-const isOwner = (req, env) => ownerKey((req.headers.get('Authorization') || '').replace(/^Bearer /, ''), env.OWNER_URL);
+// The owner key is the one the AI Showcase worker already checks (service binding SHOWCASE); this worker passes it on and remembers only a hash of a right answer for 10 minutes.
+const good = new Map();
+async function ownerKey(key, env) {
+  if (!/^.{6,200}$/.test(key)) return false; const h = [...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode('ft-owner|' + key)))].join(); if (good.get(h) > Date.now()) return true;
+  try { const q = new Request((env.OWNER_URL || 'https://ai-showcase-api.tonyispht.workers.dev') + '/api/admin/pulse?site=showcase', { headers: { Authorization: 'Bearer ' + key } }), ok = (await (env.OWNER_URL ? fetch(q) : env.SHOWCASE.fetch(q))).status === 200; if (ok) { if (good.size > 20) good.clear(); good.set(h, Date.now() + 6e5); } return ok; } catch { return false; }
+}
+const isOwner = (req, env) => ownerKey((req.headers.get('Authorization') || '').replace(/^Bearer /, ''), env);
 
 export default {
   async fetch(req, env) {
@@ -154,11 +158,11 @@ export class TrailRoom extends DurableObject {
     if (m.t === 'hi') {
       me.vv = Math.round(num(m.v, 1, 9)); me.hm = Math.round(num(m.q, 0, 3));
       if (m.z) {                                          // only the owner may watch
-        if (me.n || !(await ownerKey(String(m.k || ''), this.env.OWNER_URL))) { this.send(ws, { t: 'no' }); return; }
+        if (me.n || !(await ownerKey(String(m.k || ''), this.env))) { this.send(ws, { t: 'no' }); return; }
         me.n = '~'; me.z = 1; me.own = 1; me.f = String(m.z).slice(0, 8); me.s = num(m.s, 0, 4e6); me.g = ''; me.r = Date.now(); this.keep(ws, me); this.send(ws, { t: 'w', id: me.id, name: '' }); this.roster(ws, me); return;
       }
       if (m.b) {                                          // only the owner may be an animal: the key is checked with the showcase worker, never stored
-        const kind = /^[a-z]{2,12}$/.test(String(m.b)) ? String(m.b) : '', ok = kind && !me.n && (await ownerKey(String(m.k || ''), this.env.OWNER_URL)); if (!ok) { this.send(ws, { t: 'no' }); return; }
+        const kind = /^[a-z]{2,12}$/.test(String(m.b)) ? String(m.b) : '', ok = kind && !me.n && (await ownerKey(String(m.k || ''), this.env)); if (!ok) { this.send(ws, { t: 'no' }); return; }
         me.n = '~'; me.own = 1; me.b = kind; me.s = num(m.s, 0, 4e6); me.d = 1; me.g = ''; me.o = num(m.o, -300, 300); me.y = num(m.y, -7, 7); me.r = Date.now(); this.keep(ws, me); this.send(ws, { t: 'w', id: me.id, name: '' }); this.roster(ws, me); for (const [w, a] of this.others(ws, me)) this.send(w, { t: 'p', p: [this.pub(me, a)] }); return;
       }
       if (me.b) return; me.n = cleanName(m.name); me.s = num(m.s, 0, 4e6); me.d = +m.d < 0 ? -1 : 1; me.g = code(m.g); me.r = now; const look = JSON.stringify(m.look || {}); if (look.length < 8000) this.ctx.storage.sql.exec('INSERT OR REPLACE INTO looks VALUES (?, ?)', me.id, look);
@@ -166,7 +170,7 @@ export class TrailRoom extends DurableObject {
     }
     if (!me.n) return;
     if (m.t === 'zoo' && Array.isArray(m.l)) {            // the owner's animals: at most 6, checked once per connection
-      if (!me.own) { if (!(await ownerKey(String(m.k || ''), this.env.OWNER_URL))) { this.send(ws, { t: 'nozoo' }); return; } me.own = 1; }
+      if (!me.own) { if (!(await ownerKey(String(m.k || ''), this.env))) { this.send(ws, { t: 'nozoo' }); return; } me.own = 1; }
       me.pz ||= crypto.randomUUID().slice(0, 6) + '-'; const was = (me.l || []).map((q) => q[0]); me.l = m.l.slice(0, 6).filter((q) => Array.isArray(q) && /^[a-z]{2,12}$/.test(String(q[1]))).map((q) => [Math.round(num(q[0], 0, 9999)), String(q[1]), Math.round(num(q[2], 0, 4e6) * 10) / 10, Math.round(num(q[3], -300, 300) * 10) / 10, Math.round(num(q[4], -7, 7) * 100) / 100, Math.round(num(q[5], 0, 40) * 100) / 100, Math.round(num(q[6], 0, 9))]); this.keep(ws, me);
       const ps = this.pets(me), gone = was.filter((n) => !me.l.some((q) => q[0] === n)); for (const w of this.ctx.getWebSockets()) { if (w === ws) continue; const a = this.at(w); if (!a?.n || !(a.vv >= 2)) continue; const p = ps.filter((q) => Math.abs(q[2] - a.s) < NEAR); if (p.length) this.send(w, { t: 'p', p }); for (const n of gone) this.send(w, { t: 'x', id: me.pz + n }); } return;
     }
