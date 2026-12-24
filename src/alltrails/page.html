@@ -1,0 +1,123 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="robots" content="noindex,nofollow">
+<meta name="theme-color" content="#12181a">
+<meta name="mobile-web-app-capable" content="yes">
+<title>All trails dashboard</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'%3E%3Crect width='40' height='40' rx='8' fill='%2312181a'/%3E%3Crect x='6' y='8' width='5' height='24' fill='%2300a888'/%3E%3Crect x='14' y='8' width='5' height='24' fill='%23338ced'/%3E%3Crect x='22' y='8' width='5' height='24' fill='%23d28e05'/%3E%3Crect x='30' y='8' width='5' height='24' fill='%23e76624'/%3E%3C/svg%3E">
+<style>
+:root{color-scheme:dark;--bg:#12181a;--panel:#1a2224;--raise:#232d30;--line:#2f3b3e;--ink:#eef1ec;--dim:#a3afac;--on:#7fe08a;--bad:#f0a399}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 "Avenir Next",Avenir,"Segoe UI",Roboto,system-ui,sans-serif}
+[hidden]{display:none!important}
+button,input,select{font:inherit;color:inherit}
+button{cursor:pointer;background:var(--raise);border:1px solid var(--line);border-radius:8px;padding:8px 12px;font-size:13.5px;min-height:38px}
+button:hover{border-color:#52636a}
+:focus-visible{outline:2px solid #fff;outline-offset:2px}
+a{color:inherit}
+#app{max-width:1280px;margin:0 auto;padding:max(10px,env(safe-area-inset-top)) 16px 56px}
+.top{display:flex;flex-wrap:wrap;align-items:center;gap:8px 10px;padding:8px 0 14px}
+.top h1{font-size:19px;margin:0 auto 0 0;font-weight:700}
+.top h1 small{display:block;font-weight:400;font-size:13px;color:var(--dim)}
+h2{font-size:17px;margin:30px 0 10px;font-weight:700}
+.dim{color:var(--dim)}.small{font-size:13px}
+.panel{background:var(--panel);border-radius:12px;padding:14px;min-width:0}
+/* a painted blaze marks each trail everywhere */
+.bz{display:inline-block;width:6px;height:15px;border-radius:1px;background:var(--c);flex:none;vertical-align:-2px;margin-right:7px}
+.games{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}
+.game{border-top:4px solid var(--c);border-radius:4px 4px 12px 12px;display:flex;flex-direction:column;gap:8px}
+.game h3{font-size:14.5px;margin:0;font-weight:600}
+.count{display:flex;align-items:baseline;gap:8px}.count b{font-size:46px;line-height:1;font-weight:700;font-variant-numeric:tabular-nums}
+.count.some b{color:var(--on)}
+.facts{display:grid;grid-template-columns:repeat(3,1fr);gap:4px;margin:0;font-size:12.5px;color:var(--dim)}
+.facts b{display:block;color:var(--ink);font-size:16px;font-variant-numeric:tabular-nums}
+.strip{position:relative;height:34px;margin:4px 6px 0}
+.strip::before{content:"";position:absolute;left:0;right:0;top:9px;height:4px;border-radius:2px;background:var(--c);opacity:.45}
+.strip button{position:absolute;top:0;width:22px;height:22px;min-height:0;margin-left:-11px;padding:0;border-radius:50%;background:none;border:0}
+.strip button::after{content:"";position:absolute;inset:4px;border-radius:50%;background:var(--on);border:2px solid var(--panel)}
+.strip span{position:absolute;bottom:0;font-size:11.5px;color:var(--dim)}
+.links{display:flex;gap:14px;font-size:13px;margin-top:auto}
+.now{display:grid;grid-template-columns:minmax(0,1.65fr) minmax(300px,1fr);gap:12px;align-items:stretch}
+.mapbox{position:relative;padding:8px}
+.mapbox svg{display:block;width:100%;height:auto;aspect-ratio:960/600}
+.zoom{display:flex;flex-wrap:wrap;gap:6px;padding:0 4px 6px}.zoom button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
+.key{display:flex;flex-wrap:wrap;gap:4px 16px;font-size:12.5px;color:var(--dim);padding:6px 6px 2px}
+.key i{display:inline-block;width:11px;height:11px;border-radius:50%;margin-right:5px;vertical-align:-1px}
+svg text{fill:var(--ink);font-weight:600;paint-order:stroke;stroke:var(--panel);stroke-linejoin:round}
+svg .hit{cursor:pointer}
+.people{list-style:none;margin:0;padding:0}
+.people li{border-bottom:1px solid var(--line)}.people li:last-child{border:0}
+.person{display:grid;grid-template-columns:auto 1fr auto;gap:0 4px;width:100%;text-align:left;background:none;border:0;border-radius:6px;padding:10px 4px;font-size:14px}
+.person:hover{background:var(--raise)}
+.person .bz{height:100%;min-height:34px}
+.person b{font-size:15.5px;text-decoration:underline;text-decoration-color:#5d6d70;text-underline-offset:3px;overflow-wrap:anywhere}
+.person>span{min-width:0}.person em{font-style:normal;white-space:nowrap;font-size:13px;color:var(--dim)}
+.scroll{overflow-x:auto}
+table{width:100%;border-collapse:collapse;font-size:14px}
+th,td{text-align:right;padding:8px 8px;border-bottom:1px solid var(--line);font-variant-numeric:tabular-nums;white-space:nowrap}
+th{color:var(--dim);font-weight:600;font-size:13px}
+th:first-child,td:first-child{text-align:left}
+tr:last-child td{border:0}
+td.t{font-weight:700}
+.seg{display:flex;flex-wrap:wrap;gap:6px}.seg button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
+.bar{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;margin:30px 0 10px}.bar h2{margin:0}
+input[type=search]{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:8px 12px;min-height:40px;width:min(100%,260px)}
+select{background:var(--raise);border:1px solid var(--line);border-radius:8px;padding:8px;min-height:40px}
+.name{background:none;border:0;padding:4px 0;min-height:0;font-weight:700;font-size:14.5px;text-decoration:underline;text-decoration-color:#5d6d70;text-underline-offset:3px;text-align:left;white-space:normal;overflow-wrap:anywhere}
+.two{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}.three{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+.panel h3{font-size:14px;margin:0 0 8px}
+.row{display:grid;grid-template-columns:38% 1fr auto;gap:8px;align-items:center;font-size:13.5px;margin:5px 0}
+.row span{overflow-wrap:anywhere}.row i{display:block;height:8px;border-radius:0 4px 4px 0;background:#8d9c99;min-width:2px}
+.feed{list-style:none;margin:0;padding:0}.feed li{display:grid;grid-template-columns:auto 1fr auto;gap:0 4px;padding:8px 0;border-bottom:1px solid var(--line);font-size:14px}.feed li:last-child{border:0}.feed .name{padding:0}.feed time{color:var(--dim);font-size:12.5px;white-space:nowrap}
+.warn{color:var(--bad);font-size:13px;margin:0}
+#tip{position:fixed;z-index:9;pointer-events:none;background:#0a0e0f;border:1px solid var(--line);border-radius:8px;padding:8px 10px;font-size:13px;max-width:240px}
+dialog{width:min(560px,100vw);max-width:none;height:100dvh;max-height:none;margin:0 0 0 auto;border:0;border-left:1px solid var(--line);background:var(--panel);color:var(--ink);padding:0 18px 30px;overflow:auto}
+dialog::backdrop{background:#0008}
+dialog header{position:sticky;top:0;background:var(--panel);display:flex;gap:10px;align-items:flex-start;padding:16px 0 10px;z-index:1}
+dialog header div{margin-right:auto;min-width:0}dialog h2{margin:0;font-size:23px;line-height:1.2;overflow-wrap:anywhere}dialog h3{font-size:15px;margin:22px 0 6px}
+.pill{display:inline-block;border-radius:99px;padding:2px 10px;font-size:13px;background:var(--raise)}.pill.on{background:#1f4a2a;color:#c9f7cf}
+dl{display:grid;grid-template-columns:minmax(110px,36%) 1fr;gap:0;margin:0;font-size:14.5px}dt,dd{margin:0;padding:6px 0;border-bottom:1px solid var(--line)}dt{color:var(--dim)}dd{overflow-wrap:anywhere}
+.nums{display:grid;grid-template-columns:repeat(3,1fr);gap:12px 8px}.nums div{font-size:12.5px;color:var(--dim)}.nums b{display:block;font-size:20px;color:var(--ink);font-variant-numeric:tabular-nums}
+#gate{max-width:350px;margin:16vh auto 0;padding:0 18px;display:grid;gap:12px}#gate h1{font-size:22px;margin:0}#gate p{margin:0;color:var(--dim)}#gate input{padding:12px;border-radius:8px;border:1px solid var(--line);background:var(--panel)}#gate #gateErr{color:var(--bad);min-height:1.4em}
+@media(max-width:980px){.games{grid-template-columns:repeat(2,minmax(0,1fr))}.now{grid-template-columns:1fr}.three{grid-template-columns:1fr 1fr}}
+@media(max-width:600px){#app{padding-inline:10px}.games{gap:8px}.game{padding:10px}.count b{font-size:38px}.facts{font-size:11.5px}.facts b{font-size:15px}.strip span{font-size:10.5px}.links{flex-direction:column;gap:6px}.two,.three{grid-template-columns:1fr}.wide{display:none}th,td{padding:8px 5px}#totals{padding:10px}#totals table{font-size:12.5px}#totals th,#totals td{padding:8px 3px}#totals .bz{margin-right:3px}#totals td:first-child{white-space:normal}#totals td:not(:first-child){font-size:12px}dialog{border:0}.top h1{flex-basis:100%}}
+@media(prefers-reduced-motion:no-preference){.pulse{animation:pulse 2.4s ease-out infinite}@keyframes pulse{0%{opacity:.7}100%{opacity:0}}}
+</style>
+</head>
+<body>
+<form id="gate" hidden>
+  <h1>All trails dashboard</h1>
+  <p>Enter your admin key, the same one as the AI Showcase owner page. It is saved only in this browser.</p>
+  <input id="gateKey" type="password" autocomplete="current-password" placeholder="Admin key" aria-label="Admin key">
+  <button>Open dashboard</button>
+  <p id="gateErr" role="alert"></p>
+</form>
+<main id="app" hidden>
+  <div class="top"><h1><span id="headline">All trails</span><small id="stamp">Loading…</small></h1><button id="chime"></button><button id="refresh">↻ Refresh</button><button id="out">Sign out</button></div>
+  <section id="games" class="games" aria-label="Players online per game"></section>
+  <h2>Playing right now</h2>
+  <div class="now">
+    <div class="panel mapbox"><div class="zoom" id="zoom" role="group" aria-label="Map area"></div><svg id="map" role="group" aria-label="Map of the four trails with players"></svg>
+      <div class="key"><span><i style="background:var(--on)"></i>playing now</span><span><i style="border:2px solid var(--dim)"></i>where hikers left off, last 7 days</span></div></div>
+    <div class="panel" id="online"></div>
+  </div>
+  <div class="bar"><h2>Numbers by game</h2><div class="seg" id="span" role="group" aria-label="Period"></div></div>
+  <div class="panel scroll" id="totals"></div>
+  <div class="bar"><h2>Last 14 days</h2><select id="metric" aria-label="What to chart"><option value="sessions">Play sessions</option><option value="visitors">Visits</option><option value="chars">Characters created</option><option value="starts">Hikes started</option></select></div>
+  <div class="panel" id="trend"></div>
+  <div class="bar"><h2>All hikers</h2><div class="seg"><input type="search" id="find" placeholder="Find a trail name" aria-label="Find a trail name"><select id="sort" aria-label="Sort hikers"><option value="seen">Last seen</option><option value="mile">Most miles</option><option value="name">Name</option></select></div></div>
+  <div class="panel scroll" id="hikers"></div>
+  <h2>Latest activity</h2>
+  <div class="panel" id="feed"></div>
+  <h2>Who plays and how, last 30 days</h2>
+  <div class="three" id="mix"></div>
+</main>
+<dialog id="who" aria-labelledby="whoName"></dialog>
+<div id="tip" hidden></div>
+<noscript>This page needs JavaScript.</noscript>
+<script>/*BUNDLE*/</script>
+</body>
+</html>

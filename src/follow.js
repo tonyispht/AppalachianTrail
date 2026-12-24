@@ -1,6 +1,7 @@
 // Follow a real hiker: reads the public location page they already share (Garmin inReach MapShare, SPOT) or a position pasted by hand (any other
 // tracker, a text message, a map pin), and finds the matching spot on the trail. The links, the password and the positions stay in this browser:
 // they are never sent to other players or stored on a server. The game's relay is only needed because Garmin does not let web pages read its feed.
+import { metric } from './units.js';
 import * as D from './data.js';
 import { API } from './net.js';
 
@@ -18,7 +19,7 @@ export function parseShare(text) {
   if ((m = t.match(/maps\.findmespot\.com\/s\/([A-Za-z0-9_-]{2,40})/i))) return { kind: 'spotpage', id: m[1] };
   // a position in a message or a map link
   const dec = decodeURIComponent(t.replace(/%(?![0-9a-f]{2})/gi, '')).replace(/−/g, '-');
-  if ((m = dec.match(/(?:mile|mi\.?|mm)\s*#?\s*(\d{1,4}(?:\.\d+)?)/i)) || (m = dec.match(/^(\d{1,4}(?:\.\d+)?)\s*(?:mi|miles?)?$/i))) { const mi = +m[1]; if (mi >= 0 && mi <= D.META.total) return { kind: 'fix', mile: mi }; }
+  if ((m = dec.match(/(?:mile|mi\.?|mm|km)\s*#?\s*(\d{1,4}(?:\.\d+)?)/i)) || (m = dec.match(/^(\d{1,4}(?:\.\d+)?)\s*(?:mi|miles?|km)?$/i))) { const mi = +m[1] / (/km/i.test(dec) || (metric() && !/mi|mm/i.test(dec)) ? 1.609344 : 1); if (mi >= 0 && mi <= D.META.total) return { kind: 'fix', mile: mi }; }
   if ((m = dec.match(/(\d{2}(?:\.\d+)?)\s*°?\s*N[\s,;]+(\d{2}(?:\.\d+)?)\s*°?\s*W/i))) return { kind: 'fix', lat: +m[1], lon: -m[2] };
   if ((m = dec.match(/(-?\d{2}\.\d{3,})\s*[,;\s/]\s*(-\d{2}\.\d{3,})/))) return { kind: 'fix', lat: +m[1], lon: +m[2] };
   return null;

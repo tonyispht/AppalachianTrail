@@ -1,11 +1,13 @@
 // The gear list: tick what comes along, pick the kind, change any weight or price, add your own things.
+import { per, unit, kilos } from './units.js';
 import * as G from './gear.js';
 import * as U from './supplies.js';
 import { bedOf, bedEditor, bedName, keepBed } from './bed.js';
 
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 const num = (v, max) => Math.max(0, Math.min(max, +v || 0));
-const fields = (key, oz, cost, label) => `<label><input type="number" inputmode="decimal" min="0" step="0.5" data-oz="${key}" value="${oz}" aria-label="${label} weight in ounces"> oz</label><label>$<input type="number" inputmode="decimal" min="0" step="1" data-cost="${key}" value="${cost}" aria-label="${label} price"></label>`;
+const shown = (oz) => (kilos() ? Math.round(oz * per('oz')) : oz), typed = (v) => (kilos() ? Math.min(640, num(v, 18200) / per('oz')) : num(v, 640));      // weights are kept in ounces
+const fields = (key, oz, cost, label) => `<label><input type="number" inputmode="decimal" min="0" step="${kilos() ? 1 : 0.5}" data-oz="${key}" value="${shown(oz)}" aria-label="${label} weight in ${kilos() ? 'grams' : 'ounces'}"> ${unit('oz')}</label><label>$<input type="number" inputmode="decimal" min="0" step="1" data-cost="${key}" value="${cost}" aria-label="${label} price"></label>`;
 
 export function gearHTML(S, { days, msg, mode } = {}) {
   G.ensure(S);
@@ -30,7 +32,7 @@ export function gearHTML(S, { days, msg, mode } = {}) {
     ${(mode || S.mode) !== 'peaceful' ? '<p class="note">In a Real Hike every ounce counts: your pack weight slows you, wears your feet and drains your energy, and anything you leave behind is missed.</p>' : `<label class="opt"><span>Going without changes the hike<br><small>Off: only the weight counts</small></span><input type="checkbox" data-fx${S.gearFx === false ? '' : ' checked'}></label>`}
     ${rows}
     <h3>Your own things</h3>${own}
-    <div class="gear add"><input id="own_name" maxlength="28" placeholder="Something else…"><div class="spec"><label><input id="own_oz" type="number" inputmode="decimal" min="0" placeholder="0"> oz</label><label>$<input id="own_cost" type="number" inputmode="decimal" min="0" placeholder="0"></label><button data-s="add">Add</button></div></div>
+    <div class="gear add"><input id="own_name" maxlength="28" placeholder="Something else…"><div class="spec"><label><input id="own_oz" type="number" inputmode="decimal" min="0" placeholder="0"> ${unit('oz')}</label><label>$<input id="own_cost" type="number" inputmode="decimal" min="0" placeholder="0"></label><button data-s="add">Add</button></div></div>
     <div class="choices"><button data-s="close" class="primary">Done</button></div>`;
 }
 
@@ -58,7 +60,7 @@ export function gearSheet(S, open, { days, onDays, onClose, msg, mode } = {}) {
     else if (d.v !== undefined) {
       const g = S.gear[d.v]; g.v = el.value; g.on = true; delete g.oz; delete g.cost;
       return redraw();
-    } else if (d.oz !== undefined) { el.value = entry(d.oz).oz = num(el.value, 640); }
+    } else if (d.oz !== undefined) { entry(d.oz).oz = typed(el.value); el.value = shown(entry(d.oz).oz); }
     else if (d.cost !== undefined) { el.value = entry(d.cost).cost = num(el.value, 99999); }
     else if (d.cap !== undefined) { S.waterCap = +el.value; if (days !== undefined) S.water = S.waterCap; }
     else if (d.days !== undefined) { days = +el.value; onDays(days); }
@@ -72,7 +74,7 @@ export function gearSheet(S, open, { days, onDays, onClose, msg, mode } = {}) {
   sacts.add = () => {
     const name = document.getElementById('own_name').value.trim();
     if (!name) { document.getElementById('own_name').focus(); return; }
-    S.custom.push({ name, oz: num(document.getElementById('own_oz').value, 640), cost: num(document.getElementById('own_cost').value, 99999), on: true });
+    S.custom.push({ name, oz: typed(document.getElementById('own_oz').value), cost: num(document.getElementById('own_cost').value, 99999), on: true });
     redraw();
   };
   sacts.bedstyle = () => {          // the shelter you carry decides the kind on a Real Hike, so picking one here packs it

@@ -267,3 +267,12 @@ This replaces anything older above about plant levels, `lod`, `ground` and autom
 - The camp is an `active` object like a shelter, with `wild: true`; the shelter that was standing waits in `kept`. `strikeCamp` packs up and brings it back. `clears` (world.js) keeps brush away without moving the ground or the trees.
 - `bed.js`: kinds (tent, hammock, tarp, bivy, cowboy), styles, colours, models, the picker with its preview (drawn by the game's own renderer into a canvas) and `bedNight` (rain, cold). Saved in `S.bed` and in localStorage `trail-camp-style`, shared by all trails. Peaceful Walk: any kind. Real Hike: the shelter in the pack, or cowboy camping.
 - Test: `__game.probe.makeCamp()`, `probe.camp()`, `probe.spot(kind, metres)`, `probe.trees(x, z, r)`.
+
+## Miles or kilometres, pounds or kilograms (2026-12-24)
+- `src/units.js` (same file in all four games; the choice is shared in `localStorage['trails-units']`, set in ☰). The game always thinks, saves and posts in miles, feet, lb, oz and °F: **never store a converted number**. `watchUnits()` rewrites every text on the page as it appears (`say()`), so write new texts in US units with number and unit in one string: `12.3 mi`, `mile 812.4`, `8 lb`, `1,200 ft`, `70°F`.
+- Needs a hand only where number and unit are apart: pictures (`say(...)` in `fillText`), headings with bare numbers (`per('mi')`, `unit('mi')`, `pair(v, 'miles walked')`), inputs (convert in and out, see `gearui.js`, planner). "Mile 5 Camp" is a name and stays. `data-raw` on an element = leave alone. Signs in the world stay in miles.
+- First visit: metric outside the United States by time zone, then language.
+
+## All-trails dashboard (2026-12-24)
+- `all-trails.html` (https://tonyispht.github.io/AppalachianTrail/all-trails.html): one owner page for all four games. Built on its own by `node build-alltrails.mjs` from `src/alltrails/` (`model.js` = joining sessions, live hikers and leaderboard rows; `main.js` = loading and drawing; `data.json` from `tools/alltrails_data.mjs`, rerun it when a trail's `trail.json` or `path.dat` changes).
+- Numbers: each game's `/api/admin/*`. Exact places: joins each game's `/room` as the silent watcher (`z`), which only the owner key opens; without it the page uses the last ping.

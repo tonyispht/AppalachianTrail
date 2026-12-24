@@ -1,4 +1,5 @@
 // Turns a start date and a daily mileage into a day-by-day thru-hike itinerary.
+import { per, metric } from './units.js';
 import { dateFor, fmtDate, mileAtProgress, season, seasonName } from './journey.js';
 
 export function itinerary({ route, start, mpd, zeroEvery = 0 }, data) {
@@ -37,6 +38,7 @@ export function itinerary({ route, start, mpd, zeroEvery = 0 }, data) {
 }
 export function toCSV(days) {
   const q = (v) => `"${String(v).replace(/"/g, '""')}"`;
-  return ['Day,Date,From mile,To mile,Miles,Climb ft,Water points,Resupply,Sleep'].concat(days.map((d) =>
-    [d.day, q(fmtDate(d.date)), d.from.toFixed(1), d.to.toFixed(1), d.miles.toFixed(1), Math.round(d.up), d.water, q(d.towns.join('; ')), q(d.sleep)].join(','))).join('\n');
+  const k = per('mi');
+  return [(metric() ? 'Day,Date,From km,To km,Km,Climb m,' : 'Day,Date,From mile,To mile,Miles,Climb ft,') + 'Water points,Resupply,Sleep'].concat(days.map((d) =>
+    [d.day, q(fmtDate(d.date)), (d.from * k).toFixed(1), (d.to * k).toFixed(1), (d.miles * k).toFixed(1), Math.round(d.up * per('ft')), d.water, q(d.towns.join('; ')), q(d.sleep)].join(','))).join('\n');
 }

@@ -1,4 +1,5 @@
 // The shareable stats card: a 1080x1350 picture with a hiker's name, how far they got and everything the game tracks.
+import { say, per } from './units.js';
 export function drawStatsCard({ hero, name, line, mile, total, stateName, cells, extras, rank, url, badge }) {
   const W = 1080, H = 1350, c = document.createElement('canvas'); c.width = W; c.height = H; const g = c.getContext('2d');
   const rr = (x, y, w, h, r) => { g.beginPath(); g.roundRect ? g.roundRect(x, y, w, h, r) : g.rect(x, y, w, h); };
@@ -19,8 +20,8 @@ export function drawStatsCard({ hero, name, line, mile, total, stateName, cells,
   g.fillStyle = 'rgba(240,232,200,.14)'; rr(bx, by, bw, 26, 13); g.fill();
   const pg = g.createLinearGradient(bx, 0, bx + bw, 0); pg.addColorStop(0, '#6fbf6a'); pg.addColorStop(1, '#e0a560'); g.fillStyle = pg; rr(bx, by, Math.max(26, bw * f), 26, 13); g.fill();
   g.fillStyle = '#fff'; g.beginPath(); g.arc(bx + Math.max(13, bw * f), by + 13, 17, 0, 7); g.fill(); g.fillStyle = '#c4672c'; g.beginPath(); g.arc(bx + Math.max(13, bw * f), by + 13, 11, 0, 7); g.fill();
-  g.fillStyle = '#f4efdc'; g.font = '700 46px Georgia, serif'; g.textAlign = 'left'; g.fillText(badge || `Mile ${mile.toFixed(1)}`, bx, by + 82);
-  g.textAlign = 'right'; g.fillStyle = 'rgba(240,232,200,.7)'; g.font = '28px Georgia, serif'; g.fillText(`of ${total.toFixed(1)} · ${Math.round(f * 100)}% · ${stateName}`, bx + bw, by + 80);
+  g.fillStyle = '#f4efdc'; g.font = '700 46px Georgia, serif'; g.textAlign = 'left'; g.fillText(say(badge || `Mile ${mile.toFixed(1)}`), bx, by + 82);
+  g.textAlign = 'right'; g.fillStyle = 'rgba(240,232,200,.7)'; g.font = '28px Georgia, serif'; g.fillText(`of ${(total * per('mi')).toFixed(1)} · ${Math.round(f * 100)}% · ${stateName}`, bx + bw, by + 80);
   if (rank) { g.textAlign = 'center'; g.fillStyle = '#f1d98c'; g.font = '600 30px Georgia, serif'; g.fillText(`🏆 #${rank.n} of ${rank.of.toLocaleString()} hikers on the leaderboard`, W / 2, by + 134); }
   // the numbers
   const cols = 3, gx = 60, gy = by + (rank ? 164 : 120), cw = (W - 120) / cols, chh = 124, rows = Math.ceil(cells.length / cols);
@@ -32,7 +33,7 @@ export function drawStatsCard({ hero, name, line, mile, total, stateName, cells,
     g.fillStyle = 'rgba(240,232,200,.68)'; g.font = '23px Georgia, serif'; g.fillText(l, x + cw / 2, y + 102);
   });
   const ey = gy + rows * (chh + 10) + 26;
-  if (extras.length) { g.fillStyle = 'rgba(240,232,200,.78)'; g.font = '25px Georgia, serif'; g.fillText(extras.join('  ·  '), W / 2, ey, W - 100); }
+  if (extras.length) { g.fillStyle = 'rgba(240,232,200,.78)'; g.font = '25px Georgia, serif'; g.fillText(say(extras.join('  ·  ')), W / 2, ey, W - 100); }
   g.fillStyle = '#8fcf8a'; g.font = '600 31px Georgia, serif'; g.fillText('Play it free: ' + url.replace('https://', ''), W / 2, H - 36);
   return c;
 }

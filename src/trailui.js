@@ -1,4 +1,5 @@
 // Everything that happens along the way: setup, water, towns, people, animals, journal and planner.
+import { say, per, metric } from './units.js';
 import * as L from '../data/logistics.json';
 import * as J from './journey.js';
 import * as U from './supplies.js';
@@ -726,7 +727,7 @@ export function createTrail(G) {
       <div class="choices"><button data-s="save">⬇️ Save journal as a page</button><button data-s="close">Close</button></div>`);
     sacts = {
       close: closeSheet,
-      save: () => download(`${you()} AT journal.html`, 'text/html', `<!doctype html><meta charset="utf-8"><title>${esc(you())} on the Appalachian Trail</title><body style="font:16px Georgia;max-width:640px;margin:30px auto;padding:0 16px"><h1>${esc(you())} on the Appalachian Trail</h1>${st.journal.map((e) => `<h3>Day ${e.day} · ${e.date} · mile ${e.mile}</h3><p>${esc(e.text)}</p>${e.photo && photos[e.photo] ? `<img style="width:100%" src="${photos[e.photo]}">` : ''}`).join('')}`)
+      save: () => download(`${you()} AT journal.html`, 'text/html', say(`<!doctype html><meta charset="utf-8"><title>${esc(you())} on the Appalachian Trail</title><body style="font:16px Georgia;max-width:640px;margin:30px auto;padding:0 16px"><h1>${esc(you())} on the Appalachian Trail</h1>${st.journal.map((e) => `<h3>Day ${e.day} · ${e.date} · mile ${e.mile}</h3><p>${esc(e.text)}</p>${e.photo && photos[e.photo] ? `<img style="width:100%" src="${photos[e.photo]}">` : ''}`).join('')}`))
     };
   }
   function download(name, type, text) {
@@ -739,13 +740,13 @@ export function createTrail(G) {
     sheet(`<h2>🗓️ Itinerary planner</h2>
       <label class="opt"><span>Direction</span><select id="pl_route">${Object.entries(J.ROUTES).map(([k, v]) => `<option value="${k}"${k === o.route ? ' selected' : ''}>${v}</option>`).join('')}</select></label>
       <label class="opt"><span>Start date</span><input id="pl_date" type="date" value="${o.start}"></label>
-      <label class="opt"><span>Miles per hiking day</span><input id="pl_mpd" type="number" min="6" max="30" value="${o.mpd}"></label>
+      <label class="opt"><span>${metric() ? 'Kilometres' : 'Miles'} per hiking day</span><input id="pl_mpd" type="number" min="${Math.round(6 * per('mi'))}" max="${Math.round(30 * per('mi'))}" value="${Math.round(o.mpd * per('mi'))}"></label>
       <label class="opt"><span>Zero days</span><select id="pl_zero">${[[0, 'None'], [7, 'One a week'], [10, 'One in ten days'], [14, 'One in two weeks']].map(([v, t]) => `<option value="${v}"${v === o.zeroEvery ? ' selected' : ''}>${t}</option>`).join('')}</select></label>
       <p><b>${days.length} days</b>, finishing about ${J.fmtDate(days.at(-1).date)} ${days.at(-1).date.getUTCFullYear()} · ${(TOTAL / days.filter((d) => d.miles).length).toFixed(1)} mi per walking day</p>
       ${warn.length ? `<p class="warn">${warn.join(' ')}</p>` : ''}
       <div class="choices"><button data-s="csv">⬇️ Download as a spreadsheet (CSV)</button><button data-s="close">Close</button></div>
       <div class="plan">${days.map((d) => `<div class="day"><b>Day ${d.day} · ${J.fmtDate(d.date)}</b> ${d.miles ? `${d.miles.toFixed(1)} mi (mile ${d.from.toFixed(0)} → ${d.to.toFixed(0)}), ${Math.round(d.up).toLocaleString()} ft up` : ''}<br><small>${d.miles ? '⛺ ' : ''}${esc(d.sleep)}${d.towns.length ? ' · 🏘️ ' + esc(d.towns.join(', ')) : ''}${d.miles ? ` · 💧 ${d.water} · ${d.season}` : ''}</small></div>`).join('')}</div>`);
-    const again = () => planner({ route: $('pl_route').value, start: $('pl_date').value || o.start, mpd: clamp(+$('pl_mpd').value || 14, 6, 30), zeroEvery: +$('pl_zero').value });
+    const again = () => planner({ route: $('pl_route').value, start: $('pl_date').value || o.start, mpd: clamp(+$('pl_mpd').value / per('mi') || 14, 6, 30), zeroEvery: +$('pl_zero').value });
     $('pl_route').onchange = () => { $('pl_date').value = J.DEFAULT_START[$('pl_route').value]; again(); };
     $('pl_date').onchange = $('pl_mpd').onchange = $('pl_zero').onchange = again;
     sacts = { csv: () => download('AT itinerary.csv', 'text/csv', toCSV(days)), close: closeSheet };
