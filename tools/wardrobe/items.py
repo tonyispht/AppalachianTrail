@@ -109,7 +109,7 @@ ITEMS = [
     specs('sporty', 'punkduck_sport-sunglasses', 'Sport shield'),
     # ---- from the owner's Born To Live character game (made by borntolive.py and cowgirl.py, in a pack folder of their own)
     shoes('cowgirl', 'born_cowgirl_boots', 'Cowgirl boots', tris=6000, by='Born To Live', lic='Made for this game', o=dict(like='boots', tall=1)),
-    extra('hipband', 'hip', 'born_hip_bandana', 'Hip bandana', tris=2200, by='Born To Live', lic='Made for this game', look='cloth', size=512),
+    extra('hipband', 'hip', 'born_hip_bandana', 'Hip bandana', tris=2200, by='Born To Live', lic='Made for this game', look='cloth', size=512, o=dict(print=1)),
     # ---- jewellery and other extras
     extra('pearls', 'ears', 'toigo_pearl_earrings', 'Pearls', tris=700, look='flat'), extra('ring', 'ears', 'ews_hoop_earrings', 'Big hoops', look='flat'), extra('twist', 'ears', 'elvs_twisty_hoops1', 'Twisted hoops', look='flat'),
     extra('septum', 'pierce', 'ews_septum_ring', 'Septum ring', look='flat'), extra('bar', 'pierce', 'ews_industrial_piercing_left_ear_', 'Ear bar', look='flat'),

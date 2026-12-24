@@ -201,7 +201,7 @@ export function importBuild(text) {
   for (const k of ['sculpt', 'body', 'lines', 'sk']) if (!out[k] || (k === 'sculpt' && !Object.keys(out[k]).length)) delete out[k]; if (out.hip === 'none') { delete out.hip; delete out.hipColor; }      // hikers without these stay exactly as small as before
   // finer settings, kept only where they were changed
   const some = (o, from, list) => { for (const [k, a, b2, d] of list) { const v = typeof a === 'string' ? hex(from[k], null) : num(from[k], a, b2, d); if (v !== null && v !== d) o[k] = v; } };
-  const CL = [['amt', 0, 1, 1], ['gloss', -0.6, 0.4, 0], ['ps', 0.4, 2.2, 1], ['loose', 0, 1.2, 0]]; some(out.top, t, CL); some(out.bottom, bo, CL); some(out.shoes, sh, CL.slice(0, 2)); some(out.hat, ha, CL.slice(0, 2)); some(out.glasses, obj(src.glasses), [['tint', 0, 1.5, 0]]);
+  const CL = [['amt', 0, 1, 1], ['gloss', -0.6, 0.4, 0], ['ps', 0.4, 2.2, 1], ['loose', 0, 1.2, 0]]; some(out.top, t, CL); some(out.bottom, bo, CL); some(out.shoes, sh, CL.slice(0, 2)); some(out.hat, ha, CL.slice(0, 2)); some(out.glasses, obj(src.glasses), [['tint', 0, 1.5, null]]);
   some(out.hair, h, [['tip', '#'], ['streakC', '#'], ['tipAt', 0, 1, 0.55], ['streakA', 0, 1, 0], ['shine', 0, 1, 0.5], ['wide', -1, 1, 0], ['deep', -1, 1, 0], ['up', -1, 1, 0]]);
   const na = obj(src.nails); if (key(na.kind, NAILS, 'none') !== 'none') out.nails = { kind: na.kind, color: hex(na.color, '#a51d26'), shine: num(na.shine, 0, 1, 0.8) };
   const po = cleanPose(src.pose), ph = cleanPhys(src.phys); if (po) out.pose = po; if (ph) out.phys = ph;

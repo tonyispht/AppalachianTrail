@@ -363,8 +363,9 @@ export class Person {
     else if (!tall) shoeG = LY.fit(shoeIt, { gap: 0.001, loose: true });
     const intoBoots = () => { const probe = new Dr.Layers(D, Pc, Nc, M); probe.fit(shoeIt); return { mask: probe.on, max: (b) => Math.max(0.003, probe.lo[b] - 0.003) }; };
     const dressTop = () => { if (topIt) topG = LY.fit(topIt, { ...(topIt.tight || topIt.skirt ? {} : roomy), swing: topIt.tight ? 0 : 0.006, puff: (full.top?.loose || 0) * 0.012, trim: Dr.trimOf(topIt, full, 'top', M), under: whole && tall && !topIt.skirt ? intoBoots() : tucked ? { mask: botIt.hide, max: () => 0.0045 } : null }); };
+    const early = whole && tall && !topIt?.skirt;                    // trousers of a whole outfit go into tall boots
     const bib = botIt?.bib && topIt && !topIt.thick, tucked = !bib && (full.top?.tuck || topIt?.under) && topIt && botIt && !topIt.thick;
-    if (bib || tucked) dressTop();
+    if (bib || tucked || early) dressTop();
     if (botIt) {
       const under = tall ? intoBoots() : null;
       botG = LY.fit(botIt, { ...(botIt.tight ? {} : look.bottom?.kind === 'leggings' ? { fit: 1 } : roomy), puff: (full.bottom?.loose || 0) * 0.012, trim: Dr.trimOf(botIt, full, 'bottom', M), under });
@@ -382,7 +383,7 @@ export class Person {
         fold: tight ? null : (i) => W.folds('bottom', F.chain[i], F.s[i], F.ang[i], NP0[i * 3 + 1], M) * (0.6 + ease * 0.4) });
     }
     if (look.gaiters) layer('gaiters', W.region('gaiters', look, M), (i) => Math.max(0.02, LY.hi[i] + 0.003), W.flatPainter(look.gaiterColor || '#2b2f2c', 0.1, 40), fabric('ripstop', 0.7, 'gaiters'), { smooth: 6, cut: true });
-    if (!bib && !tucked) dressTop();
+    if (!bib && !tucked && !early) dressTop();
     if (!topIt && !noTop) {
       const topThick = (i) => {
         const c = F.chain[i], slack = (ease - 1) * (c === 2 || c === 3 ? 0.005 : 0.004);
@@ -430,7 +431,7 @@ export class Person {
       return addSkinned(g, Dr.hairMat(it, full, { div, cut: !!h.cut, ...o }), name);
     };
     const TAILS = { tail: 'ponytail', sidetail: 'ponytail', longbraid: 'braid', twobraids: 'braid', sidebraid: 'braid', loosebraid: 'braid' };
-    if (use.hair) strands(use.hair, Dr.fitHair(use.hair, HX), TAILS[full.hair.style] || 'hair-curtain');
+    if (use.hair) strands(use.hair, Dr.fitHair(use.hair, HX), TAILS[full.hair.style] || 'hair-curtain', full.sk && div === 1 ? { rich: 2 } : {});
     // seen close by: darker roots between the hairs, and sideburns that thin out towards the ears
     const rich = (it) => { if (!full.sk || div !== 1) return {}; if (it.id !== 'b-trimmed') return { rich: true }; const Q = Wd.place(it, P); let a = 9, b = -9; for (let i = 1; i < Q.length; i += 3) { a = Math.min(a, Q[i]); b = Math.max(b, Q[i]); } return { rich: true, fade: [b - (b - a) * 0.36, b] }; };
     if (use.beard && !muffled) strands(use.beard, Dr.fitBeard(use.beard, HX), 'beard-hang', { color: Dr.beardColor(full), plain: true, streak: full.beard.streak || 0, ...rich(use.beard) });
@@ -545,7 +546,7 @@ const css = (c) => (c.isColor ? '#' + c.getHexString() : `rgb(${c.map((v) => Mat
 // two round eyeballs that look about (Person.look), for hikers with the finer skin
 function fineEyes(p, D, P, look, head) {
   const eL = point(P, 'eye.L', new THREE.Vector3()), eR = point(P, 'eye.R', new THREE.Vector3()), k = eL.distanceTo(eR) / point(D.neutral, 'eye.L', new THREE.Vector3()).distanceTo(point(D.neutral, 'eye.R', new THREE.Vector3())) * eyeFactor(look) * (1 - (look.fx?.eyeSpace || 0) * 0.05) * (1 + (look.fx?.eyeSize || 0) * 0.1);
-  const back = []; for (let i = 0; i < D.eyeSide.length; i++) if (D.eyeP[i * 3 + 2] < 0) back.push(Math.hypot(D.eyeP[i * 3], D.eyeP[i * 3 + 1], D.eyeP[i * 3 + 2])); back.sort((a, b) => a - b); const r = back[back.length >> 1] * k;      // the white of the eye, without the bulge of the cornea
+  const r = 0.01495 * k;                                            // the white of the eye, without the bulge of the cornea
   const g = new THREE.Group(), geo = new THREE.SphereGeometry(1, 40, 30); g.name = 'eyes'; p.gaze = [];
   [eL, eR].forEach((c, i) => { const v = new THREE.Vector3(i ? 0.015 : -0.015, 0, 1).normalize(), m = new THREE.Mesh(geo, fineEye(look, v, i * 7.3, i)); m.name = 'eyes'; m.castShadow = false; m.scale.setScalar(r); m.position.copy(c).sub(head); g.add(m); p.gaze.push(v); });
   return g;

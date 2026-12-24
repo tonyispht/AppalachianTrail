@@ -209,7 +209,7 @@ export function skinning(it, D, bone) {
   }
   if (it.skirt) {                                                     // one cloth over two legs: it swings with both, more with the nearer one, and does not bend at the knee
     const B = D.boneIndex, y0 = D.feat.L.hips.y, st = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
-    for (let v = 0; v < it.nv; v++) { const c = D.feat.chain[ni[v * 4]], k = st(y0 + 0.02, y0 - 0.12, it.rest[v * 3 + 1]); if (k < 0.5 || c === 2 || c === 3) continue; const l = st(-0.13, 0.13, it.rest[v * 3]), w = 0.58 * st(0.5, 1, k); si.set([B.hips, B['thigh.L'], B['thigh.R'], 0], v * 4); sw.set([1 - w, w * l, w * (1 - l), 0], v * 4); }
+    for (let v = 0; v < it.nv; v++) { const c = D.feat.chain[ni[v * 4]], k = st(y0 + 0.02, y0 - 0.12, it.rest[v * 3 + 1]); if (!k || c === 2 || c === 3) continue; const l = st(-0.13, 0.13, it.rest[v * 3]), m = new Map([[B.hips, 0.42 * k], [B['thigh.L'], 0.58 * k * l], [B['thigh.R'], 0.58 * k * (1 - l)]]); for (let q = 0; q < 4; q++) { const b = si[v * 4 + q]; m.set(b, (m.get(b) || 0) + sw[v * 4 + q] * (1 - k)); } const a = [...m].sort((x, y) => y[1] - x[1]).slice(0, 4), t = a.reduce((x, y) => x + y[1], 0); for (let q = 0; q < 4; q++) { si[v * 4 + q] = a[q]?.[0] || 0; sw[v * 4 + q] = (a[q]?.[1] || 0) / t; } }
   }
   return { si, sw };
 }
