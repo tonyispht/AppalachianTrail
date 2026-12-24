@@ -1,6 +1,7 @@
 // The gear list: tick what comes along, pick the kind, change any weight or price, add your own things.
 import * as G from './gear.js';
 import * as U from './supplies.js';
+import { bedOf, bedEditor, bedName, keepBed } from './bed.js';
 
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 const num = (v, max) => Math.max(0, Math.min(max, +v || 0));
@@ -15,7 +16,7 @@ export function gearHTML(S, { days, msg, mode } = {}) {
     rows += `<div class="gear${g.on && !blocked ? '' : ' off'}" data-item="${it.id}">
       <label class="take"><input type="checkbox" data-on="${it.id}"${g.on && !blocked ? ' checked' : ''}${blocked ? ' disabled' : ''}> <b>${it.name}</b></label>
       <div class="spec">${it.variants.length > 1 ? `<select data-v="${it.id}" aria-label="Kind of ${it.name}">${it.variants.map(([v, n]) => `<option value="${v}"${v === g.v ? ' selected' : ''}>${n}</option>`).join('')}</select>` : ''}${fields(it.id, G.ozOf(S, it.id), G.costOf(S, it.id), it.name)}</div>
-      ${blocked ? '<small>Needs a pack. Tick Backpack to bring it.</small>' : it.id === 'backpack' ? `<small>Untick to hike without a pack: one ${G.PACKLESS_WATER} L bottle, ${G.PACKLESS_FOOD} lb of food, and only pocket-sized gear.</small>` : it.effect ? `<small>${it.effect}</small>` : ''}</div>`;
+      ${blocked ? '<small>Needs a pack. Tick Backpack to bring it.</small>' : it.id === 'backpack' ? `<small>Untick to hike without a pack: one ${G.PACKLESS_WATER} L bottle, ${G.PACKLESS_FOOD} lb of food, and only pocket-sized gear.</small>` : it.effect ? `<small>${it.effect}</small>` : ''}${it.id === 'shelter' ? '<button data-s="bedstyle">🎨 Choose the style and colors</button>' : ''}</div>`;
   }
   const own = S.custom.map((c, i) => `<div class="gear${c.on ? '' : ' off'}" data-item="c${i}"><label class="take"><input type="checkbox" data-on="c${i}"${c.on ? ' checked' : ''}> <b>${esc(c.name)}</b></label>
       <div class="spec">${fields('c' + i, c.oz, c.cost, esc(c.name))}<button data-s="drop${i}" title="Remove">✕</button></div></div>`).join('');
@@ -73,6 +74,12 @@ export function gearSheet(S, open, { days, onDays, onClose, msg, mode } = {}) {
     if (!name) { document.getElementById('own_name').focus(); return; }
     S.custom.push({ name, oz: num(document.getElementById('own_oz').value, 640), cost: num(document.getElementById('own_cost').value, 99999), on: true });
     redraw();
+  };
+  sacts.bedstyle = () => {          // the shelter you carry decides the kind on a Real Hike, so picking one here packs it
+    const b = bedOf(S), g = S.gear.shelter, y = root.scrollTop, real = (mode || S.mode) !== 'peaceful'; if (real) b.kind = g.on ? { budget: 'tent' }[g.v] || g.v : 'cowboy';
+    const pack = (q) => { const v = q.kind, was = g.on ? { budget: 'tent' }[g.v] || g.v : 'cowboy'; if (v === was) return; g.on = v !== 'cowboy'; if (g.on) { g.v = v; delete g.oz; delete g.cost; } };
+    const sa = open('<h2>🎨 Your camp</h2><p>Pick what you sleep in. Drag the picture to turn it.</p><div id="bedEd"></div><div class="choices"><button data-s="bedok" class="primary">Done</button></div>'); root.onchange = null; root.scrollTop = 0;
+    bedEditor(document.getElementById('bedEd'), S, { onChange: (q) => { if (real) pack(q); } }); sa.bedok = () => { keepBed(S); redraw({ msg: `You sleep in: ${bedName(S.bed)}.` }); root.scrollTop = y; };
   };
   sacts.close = () => { root.onchange = null; onClose(); };
   sum();

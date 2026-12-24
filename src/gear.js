@@ -2,7 +2,7 @@
 export const ITEMS = [
   // [id, group, name, what it does in the game, variants: [id, name, oz, $]]
   ['backpack', 'Carrying', 'Backpack', '', [['frame', 'Framed pack', 38, 220], ['frameless', 'Frameless pack', 20, 180], ['hauler', 'Big hauler', 78, 260], ['thrift', 'Thrift store pack', 60, 25]]],
-  ['shelter', 'Sleep', 'Tent or tarp', 'Weight only: nights are at shelters and in town.', [['tent', 'Trail tent', 30, 300], ['tarp', 'Tarp', 12, 100], ['hammock', 'Hammock', 30, 150], ['budget', 'Budget tent', 68, 50]]],
+  ['shelter', 'Sleep', 'Shelter', 'Camp anywhere: tents, tarps and bivies want a level spot, a hammock wants two trees. Without one you cowboy camp.', [['tent', 'Trail tent', 30, 300], ['tarp', 'Tarp', 12, 100], ['hammock', 'Hammock', 30, 150], ['budget', 'Budget tent', 68, 50], ['bivy', 'Bivy sack', 16, 150]]],
   ['bag', 'Sleep', 'Sleeping bag or quilt', 'Without it, cold nights leave you tired.', [['down', 'Down bag', 32, 300], ['quilt', 'Down quilt', 20, 250], ['synth', 'Synthetic bag', 52, 55]]],
   ['pad', 'Sleep', 'Sleeping pad', 'Without it, you wake a bit stiff.', [['air', 'Inflatable pad', 16, 160], ['foam', 'Foam pad', 14, 25]]],
   ['stove', 'Kitchen', 'Stove and fuel', 'Without it you cold soak. No other effect.', [['gas', 'Gas canister stove', 14, 55], ['alcohol', 'Alcohol stove', 6, 15], ['wood', 'Wood burner', 7, 20]]],

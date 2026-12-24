@@ -72,6 +72,7 @@ export function nearest(x, z, R) {
 /* ---------- ground height ---------- */
 let meshing = false;                                 // true while terrain meshes are built: solid structures (Fontana Dam) keep the drawn ground well under their deck
 export const farBed = { fn: null };                  // lowers the distant terrain under big lakes (src/fontana.js)
+export const clears = [];                            // where a camp keeps ferns and brush away {x,z,r}; the ground and the trees are left alone (wildcamp.js)
 export const pads = [];                              // flattened shelter sites {x,z,y,r}
 const demXZ = (x, z) => D.demNear(D.latOf(z), D.lonOf(x));
 const deepK = (la, lo) => Math.min(LAND.waterK(la + 0.0002, lo), LAND.waterK(la - 0.0002, lo), LAND.waterK(la, lo + 0.00026), LAND.waterK(la, lo - 0.00026));      // 1 a good way out from the shore
@@ -363,6 +364,10 @@ export class World {
     return a + b < 1 ? y(0, 0) + (y(1, 0) - y(0, 0)) * a + (y(0, 1) - y(0, 0)) * b : y(1, 1) + (y(0, 1) - y(1, 1)) * (1 - a) + (y(1, 0) - y(1, 1)) * (1 - b);
   }
   // a tree trunk within r metres: { x, z, y, r } with r its radius at a squirrel's height
+  standing(x, z, r) {                                      // every live trunk within r metres: { x, z, r } (r = its radius at chest height)
+    const L = []; for (const c of this.chunks.values()) { if (Math.abs((c.cx + 0.5) * CH - x) > CH + r || Math.abs((c.cz + 0.5) * CH - z) > CH + r) continue; for (const p of c.packed || []) { const k = p.k; if (!TRUNKS[k.name] || k.name === 'snag') continue; k.tr ??= trunkR(this.species[k.name].v[k.v]); if (k.tr) for (let i = 0; i < p.n; i++) { const X = p.w[i * WS], Z = p.w[i * WS + 2]; if (Math.hypot(X - x, Z - z) < r) L.push({ x: X, z: Z, r: k.tr * p.w[i * WS + 4] }); } } }
+    return L;
+  }
   trunkNear(x, z, r, seed = 0) {
     const L = []; for (const c of this.chunks.values()) { if (Math.abs((c.cx + 0.5) * CH - x) > CH + r || Math.abs((c.cz + 0.5) * CH - z) > CH + r) continue; for (const p of c.packed || []) { const w = TRUNKS[p.k.name]; if (!w) continue; for (let i = 0; i < p.n; i++) { const d = Math.hypot(p.w[i * WS] - x, p.w[i * WS + 2] - z); if (d < r && d > 0.8) L.push([d, p, i]); } } }
     if (!L.length) return null; L.sort((a, b) => a[0] - b[0]); const [d, p, i] = L[Math.min(L.length - 1, seed)], k = p.k; k.tr ??= trunkR(this.species[k.name].v[k.v]); return k.tr ? { x: p.w[i * WS], z: p.w[i * WS + 2], y: p.m[i * 16 + 13], r: k.tr * p.w[i * WS + 4], h: k.h * p.w[i * WS + 5], d } : null;
@@ -463,6 +468,7 @@ export class World {
       if (!tint && SPTINT[name]) { const t = SPTINT[name], j = 0.9 + R() * 0.2; tint = [t[0] * j, t[1] * j, t[2] * j]; }
       if (tint) a.c.push(tint[0], tint[1], tint[2]);
       else { const h = R(); a.c.push(0.78 + h * 0.4, 0.82 + h * 0.2 + R() * 0.16, 0.78 + R() * 0.26); }
+      if (clears.length && !TRUNKS[name] && clears.some((c) => (x - c.x) ** 2 + (z - c.z) ** 2 < (COVERS.has(name) ? c.r : c.r + 1.5) ** 2)) { a.m.length -= 16; a.c.length -= 3; a.v.pop(); if (!a.v.length) delete items[name]; }          // after the dice are thrown, so nothing else moves
     };
     // anything whose branches would reach into the walking space is stood further back, or left out
     const stand = (name, x, h, z, d, yaw, s, sy, rx, rz, tint) => {

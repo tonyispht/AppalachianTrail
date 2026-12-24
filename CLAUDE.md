@@ -261,3 +261,9 @@ This replaces anything older above about plant levels, `lod`, `ground` and autom
 - **Swimming**: `swimOn`/`swimK`, `tickWater`, `hop` (💦 button and J, shown in water), `waterPace` in main.js, pose `st.swim` in anim.js. Only off the trail; blocked when frozen ("Thin ice") or where the bank is too high.
 - **Moss forest** (owner's photos of the high Smokies): `emerald(s)` in biome.js = 0..1 along the spruce-fir of miles 166-241. It adds mounds in `groundH`, `vMix.x` above 1 in the ground shader (feather moss, dark needle tread), `mossmound`, `feather`, bare tall trunks, dead poles, fern drifts, mossy tree feet, and mist in automatic weather. Texture: `tools/foundry/fernmoss.py`.
 - Test: `__game.probe.water(x, z)`, `__game.probe.swim()`.
+
+## Camping anywhere (same `src/wildcamp.js` and `src/bed.js` in all four games)
+- ⛺ (`makeCamp` in main.js) shows off the trail, and on it in the evening or when tired; also in the menu. `tentSpot` wants level, dry ground clear of trunks, roads and the path; `hammockSpot` wants two live trunks 2.9 to 8.5 m apart (shallow water under it is fine). Refusals say why, and point to the nearest hammock trees.
+- The camp is an `active` object like a shelter, with `wild: true`; the shelter that was standing waits in `kept`. `strikeCamp` packs up and brings it back. `clears` (world.js) keeps brush away without moving the ground or the trees.
+- `bed.js`: kinds (tent, hammock, tarp, bivy, cowboy), styles, colours, models, the picker with its preview (drawn by the game's own renderer into a canvas) and `bedNight` (rain, cold). Saved in `S.bed` and in localStorage `trail-camp-style`, shared by all trails. Peaceful Walk: any kind. Real Hike: the shelter in the pack, or cowboy camping.
+- Test: `__game.probe.makeCamp()`, `probe.camp()`, `probe.spot(kind, metres)`, `probe.trees(x, z, r)`.
