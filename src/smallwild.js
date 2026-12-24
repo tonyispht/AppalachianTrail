@@ -56,7 +56,7 @@ export function makeSmallWild(X) {
     a.v += (want - a.v) * Math.min(1, dt * 5); const nx = a.x + Math.sin(a.yaw) * a.v * dt, nz = a.z + Math.cos(a.yaw) * a.v * dt; if (a.mode === 'idle' && a.creek && X.creeks.nearest(nx, nz).dist < 1) a.yaw += dt * 4; else { a.x = nx; a.z = nz; }
     a.c.put(a.x, a.z, a.yaw, X.drawnH); a.c.update(dt, a.v, d, look === null ? null : clamp(look, -1.1, 1.1)); return d < 48 && a.age < 100;
   }
-  return {
+  return { path: X.path, saw: X.saw,
     live, who, add, clear() { while (live.length) rid(live[0]); next = 5; },
     // you: { x, z }; c as in who(); on: may new ones appear
     update(dt, you, c, on) {

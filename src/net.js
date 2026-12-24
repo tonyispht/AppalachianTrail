@@ -28,7 +28,7 @@ function stop() { clearTimeout(retry); retry = 0; const w = ws; ws = null; onlin
 function tick() {
   if (ws && !allowed()) return stop(); if (!ws) { if (allowed() && !retry) kick(); return; } if (!online) return; const m = H.me(), k = JSON.stringify(m.look), now = Date.now();
   if (m.z) { const p = m.z + '|' + Math.round(m.s / 20); if ((p !== sent && now - last > 900) || now - last > 18000) { sent = p; last = now; send({ t: 'p', f: m.z, s: Math.round(m.s), d: 1 }); } return; }
-  if (m.b) { const p = `${m.s.toFixed(1)}|${m.o.toFixed(1)}|${m.y.toFixed(1)}|${m.v > 0.1 ? 1 : 0}|${m.st}`; if ((p !== sent && now - last > (players.size ? 420 : 4000)) || now - last > 18000) { sent = p; last = now; send({ t: 'p', s: +m.s.toFixed(1), d: 1, v: +m.v.toFixed(2), st: m.st, o: +m.o.toFixed(1), y: +m.y.toFixed(2) }); } return; }
+  if (m.b) { const p = `${m.s.toFixed(1)}|${m.o.toFixed(1)}|${m.y.toFixed(1)}|${m.air ? m.v.toFixed(1) : m.v > 0.1 ? 1 : 0}|${m.st}`; if ((p !== sent && now - last > (players.size ? 420 : 4000)) || now - last > 18000) { sent = p; last = now; send({ t: 'p', s: +m.s.toFixed(1), d: 1, v: +m.v.toFixed(2), st: m.st, o: +m.o.toFixed(1), y: +m.y.toFixed(2) }); } return; }
   if (k !== lookKey) { lookKey = k; send({ t: 'look', name: m.name, look: m.look }); }
   const p = `${Math.round(m.s / 2)}|${m.d}|${m.v > 0 ? 1 : 0}|${m.st}|${m.q}`; if ((p !== sent && now - last > (players.size ? 2500 : 10000)) || now - last > 25000) { sent = p; last = now; send({ t: 'p', s: Math.round(m.s), d: m.d, v: +m.v.toFixed(2), st: m.st, q: m.q }); }
 }
