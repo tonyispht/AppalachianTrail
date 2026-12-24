@@ -113,6 +113,11 @@
 "g-aviator": {"slot": "glasses", "label": "Aviators", "by": "Elvaerwyn", "lic": "CC-BY", "src": "elvs_ladies_sunglass1", "kb": 206, "tex": {"c": "g-aviator-c.webp"}, "lm": 0.0143, "photo": 1, "tone": "#2e1c0d"},
 "g-roundgold": {"slot": "glasses", "label": "Round gold", "by": "MargaretToigo", "lic": "CC0", "src": "toigo_round_glasses_leopard", "kb": 103, "tex": {"c": "g-roundgold-c.webp"}, "lm": 0.064, "photo": 1, "tone": "#59451f"},
 "g-sporty": {"slot": "glasses", "label": "Sport shield", "by": "punkduck", "lic": "CC-BY", "src": "punkduck_sport-sunglasses", "kb": 49, "tex": {"c": "g-sporty-c.webp"}, "lm": 1.0, "photo": 1, "tone": "#ffffff"},
+"t-bike": {"slot": "top", "label": "Dirt bike tee", "by": "Born To Live", "lic": "Made for this game", "src": "born_bike_tee", "kb": 305, "tex": {"c": "t-bike-c.webp", "n": "t-bike-n.webp"}, "lm": 0.0105, "photo": 1, "tone": "#1a1a1d", "like": "tee", "print": 1, "fold": 0.3},
+"t-rider": {"slot": "top", "label": "Riding jacket", "by": "Born To Live", "lic": "Made for this game", "src": "born_riding_jacket", "kb": 315, "tex": {"c": "t-rider-c.webp", "n": "t-rider-n.webp"}, "lm": 0.3213, "photo": 1, "tone": "#959b99", "like": "shell", "thick": 1, "fold": 0.1},
+"p-frayed": {"slot": "bottom", "label": "Frayed cutoffs", "by": "Born To Live", "lic": "Made for this game", "src": "born_cutoffs", "kb": 489, "tex": {"c": "p-frayed-c.webp", "n": "p-frayed-n.webp"}, "lm": 0.4251, "photo": 1, "tone": "#94b2d1", "like": "shorts"},
+"s-cowgirl": {"slot": "shoes", "label": "Cowgirl boots", "by": "Born To Live", "lic": "Made for this game", "src": "born_cowgirl_boots", "kb": 167, "tex": {"c": "s-cowgirl-c.webp", "n": "s-cowgirl-n.webp"}, "lm": 0.1025, "photo": 1, "tone": "#834c2c", "like": "boots", "tall": 1},
+"j-hipband": {"slot": "hip", "label": "Hip bandana", "by": "Born To Live", "lic": "Made for this game", "src": "born_hip_bandana", "kb": 54, "tex": {"c": "j-hipband-c.webp"}, "lm": 0.305},
 "j-pearls": {"slot": "ears", "label": "Pearls", "by": "MargaretToigo", "lic": "CC0", "src": "toigo_pearl_earrings", "kb": 8},
 "j-ring": {"slot": "ears", "label": "Big hoops", "by": "EWS", "lic": "CC0", "src": "ews_hoop_earrings", "kb": 8},
 "j-twist": {"slot": "ears", "label": "Twisted hoops", "by": "Elvaerwyn", "lic": "CC-BY", "src": "elvs_twisty_hoops1", "kb": 41},
@@ -139,5 +144,10 @@
 "l-1": {"slot": "lashes", "label": "Natural lashes", "by": "MakeHuman team", "lic": "CC0", "src": "eyelashes01", "kb": 15, "tex": {"m": "l-1.webp"}},
 "l-2": {"slot": "lashes", "label": "Fine lashes", "by": "MakeHuman team", "lic": "CC0", "src": "eyelashes02", "kb": 16, "tex": {"m": "l-2.webp"}},
 "l-3": {"slot": "lashes", "label": "Full lashes", "by": "MakeHuman team", "lic": "CC0", "src": "eyelashes03", "kb": 16, "tex": {"m": "l-3.webp"}},
-"l-4": {"slot": "lashes", "label": "Long lashes", "by": "MakeHuman team", "lic": "CC0", "src": "eyelashes04", "kb": 14, "tex": {"m": "l-4.webp"}}
+"l-4": {"slot": "lashes", "label": "Long lashes", "by": "MakeHuman team", "lic": "CC0", "src": "eyelashes04", "kb": 14, "tex": {"m": "l-4.webp"}},
+"e-s1": {"slot": "fbrows", "label": "Thin arch (strands)", "by": "Mindfront", "lic": "CC0", "src": "mindfront_eyebrows_01", "kb": 181},
+"e-s3": {"slot": "fbrows", "label": "Natural (strands)", "by": "Mindfront", "lic": "CC0", "src": "mindfront_eyebrows_03", "kb": 277},
+"e-s5": {"slot": "fbrows", "label": "Straight (strands)", "by": "Mindfront", "lic": "CC0", "src": "mindfront_eyebrows_05", "kb": 424},
+"e-s6": {"slot": "fbrows", "label": "Bold (strands)", "by": "Mindfront", "lic": "CC0", "src": "mindfront_eyebrows_06", "kb": 404},
+"e-s10": {"slot": "fbrows", "label": "Angled (strands)", "by": "Mindfront", "lic": "CC0", "src": "mindfront_eyebrows_10", "kb": 447}
 }

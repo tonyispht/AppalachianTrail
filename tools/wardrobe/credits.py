@@ -14,12 +14,13 @@ SKINS = ['toigo_light_skin_male_freckles', 'jartur69_middleage_slavic_male_with_
 for s in SKINS:
     d = info.get(s, {}); rows.append(dict(id='skin', label='Skin detail', name=s.replace('_with_genitals', '').replace('_', ' '), by=d.get('author') or s.split('_')[0], lic=d.get('license') or 'CC0', url=d.get('source') or 'http://www.makehumancommunity.org/'))
 rows.append(dict(id='skin', label='Skins, eyes and body', name='MakeHuman system assets', by='MakeHuman team', lic='CC0', url='http://www.makehumancommunity.org/'))
+rows.append(dict(id='shape', label='Finer shape sliders', name='nose, cheek, hand and ear shapes', by='Elvaerwyn, jujube and Mindfront', lic='CC0', url='https://static.makehumancommunity.org/assets/assetpacks.html'))
 json.dump(rows, open(f'{repo}/assets/people/credits.json', 'w'), ensure_ascii=False, separators=(',', ':'))
 by = {}
 for r in rows: by.setdefault((r['lic'], r['by']), []).append(r)
 out = ['# Hair, clothes, skins and accessories: credits', '', 'These pieces were made by members of the [MakeHuman community](http://www.makehumancommunity.org/) and shared under free licences. They come from the',
        '[MakeHuman asset packs](https://static.makehumancommunity.org/assets/assetpacks.html). For this game they were refitted to its own body, thinned, recoloured and given', 'smaller textures; some were trimmed. They keep their own licences: **CC0** (public domain) or **CC-BY** (free to use with credit, which is given here;', 'see https://creativecommons.org/licenses/by/4.0/).', '']
-for lic in ('CC-BY', 'CC0'):
+for lic in ('CC-BY', 'CC0', 'Made for this game'):
     out += [f'## {lic}', '']
     for (l, a), rs in sorted(by.items(), key=lambda kv: (-len(kv[1]), kv[0][1].lower())):
         if l == lic: out += [f'- **{a}**: ' + ', '.join(f"[{r['name']}]({r['url']}) ({r['label']})" for r in rs)]

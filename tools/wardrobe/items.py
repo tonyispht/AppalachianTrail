@@ -46,8 +46,8 @@ ITEMS = [
     top('camp', 'male_casualsuit03', 'Camp shirt', parts=[0], look='photo', o=dict(like='buttonup')),
     top('work', 'elvs_male_shirt_untucked_bd1', 'Work shirt', parts=[0, *range(3, 19)], discs=range(3, 19), zone={1: range(3, 19)}, look='cloth', o=dict(like='buttonup')),
     top('polo', 'namuhekam_male_polo_shirt', 'Trail polo', parts=[0, 1, 2], look='cloth', o=dict(like='tee')),
-    top('field', 'male_casualsuit05', 'Field jacket', parts=[0, 2, 3], look='photo', zone={1: [2]}, o=dict(like='shell', thick=1)),
-    top('rain', 'elvs_emt_uniform_jacket_male', 'Rain jacket', parts=[0], close=0.5, tris=8000, look='plain', o=dict(like='shell', thick=1)),
+    top('field', 'male_casualsuit05', 'Field jacket', parts=[0, 2, 3], look='photo', zone={1: [2]}, o=dict(like='shell', thick=1, fold=0.1)),
+    top('rain', 'elvs_emt_uniform_jacket_male', 'Rain jacket', parts=[0], close=0.5, tris=8000, look='plain', o=dict(like='shell', thick=1, fold=0.1)),
     top('hoodie', 'elvs_hooded_sweat_jacket1', 'Hoodie', tris=11000, look='plain', zone={2: [1]}, o=dict(like='hoody', thick=1)),
     top('sweat', 'janexx_old_female_sweater', 'Sweatshirt', look='plain', o=dict(like='fleece')),
     top('cable', 'mindfront_knitted_sweater_02', 'Cable-knit sweater', look='cloth', o=dict(like='fleece')),
@@ -107,6 +107,12 @@ ITEMS = [
     specs('browline', 'spamrakuen_sagerfrogs_glasses_03', 'Browline'), specs('hex', 'spamrakuen_sagerfrogs_glasses_01', 'Angular frames'),
     specs('classic', 'punkduck_glasses_modern_form', 'Classic sunglasses', tris=3000), specs('aviator', 'elvs_ladies_sunglass1', 'Aviators', tris=5000), specs('roundgold', 'toigo_round_glasses_leopard', 'Round gold', tris=3200),
     specs('sporty', 'punkduck_sport-sunglasses', 'Sport shield'),
+    # ---- from the owner's Born To Live character game (made by borntolive.py and cowgirl.py, in a pack folder of their own)
+    top('bike', 'born_bike_tee', 'Dirt bike tee', tris=9000, size=2048, by='Born To Live', lic='Made for this game', lining=0, o=dict(like='tee', print=1, fold=0.3)),
+    top('rider', 'born_riding_jacket', 'Riding jacket', tris=12000, size=2048, by='Born To Live', lic='Made for this game', lining=0, o=dict(like='shell', thick=1, fold=0.1)),
+    bottom('frayed', 'born_cutoffs', 'Frayed cutoffs', tris=8000, size=2048, by='Born To Live', lic='Made for this game', lining=0, o=dict(like='shorts')),
+    shoes('cowgirl', 'born_cowgirl_boots', 'Cowgirl boots', tris=6000, by='Born To Live', lic='Made for this game', o=dict(like='boots', tall=1)),
+    extra('hipband', 'hip', 'born_hip_bandana', 'Hip bandana', tris=2200, by='Born To Live', lic='Made for this game', look='cloth', size=512),
     # ---- jewellery and other extras
     extra('pearls', 'ears', 'toigo_pearl_earrings', 'Pearls', tris=700, look='flat'), extra('ring', 'ears', 'ews_hoop_earrings', 'Big hoops', look='flat'), extra('twist', 'ears', 'elvs_twisty_hoops1', 'Twisted hoops', look='flat'),
     extra('septum', 'pierce', 'ews_septum_ring', 'Septum ring', look='flat'), extra('bar', 'pierce', 'ews_industrial_piercing_left_ear_', 'Ear bar', look='flat'),
@@ -117,3 +123,5 @@ ITEMS = [
 BROWS = ['Natural', 'Angled', 'Tapered', 'Defined', 'Soft arch', 'Thin arch', 'Slim', 'Full', 'Bushy', 'Feathered', 'Soft', 'Straight']
 for i, n in enumerate(BROWS, 1): ITEMS.append(dict(id=f'e-{i}', slot='brows', src=f'eyebrow{i:03d}', label=n))
 for i, n in enumerate(['Natural lashes', 'Fine lashes', 'Full lashes', 'Long lashes'], 1): ITEMS.append(dict(id=f'l-{i}', slot='lashes', src=f'eyelashes{i:02d}', label=n))
+
+for n, l in ((1, 'Thin arch'), (3, 'Natural'), (5, 'Straight'), (6, 'Bold'), (10, 'Angled')): ITEMS.append(dict(id=f'e-s{n}', slot='fbrows', src=f'mindfront_eyebrows_{n:02d}', label=l + ' (strands)', look='flat'))

@@ -6,6 +6,8 @@ import * as THREE from 'three';
 import CAT from './wardrobe.json';
 import { people } from './body.js';
 import { file } from '../util.js';
+import { wantsSculpt, sculptReady, fetchSculpt } from './sculpt.js';
+import { fineReady, fetchFine } from './fineskin.js';
 
 // made out of another item: the same mesh, trimmed or stretched (see dress.js)
 const FROM = {
@@ -25,15 +27,17 @@ export const item = (id) => got.get(id) || null;
 export const labels = (slot, pre) => Object.fromEntries(Object.entries(CAT).filter(([, e]) => e.slot === slot).map(([k, e]) => [k.slice(pre.length), e.label]));
 
 /* ---------- what a look needs ---------- */
-const PRE = { hair: 'h-', beard: 'b-', top: 't-', bottom: 'p-', shoes: 's-', hat: 'c-', glasses: 'g-', ears: 'j-', pierce: 'j-', neck: 'j-', wrist: 'j-', mask: 'j-' };
+const PRE = { hair: 'h-', beard: 'b-', top: 't-', bottom: 'p-', shoes: 's-', hat: 'c-', glasses: 'g-', ears: 'j-', pierce: 'j-', neck: 'j-', wrist: 'j-', mask: 'j-', hip: 'j-' };
 // close-fitting and short things are made for grown-ups; under 18 the plainer cousin is worn instead
-export const GROWN = { 't-tank': 't-tee', 't-gym': 't-tee', 't-singlet': 't-tee', 't-crop': 't-tee', 't-ruffle': 't-tee', 't-paisley': 't-tee', 't-blouse': 't-long', 'p-tights': 'p-trek', 'p-skinny': 'p-faded', 'p-run': 'p-trail', 'p-denim': 'p-walk', 'p-cutoffs': 'p-walk' };
+export const GROWN = { 't-tank': 't-tee', 't-gym': 't-tee', 't-singlet': 't-tee', 't-crop': 't-tee', 't-ruffle': 't-tee', 't-paisley': 't-tee', 't-blouse': 't-long', 'p-tights': 'p-trek', 'p-skinny': 'p-faded', 'p-run': 'p-trail', 'p-denim': 'p-walk', 'p-cutoffs': 'p-walk', 'p-frayed': 'p-walk' };
 export function wants(look) {
   const kid = (look.age ?? 30) < 18, o = {}, put = (slot, key) => { let id = key && PRE[slot] + key; if (kid && GROWN[id]) id = GROWN[id]; if (known(id) && CAT[id].slot === slot) o[slot] = id; };
   put('hair', look.hair?.style); if (look.sex !== 'f') put('beard', look.beard?.style);
   put('top', look.top?.kind); put('bottom', look.bottom?.kind); put('shoes', look.shoes?.kind); put('hat', look.hat?.kind); put('glasses', look.glasses?.style);
-  put('ears', look.earrings); for (const s of ['pierce', 'neck', 'wrist', 'mask']) put(s, look[s]);
+  put('ears', look.earrings); for (const s of ['pierce', 'neck', 'wrist', 'mask', 'hip']) put(s, look[s]);
   if (look.brows !== 'none' && known('e-' + look.brows)) o.brows = 'e-' + look.brows;
+  if (look.sk?.brow && look.brows !== 'none' && known('e-s' + look.sk.brow)) o.fbrows = 'e-s' + look.sk.brow;
+  if (look.sk?.stache && look.sex !== 'f' && known('b-walrus') && look.beard?.style !== 'walrus' && !kid) o.stache = 'b-walrus';
   if (look.lashes !== 'none' && known('l-' + (look.lashes || 1))) o.lashes = 'l-' + (look.lashes || 1);
   return o;
 }
@@ -45,8 +49,8 @@ export function skinFiles(look) {
 }
 const SKIN_BITS = ['skin-mask.webp', 'skin-lips.webp', 'skin-n.webp', 'eye.webp'];
 const pictures = (look) => { const s = skinFiles(look); return [...new Set([s.a, s.b, ...SKIN_BITS])]; };
-export const ready = (look) => Object.values(wants(look)).every((id) => got.has(id) || gone(id)) && pictures(look).every((f) => texs.get(f)?.tex || gone(f));
-export const prepare = (look) => Promise.all([...Object.values(wants(look)).map(load), ...pictures(look).map(picture)]);
+export const ready = (look) => Object.values(wants(look)).every((id) => got.has(id) || gone(id)) && pictures(look).every((f) => texs.get(f)?.tex || gone(f)) && (!wantsSculpt(look) || sculptReady()) && (!look.sk || fineReady(look));
+export const prepare = (look) => Promise.all([...Object.values(wants(look)).map(load), ...pictures(look).map(picture), ...(wantsSculpt(look) ? [fetchSculpt()] : []), ...(look.sk ? [fetchFine(look)] : [])]);
 const gone = (k) => { const n = failed.get(k); return n && performance.now() - n < 60000; };          // could not be had a moment ago: do not wait for it
 
 /* ---------- loading ---------- */

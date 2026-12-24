@@ -2,6 +2,7 @@
 // tools/build_people.py packs the data. Shapes follow MakeHuman's macro model: sex, age, muscle, weight, height
 // and a face mix, blended with the same weights MakeHuman uses.
 import * as THREE from 'three';
+import { applySculpt } from './sculpt.js';
 
 let DATA = null;
 export const ready = () => !!DATA;
@@ -64,6 +65,12 @@ export async function loadFaces(buf) {
   DATA.faces = {};
   for (const [k, m] of Object.entries(H.d)) DATA.faces[k] = { idx: new Uint16Array(raw.buffer, at + m.at, m.n), d: new Int8Array(raw.buffer, at + m.at + m.n * 2, m.n * 3), scale: m.scale };
 }
+// closing the eyelids (data/life.bin): how far each body vertex moves. Optional: without it nobody blinks
+export async function loadLife(buf) {
+  if (!DATA || DATA.lid) return; const raw = new Uint8Array(await new Response(new Blob([buf]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer()), n = new DataView(raw.buffer).getUint32(0, true), H = JSON.parse(new TextDecoder().decode(raw.subarray(4, 4 + n)));
+  const idx = new Uint16Array(raw.slice(4 + n, 4 + n + H.n * 2).buffer), d = new Int16Array(raw.slice(4 + n + H.n * 2, 4 + n + H.n * 8).buffer), lid = new Float32Array((DATA.NB + DATA.NP) * 3);
+  for (let j = 0; j < H.n; j++) for (let c = 0; c < 3; c++) lid[idx[j] * 3 + c] = d[j * 3 + c] * H.s; DATA.lid = lid;
+}
 function applyFaces(P, fx) {
   const F = DATA.faces; if (!F || !fx) return P;
   for (const [k, v] of Object.entries(fx)) {
@@ -92,7 +99,9 @@ function macro(sh) {
 
 // every vertex and landmark of a body shape, in metres (feet near y=0, facing +z)
 export function shapePoints(sh) {
-  return applyFaces(mixedPoints(sh), sh.fx);
+  const P = sh.body ? rawPoints(sh) : mixedPoints(sh);
+  if (sh.sculpt || sh.body) applySculpt(P, sh);
+  return applyFaces(P, sh.fx);
 }
 function mixedPoints(sh) {
   const D = DATA, even = [1 / 3, 1 / 3, 1 / 3], f = sh.face || even;

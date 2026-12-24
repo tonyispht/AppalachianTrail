@@ -145,14 +145,14 @@ export function clothMat(it, o, look, M, D) {
   const c = Wd.texture(it.tex?.c, o.div), n = o.div > 1 ? null : Wd.texture(it.tex?.n, 1), asMade = !o.color && it.photo, tint = o.color || it.tone || '#8a8f86', pat = o.pattern && o.pattern !== 'none' && !asMade ? printed(it, look, o.pattern, rgb(tint), rgb(o.accent || '#d9d9d2'), M, D, o.div > 1 ? 256 : 512) : null, bump = n ? o.bump ?? 0.9 : 0;
   const U = {
     tC: { value: c || WHITE }, tPat: { value: pat || WHITE }, uPat: { value: pat ? 1 : 0 }, uTint: { value: new THREE.Color(tint) }, uAcc: { value: new THREE.Color(o.accent || tint) }, uLm: { value: c ? it.lm || 0.3 : 1 }, uAs: { value: asMade && c ? 1 : 0 },
-    uOn: { value: new THREE.Vector3(o.two ? 1 : 0, it.zone ? 1 : 0, o.cut ? 1 : 0) }, uFold: { value: o.metal ? 0 : o.fold ?? (n ? 0.25 : 0.42) }, uDirt: { value: o.dirt || 0 }, uBand: { value: { chest: 0.03, side: o.legs ? 0.016 : 0 }[o.two] || 0 },
+    uOn: { value: new THREE.Vector3(o.two ? 1 : 0, it.zone ? 1 : 0, o.cut ? 1 : 0) }, uFold: { value: o.metal ? 0 : o.fold ?? it.fold ?? (n ? 0.25 : 0.42) }, uDirt: { value: o.dirt || 0 }, uPrint: { value: it.print ? 1 : 0 }, uBand: { value: { chest: 0.03, side: o.legs ? 0.016 : 0 }[o.two] || 0 },
     uSeed: { value: new THREE.Vector3(...[7, 13, 29].map((k) => [...it.id].reduce((a, c) => (a * k + c.charCodeAt(0)) % 997, 5) / 97)) }      // no two garments crease in the same places
   };
   const m = new THREE.MeshStandardMaterial({ roughness: o.rough ?? 0.88, metalness: o.metal ? 0.55 : 0, side: THREE.DoubleSide, normalMap: n || FLAT, normalScale: new THREE.Vector2(bump, bump) });
   return own(atmo(m, 'person-wear', (sh) => {
     Object.assign(sh.uniforms, U);
     sh.vertexShader = 'attribute float aAO, aZone, aCut; attribute vec2 aTwo; varying vec4 vWear; varying float vOn; varying vec2 vUD; varying vec3 vBP;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vWear = vec4(aAO, aTwo.x, aZone, aCut); vOn = aTwo.y; vUD = uv; vBP = position;');
-    sh.fragmentShader = `varying vec4 vWear; varying float vOn; varying vec2 vUD; varying vec3 vBP; uniform sampler2D tC, tPat; uniform vec3 uTint, uAcc, uOn; uniform vec3 uSeed; uniform float uPat, uLm, uAs, uFold, uDirt, uBand;
+    sh.fragmentShader = `varying vec4 vWear; varying float vOn; varying vec2 vUD; varying vec3 vBP; uniform sampler2D tC, tPat; uniform vec3 uTint, uAcc, uOn; uniform vec3 uSeed; uniform float uPat, uLm, uAs, uFold, uDirt, uBand, uPrint;
       float cl3(vec3 p){ float z = floor(p.z), f = p.z - z; f = f*f*(3.0-2.0*f); return mix(cs_n(p.xy + z*vec2(37.0,17.0)), cs_n(p.xy + (z+1.0)*vec2(37.0,17.0)), f); }
       float hollows(vec3 p){ p = mat3(0.36,0.48,-0.8, -0.8,0.6,0.0, 0.48,0.64,0.6)*p*1.1; vec3 q = p*vec3(7.0,11.0,8.0); q += vec3(cl3(p*6.0+3.0), cl3(p*6.0+19.0), cl3(p*5.0+31.0))*3.4; float a = 1.0 - abs(cl3(q)*2.0-1.0); return cl3(q*0.6)*0.6 + cl3(p*vec3(21.0,30.0,21.0)+a*1.5)*0.4; }
       ` + sh.fragmentShader
@@ -162,7 +162,8 @@ export function clothMat(it, o, look, M, D) {
           float side2 = vOn < 0.0 ? -1.0 : uBand > 0.0 ? uBand - abs(vWear.y) : vWear.y;      // > 0: the second colour
           if (uOn.x > 0.5) tint = mix(tint, uAcc, smoothstep(-0.0012, 0.0012, side2));
           if (uOn.y > 0.5) { if (vWear.z > 1.5) asIs = 1.0; else if (vWear.z > 0.5) tint = uAcc; }
-          vec3 tx = texture2D(tC, vUD).rgb; float l = dot(tx, vec3(0.2126,0.7152,0.0722))/uLm; vec3 dyed = tint*(l < 1.0 ? pow(l, 0.85) : 1.0 + (l - 1.0)*0.55/(1.0 + (l - 1.0)*0.45)); dyed = mix(dyed, max(dyed, tx), smoothstep(3.0, 7.0, l));
+          vec3 tx = texture2D(tC, vUD).rgb; float l = dot(tx, vec3(0.2126,0.7152,0.0722))/uLm; if (uPrint > 0.5) asIs = max(asIs, smoothstep(1.7, 2.6, l));      // a print keeps its own colours on a dyed shirt
+          vec3 dyed = tint*(l < 1.0 ? pow(l, 0.85) : 1.0 + (l - 1.0)*0.55/(1.0 + (l - 1.0)*0.45)); dyed = mix(dyed, max(dyed, tx), smoothstep(3.0, 7.0, l));
           vec3 col = mix(dyed, tx, asIs);
           if (uOn.x > 0.5) col *= 1.0 - 0.28*(1.0 - smoothstep(0.0006, 0.0022, abs(side2)));
           if (uOn.z > 0.5) col *= 1.0 - 0.3*(1.0 - smoothstep(0.0008, 0.0022, abs(vWear.w - 0.014))) - 0.12*(1.0 - smoothstep(0.0, 0.003, vWear.w));
@@ -195,14 +196,14 @@ export const MIX = { none: 'One colour', tips: 'Coloured tips', roots: 'Dark roo
 // h: { color, color2, mix, grey }, soft: lay the colour on without parting it (brows)
 export function hairMat(it, look, o = {}) {
   const tex = Wd.texture(it.tex?.m, o.div), h = look.hair || {}, base = lin(o.color || rgb(h.color || '#3a2a1e')), grey = o.grey ?? Math.min(1, h.grey || 0), mode = o.plain ? 0 : { tips: 1, roots: 2, streaks: 3, front: 4 }[h.mix] || 0;
-  const U = { uHair: { value: base }, uHair2: { value: new THREE.Color(h.color2 || '#c8a46a') }, uGrey: { value: grey }, uMode: { value: mode }, uStreak: { value: o.streak || 0 }, uCutOn: { value: o.cut ? 1 : 0 } };
+  const U = { uHair: { value: base }, uHair2: { value: new THREE.Color(h.color2 || '#c8a46a') }, uGrey: { value: grey }, uMode: { value: mode }, uStreak: { value: o.streak || 0 }, uCutOn: { value: o.cut ? 1 : 0 }, uRich: { value: o.rich ? 1 : 0 }, uFadeY: { value: new THREE.Vector2(...(o.fade || [9, 10])) } };
   // soft: a second, see-through pass for the fine ends that the solid pass cuts off
   const m = new THREE.MeshStandardMaterial(o.soft ? { map: tex, roughness: 0.62, side: THREE.DoubleSide, transparent: true, depthWrite: false } : { map: tex, roughness: 0.62, side: THREE.DoubleSide, alphaTest: 0.42, alphaToCoverage: true });
   return atmo(m, 'person-hair2' + (o.soft ? 's' : ''), (sh) => {
     Object.assign(sh.uniforms, U);
-    sh.vertexShader = `attribute float aAO, aAlong, aLock; attribute vec3 aHead; attribute vec2 aCut; varying vec2 vCut; varying float vAO, vAlong, vLock; varying vec3 vHead, vDown;\n` + sh.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>\n vAO = aAO; vAlong = aAlong; vLock = aLock; vHead = aHead; vCut = aCut;`)
+    sh.vertexShader = `attribute float aAO, aAlong, aLock; attribute vec3 aHead; attribute vec2 aCut; varying vec2 vCut; varying float vAO, vAlong, vLock; varying vec3 vHead, vDown, vFp;\n` + sh.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>\n vAO = aAO; vAlong = aAlong; vLock = aLock; vHead = aHead; vCut = aCut; vFp = position;`)
       .replace('#include <defaultnormal_vertex>', '#include <defaultnormal_vertex>\n { vec3 dn = vec3(aHead.x*0.35, -1.0, aHead.z*0.35 - 0.25*step(0.0, aHead.y));\n #ifdef USE_SKINNING\n dn = vec4(skinMatrix*vec4(dn, 0.0)).xyz;\n #endif\n vDown = normalMatrix*dn; }');
-    sh.fragmentShader = `varying float vAO, vAlong, vLock; varying vec3 vHead, vDown; uniform vec3 uHair, uHair2; uniform float uGrey, uMode, uStreak, uCutOn; float hrK; varying vec2 vCut;\n` + sh.fragmentShader
+    sh.fragmentShader = `varying float vAO, vAlong, vLock; varying vec3 vHead, vDown, vFp; uniform vec2 uFadeY; uniform float uRich; uniform vec3 uHair, uHair2; uniform float uGrey, uMode, uStreak, uCutOn; float hrK; varying vec2 vCut;\n` + sh.fragmentShader
       .replace('clamp(dot(normal, normalize(vViewPosition)), 0.0, 1.0)', 'min(1.0, 0.4 + abs(dot(normal, normalize(vViewPosition))))')      // these normals lean away from the head, not towards the eye: no sky rim on them
       .replace('#include <map_fragment>', `if (uCutOn > 0.5 && max(vCut.x, vCut.y) < 0.0) discard;
         { vec4 hm = texture2D(map, vMapUv); ${o.soft ? 'if (hm.a > 0.6 || hm.a < 0.03) discard; ' : ''}float th = atan(vHead.x, vHead.z), st = cs_n(vec2(th*9.0, vHead.y*5.0)), fine = cs_n(vec2(th*95.0 + vHead.y*4.0, vHead.y*3.5 + st*2.0));
@@ -212,7 +213,8 @@ export function hairMat(it, look, o = {}) {
           c = mix(c, uHair2, w);
           c = mix(c, vec3(0.56, 0.55, 0.52), smoothstep(1.0-uGrey, 1.45-uGrey, 0.55*fine + 0.3*hm.r + 0.3*st)*0.96);
           if (uStreak > 0.0) c = mix(c, vec3(0.5, 0.49, 0.46), uStreak*smoothstep(0.24, 0.05, abs(vHead.x) + (fine-0.5)*0.12)*(0.45+0.55*hm.r));
-          hrK = hm.r; c *= pow(0.42 + 1.16*hm.r, 1.5)*(0.86 + 0.28*fine); c *= 0.34 + 0.66*vAO; diffuseColor.rgb *= c; diffuseColor.a *= hm.a; }`)
+          hrK = hm.r; c *= mix(pow(0.42 + 1.16*hm.r, 1.5)*(0.86 + 0.28*fine), (0.10 + 0.95*hm.r*hm.r + 0.22*hm.r)*(0.62 + 0.76*fine), uRich);
+          if (vFp.y > uFadeY.x) hm.a *= smoothstep(0.42, 0.6, 1.0 - (vFp.y-uFadeY.x)/(uFadeY.y-uFadeY.x) + (cs_n(vec2(vFp.z*2300.0+vFp.x*600.0, vFp.y*260.0))*0.6 + cs_n(vec2(vFp.z*4200.0, vFp.y*700.0))*0.4 - 0.5)*1.05); c *= 0.34 + 0.66*vAO; diffuseColor.rgb *= c; diffuseColor.a *= hm.a; }`)
       .replace('#include <normal_fragment_begin>', 'float faceDirection = 1.0; vec3 normal = normalize(vNormal); { vec3 ve = normalize(vViewPosition); float nv = dot(normal, ve); if (nv < 0.15) normal = normalize(normal + ve*(0.15 - nv)*1.3); } vec3 nonPerturbedNormal = normal;')
       .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
         { vec3 T0 = vDown - normal*dot(vDown, normal); float lie = smoothstep(0.12, 0.55, length(T0)); vec3 T = normalize(T0 + normal*(hrK-0.5)*0.55 + 1e-4), V = normalize(vViewPosition); vec3 tone = mix(vec3(1.0), diffuseColor.rgb*3.0 + 0.12, 0.7);      // light runs along the strands
@@ -222,10 +224,12 @@ export function hairMat(it, look, o = {}) {
           { vec3 Hh = normalize(vec3(0.0, 0.7, 0.35) + V); float th1 = dot(T, Hh); reflectedLight.indirectSpecular += tone*pow(max(0.0, 1.0 - th1*th1), 14.0)*0.022*vAO*lie*hrK; } }`);
   });
 }
+// brows laid hair by hair
+export const strandMat = (color) => atmo(new THREE.MeshStandardMaterial({ color, roughness: 0.85, side: THREE.DoubleSide }), 'person-strands');
 // brows and lashes: thin cards that melt into the skin
-export function wispMat(it, color, opacity, div) {
+export function wispMat(it, color, opacity, div, blink) {
   const m = new THREE.MeshStandardMaterial({ map: Wd.texture(it.tex.m, 1), color, transparent: true, opacity, depthWrite: false, roughness: 0.9, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2 });
-  return atmo(m, 'person-wisp', (sh) => { sh.fragmentShader = sh.fragmentShader.replace('clamp(dot(normal, normalize(vViewPosition)), 0.0, 1.0)', '1.0').replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\n reflectedLight.directSpecular *= 0.0; reflectedLight.indirectSpecular *= 0.0;'); });      // no shine: a bright edge on a lash reads as a white dash
+  return atmo(m, 'person-wisp', (sh) => { sh.uniforms.uBlink = blink || { value: 0 }; sh.vertexShader = 'attribute vec3 aLid; uniform float uBlink;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n transformed += aLid*uBlink;'); sh.fragmentShader = sh.fragmentShader.replace('clamp(dot(normal, normalize(vViewPosition)), 0.0, 1.0)', '1.0').replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\n reflectedLight.directSpecular *= 0.0; reflectedLight.indirectSpecular *= 0.0;'); });      // no shine: a bright edge on a lash reads as a white dash
 }
 
 /* ---------- where a hat's edge runs: angle round the head (0 = face) to height over the skull centre, on this head ---------- */

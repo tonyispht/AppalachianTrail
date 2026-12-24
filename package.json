@@ -4,7 +4,8 @@
   "description": "First-person Appalachian Trail hiking game",
   "scripts": {
     "build": "node build.mjs",
-    "preview": "PREVIEW=1 node build.mjs"
+    "preview": "PREVIEW=1 node build.mjs",
+    "preview:hikers": "PREVIEW=preview-hikers node build.mjs"
   },
   "repository": {
     "type": "git",

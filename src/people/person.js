@@ -14,11 +14,18 @@ import { buildShoes } from './shoes.js';
 import * as Wd from './wardrobe.js';
 import * as Dr from './dress.js';
 import { skinPictures, photoSkin, eyePicture } from './skin.js';
+import { eyeFactor } from './sculpt.js';
+import { paintSkin, fineSkin, fineEye } from './fineskin.js';
+import { hairColor, overlayPainter } from './wear.js';
+import { refine } from './refine.js';
 
 export const FACES = [[0.06, 0.04, 0.9], [0.1, 0.55, 0.35], [0.8, 0.05, 0.15], [0.33, 0.33, 0.34], [0.2, 0.1, 0.7], [0.05, 0.85, 0.1], [0.92, 0.04, 0.04], [0.45, 0.1, 0.45]];
 export function shapeOf(look) {
+  const kid = (look.age ?? 30) < 18, B = !kid && look.body && (look.body.sex >= 0.5) === (look.sex !== 'f') ? look.body : null;      // an exact build from Born To Live; the size and muscle sliders still move it
   const fx = { ...look.fx, smile: Math.max(-1, Math.min(1, (look.fx?.smile || 0) * 0.75 + 0.4)) };   // 0 is a relaxed, friendly face
-  return { sex: look.sex === 'f' ? 0.03 : 0.97, age: look.age ?? 30, muscle: 0.25 + (look.muscle ?? 0.5) * 0.55, size: 0.15 + (look.size ?? 0.5) * 1.4,
+  if (B) return { ...B, body: B, sex: B.sex, age: look.age ?? 30, muscle: Math.max(0, Math.min(1, B.m + ((look.muscle ?? B.m0) - B.m0) * 0.55)), size: Math.max(0, B.w + ((look.size ?? B.w0) - B.w0) * 1.4), height: 0.5, face: B.mix.some((x) => x > 0) ? B.mix : FACES[3], cm: look.cm, sculpt: look.sculpt || {}, fx: look.fx,
+    detail: { bicep: (look.bicep || 0) * 1.6, legs: (look.legs || 0) * 1.4, chest: look.sex === 'f' ? look.chest || 0 : 0, butt: look.sex === 'f' ? look.butt || 0 : 0 } };
+  return { sculpt: look.sculpt, kid, sex: look.sex === 'f' ? 0.03 : 0.97, age: look.age ?? 30, muscle: 0.25 + (look.muscle ?? 0.5) * 0.55, size: 0.15 + (look.size ?? 0.5) * 1.4,
     // detail sliders; chest and buttocks are for adult women only
     detail: { bicep: (look.bicep || 0) * 1.6, legs: (look.legs || 0) * 1.4, chest: look.sex === 'f' && (look.age ?? 30) >= 18 ? look.chest || 0 : 0, butt: look.sex === 'f' && (look.age ?? 30) >= 18 ? look.butt || 0 : 0 },
     fx: (look.age ?? 30) >= 18 ? fx : Object.fromEntries(Object.entries(fx).filter(([k]) => !ADULT_KEYS.includes(k))),
@@ -291,9 +298,9 @@ export class Person {
     // (measured on the even-mix body, so a face shape never resizes the rest of the hiker)
     const fit = (P, sh = shapeOf(look)) => {
       if (!look.cm) return P;
-      const R = shapePoints({ ...sh, face: [1 / 3, 1 / 3, 1 / 3] });
-      let lo = 1e9; for (let i = 0; i < D.NB; i++) lo = Math.min(lo, R[i * 3 + 1]);
-      const k = look.cm / 100 / (point(R, 'top', new THREE.Vector3()).y - lo);
+      const R = sh.body ? P : shapePoints({ ...sh, sculpt: null, face: [1 / 3, 1 / 3, 1 / 3] });
+      let lo = 1e9, hi = -1e9; for (let i = 0; i < D.NB; i++) { lo = Math.min(lo, R[i * 3 + 1]); hi = Math.max(hi, R[i * 3 + 1]); }
+      const k = look.cm / 100 / ((sh.body ? hi : point(R, 'top', new THREE.Vector3()).y) - lo);
       for (let i = 0; i < P.length; i += 3) { P[i] *= k; P[i + 1] = lo + (P[i + 1] - lo) * k; P[i + 2] *= k; }
       return P;
     };
@@ -389,6 +396,7 @@ export class Person {
     }
     if (look.bandana) layer('bandana', W.region('bandana', look, M), (i) => (LY.on[i] ? Math.max(0.005, Math.min(0.016, LY.lo[i] - 0.004)) : 0.016), W.flatPainter(look.bandana, 0.12, 60), fabric('twill', 0.9, 'bandana'), { smooth: 6, cut: true });
     if (look.gloves) layer('gloves', W.region('gloves', look, M), (i) => Math.max(0.0035, Math.min(0.012, LY.hi[i] + 0.002)), W.flatPainter(look.gloveColor || '#3b3a36', 0.1, 120), fabric('knit', 0.9, 'gloves'), { smooth: 1, cut: true });
+    if (botIt && !botG?.trim) for (let b = 0; b < D.NB; b++) if (Math.abs(NP0[b * 3]) < 0.05 && NP0[b * 3 + 1] < M.L.hips.y - 0.02 && (F.chain[b] === 0 || F.chain[b] >= 4 && F.s[b] < 0.14)) hide[b] = 1;      // no skin where the trouser legs meet
     // the fitted clothes become meshes once every layer is known, so nothing hidden is drawn
     const sew = (g, name, o, two) => {
       if (!g) return; for (let b = 0; b < D.NB; b++) if (g.hide[b] && !(F.chain[b] < 2 && NP0[b * 3 + 1] > M.neckY + (NP0[b * 3 + 2] > M.L.neck.z ? -0.05 : 0.004) && Math.abs(NP0[b * 3]) < 0.062)) hide[b] = 1;     // the neck always shows inside a collar
@@ -403,6 +411,7 @@ export class Person {
     const cloth = { Q: LY.skin(LY.lo), inside: LY.on };
     const strapGeo = buildStraps(D, P, N, M, pack, top, look.sex === 'f' && (look.age ?? 30) >= 18 ? 0.006 + Math.max(0, look.chest || 0) * 0.03 + Math.max(0, look.chest || 0) ** 2 * 0.026 + Math.max(0, (look.size ?? 0.5) - 0.4) * 0.015 : 0, cloth);
     if (strapGeo) addSkinned(strapGeo, mat('standard', { color: new THREE.Color(pack.strap || '#24272b'), roughness: 0.85, normalMap: detailMap('mesh'), normalScale: new THREE.Vector2(0.4, 0.4), polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 }, (sh) => clothFx(sh, { depth: 0.35, size: 1.8 }), 'straps'), 'straps');
+    if (use.hip) sew(LY.fit(use.hip, { gap: 0.004, soft: 2, loose: true }), 'hipband', { color: full.hipColor || '#e3267f', fold: 0.2 });
     // neck, wrist and face
     if (use.mask) sew(LY.fit(use.mask, { gap: 0.002, loose: true }), 'mask', { color: full.maskColor, fold: 0.3 });
     if (use.neck) sew(LY.fit(use.neck, { gap: 0.002, soft: 2, loose: true }), 'necklace', { color: use.neck.photo ? null : { gold: '#e0b04e', silver: '#d6d9dd', bronze: '#a8683a', black: '#1d1e21' }[full.metal || 'silver'], metal: !use.neck.photo, rough: 0.4, fold: 0.05 });
@@ -419,9 +428,20 @@ export class Person {
     };
     const TAILS = { tail: 'ponytail', sidetail: 'ponytail', longbraid: 'braid', twobraids: 'braid', sidebraid: 'braid', loosebraid: 'braid' };
     if (use.hair) strands(use.hair, Dr.fitHair(use.hair, HX), TAILS[full.hair.style] || 'hair-curtain');
-    if (use.beard && !muffled) strands(use.beard, Dr.fitBeard(use.beard, HX), 'beard-hang', { color: Dr.beardColor(full), plain: true, streak: full.beard.streak || 0 });
-    if (use.brows) addSkinned(Wd.geometry(use.brows, Wd.place(use.brows, P), Wd.normals(use.brows, Wd.place(use.brows, P)), Wd.skinning(use.brows, D, headB)), Dr.wispMat(use.brows, Dr.browColor(full), 0.92), 'brows', false);
-    if (use.lashes && div < 4) addSkinned(Wd.geometry(use.lashes, Wd.place(use.lashes, P), Wd.normals(use.lashes, Wd.place(use.lashes, P)), Wd.skinning(use.lashes, D, headB)), Dr.wispMat(use.lashes, new THREE.Color(0x120d0b), look.sex === 'f' ? 0.95 : 0.55 + (full.liner || 0) * 0.4), 'lashes', false);
+    // seen close by: darker roots between the hairs, and sideburns that thin out towards the ears
+    const rich = (it) => { if (!full.sk || div !== 1) return {}; if (it.id !== 'b-trimmed') return { rich: true }; const Q = Wd.place(it, P); let a = 9, b = -9; for (let i = 1; i < Q.length; i += 3) { a = Math.min(a, Q[i]); b = Math.max(b, Q[i]); } return { rich: true, fade: [b - (b - a) * 0.36, b] }; };
+    if (use.beard && !muffled) strands(use.beard, Dr.fitBeard(use.beard, HX), 'beard-hang', { color: Dr.beardColor(full), plain: true, streak: full.beard.streak || 0, ...rich(use.beard) });
+    if (use.fbrows && full.sk && div === 1) { const at = Wd.place(use.fbrows, P); addSkinned(Wd.geometry(use.fbrows, at, Wd.normals(use.fbrows, at), Wd.skinning(use.fbrows, D, headB)), Dr.strandMat(Dr.browColor(full)), 'brows', false); }
+    else if (use.brows) addSkinned(Wd.geometry(use.brows, Wd.place(use.brows, P), Wd.normals(use.brows, Wd.place(use.brows, P)), Wd.skinning(use.brows, D, headB)), Dr.wispMat(use.brows, Dr.browColor(full), 0.92), 'brows', false);
+    const fine = full.sk && !young && opts.fine !== false && div === 1 && skinRes >= 1024;      // the Born To Live skin, eyes and brows: for the hiker you look at closely
+    // blinking: the lids and the lashes on them close together (uBlink 0..1), for people seen from close by
+    const lidK = D.lid ? point(P, 'eye.L', new THREE.Vector3()).distanceTo(point(P, 'eye.R', new THREE.Vector3())) / point(D.neutral, 'eye.L', new THREE.Vector3()).distanceTo(point(D.neutral, 'eye.R', new THREE.Vector3())) : 0, blink = this.blink = D.lid && div < 4 ? { value: 0 } : null;
+    if (use.lashes && div < 4) {
+      const at = Wd.place(use.lashes, P), extra = {};
+      if (blink) { const Q = P.slice(); for (let i = 0; i < D.NB * 3; i++) Q[i] += D.lid[i] * lidK; const to = Wd.place(use.lashes, Q); for (let i = 0; i < to.length; i++) to[i] -= at[i]; extra.aLid = [3, to]; }
+      addSkinned(Wd.geometry(use.lashes, at, Wd.normals(use.lashes, at), Wd.skinning(use.lashes, D, headB), extra), Dr.wispMat(use.lashes, new THREE.Color(0x120d0b), look.sex === 'f' ? 0.95 : 0.55 + (full.liner || 0) * 0.4, 1, blink), 'lashes', false);
+    }
+    if (use.stache && !muffled) strands(use.stache, Dr.fitBeard(use.stache, { ...HX, look: { ...full, beard: { ...full.beard, len: 0.4 } } }), 'beard-hang', { color: Dr.beardColor(full), plain: true, rich: true });
     if (use.hair) look.hair = { ...look.hair, style: 'bald' }; if (use.beard || muffled) look.beard = { style: 'none' };       // done: nothing left for the painted versions
     const style = look.hair?.style || 'short', hl = look.hair?.len ?? 0.5, hatK = look.hat?.kind && look.hat.kind !== 'none' ? look.hat.kind : null;
     const hair0 = W.region('hair', look, M), hatF0 = hatK && hatK !== 'headband' ? W.region('hat', look, M) : null;
@@ -456,7 +476,8 @@ export class Person {
     tick('clothes');
     // skin: photographs in any tone, or painted while those are not here
     const pics = skinPictures(full, opts.skinDiv || (skinRes >= 2048 ? 1 : skinRes >= 1024 ? 2 : 4)), man = look.sex !== 'f' && (look.age ?? 30) > 17, hs = full.hair?.style, bs = full.beard?.style || 'none';
-    const skinMat = pics ? photoSkin(full, M, pics, { res: skinRes, scalp: hs === 'bald' ? (man ? 0.1 : 0) : hs === 'buzz' ? 1.05 + hl * 0.5 : hs === 'cornrows' || hs === 'dreads' ? 0.5 : hs === 'mohawk' ? 0.35 : 1.25, stubble: man ? bs === 'none' ? 0.1 : bs === 'stubble' ? 0.55 + (full.beard.len ?? 0.4) * 0.6 : 0.5 : 0 })
+    const painted = fine ? paintSkin(full, (opts.skinDiv || 1) > 1 || skinRes < 1024 ? 1024 : 2048, css(hairColor(full)), css(full.beard?.color ? new THREE.Color(full.beard.color) : hairColor(full))) : null, over = painted && overlayPainter(full, M);
+    const skinMat = painted ? fineSkin(full, painted, over ? premul(canvasTex(paint(skinRes, over, { alpha: true }))) : null, blink) : pics ? photoSkin(full, M, pics, { blink, fine: div === 1, res: skinRes, scalp: hs === 'bald' ? (man ? 0.1 : 0) : hs === 'buzz' ? 1.05 + hl * 0.5 : hs === 'cornrows' || hs === 'dreads' ? 0.5 : hs === 'mohawk' ? 0.35 : 1.25, stubble: man ? bs === 'none' ? 0.1 : bs === 'stubble' ? 0.55 + (full.beard.len ?? 0.4) * 0.6 : 0.5 : 0 })
       : mat('physical', { map: canvasTex(paint(Math.min(1024, skinRes), W.skinPainter(use.brows ? { ...look, brows: 'none' } : look, M, W.tattooPainters(look, M)))), roughness: 0.58, normalMap: detailMap('skin'), normalScale: new THREE.Vector2(0.36, 0.36), sheen: 0.22, sheenRoughness: 0.6, sheenColor: new THREE.Color(0.5, 0.22, 0.16), specularIntensity: 0.22 }, skinShader, 'skin');
     const bg = new THREE.BufferGeometry(), NR = D.NR, bpos = new Float32Array(NR * 3), bnor = new Float32Array(NR * 3), bh = new Float32Array(NR), verts = Array.from(D.map);
     // skin just inside an edge of the clothes lies a little deeper, so it never comes up through the cloth
@@ -464,8 +485,9 @@ export class Person {
     for (let r = 0; r < NR; r++) { const b = D.map[r]; for (let c = 0; c < 3; c++) { bpos[r * 3 + c] = P[b * 3 + c] - N[b * 3 + c] * tuck[b] * 0.0045; bnor[r * 3 + c] = N[b * 3 + c]; } bh[r] = hide[b]; }
     bg.setAttribute('position', new THREE.BufferAttribute(bpos, 3)); bg.setAttribute('normal', new THREE.BufferAttribute(bnor, 3));
     bg.setAttribute('uv', new THREE.BufferAttribute(D.uv, 2)); bg.setAttribute('aHide', new THREE.BufferAttribute(bh, 1)); { const T = []; for (let t = 0; t < D.tri.length; t += 3) if (!(hide[D.btri[t]] && hide[D.btri[t + 1]] && hide[D.btri[t + 2]])) T.push(D.tri[t], D.tri[t + 1], D.tri[t + 2]); bg.setIndex(new THREE.BufferAttribute(new D.tri.constructor(T), 1)); }      // only the skin that shows
+    if (blink) { const l = new Float32Array(NR * 3); for (let r = 0; r < NR; r++) for (let c = 0; c < 3; c++) l[r * 3 + c] = D.lid[D.map[r] * 3 + c] * lidK; bg.setAttribute('aLid', new THREE.BufferAttribute(l, 3)); }
     skinAttrs(bg, D, verts);
-    this.body = addSkinned(bg, skinMat, 'body'); tick('skin');
+    this.body = addSkinned(div === 1 && skinRes >= 1024 ? refine(bg) : bg, skinMat, 'body'); tick('skin');
     // shoes
     if (!shoeIt) for (const m of buildShoes(D, P, look, M)) addSkinned(m.geo, mat('standard', { vertexColors: true, roughness: m.rough, side: THREE.DoubleSide, normalMap: detailMap('leather'), normalScale: new THREE.Vector2(0.12, 0.12) }, null, 'shoe-' + m.name), m.name);
     const trinket = (it, name, material) => { const pos = Wd.place(it, P); addSkinned(Wd.geometry(it, pos, Wd.normals(it, pos), Wd.skinning(it, D, headB)), material, name); };
@@ -473,7 +495,7 @@ export class Person {
     else if (look.earrings && look.earrings !== 'none') this.bones.head.add(earrings(D, P, look, this.piv.head));
     if (use.pierce) trinket(use.pierce, 'piercing', Dr.metalMat(use.pierce, full, div, M, D));
     // eyes
-    this.bones.head.add(eyes(D, P, look, this.piv.head));
+    this.gaze = null; if (painted) this.bones.head.add(fineEyes(this, D, P, full, this.piv.head)); else this.bones.head.add(eyes(D, P, look, this.piv.head));
     if (use.glasses) { const fr = Dr.clothMat(use.glasses, { color: full.glasses.frame, rough: 0.35, fold: 0, div }, full, M, D); trinket(use.glasses, 'glasses', use.glasses.z.some((z) => z[0] === 3) ? [fr, Dr.lensMat(full)] : fr); }
     else if (look.glasses?.style && look.glasses.style !== 'none') this.bones.head.add(shades(P, look, this.piv.head));
     if (opts.lamp) { const L = headlampMesh(P, this.piv.head, hatIt && this.hatPos, HX.hat); this.bones.head.add(L.group); this.lampAim = L.aim; this.lampMat = L.lens; }
@@ -496,7 +518,11 @@ export class Person {
     tick('done');
     this.group.traverse((o) => { if (o.isMesh) { o.castShadow = o.castShadow !== false; o.receiveShadow = true; for (const m of [].concat(o.material || [])) if (m.side !== THREE.DoubleSide) m.shadowSide = THREE.BackSide; } });
   }
-  update(dt, st) { this.gait.update(dt, st); if (this.phys) this.phys.update(dt, st || {}); }
+  // a blink every few seconds, now and then two in a row
+  blinkTick(dt) { const b = this.blink; if (!b) return; this.nextBlink = (this.nextBlink ?? 1 + Math.random() * 3) - dt; const t = -this.nextBlink; if (t < 0) { b.value = 0; return; } b.value = t < 0.07 ? t / 0.07 : t < 0.1 ? 1 : Math.max(0, 1 - (t - 0.1) / 0.13); if (t > 0.23) this.nextBlink = Math.random() < 0.14 ? 0.12 : 1.8 + Math.random() * 4.2; }
+  // the eyes rest on something, then flick to something else
+  gazeTick(dt) { const G = this.gaze; if (!G) return; const e = (this.eye ||= { x: 0, y: 0, tx: 0, ty: 0, t: 1 }); if ((e.t -= dt) < 0) { const far = Math.random() < 0.3; e.tx = (Math.random() - 0.5) * (far ? 0.55 : 0.18); e.ty = (Math.random() - 0.55) * (far ? 0.25 : 0.1); e.t = 0.5 + Math.random() * 2.6; } const k = Math.min(1, dt * 26); e.x += (e.tx - e.x) * k; e.y += (e.ty - e.y) * k; G[0].set(e.x - 0.015, e.y, 1).normalize(); G[1].set(e.x + 0.015, e.y, 1).normalize(); }
+  update(dt, st) { this.gait.update(dt, st); this.blinkTick(dt); this.gazeTick(dt); if (this.phys) this.phys.update(dt, st || {}); }
   dispose() { this.gone = true; free(this.group); this.group.removeFromParent(); }
 }
 function free(root) { root.traverse((o) => { if (o.geometry) o.geometry.dispose(); const ms = o.material ? [].concat(o.material) : []; for (const m of ms) { if (m.map && !m.map.userData.shared) m.map.dispose(); for (const t of m.userData.own || []) t.dispose(); m.dispose(); } }); }
@@ -507,7 +533,16 @@ function dressLater(p) {
   function step() { const q = later.shift(); if (!q) { busy = false; return; } try { if (!q.gone) q.rebuild(); } catch (e) { console.warn('dressing', e); } setTimeout(step, 500); }
 }
 
+const css = (c) => (c.isColor ? '#' + c.getHexString() : `rgb(${c.map((v) => Math.round(v)).join(',')})`), premul = (t) => { t.premultiplyAlpha = true; t.needsUpdate = true; return t; };
 /* ---------- eyes ---------- */
+// two round eyeballs that look about (Person.look), for hikers with the finer skin
+function fineEyes(p, D, P, look, head) {
+  const eL = point(P, 'eye.L', new THREE.Vector3()), eR = point(P, 'eye.R', new THREE.Vector3()), k = eL.distanceTo(eR) / point(D.neutral, 'eye.L', new THREE.Vector3()).distanceTo(point(D.neutral, 'eye.R', new THREE.Vector3())) * eyeFactor(look) * (1 - (look.fx?.eyeSpace || 0) * 0.05) * (1 + (look.fx?.eyeSize || 0) * 0.1);
+  const back = []; for (let i = 0; i < D.eyeSide.length; i++) if (D.eyeP[i * 3 + 2] < 0) back.push(Math.hypot(D.eyeP[i * 3], D.eyeP[i * 3 + 1], D.eyeP[i * 3 + 2])); back.sort((a, b) => a - b); const r = back[back.length >> 1] * k;      // the white of the eye, without the bulge of the cornea
+  const g = new THREE.Group(), geo = new THREE.SphereGeometry(1, 40, 30); g.name = 'eyes'; p.gaze = [];
+  [eL, eR].forEach((c, i) => { const v = new THREE.Vector3(i ? 0.015 : -0.015, 0, 1).normalize(), m = new THREE.Mesh(geo, fineEye(look, v, i * 7.3)); m.name = 'eyes'; m.castShadow = false; m.scale.setScalar(r); m.position.copy(c).sub(head); g.add(m); p.gaze.push(v); });
+  return g;
+}
 const eyeTex = new Map();
 function eyeTexture(hex) {
   if (eyeTex.has(hex)) return eyeTex.get(hex);
@@ -530,7 +565,7 @@ function eyeTexture(hex) {
 function eyes(D, P, look, head) {
   const eL = point(P, 'eye.L', new THREE.Vector3()), eR = point(P, 'eye.R', new THREE.Vector3());
   const n0 = point(D.neutral, 'eye.L', new THREE.Vector3()).distanceTo(point(D.neutral, 'eye.R', new THREE.Vector3()));
-  const k = eL.distanceTo(eR) / n0 * (1 - (look.fx?.eyeSpace || 0) * 0.05) * (1 + (look.fx?.eyeSize || 0) * 0.1), n = D.eyeSide.length, pos = new Float32Array(n * 3);
+  const k = eL.distanceTo(eR) / n0 * (1 - (look.fx?.eyeSpace || 0) * 0.05) * (1 + (look.fx?.eyeSize || 0) * 0.1) * eyeFactor(look), n = D.eyeSide.length, pos = new Float32Array(n * 3);
   for (let i = 0; i < n; i++) { const c = D.eyeSide[i] ? eL : eR; pos[i * 3] = D.eyeP[i * 3] * k + c.x - head.x; pos[i * 3 + 1] = D.eyeP[i * 3 + 1] * k + c.y - head.y; pos[i * 3 + 2] = D.eyeP[i * 3 + 2] * k + c.z - head.z; }
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.BufferAttribute(D.eyeUV, 2)); g.setIndex(new THREE.BufferAttribute(D.eyeTri, 1)); g.computeVertexNormals();
   const m = new THREE.Mesh(g, mat('physical', { color: 0xc9c0ba, map: eyePicture(look.eyes || '#5b3b22') || eyeTexture(look.eyes || '#5b3b22'), alphaTest: 0.5, roughness: 0.25, clearcoat: 1, clearcoatRoughness: 0.05 }, null, 'eye'));

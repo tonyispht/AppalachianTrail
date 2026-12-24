@@ -3,6 +3,8 @@ import { seeded } from './noise.js';
 import { PATTERNS as PAT } from './patterns.js';
 import { ITEMS, known, labels } from './wardrobe.js';
 import { TWO, TWO_LEG, MIX } from './dress.js';
+import { cleanSkin } from './fineskin.js';
+import { cleanSculpt, cleanBody, readCode, fromBornToLive } from './sculpt.js';
 
 export const SKIN = ['#f3cfb8', '#e9b796', '#d9a07c', '#c68a64', '#a96f4c', '#8a5638', '#6b3f28', '#4c2b1c'];
 export const SKIN_TONES = ['#f7dfce', SKIN[0], SKIN[1], SKIN[2], SKIN[3], '#b27a55', SKIN[4], SKIN[5], '#794a30', SKIN[6], SKIN[7], '#38200f'];
@@ -15,7 +17,7 @@ export const HAIR_STYLES = { bald: 'Shaved', buzz: 'Buzz cut', ...pick('hair', '
 export const BEARDS = { none: 'Clean shaven', stubble: 'Stubble', ...pick('beard', 'b-') };
 export const TOPS = pick('top', 't-');
 export const BOTTOMS = { ...pick('bottom', 'p-'), kilt: 'Kilt' };
-export const PIERCINGS = { none: 'None', ...pick('pierce', 'j-') }, NECKS = { none: 'None', ...pick('neck', 'j-') }, WRISTS = { none: 'None', ...pick('wrist', 'j-') }, MASKS = { none: 'None', ...pick('mask', 'j-') };
+export const PIERCINGS = { none: 'None', ...pick('pierce', 'j-') }, NECKS = { none: 'None', ...pick('neck', 'j-') }, WRISTS = { none: 'None', ...pick('wrist', 'j-') }, MASKS = { none: 'None', ...pick('mask', 'j-') }, HIPS = { none: 'None', ...pick('hip', 'j-') };
 export const SLEEVES = { full: 'As made', elbow: 'Rolled to the elbow', short: 'Short', none: 'Sleeveless' }, LEGS = { full: 'As made', capri: 'Mid-calf', knee: 'Zipped off at the knee' };
 export const METALS = { gold: 'Gold', silver: 'Silver', bronze: 'Bronze', black: 'Black' };
 export { TWO, TWO_LEG, MIX } from './dress.js';
@@ -167,6 +169,7 @@ const obj = (v) => (v && typeof v === 'object' && !Array.isArray(v) ? v : {});
 export const exportBuild = (look, name = 'My hiker') => ({ app: 'AppalachianTrail', kind: 'hiker-build', v: 1, name: String(name).slice(0, 40), look: JSON.parse(JSON.stringify(look)) });
 // Takes the text of an exported build (or a bare look), checks every field against the creator's own lists and returns { name, look }.
 export function importBuild(text) {
+  const btl = readCode(text); if (btl) { const r = importBuild(JSON.stringify(fromBornToLive(btl))); return { ...r, name: typeof btl.name === 'string' && btl.name ? btl.name.replace(/[<>"]/g, '').slice(0, 40) : 'your Born To Live character' }; }
   let j; try { j = JSON.parse(text); } catch { throw new Error('That is not a hiker build file.'); }
   const src = JSON.parse(JSON.stringify(obj(j.look && j.kind === 'hiker-build' ? j.look : j)));
   if (!src.top || !src.bottom || !src.hair) throw new Error('That file has no hiker in it.');
@@ -186,10 +189,12 @@ export function importBuild(text) {
     socks: hex(src.socks, '#8a8478'), sockKind: key(src.sockKind, SOCKS, 'crew'), gaiters: !!src.gaiters, gloves: !!src.gloves, braless: !!src.braless, hat: { kind: key(ha.kind, HATS, 'none'), color: hex(ha.color, made('c-', ha, '#2f3133')), accent: hex(ha.accent, null) },
     bandana: hex(src.bandana, null), pack: { color: hex(pk.color, null), accent: hex(pk.accent, null) },
     fx: Object.fromEntries(SHAPE_KEYS.map((k) => [k, num(obj(src.fx)[k], -1, 1, 0)]).filter((e) => e[1])),
+    sculpt: cleanSculpt(src.sculpt), body: cleanBody(src.body), sk: cleanSkin(src.sk), lines: num(src.lines, 0, 1, 0), hip: key(src.hip, HIPS, 'none'), hipColor: hex(src.hipColor, '#e3267f'),
     brows: key(String(src.brows), BROWS, '1'), lashes: src.lashes === 'none' ? 'none' : Math.round(num(+src.lashes, 1, 4, 1)), pierce: key(src.pierce, PIERCINGS, 'none'), neck: key(src.neck, NECKS, 'none'), wrist: key(src.wrist, WRISTS, 'none'), mask: key(src.mask, MASKS, 'none'), maskColor: hex(src.maskColor, null), metal: key(src.metal, METALS, 'gold'), paint: hex(src.paint, null), browColor: hex(src.browColor, null), lips: hex(src.lips, null), shadow: hex(src.shadow, null),
     liner: num(src.liner, 0, 1, 0), blush: num(src.blush, 0, 1, 0), moles: num(src.moles, 0, 1, 0), scar: key(src.scar, SCARS, 'none'), earrings: key(src.earrings, EARRINGS, 'none'), fit: key(src.fit, FITS, 'regular'),
     tattoos: (Array.isArray(src.tattoos) ? src.tattoos : []).slice(0, 12).map((x) => { const o = {}; for (const [k, v] of Object.entries(obj(x))) if (['string', 'number', 'boolean'].includes(typeof v)) o[k] = v; return o; })
   };
+  for (const k of ['sculpt', 'body', 'lines', 'sk']) if (!out[k] || (k === 'sculpt' && !Object.keys(out[k]).length)) delete out[k]; if (out.hip === 'none') { delete out.hip; delete out.hipColor; }      // hikers without these stay exactly as small as before
   if (!Array.isArray(src.tattoos)) out.tattoos = [];
   return { name: typeof j.name === 'string' ? j.name.slice(0, 40) : 'Imported hiker', look: out };
 }

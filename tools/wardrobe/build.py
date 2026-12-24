@@ -193,7 +193,7 @@ def convert(it, A, B, bn, node, out):
     nn /= np.linalg.norm(nn, axis=1, keepdims=True) + 1e-12
     if slot in ('hair', 'beard'):
         q = P - B.skull; q[:, 1] = np.maximum(q[:, 1], -0.06); q /= np.linalg.norm(q, axis=1, keepdims=True); nn = nn * np.where((nn * q).sum(1) < 0, -1, 1)[:, None] * 0.4 + q; nn /= np.linalg.norm(nn, axis=1, keepdims=True)
-    if slot not in ('brows', 'lashes', 'glasses'):
+    if slot not in ('brows', 'fbrows', 'lashes', 'glasses'):
         arr['ao'] = np.round(shade(above(P, B) if slot in ('top', 'bottom') else P, nn, pt[tz != 3], B.tri, B.base, {'hair': 0.09, 'beard': 0.05}.get(slot, 0.16), slot in ('hair', 'beard')) * 255).astype('|u1')
     if slot in ('top', 'bottom', 'shoes', 'mask'):
         hit, first, last = cover(B.base, B.n, P, pt, it.get('reach', 0.12)); hide = np.array([hit[i] and all(hit[j] for j in B.nb[i]) for i in range(NB)])
@@ -203,7 +203,7 @@ def convert(it, A, B, bn, node, out):
     if slot == 'hat': meta['line'], meta['ltop'] = hat_line(B, P, pt); print('   hat line front %.3f side %.3f back %.3f' % (meta['line'][36], meta['line'][54], meta['line'][0]))
     # 5. one small file, and a line in the catalogue
     blob = pack(meta, arr); open(f'{out}/{it["id"]}.bin', 'wb').write(blob); by = it.get('by') or info.get('author', '?')
-    e = dict(slot=slot, label=it['label'], by='MakeHuman team' if by == 'makehuman_system' else by, lic=info.get('license', '?'), src=it['src'], kb=round((len(blob) + sum(os.path.getsize(f'{out}/{t}') for t in tex.values())) / 1024))
+    e = dict(slot=slot, label=it['label'], by='MakeHuman team' if by == 'makehuman_system' else by, lic=it.get('lic') or info.get('license', '?'), src=it['src'], kb=round((len(blob) + sum(os.path.getsize(f'{out}/{t}') for t in tex.values())) / 1024))
     if tex: e['tex'] = tex
     e.update(more); e.update(it.get('o', {})); print('   files', e['kb'], 'KB'); return e
 

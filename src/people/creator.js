@@ -8,6 +8,7 @@ import { HIKER_PRESETS } from '../presets.js';
 import { TATTOO_SPOTS, TATTOOS, inkIcon } from './wear.js';
 import { ITEMS, GROWN, prepare, ready } from './wardrobe.js';
 import { file } from '../util.js';
+import { SCULPT_GROUPS, sculptReady, fetchSculpt } from './sculpt.js';
 import { sharedHiker, sameLook } from '../myhiker.js';
 import THUMBS from './thumbs.json';
 
@@ -25,6 +26,7 @@ const CSS = `
 #creator .head{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:12px 14px 6px}
 #creator h2{margin:0;font:600 22px Georgia,serif}
 #creator .io{display:flex;gap:6px;padding:0 14px 4px}#creator .io button{font-size:12px;padding:5px 10px}
+#creator .btl{display:flex;gap:6px;padding:2px 14px 6px;align-items:stretch}#creator .btl textarea{flex:1;min-width:0;resize:none;font:12.5px/1.35 system-ui;border-radius:10px;padding:7px 9px;background:rgba(240,232,200,.08);color:inherit;border:1px solid rgba(240,232,200,.25)}#creator .btl button{flex:none;font-size:12.5px;padding:6px 12px}
 #creator .presets{display:flex;gap:6px;gap:6px;overflow-x:auto;padding:4px 14px 8px;scrollbar-width:thin}
 #creator .presets button{flex:none;font-size:12.5px;padding:6px 11px}
 #creator .tabs{display:flex;gap:2px;padding:0 10px;overflow-x:auto;scrollbar-width:none;border-bottom:1px solid rgba(240,232,200,.15)}
@@ -85,13 +87,14 @@ export function openCreator({ look, pack, gear, Gear, onDone, tab: tab0, here, o
       <div class="cams"><button data-cam="body" class="on">Body</button><button data-cam="face">Face</button><button data-cam="top">Top</button><button data-cam="legs">Legs</button><button data-cam="back">Pack</button><button data-anim="walk">▶ Walk</button><button data-anim="run">🏃</button></div></div>
     <div class="side"><div class="head"><h2>Your hiker</h2><button data-act="random" title="Surprise me">🎲 Random</button></div>
       <details class="more"><summary>Ready-made hikers, import &amp; export</summary>
-      <div class="io"><button data-act="export" title="Save this hiker as a file you can share">⬇ Export</button><button data-act="import" title="Load a hiker file">⬆ Import</button><button data-act="paste" title="Load a hiker you copied">📋 Paste</button><input type="file" accept=".json,application/json,text/plain" hidden></div>
+      <div class="io"><button data-act="export" title="Save this hiker as a file you can share">⬇ Export</button><button data-act="import" title="Load a hiker file">⬆ Import</button><button data-act="paste" title="Load a hiker you copied, or a character code from Born To Live">📋 Paste</button><input type="file" accept=".json,application/json,text/plain" hidden></div>
+      <div class="btl"><textarea rows="2" placeholder="Paste a Born To Live character code here" aria-label="Born To Live character code"></textarea><button data-act="btl">Bring them hiking</button></div>
       <div class="pics one hp" title="Ready-made hikers"></div>
       <label class="io hpdog"><input type="checkbox" class="takedog"> <span>Also take their trail companion</span></label>
       <div class="pics one rm"></div>
       <details class="more credits"><summary>Who made the hair and clothes</summary><div class="cred">…</div></details>
       </details>
-      <div class="tabs">${['Body', 'Face', 'Hair', 'Clothes', 'Extras', 'Pack', 'Tattoos'].map((t, i) => `<button data-tab="${t}" class="${t === (tab0 || 'Body') ? 'on' : ''}">${t}</button>`).join('')}</div>
+      <div class="tabs">${['Body', 'Face', 'Shape', 'Hair', 'Clothes', 'Extras', 'Pack', 'Tattoos'].map((t, i) => `<button data-tab="${t}" class="${t === (tab0 || 'Body') ? 'on' : ''}">${t}</button>`).join('')}</div>
       <div class="body"></div>
       <label class="all4"><input type="checkbox" class="same"${own ? '' : ' checked'}> <span>Same hiker on all four trails</span></label><button class="bring" data-act="bring" hidden></button>
       <div class="foot"><button data-act="cancel">Cancel</button><button data-act="done" class="primary">Hit the trail</button></div></div>`;
@@ -206,7 +209,8 @@ export function openCreator({ look, pack, gear, Gear, onDone, tab: tab0, here, o
   const colorNone = (label, path, colors, none = true) => swatch(label, path, colors, none);
   const fmt = { age: (v) => `${Math.round(v)} years`, pct: (v) => ['very slim', 'slim', 'average', 'sturdy', 'heavy', 'very heavy'][Math.min(5, Math.floor(v * 6))],
     rel: (v) => Math.abs(v) < 0.05 ? 'average' : (v > 0 ? 'bigger ' : 'smaller ') + Math.round(Math.abs(v) * 100) + '%', mus: (v) => ['soft', 'average', 'fit', 'athletic'][Math.min(3, Math.floor(v * 4))], h: (v) => feet(v / 100), len: (v) => `${Math.round(v * 100)}%`, grey: (v) => v < 0.05 ? 'none' : `${Math.round(v * 100)}%`, f: (v) => v < 0.05 ? 'none' : v < 0.5 ? 'a few' : 'lots' };
-  let tab = tab0 || 'Body', spot = 'forearmL', hairCut = 'All';
+  let tab = tab0 || 'Body', spot = 'forearmL', hairCut = 'All', part = 'face', side = 'both';
+  const PARTS = { face: 'Face', eyes: 'Eyes', nose: 'Nose', mouth: 'Mouth', ears: 'Ears', body: 'Body' };
   const CLOTH = K.CLOTH, BOTTOM_COLORS = ['#55583f', '#4f5540', '#3a3c3e', '#2f3133', '#8a7d5a', '#b9a27c', '#2b3a52', '#35506f', '#6b4a30', ...CLOTH.slice(0, 6), ...K.VIVID];
   const CUTS = { All: () => true, Short: (k) => /^(bald|buzz|crop|swept|sidefringe|combed|quiff|messy|spikes|ridges|shortafro|mohawk)$/.test(k), Medium: (k) => /bob$|^(lob|curlylob|grunge|puffs|cornrows|rocker|dreads)$/.test(k), Long: (k) => /^(straight|sideparted|layers|flowing|wispy|longbangs|longcurls|bigcurls|frontlocks|wild|halfup)$/.test(k), 'Tied up': (k) => /^(tail|sidetail|lowbun|halfup|sidebraid|twobraids|loosebraid|braidbun|longbraid|puffs)$/.test(k), Curly: (k) => /curl|afro|puffs|dreads|cornrows|wavy|flowing/.test(k) };
   const made = (id) => (ITEMS[id]?.photo ? 'As made' : false), item = (pre, o) => ITEMS[pre + o?.kind], two = (id) => id && ((L.top.two && L.top.two !== 'none') || (L.top.pattern && L.top.pattern !== 'none'));
@@ -224,6 +228,14 @@ export function openCreator({ look, pack, gear, Gear, onDone, tab: tab0, here, o
       + (hasFaces() ? `<div class="row"><button data-act="resetface">↺ Reset face shape</button></div>` + Object.entries(K.FACE_SLIDERS).map(([t, list]) => head(t) + sliders(list)).join('') : '')
       + head('Skin and make-up') + colorNone('Lip colour', 'lips', K.LIPS) + colorNone('Eyeshadow', 'shadow', K.SHADOWS) + slider('Eyeliner', 'liner', 0, 1, 0.01, fmt.len) + (L.age >= 16 ? slider('Blush', 'blush', 0, 1, 0.01, fmt.len) : '')
       + colorNone('Face paint', 'paint', ['#e8e6df', '#d23b3b', '#2a62b8', '#e8b820', '#3f8f4a', '#1d1d1f']) + slider('Moles', 'moles', 0, 1, 0.01, fmt.f) + seg('Scar', 'scar', K.SCARS);
+    if (tab === 'Shape') {                                            // the finer sliders from Born To Live
+      const kid = L.age < 18, P = kid ? Object.fromEntries(Object.entries(PARTS).filter(([k]) => k !== 'body')) : PARTS; if (!P[part]) part = 'face';
+      if (!sculptReady()) fetchSculpt().then((ok) => { if (tab === 'Shape') { if (ok) draw(); else body.innerHTML = '<p class="note">The finer sliders need a connection the first time. The Body and Face tabs work without one.</p>'; } });
+      const groups = SCULPT_GROUPS.filter((g) => g[0] === part), two = groups.some((g) => g[2].some((s) => s[2]));
+      body.innerHTML = `<div class="chips" style="margin-top:8px">${Object.entries(P).map(([k, t]) => `<button data-part="${k}" class="${k === part ? 'on' : ''}">${t}</button>`).join('')}</div>` + (two ? `<div class="chips">${Object.entries({ both: 'Both sides', left: 'Left only', right: 'Right only' }).map(([k, t]) => `<button data-side="${k}" class="${k === side ? 'on' : ''}">${t}</button>`).join('')}</div>` : '')
+        + (part === 'face' ? slider('Expression lines', 'lines', 0, 1, 0.01, fmt.len) : '') + groups.map(([, t, list]) => head(t) + list.map(([k, label, s2, max, lo]) => { const path = 'sculpt.' + k + (s2 && side === 'right' ? '#r' : ''); const v = get(path) ?? get('sculpt.' + k) ?? 0; return `<div class="row"><div class="lab">${label}<i data-out="${path}">${shape(v)}</i></div><div class="rng"><input type="range" data-range="${path}" data-two="${s2}" min="${lo < 0 ? 0 : -1}" max="${max}" step="0.01" value="${v}"></div></div>`; }).join('')).join('')
+        + `<div class="row"><button data-act="resetshape">↺ Reset ${P[part].toLowerCase()} shape</button></div><p class="note">These add to the Body and Face tabs. Your build stays as you made it when you change clothes or trails.</p>`;
+    }
     if (tab === 'Hair') body.innerHTML = pics('Style', 'hair.style', 'h-', K.HAIR_STYLES, { only: CUTS[hairCut], chips: `<div class="chips">${Object.keys(CUTS).map((k) => `<button data-cut="${k}" class="${k === hairCut ? 'on' : ''}">${k}</button>`).join('')}</div>` }) + (L.hair.style === 'bald' ? '' : slider('Length', 'hair.len', 0, 1, 0.01, fmt.len) + (ITEMS['h-' + L.hair.style] ? slider('Volume', 'hair.vol', -1, 1, 0.01, fmt.rel) : ''))
       + (L.hat?.kind && L.hat.kind !== 'none' ? '<p class="note">The hat is off while you choose. It goes back on when you leave this tab.</p>' : '') + swatch('Colour', 'hair.color', [...Object.values(K.HAIR), ...K.VIVID.slice(0, 11)]) + slider('Greying', 'hair.grey', 0, 1, 0.01, fmt.grey)
       + (ITEMS['h-' + L.hair.style] ? seg('Second colour', 'hair.mix', K.MIX) + (L.hair.mix && L.hair.mix !== 'none' ? swatch('', 'hair.color2', [...Object.values(K.HAIR), ...K.VIVID.slice(0, 11)]) : '') : '');
@@ -240,6 +252,7 @@ export function openCreator({ look, pack, gear, Gear, onDone, tab: tab0, here, o
       + pics('Glasses', 'glasses.style', 'g-', K.GLASSES, { none: 'none' }) + (L.glasses?.style && L.glasses.style !== 'none' ? (['classic', 'aviator', 'roundgold', 'sporty'].includes(L.glasses.style) ? swatch('Lens colour', 'glasses.lens', ['#2b2d30', ...K.LENS]) : '') + colorNone('Frame colour', 'glasses.frame', ['#15161a', '#6b4a30', '#9a9894', '#c9a227', '#8a2f2f', '#2a62b8', '#e8e6df'], 'As made') : '')
       + pics('Earrings', 'earrings', 'j-', K.EARRINGS, { none: 'none' }) + (L.age >= 16 ? pics('Piercing', 'pierce', 'j-', K.PIERCINGS, { none: 'none' }) : '') + pics('Necklace', 'neck', 'j-', K.NECKS, { none: 'none' }) + (jewel ? seg('Metal', 'metal', K.METALS) : '') + pics('Wrist', 'wrist', 'j-', K.WRISTS, { none: 'none' })
       + pics('Over the face', 'mask', 'j-', K.MASKS, { none: 'none' }) + (L.mask && L.mask !== 'none' ? colorNone('Bandana colour', 'maskColor', CLOTH, 'As made') : '') + seg('Neck bandana', 'bandana', { '': 'None', '#8a2f2f': 'Red', '#2a62b8': 'Blue', '#c9a227': 'Gold', '#3f5a45': 'Green' })
+      + pics('On the hip', 'hip', 'j-', K.HIPS, { none: 'none' }) + (L.hip && L.hip !== 'none' ? swatch('Hip bandana colour', 'hipColor', ['#e3267f', '#c1272d', '#1f3f8a', '#17171a', '#efe9df', '#e0a52a', '#2f7d4f', '#6d3a91']) : '')
       + seg('Gloves', 'gloves', { false: 'None', true: 'Fingerless' }, 'bool') + seg('Gaiters', 'gaiters', { false: 'None', true: 'Over the boots' }, 'bool'); }
     if (tab === 'Pack') {
       const t = Gear && gear ? Gear.totals(gear) : null;
@@ -266,6 +279,8 @@ export function openCreator({ look, pack, gear, Gear, onDone, tab: tab0, here, o
   }
   body.addEventListener('click', (e) => {
     const b = e.target.closest('button'); if (!b) return;
+    if (b.dataset.part) { part = b.dataset.part; draw(); body.scrollTop = 0; view = part === 'body' ? 'body' : 'face'; setCamBtn(); frameCam(); return; }
+    if (b.dataset.side) { side = b.dataset.side; draw(); return; }
     if (b.dataset.cut) { hairCut = b.dataset.cut; draw(); return; }
     const sg = b.closest('[data-seg]'), sw = b.closest('[data-sw]');
     if (sg) {
@@ -280,6 +295,8 @@ export function openCreator({ look, pack, gear, Gear, onDone, tab: tab0, here, o
       if (path === 'hair.mix' && v !== 'none' && !L.hair.color2) L.hair.color2 = '#c8a46a';
       if (path === 'top.two' && v !== 'none' && !L.top.accent) L.top.accent = '#d9d9d2'; if (path === 'bottom.two' && v !== 'none' && !L.bottom.accent) L.bottom.accent = '#d9d9d2';
       set(path, v); look2(path);
+      if (path === 'sex') delete L.body;                             // an exact build belongs to the body it was made on
+      if (path === 'hip' && !L.hipColor) L.hipColor = '#e3267f';
       if (path === 'sex' && v === 'f') L.beard = { style: 'none', len: 0.4 };
       draw(); rebuild(); return;
     }
@@ -294,7 +311,7 @@ export function openCreator({ look, pack, gear, Gear, onDone, tab: tab0, here, o
   });
   // the camera goes to what is being changed
   function look2(path) {
-    const v = /^(hair|beard|brow|lash|eyes|glasses|earrings|pierce|hat|mask|lips|shadow|paint|scar|face)/.test(path) ? 'face' : /^(top|neck|bandana)/.test(path) ? 'top' : /^(bottom|shoes|sock|gaiters)/.test(path) ? 'legs' : null;
+    const v = /^(hair|beard|brow|lash|eyes|glasses|earrings|pierce|hat|mask|lips|shadow|paint|scar|face)/.test(path) ? 'face' : /^(top|neck|bandana)/.test(path) ? 'top' : /^(bottom|shoes|sock|gaiters|hip)/.test(path) ? 'legs' : null;
     if (v && view !== 'back' && view !== v) { view = v; zoom = 1; setCamBtn(); frameCam(); }
   }
   // sliders move only on a sideways drag, so scrolling the panel up and down never changes them
@@ -324,6 +341,11 @@ export function openCreator({ look, pack, gear, Gear, onDone, tab: tab0, here, o
   body.addEventListener('input', (e) => {
     const r = e.target.dataset.range, c = e.target.dataset.color;
     if (r && r.startsWith('fx.')) { set(r, +e.target.value); const o = body.querySelector(`[data-out="${r}"]`); if (o) o.textContent = shape(+e.target.value); rebuild(true); }
+    else if (r && r.startsWith('sculpt.')) {
+      const v = +e.target.value, k = r.slice(7).replace('#r', ''), S = (L.sculpt ||= {}), was = S[k] || 0, right = S[k + '#r'] ?? was;
+      if (e.target.dataset.two !== '1' || side === 'both') { S[k] = v; delete S[k + '#r']; } else if (side === 'left') { S[k] = v; S[k + '#r'] = right; } else { S[k] = was; S[k + '#r'] = v; }
+      const o = [...body.querySelectorAll('[data-out]')].find((x) => x.dataset.out === r); if (o) o.textContent = shape(v); rebuild(true);
+    }
     else if (r) { set(r, +e.target.value); const o = body.querySelector(`[data-out="${r}"]`); const f = { 'hair.vol': fmt.rel, 'beard.streak': fmt.grey, moles: fmt.f, age: fmt.age, cm: fmt.h, size: fmt.pct, muscle: fmt.mus, bicep: fmt.rel, legs: fmt.rel, chest: fmt.rel, butt: fmt.rel, freckles: fmt.f, 'hair.grey': fmt.grey }[r] || fmt.len; if (o) o.textContent = f(+e.target.value); rebuild(true); }
     if (c) { set(c, e.target.value); rebuild(true); }
   });
@@ -331,7 +353,7 @@ export function openCreator({ look, pack, gear, Gear, onDone, tab: tab0, here, o
     if (e.target.dataset.range) { rebuild(); if (e.target.dataset.range === 'age') draw(); }
     if (e.target.dataset.color) { draw(); rebuild(); }
   });
-  root.querySelector('.tabs').addEventListener('click', (e) => { const b = e.target.closest('button'); if (!b) return; const hair = tab === 'Hair' || b.dataset.tab === 'Hair'; tab = b.dataset.tab; root.querySelectorAll('.tabs button').forEach((x) => x.classList.toggle('on', x === b)); b.scrollIntoView({ inline: 'center', block: 'nearest' }); draw(); if (hair && L.hat?.kind && L.hat.kind !== 'none') rebuild(); if (tab === 'Face' || tab === 'Hair' || tab === 'Extras') { view = 'face'; setCamBtn(); frameCam(); } else if (tab === 'Pack') { view = 'back'; setCamBtn(); } else if (view !== 'body') { view = 'body'; setCamBtn(); frameCam(); } });
+  root.querySelector('.tabs').addEventListener('click', (e) => { const b = e.target.closest('button'); if (!b) return; const hair = tab === 'Hair' || b.dataset.tab === 'Hair'; tab = b.dataset.tab; root.querySelectorAll('.tabs button').forEach((x) => x.classList.toggle('on', x === b)); b.scrollIntoView({ inline: 'center', block: 'nearest' }); draw(); if (hair && L.hat?.kind && L.hat.kind !== 'none') rebuild(); if (tab === 'Face' || (tab === 'Shape' && part !== 'body') || tab === 'Hair' || tab === 'Extras') { view = 'face'; setCamBtn(); frameCam(); } else if (tab === 'Pack') { view = 'back'; setCamBtn(); } else if (view !== 'body') { view = 'body'; setCamBtn(); frameCam(); } });
   let pickedDog;
   root.querySelector('.hp').innerHTML = HIKER_PRESETS.map((p) => `<button data-hp="${p.id}" title="${esc(p.blurb)}">${tile('hp-' + p.id)}<span>${esc(p.name)}</span></button>`).join('');
   root.querySelector('.rm').innerHTML = K.PRESETS.map((p, i) => `<button data-preset="${i}">${tile('pr-' + i)}<span>${esc(p.name)}</span></button>`).join('');
@@ -356,6 +378,8 @@ export function openCreator({ look, pack, gear, Gear, onDone, tab: tab0, here, o
     if (a === 'random') { L = K.randomHiker(Math.floor(Math.random() * 1e6)).look; L.pack ||= {}; draw(); rebuild(); }
     if (a === 'resetface' || a === 'resetbody') { const keys = a === 'resetface' ? Object.values(K.FACE_SLIDERS).flat().map((x) => x[0]) : K.BODY_SLIDERS.map((x) => x[0]); for (const k of keys) delete L.fx?.[k]; draw(); rebuild(); }
     if (a === 'export') exportLook();
+    if (a === 'btl') { const t = root.querySelector('.btl textarea'); if (t.value.trim()) { loadText(t.value); t.value = ''; } else say('Copy a code in Born To Live first: Characters, then Copy character code'); }
+    if (a === 'resetshape') { for (const g of SCULPT_GROUPS) if (g[0] === part) for (const s of g[2]) { delete L.sculpt?.[s[0]]; delete L.sculpt?.[s[0] + '#r']; } draw(); rebuild(); }
     if (a === 'import') root.querySelector('.io input').click();
     if (a === 'paste') navigator.clipboard?.readText().then(loadText, () => say('Paste is blocked here. Use Import with the file instead.'));
     if (a === 'bring') { L = K.modernise(clone(mine.look)); L.pack ||= {}; L.tattoos ||= []; L.fx ||= {}; root.querySelector('.bring').hidden = true; root.querySelector('.same').checked = true; draw(); rebuild(); say('Here is your hiker'); }

@@ -1,9 +1,11 @@
 // The preview build (npm run preview -> preview/index.html) runs beside the live game: it reads the same assets,
 // keeps its own copy of the saved hike, and never posts visits, stats or leaderboard rows.
-/* global __PREVIEW__ */
-export const PREVIEW = __PREVIEW__, BASE = PREVIEW ? '../' : '', KEYX = PREVIEW ? '-preview' : '';
+/* global __PREVIEW__, __OWN__ */
+// __PREVIEW__ is false, or the folder of the preview: each has saves of its own, and files of its own (__OWN__) that the live game does not have yet
+export const PREVIEW = __PREVIEW__, BASE = PREVIEW ? '../' : '', KEYX = PREVIEW ? '-' + PREVIEW : '';
+const OWN = new Set(__OWN__);
 // a file next to the game, stamped with the version of the whole set so a new page never mixes with old files
-export const file = (path) => `${BASE}${path}?v=${__ASSETS__}`;
+export const file = (path) => `${OWN.has(path) ? '' : BASE}${path}?v=${__ASSETS__}`;
 export function rng(seed) {
   let a = seed >>> 0;
   return () => {
