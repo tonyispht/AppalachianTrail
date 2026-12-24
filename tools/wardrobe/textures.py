@@ -61,6 +61,9 @@ def cloth(it, a, mat, out, lay):
     if (n or b) and it['slot'] != 'glasses':
         N = read(n)[..., :3] if n else normal_from_bump(fit(read(b)[..., :3], 1024)); N = fit(N, min(size, N.shape[0])); on = used(lay['uv'], lay['tri'], N.shape[0])
         N = N.copy(); N[~on] = (255, 128, 128); t['n'] = save(f'{out}/{it["id"]}-n.webp', N, 72)
+    r, m = (find_ci(a['dir'], mat.get(k, '')) for k in ('roughnessmapTexture', 'metallicmapTexture'))
+    if it.get('o', {}).get('orm') and r:                              # how shiny and how metallic: green and blue
+        q = lum(fit(read(r)[..., :3], 512).astype(np.float32)); w = lum(fit(read(m)[..., :3], 512).astype(np.float32)) if m else q * 0; t['o'] = save(f'{out}/{it["id"]}-o.webp', np.dstack([w, q, q * 0]).clip(0, 255).astype(np.uint8), 72)
     return t, e
 
 def cards(it, a, mat, out, lay):
@@ -75,5 +78,5 @@ def cards(it, a, mat, out, lay):
 def make(it, a, c, out, lay):
     mat = read_mat(find_ci(a['dir'], c['material']))
     if it['slot'] in ('hair', 'beard'): return hair(it, a, mat, out, lay)
-    if it['slot'] in ('brows', 'lashes'): return cards(it, a, mat, out, lay)
+    if it['slot'] in ('brows', 'lashes') and it.get('look') != 'flat': return cards(it, a, mat, out, lay)
     return cloth(it, a, mat, out, lay)

@@ -8,6 +8,7 @@ import { rgb, mix3 } from './noise.js';
 import { point, bodyNormals } from './body.js';
 import { collider } from './hair.js';
 import { atmo } from '../sky.js';
+import { bornCloth, isBorn, placeArt } from './borncloth.js';
 
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v)), ss = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
 const lin = (c) => new THREE.Color().setRGB(c[0] / 255, c[1] / 255, c[2] / 255, THREE.SRGBColorSpace);
@@ -69,6 +70,12 @@ export class Layers {
     const push = new Float32Array(nv); for (let v = 0; v < nv; v++) { const m = need[v] > 0 ? need[v] + (o.gap ?? 0.0025) + (o.swing && f.ch[v] >= 4 ? o.swing : 0) : 0.0016, e = Math.min(0.012, m), u = d[v] - m; push[v] = f.sunk[v] && need[v] <= 0 ? 0 : Math.max(0, m + (u + Math.sqrt(u * u + e * e * 0.6)) / 2 - d[v]) * k[v]; }
     const up = ease(it, push, o.soft ?? 4); for (let v = 0; v < nv; v++) if (f.sunk[v] && need[v] <= 0) up[v] = Math.min(up[v], Math.max(0, -0.0025 - d[v]));
     move(up);
+    if (o.puff) { const m = new Float32Array(nv); for (let v = 0; v < nv; v++) m[v] = o.puff * k[v] * (it.re ? ss(0, 1.2, it.re[v * 4 + 3]) : 1) * (f.ch[v] === 1 ? 0 : 1); move(m); }
+    if (it.ten) {                                                     // cut from the body: pulled taut on this one, outwards only, so it spans hollows instead of sinking into them
+      const N1 = Wd.normals(it, pos), { adj, adjS, ten } = it, before = pos.slice();
+      for (let r = 0; r < (it.under ? 26 : 16); r++) for (let v = 0; v < nv; v++) { const w = ten[v], a = adjS[v], b = adjS[v + 1]; if (!w || a === b) continue; const p = v * 3, nx = N1[p], ny = N1[p + 1], nz = N1[p + 2]; let x = 0, y = 0, z = 0; for (let i = a; i < b; i++) { const q = adj[i] * 3; x += pos[q]; y += pos[q + 1]; z += pos[q + 2]; } const c = 1 / (b - a), e = (x * c - pos[p]) * nx + (y * c - pos[p + 1]) * ny + (z * c - pos[p + 2]) * nz; if (e > 0) { const g = e * w * 1.3; pos[p] += nx * g; pos[p + 1] += ny * g; pos[p + 2] += nz * g; } }
+      for (let v = 0; v < nv; v++) d[v] += Math.max(0, (pos[v * 3] - before[v * 3]) * O[v * 3] + (pos[v * 3 + 1] - before[v * 3 + 1]) * O[v * 3 + 1] + (pos[v * 3 + 2] - before[v * 3 + 2]) * O[v * 3 + 2]);
+    }
     // cut lines, and which skin is out of sight under it
     const NP = D.neutral, F = D.feat, hide = it.hide.slice(); let cut = null;
     if (o.trim) { cut = new Float32Array(nv); for (let v = 0; v < nv; v++) cut[v] = clamp(o.trim(it.rest[v * 3 + 1], f.ch[v], f.s[v]), -0.5, 0.5); for (let b = 0; b < D.NB; b++) if (hide[b] && o.trim(NP[b * 3 + 1], F.chain[b], F.s[b]) < 0.022) hide[b] = 0; }
@@ -84,7 +91,7 @@ export class Layers {
   skin(h) { const { D, P, N } = this, Q = new Float32Array(D.NB * 3); for (let b = 0; b < D.NB; b++) for (let c = 0; c < 3; c++) Q[b * 3 + c] = P[b * 3 + c] + N[b * 3 + c] * h[b]; return Q; }
 }
 export function garment(g, D, { bone, extra = {}, keepAll } = {}) {
-  const { it, pos, cut, over, f } = g, x = { ...extra }; if (cut) x.aCut = [1, cut];
+  const { it, pos, cut, over, f } = g, x = { ...extra }; if (it.born && (it.born.gfx || it.born.zip)) x.aG = [2, placeArt(it, pos)]; if (cut) x.aCut = [1, cut];
   const keep = keepAll ? null : (a, b, c) => !(over[f.main[a]] && over[f.main[b]] && over[f.main[c]]) && !(cut && cut[a] <= 0 && cut[b] <= 0 && cut[c] <= 0);
   return Wd.geometry(it, pos, Wd.normals(it, pos), Wd.skinning(it, D, bone), x, keep);
 }
@@ -142,6 +149,7 @@ const WHITE = plain(255, 255, 255, THREE.SRGBColorSpace), FLAT = plain(128, 128,
 // one shader for every garment, hat, shoe and trinket: what an item lacks is switched off by a uniform, so meeting a new hiker never compiles anything
 // o: { color (null = as made), accent, pattern, two (vertex values exist), div, cut, rough, fold, dirt, metal, bump }
 export function clothMat(it, o, look, M, D) {
+  if (isBorn(it, o)) return bornCloth(it, o);
   const c = Wd.texture(it.tex?.c, o.div), n = o.div > 1 ? null : Wd.texture(it.tex?.n, 1), asMade = !o.color && it.photo, tint = o.color || it.tone || '#8a8f86', pat = o.pattern && o.pattern !== 'none' && !asMade ? printed(it, look, o.pattern, rgb(tint), rgb(o.accent || '#d9d9d2'), M, D, o.div > 1 ? 256 : 512) : null, bump = n ? o.bump ?? 0.9 : 0;
   const U = {
     tC: { value: c || WHITE }, tPat: { value: pat || WHITE }, uPat: { value: pat ? 1 : 0 }, uTint: { value: new THREE.Color(tint) }, uAcc: { value: new THREE.Color(o.accent || tint) }, uLm: { value: c ? it.lm || 0.3 : 1 }, uAs: { value: asMade && c ? 1 : 0 },
@@ -187,8 +195,8 @@ export const metalMat = (it, look, div, M, D) => clothMat(it, { color: it.photo 
 /* ---------- glasses ---------- */
 const DARK = ['classic', 'aviator', 'roundgold', 'sporty'];
 export function lensMat(look) {
-  const g = look.glasses || {}, dark = DARK.includes(g.style), col = new THREE.Color(dark ? g.lens || '#2b2d30' : '#ffffff');
-  return atmo(new THREE.MeshPhysicalMaterial({ color: col, transparent: true, opacity: dark ? 0.86 : 0.13, roughness: 0.06, metalness: dark ? 0.35 : 0, clearcoat: 1, clearcoatRoughness: 0.03, emissive: col.clone().multiplyScalar(dark ? 0.12 : 0), depthWrite: false, side: THREE.DoubleSide }), 'person-glass' + (dark ? 'd' : ''));
+  const g = look.glasses || {}, dark = DARK.includes(g.style) || (g.tint ?? 0) > 0.05, col = new THREE.Color(dark ? g.lens || '#2b2d30' : '#ffffff');
+  return atmo(new THREE.MeshPhysicalMaterial({ color: col, transparent: true, opacity: dark ? g.tint ? Math.min(0.95, g.tint * 0.62) : 0.86 : 0.13, roughness: 0.06, metalness: dark ? 0.35 : 0, clearcoat: 1, clearcoatRoughness: 0.03, emissive: col.clone().multiplyScalar(dark ? 0.12 : 0), depthWrite: false, side: THREE.DoubleSide }), 'person-glass' + (dark ? 'd' : ''));
 }
 
 /* ---------- hair ---------- */
@@ -196,21 +204,21 @@ export const MIX = { none: 'One colour', tips: 'Coloured tips', roots: 'Dark roo
 // h: { color, color2, mix, grey }, soft: lay the colour on without parting it (brows)
 export function hairMat(it, look, o = {}) {
   const tex = Wd.texture(it.tex?.m, o.div), h = look.hair || {}, base = lin(o.color || rgb(h.color || '#3a2a1e')), grey = o.grey ?? Math.min(1, h.grey || 0), mode = o.plain ? 0 : { tips: 1, roots: 2, streaks: 3, front: 4 }[h.mix] || 0;
-  const U = { uHair: { value: base }, uHair2: { value: new THREE.Color(h.color2 || '#c8a46a') }, uGrey: { value: grey }, uMode: { value: mode }, uStreak: { value: o.streak || 0 }, uCutOn: { value: o.cut ? 1 : 0 }, uRich: { value: o.rich ? 1 : 0 }, uFadeY: { value: new THREE.Vector2(...(o.fade || [9, 10])) } };
+  const U = { uHair: { value: base }, uHair2: { value: new THREE.Color(h.color2 || '#c8a46a') }, uGrey: { value: grey }, uMode: { value: mode }, uStreak: { value: o.streak || 0 }, uHx: { value: new THREE.Vector4(o.plain || !h.tip ? 0 : 1, h.tipAt ?? 0.55, o.plain ? 0 : h.streakA || 0, h.shine ?? 0.5) }, uTipC: { value: new THREE.Color(h.tip || '#53351f') }, uStrC: { value: new THREE.Color(h.streakC || '#c89d5e') }, uCutOn: { value: o.cut ? 1 : 0 }, uRich: { value: o.rich ? 1 : 0 }, uFadeY: { value: new THREE.Vector2(...(o.fade || [9, 10])) } };
   // soft: a second, see-through pass for the fine ends that the solid pass cuts off
   const m = new THREE.MeshStandardMaterial(o.soft ? { map: tex, roughness: 0.62, side: THREE.DoubleSide, transparent: true, depthWrite: false } : { map: tex, roughness: 0.62, side: THREE.DoubleSide, alphaTest: 0.42, alphaToCoverage: true });
   return atmo(m, 'person-hair2' + (o.soft ? 's' : ''), (sh) => {
     Object.assign(sh.uniforms, U);
     sh.vertexShader = `attribute float aAO, aAlong, aLock; attribute vec3 aHead; attribute vec2 aCut; varying vec2 vCut; varying float vAO, vAlong, vLock; varying vec3 vHead, vDown, vFp;\n` + sh.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>\n vAO = aAO; vAlong = aAlong; vLock = aLock; vHead = aHead; vCut = aCut; vFp = position;`)
       .replace('#include <defaultnormal_vertex>', '#include <defaultnormal_vertex>\n { vec3 dn = vec3(aHead.x*0.35, -1.0, aHead.z*0.35 - 0.25*step(0.0, aHead.y));\n #ifdef USE_SKINNING\n dn = vec4(skinMatrix*vec4(dn, 0.0)).xyz;\n #endif\n vDown = normalMatrix*dn; }');
-    sh.fragmentShader = `varying float vAO, vAlong, vLock; varying vec3 vHead, vDown, vFp; uniform vec2 uFadeY; uniform float uRich; uniform vec3 uHair, uHair2; uniform float uGrey, uMode, uStreak, uCutOn; float hrK; varying vec2 vCut;\n` + sh.fragmentShader
+    sh.fragmentShader = `varying float vAO, vAlong, vLock; varying vec3 vHead, vDown, vFp; uniform vec2 uFadeY; uniform float uRich; uniform vec3 uHair, uHair2, uTipC, uStrC; uniform vec4 uHx; uniform float uGrey, uMode, uStreak, uCutOn; float hrK; varying vec2 vCut;\n` + sh.fragmentShader
       .replace('clamp(dot(normal, normalize(vViewPosition)), 0.0, 1.0)', 'min(1.0, 0.4 + abs(dot(normal, normalize(vViewPosition))))')      // these normals lean away from the head, not towards the eye: no sky rim on them
       .replace('#include <map_fragment>', `if (uCutOn > 0.5 && max(vCut.x, vCut.y) < 0.0) discard;
         { vec4 hm = texture2D(map, vMapUv); ${o.soft ? 'if (hm.a > 0.6 || hm.a < 0.03) discard; ' : ''}float th = atan(vHead.x, vHead.z), st = cs_n(vec2(th*9.0, vHead.y*5.0)), fine = cs_n(vec2(th*95.0 + vHead.y*4.0, vHead.y*3.5 + st*2.0));
           vec3 c = uHair; float w = 0.0;
           if (uMode > 0.5 && uMode < 1.5) w = smoothstep(0.42, 0.85, vAlong + (st-0.5)*0.22); else if (uMode > 1.5 && uMode < 2.5) w = 1.0 - smoothstep(0.12, 0.42, vAlong + (st-0.5)*0.16);
           else if (uMode > 2.5 && uMode < 3.5) w = smoothstep(0.42, 0.72, hm.r*0.72 + fine*0.34)*(0.35 + 0.65*smoothstep(0.3, 0.62, cs_n(vec2(vLock*31.0 + th*7.0, vHead.y*0.3 + vLock*7.0))))*0.9; else if (uMode > 3.5) w = smoothstep(0.62, 0.45, abs(abs(th)-0.75))*smoothstep(0.0, 0.25, vAlong);
-          c = mix(c, uHair2, w);
+          c = mix(c, uHair2, w); if (uHx.x > 0.5) c = mix(c, uTipC, smoothstep(uHx.y-0.28, uHx.y+0.28, vAlong)); if (uHx.z > 0.001) c = mix(c, uStrC, smoothstep(1.0-uHx.z*0.75, 1.05-uHx.z*0.45, cs_n(vec2(vLock*61.0 + th*24.0, vHead.y*0.6 + vLock*5.0))));
           c = mix(c, vec3(0.56, 0.55, 0.52), smoothstep(1.0-uGrey, 1.45-uGrey, 0.55*fine + 0.3*hm.r + 0.3*st)*0.96);
           if (uStreak > 0.0) c = mix(c, vec3(0.5, 0.49, 0.46), uStreak*smoothstep(0.24, 0.05, abs(vHead.x) + (fine-0.5)*0.12)*(0.45+0.55*hm.r));
           hrK = hm.r; c *= mix(pow(0.42 + 1.16*hm.r, 1.5)*(0.86 + 0.28*fine), (0.10 + 0.95*hm.r*hm.r + 0.22*hm.r)*(0.62 + 0.76*fine), uRich);
@@ -219,13 +227,13 @@ export function hairMat(it, look, o = {}) {
       .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
         { vec3 T0 = vDown - normal*dot(vDown, normal); float lie = smoothstep(0.12, 0.55, length(T0)); vec3 T = normalize(T0 + normal*(hrK-0.5)*0.55 + 1e-4), V = normalize(vViewPosition); vec3 tone = mix(vec3(1.0), diffuseColor.rgb*3.0 + 0.12, 0.7);      // light runs along the strands
           #if NUM_DIR_LIGHTS > 0
-          { vec3 Hh = normalize(directLight.direction + V); float th1 = dot(T, Hh), sp = pow(max(0.0, 1.0 - th1*th1), 26.0), wrap = smoothstep(-0.25, 0.4, dot(normal, directLight.direction)); reflectedLight.directSpecular += directLight.color*tone*sp*wrap*0.11*vAO*lie*(0.4+hrK); }
+          { vec3 Hh = normalize(directLight.direction + V); float th1 = dot(T, Hh), sp = pow(max(0.0, 1.0 - th1*th1), 26.0), wrap = smoothstep(-0.25, 0.4, dot(normal, directLight.direction)); reflectedLight.directSpecular += directLight.color*tone*sp*wrap*(0.02+0.18*uHx.w)*vAO*lie*(0.4+hrK); }
           #endif
           { vec3 Hh = normalize(vec3(0.0, 0.7, 0.35) + V); float th1 = dot(T, Hh); reflectedLight.indirectSpecular += tone*pow(max(0.0, 1.0 - th1*th1), 14.0)*0.022*vAO*lie*hrK; } }`);
   });
 }
 // brows laid hair by hair
-export const strandMat = (color) => atmo(new THREE.MeshStandardMaterial({ color, roughness: 0.85, side: THREE.DoubleSide }), 'person-strands');
+export const strandMat = (color, blink) => atmo(new THREE.MeshStandardMaterial({ color, roughness: 0.85, side: THREE.DoubleSide }), 'person-strands' + (blink ? 'b' : ''), blink && ((s) => { s.uniforms.uBlink = blink; s.vertexShader = 'attribute vec3 aLid; uniform float uBlink;\n' + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n transformed += aLid*uBlink;'); }));
 // brows and lashes: thin cards that melt into the skin
 export function wispMat(it, color, opacity, div, blink) {
   const m = new THREE.MeshStandardMaterial({ map: Wd.texture(it.tex.m, 1), color, transparent: true, opacity, depthWrite: false, roughness: 0.9, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2 });
@@ -268,6 +276,7 @@ export function fitHair(it, X) {
       cut[v * 2] = Math.min(lo + 0.006 - e, y > jawY ? (Math.abs(a) - 0.64) * 0.09 : 1);      // nothing hangs in the eyes from under a hat
        cut[v * 2 + 1] = hat.open ? e - hi + 0.007 : -1;
     }
+    if (h.wide || h.deep || h.up) { x *= 1 + (h.wide || 0) * 0.14; z = C.z + (z - C.z) * (1 + (h.deep || 0) * 0.14); if (!hat) y += (h.up || 0) * 0.012; }
     pos[v * 3] = x; pos[v * 3 + 1] = y; pos[v * 3 + 2] = z; x1 = Math.max(x1, out0[v]);
   }
   // off the neck, collar and shoulders

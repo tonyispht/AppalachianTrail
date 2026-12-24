@@ -1,6 +1,8 @@
 // Ready-made hikers, the palette the creator offers, and random hikers for the trail.
 import { seeded } from './noise.js';
-import { PATTERNS as PAT } from './patterns.js';
+import { PATTERNS as PAT0 } from './patterns.js';
+import { PRINTS } from './borncloth.js';
+import { cleanPose, cleanPhys } from './pose.js';
 import { ITEMS, known, labels } from './wardrobe.js';
 import { TWO, TWO_LEG, MIX } from './dress.js';
 import { cleanSkin } from './fineskin.js';
@@ -15,15 +17,17 @@ export const CLOTH = ['#b8572e', '#d0782e', '#c9a227', '#6f7f3a', '#3f5a45', '#2
 const pick = (slot, pre, keep) => Object.fromEntries(Object.entries(labels(slot, pre)).filter(([k]) => !keep || keep(k)));
 export const HAIR_STYLES = { bald: 'Shaved', buzz: 'Buzz cut', ...pick('hair', 'h-'), dreads: 'Dreadlocks', mohawk: 'Mohawk' };
 export const BEARDS = { none: 'Clean shaven', stubble: 'Stubble', ...pick('beard', 'b-') };
-export const TOPS = pick('top', 't-');
+export const TOPS = { ...pick('top', 't-'), none: 'Shirtless' };
 export const BOTTOMS = { ...pick('bottom', 'p-'), kilt: 'Kilt' };
 export const PIERCINGS = { none: 'None', ...pick('pierce', 'j-') }, NECKS = { none: 'None', ...pick('neck', 'j-') }, WRISTS = { none: 'None', ...pick('wrist', 'j-') }, MASKS = { none: 'None', ...pick('mask', 'j-') }, HIPS = { none: 'None', ...pick('hip', 'j-') };
 export const SLEEVES = { full: 'As made', elbow: 'Rolled to the elbow', short: 'Short', none: 'Sleeveless' }, LEGS = { full: 'As made', capri: 'Mid-calf', knee: 'Zipped off at the knee' };
 export const METALS = { gold: 'Gold', silver: 'Silver', bronze: 'Bronze', black: 'Black' };
 export { TWO, TWO_LEG, MIX } from './dress.js';
-export { PATTERNS } from './patterns.js';
+const PAT = { ...PAT0, ...PRINTS };
+export { PAT as PATTERNS, PRINTS };
+export const NAILS = { none: 'Bare', short: 'Short', medium: 'Medium', long: 'Long' }, LASHES = { 1: 'Natural', 2: 'Fine', 3: 'Full', 4: 'Long', s1: 'Fine strands', s5: 'Dramatic', none: 'None' };
 export const SOCKS = { crew: 'Crew', ankle: 'Ankle', tab: 'Heel tab', low: 'Low cut', noshow: 'No-show' };
-export const SHOES = { boots: 'Hiking boots', runners: 'Trail runners', ...pick('shoes', 's-') };
+export const SHOES = { boots: 'Hiking boots', runners: 'Trail runners', ...pick('shoes', 's-'), none: 'Barefoot' };
 // shape sliders, -1..1 with 0 as the body's own shape: [key, label], grouped as the creator shows them
 export const FACE_SLIDERS = {
   'Head': [['headW', 'Head width'], ['headH', 'Head length'], ['headFat', 'Face fullness'], ['forehead', 'Forehead height'], ['temples', 'Temples']],
@@ -190,11 +194,17 @@ export function importBuild(text) {
     bandana: hex(src.bandana, null), pack: { color: hex(pk.color, null), accent: hex(pk.accent, null) },
     fx: Object.fromEntries(SHAPE_KEYS.map((k) => [k, num(obj(src.fx)[k], -1, 1, 0)]).filter((e) => e[1])),
     sculpt: cleanSculpt(src.sculpt), body: cleanBody(src.body), sk: cleanSkin(src.sk), lines: num(src.lines, 0, 1, 0), hip: key(src.hip, HIPS, 'none'), hipColor: hex(src.hipColor, '#e3267f'),
-    brows: key(String(src.brows), BROWS, '1'), lashes: src.lashes === 'none' ? 'none' : Math.round(num(+src.lashes, 1, 4, 1)), pierce: key(src.pierce, PIERCINGS, 'none'), neck: key(src.neck, NECKS, 'none'), wrist: key(src.wrist, WRISTS, 'none'), mask: key(src.mask, MASKS, 'none'), maskColor: hex(src.maskColor, null), metal: key(src.metal, METALS, 'gold'), paint: hex(src.paint, null), browColor: hex(src.browColor, null), lips: hex(src.lips, null), shadow: hex(src.shadow, null),
+    brows: key(String(src.brows), BROWS, '1'), lashes: src.lashes === 'none' ? 'none' : ['s1', 's5'].includes(src.lashes) ? src.lashes : Math.round(num(+src.lashes, 1, 4, 1)), pierce: key(src.pierce, PIERCINGS, 'none'), neck: key(src.neck, NECKS, 'none'), wrist: key(src.wrist, WRISTS, 'none'), mask: key(src.mask, MASKS, 'none'), maskColor: hex(src.maskColor, null), metal: key(src.metal, METALS, 'gold'), paint: hex(src.paint, null), browColor: hex(src.browColor, null), lips: hex(src.lips, null), shadow: hex(src.shadow, null),
     liner: num(src.liner, 0, 1, 0), blush: num(src.blush, 0, 1, 0), moles: num(src.moles, 0, 1, 0), scar: key(src.scar, SCARS, 'none'), earrings: key(src.earrings, EARRINGS, 'none'), fit: key(src.fit, FITS, 'regular'),
     tattoos: (Array.isArray(src.tattoos) ? src.tattoos : []).slice(0, 12).map((x) => { const o = {}; for (const [k, v] of Object.entries(obj(x))) if (['string', 'number', 'boolean'].includes(typeof v)) o[k] = v; return o; })
   };
   for (const k of ['sculpt', 'body', 'lines', 'sk']) if (!out[k] || (k === 'sculpt' && !Object.keys(out[k]).length)) delete out[k]; if (out.hip === 'none') { delete out.hip; delete out.hipColor; }      // hikers without these stay exactly as small as before
+  // finer settings, kept only where they were changed
+  const some = (o, from, list) => { for (const [k, a, b2, d] of list) { const v = typeof a === 'string' ? hex(from[k], null) : num(from[k], a, b2, d); if (v !== null && v !== d) o[k] = v; } };
+  const CL = [['amt', 0, 1, 1], ['gloss', -0.6, 0.4, 0], ['ps', 0.4, 2.2, 1], ['loose', 0, 1.2, 0]]; some(out.top, t, CL); some(out.bottom, bo, CL); some(out.shoes, sh, CL.slice(0, 2)); some(out.hat, ha, CL.slice(0, 2)); some(out.glasses, obj(src.glasses), [['tint', 0, 1.5, 0]]);
+  some(out.hair, h, [['tip', '#'], ['streakC', '#'], ['tipAt', 0, 1, 0.55], ['streakA', 0, 1, 0], ['shine', 0, 1, 0.5], ['wide', -1, 1, 0], ['deep', -1, 1, 0], ['up', -1, 1, 0]]);
+  const na = obj(src.nails); if (key(na.kind, NAILS, 'none') !== 'none') out.nails = { kind: na.kind, color: hex(na.color, '#a51d26'), shine: num(na.shine, 0, 1, 0.8) };
+  const po = cleanPose(src.pose), ph = cleanPhys(src.phys); if (po) out.pose = po; if (ph) out.phys = ph;
   if (!Array.isArray(src.tattoos)) out.tattoos = [];
   return { name: typeof j.name === 'string' ? j.name.slice(0, 40) : 'Imported hiker', look: out };
 }

@@ -108,9 +108,6 @@ ITEMS = [
     specs('classic', 'punkduck_glasses_modern_form', 'Classic sunglasses', tris=3000), specs('aviator', 'elvs_ladies_sunglass1', 'Aviators', tris=5000), specs('roundgold', 'toigo_round_glasses_leopard', 'Round gold', tris=3200),
     specs('sporty', 'punkduck_sport-sunglasses', 'Sport shield'),
     # ---- from the owner's Born To Live character game (made by borntolive.py and cowgirl.py, in a pack folder of their own)
-    top('bike', 'born_bike_tee', 'Dirt bike tee', tris=9000, size=2048, by='Born To Live', lic='Made for this game', lining=0, o=dict(like='tee', print=1, fold=0.3)),
-    top('rider', 'born_riding_jacket', 'Riding jacket', tris=12000, size=2048, by='Born To Live', lic='Made for this game', lining=0, o=dict(like='shell', thick=1, fold=0.1)),
-    bottom('frayed', 'born_cutoffs', 'Frayed cutoffs', tris=8000, size=2048, by='Born To Live', lic='Made for this game', lining=0, o=dict(like='shorts')),
     shoes('cowgirl', 'born_cowgirl_boots', 'Cowgirl boots', tris=6000, by='Born To Live', lic='Made for this game', o=dict(like='boots', tall=1)),
     extra('hipband', 'hip', 'born_hip_bandana', 'Hip bandana', tris=2200, by='Born To Live', lic='Made for this game', look='cloth', size=512),
     # ---- jewellery and other extras
@@ -125,3 +122,42 @@ for i, n in enumerate(BROWS, 1): ITEMS.append(dict(id=f'e-{i}', slot='brows', sr
 for i, n in enumerate(['Natural lashes', 'Fine lashes', 'Full lashes', 'Long lashes'], 1): ITEMS.append(dict(id=f'l-{i}', slot='lashes', src=f'eyelashes{i:02d}', label=n))
 
 for n, l in ((1, 'Thin arch'), (3, 'Natural'), (5, 'Straight'), (6, 'Bold'), (10, 'Angled')): ITEMS.append(dict(id=f'e-s{n}', slot='fbrows', src=f'mindfront_eyebrows_{n:02d}', label=l + ' (strands)', look='flat'))
+
+# ---- everything else from Born To Live. Pieces of the packs that only that game used, kept as they were made
+P = dict(look='photo', size=1024); FIRST = len(ITEMS)
+ITEMS += [
+    hair('waves', 'elvs_adrienne_hair', 'Long waves', tris=9000), hair('layeredbob', 'bob02', 'Layered bob', size=512),
+    beard('scruff', 'wdg_scruffy_beard', 'Short scruff'), beard('goatee', 'culturalibre_faun_beard', 'Goatee'),
+    top('basic', 'toigo_basic_tucked_t-shirt', 'Fitted tee', **P, o=dict(like='tee')), top('keyhole', 'toigo_keyhole_tank_top', 'Keyhole tank', **P, o=dict(like='tank')),
+    top('bodice', 'toigo_bodice-style_top', 'Bodice', **P, o=dict(like='tank')), top('mail', 'rehmanpolanski_viking_tunic', 'Mail tunic', tris=9000, **P, o=dict(like='tee', thick=1)),
+    bottom('cargos', 'cortu_cargo_pants', 'Loose cargos', tris=9000, **P, o=dict(like='pants')), bottom('jeanshort', 'cortu_jeans_shorts', 'Jean shorts', tris=7000, **P, o=dict(like='shorts')), bottom('breeches', 'rehmanpolanski_viking_pants', 'Leather breeches', tris=7000, **P, o=dict(like='pants')),
+    shoes('oxford', 'shoes01', 'Leather shoes', **P, o=dict(like='runners')), shoes('loafer', 'shoes03', 'Loafers', **P, o=dict(like='runners', bare=1)), shoes('sneaker', 'shoes05', 'Sneakers', **P, o=dict(like='runners')), shoes('trainer', 'shoes06', 'Trainers', **P, o=dict(like='runners')),
+    shoes('ankle', 'toigo_ankle_boots_male', 'Ankle boots', tris=7000, **P, o=dict(like='boots')), shoes('viking', 'rehmanpolanski_viking_boots', 'Viking boots', tris=7000, **P, o=dict(like='boots', tall=1)), shoes('heroine', 'culturalibre_heroine_boots_4', 'Tall boots', tris=7000, look='cloth', size=512, o=dict(like='boots', tall=1)),
+    shoes('hero', 'culturalibre_hero_boots_1', 'Cuffed boots', tris=7000, look='cloth', size=512, o=dict(like='boots', tall=1)), shoes('ballet', 'toigo_ballet_flats', 'Ballet flats', **P, o=dict(like='runners', bare=1)), shoes('platform', 'scailman_gogo_platform_boots', 'Platform boots', tris=7000, **P, o=dict(like='boots', tall=1)),
+    hat('newsboy', 'jujube_newsboy_cap', 'Newsboy cap', tris=6000, **P, o=dict(like='cap')), hat('xmas', 'joepal_xmas_cap', 'Christmas hat', tris=5000, **P, o=dict(like='beanie')),
+    hat('helm', 'javherre_casco_caballero_templario_templar_knight_helmet', 'Knight helm', tris=9000, **P, o=dict(like='beanie', cover=2, metal=1)), hat('hood', 'donitz_monk_robe_hood', 'Hood', tris=7000, **P, o=dict(like='beanie', cover=1)),
+    specs('library', 'frankyaye_glasses_library_male', 'Library glasses', tris=5000),
+    dict(id='x-teeth', slot='teeth', src='teeth_base', label='Teeth', size=512, look='photo'), dict(id='x-tongue', slot='tongue', src='cut_tongue', label='Tongue', look='flat', by='MakeHuman team', lic='CC0'),
+]
+for i, n in enumerate(('short', 'medium', 'long'), 1): ITEMS.append(dict(id=f'n-{n}', slot='nails', src=f'mindfront_nails_{i:02d}_{n}', label=n.capitalize(), look='flat'))
+for i, n in ((1, 'Fine strands'), (5, 'Dramatic')): ITEMS.append(dict(id=f'l-s{i}', slot='lashes', src=f'mindfront_eyelashes_{i:02d}', label=n, look='flat', o=dict(strand=1)))
+def worn(id, a, b, label, cat, **k):
+    if a: ITEMS.append(top(id, a, label, look='photo', size=512, lining=0, **k, o=dict(like='crop', cat=cat, under=1, tight=1)))
+    if b: ITEMS.append(bottom(id, b, label, look='photo', size=512, lining=0, **k, o=dict(like='shorts', cat=cat, under=1, tight=1)))
+worn('sporty', 'punkduck_sport_bra', 'punkduck_sport_briefs', 'Sports set', 'Underwear'); worn('lace', 'punkduck_french_lingerie_bra', 'punkduck_french_lingerie_mini_briefs', 'Lace set', 'Underwear', tris=9000)
+worn('brazil', 'punkduck_brazilian_bikini_bra', 'punkduck_brazilian_bikini_slip', 'Brazilian bikini', 'Swim'); worn('bandeau', 'punkduck_bandeau_bikini_bra', 'punkduck_bandeau_bikini_slip', 'Bandeau bikini', 'Swim')
+worn('frill', 'punkduck_frill_bikini_top', 'punkduck_frill_bikini_bottom', 'Frill bikini', 'Swim', tris=9000); worn('polka', 'wolgade_female_top_01', 'wolgade_female_panties_01', 'Polka two-piece', 'Swim')
+def whole(id, src, label, tris=14000, **k): o = dict(like='shell', cat='Outfits', whole=1, thick=1, **k); ITEMS.append(top(id, src, label, look='photo', size=1024, tris=tris, lining=0, o=o))
+whole('shirtjeans', 'male_casualsuit01', 'Shirt and jeans'); whole('jacketjeans', 'male_casualsuit05', 'Jacket and jeans'); whole('dungarees', 'male_worksuit01', 'Dungarees'); whole('teejeans', 'female_casualsuit01', 'Tee and jeans'); whole('active', 'female_sportsuit01', 'Activewear'); whole('blouseskirt', 'female_elegantsuit01', 'Blouse and skirt', skirt=1)
+whole('suit', 'toigo_male_suit_3', 'Suit and tie'); whole('dinner', 'toigo_suit_with_dinner_jacket', 'Dinner jacket'); whole('ladysuit', 'toigo_female_suit_2', 'Tailored suit'); whole('shift', 'toigo_shift_dress', 'Shift dress', skirt=1); whole('fulldress', 'toigo_camisole_dress_with_full_skirt', 'Full-skirt dress', skirt=1)
+whole('gown', 'toigo_halter_dress_midi', 'Halter gown', skirt=1); whole('kimono', 'mindfront_kimono', 'Kimono', skirt=1); whole('robe', 'donitz_monk_robe', 'Monk robe', skirt=1); whole('cyborg', 'joachip_cyborg_suit', 'Cyborg suit', cover=1, orm=1); whole('skinsuit', 'matcreator_mc-skinsuit_2022', 'Skinsuit', orm=1); whole('armor', 'matcreator_mc-scifi-armor_jupiter7', 'Sci-fi armor', metal=1)
+# ---- and the clothes it cuts from the body itself (cutset.py): drawn by a shader, so there is no picture. `cut` holds the pattern's own settings
+for i in ITEMS[FIRST:]:                                               # drawn with that game's cloth too (borncloth.js)
+    if i['slot'] in ('top', 'bottom', 'shoes', 'hat'): i.setdefault('o', {})['fine'] = 1
+import json, os
+for id, slot, label, cat, cut in json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'cuts.json'))):
+    a = slot == 'top'; full = cut.get('full'); tight = cat or label in ('Leggings', 'Capri leggings', 'Bike shorts', 'Crop top', 'Ribbed tank', 'Tube top', 'Compression top', 'Turtleneck', 'Off-shoulder top')
+    like = ('crop' if cat and not full else 'tank' if 'ank' in label or full else 'longsleeve' if cut.get('cuff') else 'tee') if a else 'leggings' if label in ('Leggings', 'Capri leggings') else 'shorts' if 'horts' in label or cat else 'pants'
+    if id == 'rider': like = 'shell'
+    o = dict(like=like, born=cut, tone=cut['col']); o.update({k: 1 for k, v in dict(under=cat, tight=tight, whole=full, thick=id == 'rider').items() if v}); o.update(dict(cat=cat) if cat else {}); o.update(dict(tex={'g': 'born-bike-c.webp'}) if cut.get('gfx') else {})
+    ITEMS.append(dict(id=('t-' if a else 'p-') + id, slot=slot, src='cut_' + ''.join(c for c in label.lower() if c.isalnum()), label=label, tris=12000 if id in ('rider', 'wetsuit') else 9500 if a else 7000, err=0.008, look='flat', by='Born To Live', lic='Made for this game', lining=0, o=o))

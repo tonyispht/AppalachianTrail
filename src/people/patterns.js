@@ -2,6 +2,8 @@
 // torso and limbs without seams. Returns the colour to paint, given the main and second colours.
 import { fbm3, vnoise3, hash3, smooth, mix3 } from './noise.js';
 
+// the finer prints of borncloth.js, and the nearest of these for the places that cannot draw them
+const NEAR = { 'b-plain': 'none', 'b-stripes': 'stripes', 'b-dots': 'dots', 'b-gingham': 'plaid', 'b-floral': 'floral', 'b-camo': 'camo', 'b-leopard': 'camo', 'b-tiedye': 'tiedye', 'b-lace': 'dots', 'b-tartan': 'plaid' };
 export const PATTERNS = { none: 'Plain', stripes: 'Stripes', vstripes: 'Pinstripes', plaid: 'Plaid', camo: 'Camo', tiedye: 'Tie-dye', floral: 'Tropical', dots: 'Dots', block: 'Colour block', grain: 'Wood grain', fade: 'Sun fade', geo: 'Mountains' };
 const TAU = Math.PI * 2;
 const dark = (c, k = 0.55) => mix3(c, [10, 12, 14], 1 - k);

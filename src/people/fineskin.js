@@ -6,7 +6,7 @@ import { file } from '../util.js';
 
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const MEAN = {"f0": [0.6963, 0.441, 0.3055], "m0": [0.7693, 0.4306, 0.2723], "fo": [0.687, 0.443, 0.3166], "mo": [0.7819, 0.4603, 0.272]};
-const NOISE = `
+export const NOISE = `
 float bt_h21(vec2 p){ p=fract(p*vec2(123.34,456.21)); p+=dot(p,p+45.32); return fract(p.x*p.y); }
 vec2 bt_h22(vec2 p){ float n=bt_h21(p); return vec2(n,bt_h21(p+n+17.17)); }
 float bt_vn(vec2 p){ vec2 i=floor(p),f=fract(p); f=f*f*(3.-2.*f); return mix(mix(bt_h21(i),bt_h21(i+vec2(1,0)),f.x),mix(bt_h21(i+vec2(0,1)),bt_h21(i+vec2(1,1)),f.x),f.y); }
@@ -21,7 +21,10 @@ const COMMON = `vec3 lin(vec3 c){ return pow(c,vec3(2.2)); }
     float isHead(){ return step(.5,texture2D(t_mIsl,vUv,-4.).r); }
     float hairDots(vec2 uv,float f,float len){ vec2 p=uv*f; p.y*=len; p+=bt_vn(uv*90.)*1.5; vec3 v=bt_voro(p); return smoothstep(.42,.12,v.x)*(.55+.45*v.z); }
     float beardMask(){ float m=texture2D(t_mHair,vUv).g*isHead(); vec2 p=fc(); m*=1.-texture2D(t_mFace,(vUv-vec2(.75,.37598))/.25).r*face().a; m*=smoothstep(1.05-stubbleCover,1.45-stubbleCover*1.15,length(vec2(0.,p.y-.1))+.35*(1.-smoothstep(.3,1.3,abs(p.x)))+.15); return clamp(m,0.,1.); }
-    float tattoo(){ return 0.; }
+    float tattoo(){ float t=0.; vec4 k=texture2D(t_mTat,vUv); vec2 p;
+      if(tatType<.5) return 0.; else if(tatType<1.5) t=smoothstep(.1,.42,k.r); else if(tatType<2.5) t=k.g*(1.-step(.995,vUv.x)); else if(tatType<3.5) t=k.b; else if(tatType<4.5) t=texture2D(t_mTat2,vUv).r;
+      else { p=vUv*46.; vec2 i=floor(p),f=fract(p); if(bt_h21(i)>.5) f.x=1.-f.x; float d=min(abs(length(f)-.5),abs(length(f-1.)-.5)); t=smoothstep(.07,.03,d)*step(.35,bt_vn(vUv*9.+3.)); vec3 v=bt_voro(p*.5); t=max(t,smoothstep(.12,.06,v.x)*step(.7,v.z)); }
+      return t; }
     // forehead furrows and crow's feet
     float crease(vec2 uv){ vec2 p=vec2((uv.y-.517)/.075,(uv.x-.859)/.075); float s=0.,x=abs(p.x); for(int i=0;i<3;i++){ float k=float(i), y=-.8-.155*k+.055*cos(p.x*2.1+k*1.7)+.07*(bt_vn(vec2(p.x*2.3+k*9.,k))-.5)-.05*x; float a=smoothstep(1.02-.1*k,.55-.08*k,x)*mix(.35,1.,smoothstep(.25,.6,bt_vn(vec2(p.x*2.6+k*5.,3.+k)))); s+=1.35*a*exp(-pow((p.y-y)/.02,2.)); }
       vec2 q=vec2(x-1.0,p.y+.42); for(int i=0;i<3;i++){ float k=float(i)-1.; float y=k*(.07+q.x*.42)+.02*sin(q.x*9.+k); s+=.75*exp(-pow((q.y-y)/.018,2.))*smoothstep(.0,.08,q.x)*smoothstep(.42,.12,q.x); } return s; }
@@ -83,7 +86,7 @@ const FOLDS = `
       float bm=beardMask()*stubble; if(bm>.01){ float a=hairDots(vUv,760.,.62); g-=vec2(hairDots(vUv+px.xy,760.,.62)-a,hairDots(vUv+px.yx,760.,.62)-a)*bm*.8; }
       float t=tattoo()*tatOp*tatGlow, m=paint()*paintOp*paintMetal;
       gl_FragColor=vec4(clamp(g,-1.,1.)*.5+.5,0.,1.); }`;
-function microTexture(kind,S=512){
+export function microTexture(kind,S=512){
   const h=new Float32Array(S*S), rnd=(s=>()=>(s=Math.imul(s^s>>>15,2246822519)+0x9E3779B9|0,((s^s>>>13)>>>0)/4294967296))(kind.length*7919);
   if(kind==='pores'){ for(let i=0;i<2600;i++){ const cx=rnd()*S,cy=rnd()*S,r=2.2+rnd()*3.4,d=.4+rnd()*.6; for(let y=-7;y<=7;y++)for(let x=-7;x<=7;x++){ const q=Math.hypot(x,y)/r; if(q<1.6) h[((cy+y|0)+S)%S*S+((cx+x|0)+S)%S]-=d*Math.exp(-q*q*2.2); } }
     for(let i=0;i<1500;i++){ let x=rnd()*S,y=rnd()*S; const a=(rnd()<.5?.9:-.75)+(rnd()-.5)*.5; for(let k=0;k<22;k++){ h[((y|0)+S)%S*S+((x|0)+S)%S]-=.3; x+=Math.cos(a);y+=Math.sin(a); } } }
@@ -93,8 +96,8 @@ function microTexture(kind,S=512){
   const t=new THREE.DataTexture(d,S,S); t.wrapS=t.wrapT=THREE.RepeatWrapping; t.generateMipmaps=true; t.minFilter=THREE.LinearMipmapLinearFilter; t.magFilter=THREE.LinearFilter; t.anisotropy=8; t.needsUpdate=true; return t;
 }
 
-const rep=(s,a,b)=>{ if(!s.includes(a)) console.error('shader hook missing:',a); return s.replace(a,b); };
-const TBN=`vec3 q0=dFdx(-vViewPosition),q1=dFdy(-vViewPosition); vec2 s0=dFdx(vUv),s1=dFdy(vUv); vec3 q1p=cross(q1,normal),q0p=cross(normal,q0); vec3 Tn=q1p*s0.x+q0p*s1.x, Bn=q1p*s0.y+q0p*s1.y; float dt=max(dot(Tn,Tn),dot(Bn,Bn)); float iv=dt==0.?0.:inversesqrt(dt);`;
+export const rep=(s,a,b)=>{ if(!s.includes(a)) console.error('shader hook missing:',a); return s.replace(a,b); };
+export const TBN=`vec3 q0=dFdx(-vViewPosition),q1=dFdy(-vViewPosition); vec2 s0=dFdx(vUv),s1=dFdy(vUv); vec3 q1p=cross(q1,normal),q0p=cross(normal,q0); vec3 Tn=q1p*s0.x+q0p*s1.x, Bn=q1p*s0.y+q0p*s1.y; float dt=max(dot(Tn,Tn),dot(Bn,Bn)); float iv=dt==0.?0.:inversesqrt(dt);`;
 function sssChunks(fs){
   fs=rep(fs,'#include <lights_physical_pars_fragment>',THREE.ShaderChunk.lights_physical_pars_fragment.replace('reflectedLight.directDiffuse += irradiance * BRDF_Lambert( material.diffuseColor );',`
     vec3 sN=normalize(mix(geometryNormal,gSmoothN,.6)); float nS=dot(sN,directLight.direction), nD=dot(geometryNormal,directLight.direction);
@@ -109,8 +112,9 @@ function sssChunks(fs){
 
 /* ---------- what a hiker's skin is made of: Born To Live's own settings, checked ---------- */
 // name: [least, most, usual]
-const NUMS = { contrast: [0.4, 2.4, 1.25], redness: [0, 1, 0.4], warmth: [-1, 1, 0], tan: [0, 1, 0], pores: [0, 1.5, 0.6], wrinkles: [0, 2, 0.5], eyeDark: [0, 1, 0.15], freckleSize: [0, 1, 0.3], veins: [0, 1, 0], vitiligo: [0, 1, 0], dirt: [0, 1, 0], stubble: [0, 1, 0], stubbleCover: [0, 1, 0.7], scalp: [0, 1.6, 0.35], muscleDef: [0, 2, 0.45], skinRough: [-0.25, 0.25, 0], oil: [0, 1, 0.08], sss: [0, 1.6, 1], fuzz: [0, 1, 0.3], lipOp: [0, 1, 0.15], lipGloss: [0, 1, 0.35], irisSize: [0.3, 0.85, 0.47], pupil: [0.12, 0.8, 0.34], limbal: [0, 1, 0.6], fibre: [0, 1.4, 1], eyeVein: [0, 1, 0.18], gender: [0, 1, 0.5] };
-const COLS = { lipC: '#a5383f', irisOut: '#3f2412', sclera: '#e9e2dc' }, BROWS = ['1', '3', '5', '6', '10'];
+const NUMS = { scales: [0, 1, 0], scar: [0, 1, 0], tatType: [0, 5, 0], tatOp: [0, 1, 0.8], tatGlow: [0, 1, 0], shadowOp: [0, 1, 0], linerOp: [0, 1, 0], blushOp: [0, 1, 0], paintType: [0, 7, 0], paintOp: [0, 1, 0.9], paintMetal: [0, 1, 0], pupilShape: [0, 3, 0], eyeGlow: [0, 1, 0], hetero: [0, 1, 0], gazeX: [-0.5, 0.5, 0], gazeY: [-0.35, 0.35, 0], teethTone: [0, 1, 0.7], contrast: [0.4, 2.4, 1.25], redness: [0, 1, 0.4], warmth: [-1, 1, 0], tan: [0, 1, 0], pores: [0, 1.5, 0.6], wrinkles: [0, 2, 0.5], eyeDark: [0, 1, 0.15], freckleSize: [0, 1, 0.3], veins: [0, 1, 0], vitiligo: [0, 1, 0], dirt: [0, 1, 0], stubble: [0, 1, 0], stubbleCover: [0, 1, 0.7], scalp: [0, 1.6, 0.35], muscleDef: [0, 2, 0.45], skinRough: [-0.25, 0.25, 0], oil: [0, 1, 0.08], sss: [0, 1.6, 1], fuzz: [0, 1, 0.3], lipOp: [0, 1, 0.15], lipGloss: [0, 1, 0.35], irisSize: [0.3, 0.85, 0.47], pupil: [0.12, 0.8, 0.34], limbal: [0, 1, 0.6], fibre: [0, 1.4, 1], eyeVein: [0, 1, 0.18], gender: [0, 1, 0.5] };
+const COLS = { tatC: '#1c2a30', shadowC: '#7c4a3a', linerC: '#171314', blushC: '#d9766a', paintC: '#a51d26', iris2In: '#6aa0cf', iris2Out: '#1f3f73', lashC: '#0d0b0b', lipC: '#a5383f', irisOut: '#3f2412', sclera: '#e9e2dc' }, BROWS = ['1', '3', '5', '6', '10'];
+export const SK = NUMS, SKC = COLS;
 export function cleanSkin(o) {
   if (!o || typeof o !== 'object') return null; const out = {};
   for (const [k, [a, b, d]] of Object.entries(NUMS)) { const v = typeof o[k] === 'number' && Number.isFinite(o[k]) ? clamp(o[k], a, b) : d; if (v !== d) out[k] = Math.round(v * 1000) / 1000; }
@@ -121,7 +125,7 @@ const val = (sk, k) => sk[k] ?? (NUMS[k] ? NUMS[k][2] : COLS[k]);
 
 /* ---------- the photographs it is painted from ---------- */
 const pics = new Map(); let failed = 0;
-const names = (look) => { const g = val(look.sk, 'gender'), old = (look.age ?? 30) > 30; return [...new Set([g > 0.05 ? 'm0' : 'f0', g < 0.95 ? 'f0' : 'm0', ...(old ? [g > 0.05 ? 'mo' : 'fo', g < 0.95 ? 'fo' : 'mo'] : []), 'mface', 'mhair', 'misl', 'nrm'])]; };
+const names = (look) => { const g = val(look.sk, 'gender'), old = (look.age ?? 30) > 30; return [...new Set([g > 0.05 ? 'm0' : 'f0', g < 0.95 ? 'f0' : 'm0', ...(old ? [g > 0.05 ? 'mo' : 'fo', g < 0.95 ? 'fo' : 'mo'] : []), 'mface', 'mhair', 'misl', 'nrm', ...(look.sk.tatType ? ['mtat', 'mtat2'] : []), ...(look.sk.scar ? ['scar'] : [])])]; };
 function load(k) {
   if (!pics.has(k)) { const e = { im: null }; pics.set(k, e); e.p = new Promise((ok) => { const im = new Image(); im.decoding = 'async'; im.onload = () => { e.im = im; ok(true); }; im.onerror = () => { pics.delete(k); failed = performance.now(); ok(false); }; im.src = file(`assets/people/fs-${k}.webp`); }); }
   return pics.get(k).p;
@@ -136,15 +140,15 @@ function studio() {
   if (lab) return lab;
   const canvas = document.createElement('canvas'), r = new THREE.WebGLRenderer({ canvas, alpha: false, antialias: false, depth: false, stencil: false, preserveDrawingBuffer: true, powerPreference: 'high-performance' });
   r.outputColorSpace = THREE.LinearSRGBColorSpace; r.toneMapping = THREE.NoToneMapping; r.setPixelRatio(1); r.autoClear = false;
-  const blank = new THREE.DataTexture(new Uint8Array([0, 0, 0, 255]), 1, 1); blank.needsUpdate = true; const U = { pass: { value: 0 }, t_scar: { value: blank } };
+  const blank = new THREE.DataTexture(new Uint8Array([0, 0, 0, 255]), 1, 1); blank.needsUpdate = true; const U = { pass: { value: 0 }, t_scar: { value: blank }, t_mTat: { value: blank }, t_mTat2: { value: blank } };
   for (const k of ['f0', 'm0', 'fo', 'mo', 'mFace', 'mHair', 'mIsl', 'nrm']) U['t_' + k] = { value: blank }; for (const k of ['f0', 'm0', 'fo', 'mo']) U['u_' + k] = { value: new THREE.Vector3(...MEAN[k]) };
   for (const k of ['gender', 'age', 'contrast', 'redness', 'warmth', 'freckles', 'freckleSize', 'moles', 'eyeDark', 'tan', 'pores', 'wrinkles', 'muscle', 'vitiligo', 'veins', 'scales', 'scar', 'stubble', 'stubbleCover', 'scalp', 'lipOp', 'lipGloss', 'shadowOp', 'linerOp', 'blushOp', 'paintOp', 'tatOp', 'tatGlow', 'rough', 'paintType', 'tatType', 'paintMetal', 'dirt', 'creases']) U[k] = { value: 0 };
   for (const k of ['tone', 'stubbleC', 'scalpC', 'lipC', 'shadowC', 'linerC', 'blushC', 'paintC', 'tatC', 'freckleC']) U[k] = { value: new THREE.Color() };
   const decl = 'precision highp float; varying vec2 vUv;\n' + Object.entries(U).map(([k, u]) => 'uniform ' + (k.startsWith('t_') ? 'sampler2D ' : u.value.isVector3 || u.value.isColor ? 'vec3 ' : 'float ') + k + ';').join('\n') + '\n' + NOISE + COMMON;
   const mk = (f, o) => new THREE.ShaderMaterial({ uniforms: U, vertexShader: 'varying vec2 vUv; void main(){ vUv=uv; gl_Position=vec4(position.xy,0.,1.); }', fragmentShader: decl + f, depthTest: false, depthWrite: false, ...o });
   const quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2)), scene = new THREE.Scene(); quad.frustumCulled = false; scene.add(quad);
-  const paint = PAINT.replace('void main', 'float rough_adj(){ return rough; }\nvoid main'), A = mk(paint), R = mk(paint, { transparent: true, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor }), B = mk(FOLDS);
-  const tex = {}; return (lab = { canvas, r, U, scene, quad, A, B, R, cam: new THREE.Camera(), tex, blank });
+  const paint = PAINT.replace('void main', 'float rough_adj(){ return rough; }\nvoid main'), A = mk(paint), R = mk(paint, { transparent: true, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor }), B = mk(FOLDS), G = mk('void main(){ gl_FragColor=vec4(tattoo()*tatOp*tatGlow, paint()*paintOp*paintMetal, 0., 1.); }');
+  const tex = {}; return (lab = { canvas, r, U, scene, quad, A, B, R, G, cam: new THREE.Camera(), tex, blank });
 }
 let rest = 0;
 function closeStudio() { if (!lab) return; for (const t of Object.values(lab.tex)) t.dispose(); lab.r.dispose(); lab.r.forceContextLoss(); lab = null; }
@@ -156,17 +160,18 @@ function toTexture(src, size) {
 export function paintSkin(look, size, hairC, beardC) {
   if (!have(look)) return null;
   const sk = look.sk, bare = !look.hair || ['bald', 'buzz', 'mohawk', 'cornrows', 'dreads'].includes(look.hair.style), P = { gender: val(sk, 'gender'), age: clamp(((look.age ?? 30) - 30) / 50, 0, 1), creases: (look.lines || 0) * 1.5, freckles: look.freckles || 0, muscle: val(sk, 'muscleDef'), rough: val(sk, 'skinRough'), size, tone: look.skin, hairC, beardC };
-  for (const k of ['contrast', 'redness', 'warmth', 'tan', 'freckleSize', 'eyeDark', 'vitiligo', 'veins', 'dirt', 'wrinkles', 'stubble', 'stubbleCover', 'lipOp', 'lipGloss']) P[k] = val(sk, k); P.scalp = bare ? look.hair?.style === 'bald' ? Math.min(0.5, val(sk, 'scalp')) : Math.max(0.9, val(sk, 'scalp')) : 0.35; P.lipC = look.lips || val(sk, 'lipC'); if (look.lips) P.lipOp = Math.max(0.6, P.lipOp);
+  for (const k of ['contrast', 'redness', 'warmth', 'tan', 'freckleSize', 'eyeDark', 'vitiligo', 'veins', 'dirt', 'wrinkles', 'stubble', 'stubbleCover', 'lipOp', 'lipGloss', 'scales', 'scar', 'tatOp', 'tatGlow', 'shadowOp', 'linerOp', 'blushOp', 'paintOp', 'paintMetal']) P[k] = val(sk, k); P.moles = look.moles || 0; P.tatType = Math.round(val(sk, 'tatType')); P.paintType = Math.round(val(sk, 'paintType')); for (const k of ['tatC', 'shadowC', 'linerC', 'blushC', 'paintC']) P[k] = val(sk, k); if (look.shadow && sk.shadowOp === undefined) { P.shadowC = look.shadow; P.shadowOp = Math.max(0.55, P.shadowOp); } P.linerOp = sk.linerOp ?? look.liner ?? 0; P.blushOp = sk.blushOp ?? look.blush ?? 0; P.scalp = bare ? look.hair?.style === 'bald' ? Math.min(0.5, val(sk, 'scalp')) : Math.max(0.9, val(sk, 'scalp')) : 0.35; P.lipC = look.lips || val(sk, 'lipC'); if (look.lips && sk.lipOp === undefined) P.lipOp = Math.max(0.6, P.lipOp);
   const id = JSON.stringify(P); if (done.has(id)) { const t = done.get(id); done.delete(id); done.set(id, t); return t; }
   const L = studio(), U = L.U; clearTimeout(rest); rest = setTimeout(closeStudio, 20000);
   if (L.canvas.width !== size) L.r.setSize(size, size, false);
-  const need = names(look), g = P.gender, use = { f0: g > 0.95 ? 'm0' : 'f0', m0: g < 0.05 ? 'f0' : 'm0', fo: need.includes('fo') || need.includes('mo') ? (g > 0.95 ? 'mo' : 'fo') : g > 0.95 ? 'm0' : 'f0', mo: need.includes('fo') || need.includes('mo') ? (g < 0.05 ? 'fo' : 'mo') : g < 0.05 ? 'f0' : 'm0', mFace: 'mface', mHair: 'mhair', mIsl: 'misl', nrm: 'nrm' };
-  for (const [u, k] of Object.entries(use)) { if (!L.tex[k]) { const t = (L.tex[k] = new THREE.Texture(pics.get(k).im)); t.flipY = false; t.colorSpace = THREE.NoColorSpace; t.wrapS = t.wrapT = k === 'mface' ? THREE.ClampToEdgeWrapping : THREE.RepeatWrapping; t.anisotropy = 8; t.needsUpdate = true; } U['t_' + u].value = L.tex[k]; if (MEAN[u]) U['u_' + u].value.set(...MEAN[k]); }
-  for (const k of ['gender', 'age', 'creases', 'freckles', 'muscle', 'rough', 'contrast', 'redness', 'warmth', 'tan', 'freckleSize', 'eyeDark', 'vitiligo', 'veins', 'dirt', 'wrinkles', 'stubble', 'stubbleCover', 'scalp', 'lipOp', 'lipGloss']) U[k].value = P[k];
+  const need = names(look), g = P.gender, use = { f0: g > 0.95 ? 'm0' : 'f0', m0: g < 0.05 ? 'f0' : 'm0', fo: need.includes('fo') || need.includes('mo') ? (g > 0.95 ? 'mo' : 'fo') : g > 0.95 ? 'm0' : 'f0', mo: need.includes('fo') || need.includes('mo') ? (g < 0.05 ? 'fo' : 'mo') : g < 0.05 ? 'f0' : 'm0', mFace: 'mface', mHair: 'mhair', mIsl: 'misl', nrm: 'nrm', ...(P.tatType ? { mTat: 'mtat', mTat2: 'mtat2' } : {}), ...(P.scar ? { scar: 'scar' } : {}) };
+  for (const [u, k] of Object.entries(use)) { if (!L.tex[k]) { const t = (L.tex[k] = new THREE.Texture(pics.get(k).im)); t.flipY = false; t.colorSpace = THREE.NoColorSpace; t.wrapS = t.wrapT = k === 'mface' || k === 'scar' ? THREE.ClampToEdgeWrapping : THREE.RepeatWrapping; t.anisotropy = 8; t.needsUpdate = true; } U['t_' + u].value = L.tex[k]; if (MEAN[u]) U['u_' + u].value.set(...MEAN[k]); }
+  for (const k of ['gender', 'age', 'creases', 'freckles', 'muscle', 'rough', 'contrast', 'redness', 'warmth', 'tan', 'freckleSize', 'eyeDark', 'vitiligo', 'veins', 'dirt', 'wrinkles', 'stubble', 'stubbleCover', 'scalp', 'lipOp', 'lipGloss', 'scales', 'scar', 'tatOp', 'tatGlow', 'shadowOp', 'linerOp', 'blushOp', 'paintOp', 'paintMetal', 'moles', 'tatType', 'paintType']) U[k].value = P[k]; for (const k of ['tatC', 'shadowC', 'linerC', 'blushC', 'paintC']) U[k].value.set(P[k]);
   U.tone.value.set(look.skin || '#d6a27e'); U.lipC.value.set(P.lipC); U.freckleC.value.set('#a8714c'); U.scalpC.value.set(hairC); U.stubbleC.value.set(beardC);
   const shot = (m, clear) => { L.quad.material = m; if (clear) L.r.clear(); L.r.render(L.scene, L.cam); };
   U.pass.value = 0; shot(L.A, true); const a = toTexture(L.canvas, size); shot(L.B, true); U.pass.value = 1; shot(L.R, false); const b = toTexture(L.canvas, size);
-  const t = { a, b }; done.set(id, t); if (done.size > 3) { const [k, o] = done.entries().next().value; done.delete(k); o.a.dispose(); o.b.dispose(); } return t;
+  let gl = null; if ((P.tatType && P.tatGlow) || (P.paintType && P.paintMetal)) { shot(L.G, true); gl = toTexture(L.canvas, Math.min(size, 1024)); }
+  const t = { a, b, g: gl }; done.set(id, t); if (done.size > 3) { const [k, o] = done.entries().next().value; done.delete(k); o.a.dispose(); o.b.dispose(); o.g?.dispose(); } return t;
 }
 
 /* ---------- materials ---------- */
@@ -176,13 +181,14 @@ const CLEAR = new THREE.DataTexture(new Uint8Array(4), 1, 1); CLEAR.userData.sha
 export function fineSkin(look, pics, over, blink) {
   const sk = look.sk, oil = clamp((val(sk, 'oil') - 0.08) / 0.92, 0, 1); poreTex ||= Object.assign(microTexture('pores'), { userData: { shared: true } });
   const m = new THREE.MeshPhysicalMaterial({ roughness: 1, metalness: 0, ior: 1.4, specularIntensity: 0.55, sheen: val(sk, 'fuzz') * 0.3, sheenRoughness: 0.72, sheenColor: new THREE.Color(look.skin || '#d6a27e').lerp(new THREE.Color(1, 1, 1), 0.35), clearcoat: 0.001 + oil * 0.35, clearcoatRoughness: 0.25 }); m.userData.own = over ? [over] : [];
-  const U = { tA: { value: pics.a }, tB: { value: pics.b }, tP: { value: poreTex }, tSkO: { value: over || CLEAR }, uPores: { value: val(sk, 'pores') }, uSSS: { value: val(sk, 'sss') }, uThin: { value: 0.25 }, uOil: { value: oil }, uBlink: blink || { value: 0 } };
+  const U = { tA: { value: pics.a }, tB: { value: pics.b }, tP: { value: poreTex }, tSkO: { value: over || CLEAR }, tGl: { value: pics.g || CLEAR }, uGl: { value: val(sk, 'tatGlow') }, uGlC: { value: new THREE.Color(val(sk, 'tatC')) }, uPores: { value: val(sk, 'pores') }, uSSS: { value: val(sk, 'sss') }, uThin: { value: 0.25 }, uOil: { value: oil }, uBlink: blink || { value: 0 } };
   return atmo(m, 'person-fineskin', (s) => {
     Object.assign(s.uniforms, U);
     s.vertexShader = 'attribute float aHide; attribute vec3 aLid; uniform float uBlink; varying float vHide; varying vec2 vUB;\n' + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vHide = aHide; vUB = uv; transformed += aLid*uBlink;');
-    let f = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vHide; varying vec2 vUB; uniform sampler2D tA,tB,tP,tSkO; uniform float uPores,uOil; vec4 sB; vec2 vUv;').replace('void main() {', 'void main() {\n if (vHide > 0.995) discard; vUv = vec2(vUB.x, 1.0-vUB.y);');
-    f = rep(f, '#include <map_fragment>', 'vec4 sA=texture2D(tA,vUv); sB=texture2D(tB,vUv); float nearK=1.-smoothstep(2.5,7.,length(vViewPosition)); vec3 po=mix(vec3(.5,.5,.78),texture2D(tP,vUv*10.5).rgb,nearK), po2=mix(vec3(.5,.5,.78),texture2D(tP,vUv*25.+.3).rgb,nearK); diffuseColor.rgb*=sA.rgb*sA.rgb*mix(1.,.36+.42*po.b+.4*po2.b,uPores); { vec4 ov=texture2D(tSkO,vUB); diffuseColor.rgb=diffuseColor.rgb*(1.-ov.a)+ov.rgb; }');
+    let f = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vHide; varying vec2 vUB; uniform sampler2D tA,tB,tP,tSkO,tGl; uniform vec3 uGlC; uniform float uPores,uOil,uGl; vec4 sG; vec4 sB; vec2 vUv;').replace('void main() {', 'void main() {\n if (vHide > 0.995) discard; vUv = vec2(vUB.x, 1.0-vUB.y);');
+    f = rep(f, '#include <map_fragment>', 'sG=texture2D(tGl,vUv); vec4 sA=texture2D(tA,vUv); sB=texture2D(tB,vUv); float nearK=1.-smoothstep(2.5,7.,length(vViewPosition)); vec3 po=mix(vec3(.5,.5,.78),texture2D(tP,vUv*10.5).rgb,nearK), po2=mix(vec3(.5,.5,.78),texture2D(tP,vUv*25.+.3).rgb,nearK); diffuseColor.rgb*=sA.rgb*sA.rgb*mix(1.,.36+.42*po.b+.4*po2.b,uPores); { vec4 ov=texture2D(tSkO,vUB); diffuseColor.rgb=diffuseColor.rgb*(1.-ov.a)+ov.rgb; }');
     f = rep(f, '#include <roughnessmap_fragment>', 'float roughnessFactor=clamp(sB.b*mix(1.,.45,uOil)+(1.-po.b)*.25*uPores,.06,1.);');
+    f = rep(f, '#include <metalnessmap_fragment>', 'float metalnessFactor=sG.g;'); f = rep(f, '#include <emissivemap_fragment>', 'totalEmissiveRadiance+=uGlC*sG.r*uGl*6.;');
     f = rep(f, '#include <normal_fragment_maps>', TBN + 'gSmoothN=normal; vec2 nn=sB.rg*2.-1.; nn+=((po.rg-.5)*2.1+(po2.rg-.5)*2.3)*uPores; normal=normalize(normal*sqrt(max(.05,1.-dot(nn,nn)*.8))+(Tn*nn.x+Bn*nn.y)*iv*faceDirection);');
     f = rep(f, '#include <aomap_fragment>', `#include <aomap_fragment>
         float cav=smoothstep(.5,.84,po.b)*smoothstep(.52,.86,po2.b), dry=1.-uOil; cav=mix(1.,cav,min(uPores*1.3,1.));
@@ -191,9 +197,9 @@ export function fineSkin(look, pics, over, blink) {
   });
 }
 // one eyeball: an iris behind a clear cornea, drawn round whatever the hiker looks at (gaze: Vector3, shared with the caller)
-export function fineEye(look, gaze, seed) {
-  const sk = look.sk, m = new THREE.MeshPhysicalMaterial({ roughness: 0.35, ior: 1.4, clearcoat: 1, clearcoatRoughness: 0.02, specularIntensity: 0.4 });
-  const u = { uGaze: { value: gaze }, uIn: { value: new THREE.Color(look.eyes || '#8a5a2a') }, uOut: { value: new THREE.Color(sk.irisOut || new THREE.Color(look.eyes || '#8a5a2a').multiplyScalar(0.35)) }, uScl: { value: new THREE.Color(val(sk, 'sclera')) }, uIris: { value: val(sk, 'irisSize') }, uPupil: { value: val(sk, 'pupil') }, uShape: { value: 0 }, uVein: { value: val(sk, 'eyeVein') }, uGl: { value: 0 }, uLimb: { value: val(sk, 'limbal') }, uSeed: { value: seed }, uSSS: { value: 0.5 }, uThin: { value: 0 }, uFib: { value: val(sk, 'fibre') } };
+export function fineEye(look, gaze, seed, other) {
+  const sk = look.sk, two = other && sk.hetero, inC = two ? val(sk, 'iris2In') : look.eyes || '#8a5a2a', outC = two ? val(sk, 'iris2Out') : sk.irisOut, m = new THREE.MeshPhysicalMaterial({ roughness: 0.35, ior: 1.4, clearcoat: 1, clearcoatRoughness: 0.02, specularIntensity: 0.4 });
+  const u = { uGaze: { value: gaze }, uIn: { value: new THREE.Color(inC) }, uOut: { value: new THREE.Color(outC || new THREE.Color(inC).multiplyScalar(0.35)) }, uScl: { value: new THREE.Color(val(sk, 'sclera')) }, uIris: { value: val(sk, 'irisSize') }, uPupil: { value: val(sk, 'pupil') }, uShape: { value: Math.round(val(sk, 'pupilShape')) }, uVein: { value: val(sk, 'eyeVein') }, uGl: { value: val(sk, 'eyeGlow') }, uLimb: { value: val(sk, 'limbal') }, uSeed: { value: seed }, uSSS: { value: 0.5 }, uThin: { value: 0 }, uFib: { value: val(sk, 'fibre') } };
   return atmo(m, 'person-fineeye', (s) => {
       Object.assign(s.uniforms, u);
       s.vertexShader=s.vertexShader.replace('#include <common>','#include <common>\nvarying vec3 vD; varying vec3 vVo; uniform vec3 uGaze; uniform float uIris;').replace('#include <beginnormal_vertex>',`vec3 dir=normalize(position); float cg=acos(clamp(dot(dir,uGaze),-1.,1.)); float bk=smoothstep(uIris*1.18,uIris*.35,cg); vec3 tg=dir-uGaze*dot(dir,uGaze); vec3 objectNormal=normalize(dir+tg*.55*smoothstep(uIris*1.15,uIris*.8,cg));`).replace('#include <begin_vertex>',`vec3 transformed=position*(1.+.055*bk); vD=dir; vVo=(inverse(modelMatrix)*vec4(cameraPosition,1.)).xyz-transformed;`);

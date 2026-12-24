@@ -20,6 +20,7 @@ const FROM = {
 for (const id of ['t-work', 't-field', 'c-bowler', 'c-ranger', 'c-tophat', 'c-trilby']) if (CAT[id]) CAT[id].zoned = 1;      // has a part that takes the second colour
 if (CAT['t-work']) CAT['t-work'].hem = -0.05;                          // its long shirt tail, cut level
 for (const [id, [base, o]] of Object.entries(FROM)) if (CAT[base]) CAT[id] = { ...CAT[base], ...o, base };
+for (const e of Object.values(CAT)) if (e.born) e.photo = 1;             // these have colours of their own too
 export const ITEMS = CAT;
 const got = new Map(), wait = new Map(), texs = new Map(), failed = new Map();
 export const known = (id) => !!id && Object.prototype.hasOwnProperty.call(CAT, id);
@@ -27,13 +28,21 @@ export const item = (id) => got.get(id) || null;
 export const labels = (slot, pre) => Object.fromEntries(Object.entries(CAT).filter(([, e]) => e.slot === slot).map(([k, e]) => [k.slice(pre.length), e.label]));
 
 /* ---------- what a look needs ---------- */
-const PRE = { hair: 'h-', beard: 'b-', top: 't-', bottom: 'p-', shoes: 's-', hat: 'c-', glasses: 'g-', ears: 'j-', pierce: 'j-', neck: 'j-', wrist: 'j-', mask: 'j-', hip: 'j-' };
+const PRE = { hair: 'h-', beard: 'b-', top: 't-', bottom: 'p-', shoes: 's-', hat: 'c-', glasses: 'g-', ears: 'j-', pierce: 'j-', neck: 'j-', wrist: 'j-', mask: 'j-', hip: 'j-', nails: 'n-' };
 // close-fitting and short things are made for grown-ups; under 18 the plainer cousin is worn instead
 export const GROWN = { 't-tank': 't-tee', 't-gym': 't-tee', 't-singlet': 't-tee', 't-crop': 't-tee', 't-ruffle': 't-tee', 't-paisley': 't-tee', 't-blouse': 't-long', 'p-tights': 'p-trek', 'p-skinny': 'p-faded', 'p-run': 'p-trail', 'p-denim': 'p-walk', 'p-cutoffs': 'p-walk', 'p-frayed': 'p-walk' };
+// the same for everything that came from Born To Live: grown-up clothes, except the plain ones named here
+const PLAIN = 't-longsleevetee t-vnecktee t-stripedtee t-raglantee t-henley t-flannelshirt t-sweatshirt t-basic t-bike t-rider p-straightjeans p-chinos p-joggers p-trackpants p-camotrousers p-gymshorts p-chinoshorts p-boardshorts p-cargos'.split(' ');
+for (const [k, e] of Object.entries(CAT)) if ((e.born || e.fine) && !PLAIN.includes(k) && (e.slot === 'top' || e.slot === 'bottom')) GROWN[k] = e.slot === 'top' ? 't-tee' : 'p-walk';
+// lips parted far enough to see teeth
+export const mouthOpen = (look) => { const s = look.sculpt; return !!s && ['x-mouth-open', 'x-mouth-part-later', 'x-mouth-corner-puller', 'x-mouth-depression', 'mouth-lowerlip-middle', 'chin-jaw-drop'].reduce((a, k) => a + (s[k] || 0), 0) > 0.04; };
 export function wants(look) {
   const kid = (look.age ?? 30) < 18, o = {}, put = (slot, key) => { let id = key && PRE[slot] + key; if (kid && GROWN[id]) id = GROWN[id]; if (known(id) && CAT[id].slot === slot) o[slot] = id; };
-  put('hair', look.hair?.style); if (look.sex !== 'f') put('beard', look.beard?.style);
-  put('top', look.top?.kind); put('bottom', look.bottom?.kind); put('shoes', look.shoes?.kind); put('hat', look.hat?.kind); put('glasses', look.glasses?.style);
+  const bare = (k) => !k || k === 'none', head = CAT['c-' + look.hat?.kind]?.cover || CAT['t-' + look.top?.kind]?.cover;
+  if (!head) put('hair', look.hair?.style); if (look.sex !== 'f' && head !== 2) put('beard', look.beard?.style);
+  // nobody hikes undressed: a bare chest is for grown men, and there is always something below the waist
+  put('top', bare(look.top?.kind) ? (kid ? 'tee' : look.sex === 'f' ? 'sporty' : null) : look.top.kind); if (!CAT[o.top]?.whole) put('bottom', bare(look.bottom?.kind) ? (kid ? 'walk' : look.sex === 'f' ? 'sporty' : 'boxerbriefs') : look.bottom.kind);
+  if (!bare(look.shoes?.kind)) put('shoes', look.shoes.kind); if (look.nails && look.nails.kind !== 'none' && !kid && !look.gloves) put('nails', look.nails.kind); if (mouthOpen(look) && !kid) { o.teeth = 'x-teeth'; o.tongue = 'x-tongue'; } put('hat', look.hat?.kind); put('glasses', look.glasses?.style);
   put('ears', look.earrings); for (const s of ['pierce', 'neck', 'wrist', 'mask', 'hip']) put(s, look[s]);
   if (look.brows !== 'none' && known('e-' + look.brows)) o.brows = 'e-' + look.brows;
   if (look.sk?.brow && look.brows !== 'none' && known('e-s' + look.sk.brow)) o.fbrows = 'e-s' + look.sk.brow;
@@ -72,6 +81,7 @@ function parse(raw) {
     for (const [z, len] of it.z) { const twin = new Map(); for (let t = at; t < at + len; t++) { const r = tri[t]; if (own[r] < 0) own[r] = z; else if (own[r] !== z) { if (!twin.has(r)) { twin.set(r, it.nr + map.length); map.push(it.map[r]); uvs.push(it.uv[r * 2], it.uv[r * 2 + 1]); extra.push(z); } tri[t] = twin.get(r); } } at += len; }
     const n = it.nr + map.length, M = new Uint16Array(n), V = new Float32Array(n * 2); M.set(it.map); M.set(map, it.nr); V.set(it.uv); V.set(uvs, it.nr * 2); it.zone = new Int8Array(n); it.zone.set(own); it.zone.set(extra, it.nr); it.map = M; it.uv = V; it.nr = n; it.tri = n > 65535 ? tri : Uint16Array.from(tri);
   }
+  if (A.re) { it.re = new Float32Array(H.nv * 4); it.ten = new Float32Array(H.nv); for (let v = 0; v < H.nv; v++) { for (let c = 0; c < 3; c++) it.re[v * 4 + c] = A.re[v * 3 + c] / 32767 * 9; it.re[v * 4 + 3] = A.sd[v] / 65535 * 4; it.ten[v] = A.tn[v] / 255; } }
   it.rest = place(it, people().neutral);                             // where it sits on the neutral body: for painting, hat lines and trimming
   // neighbours of every vertex, for smoothing
   const nb = Array.from({ length: it.nv }, () => new Set()), m = it.map, t = it.tri; for (let i = 0; i < t.length; i += 3) { const a = m[t[i]], b = m[t[i + 1]], c = m[t[i + 2]]; nb[a].add(b).add(c); nb[b].add(a).add(c); nb[c].add(a).add(b); }
@@ -103,7 +113,7 @@ export function picture(f) {
   e.p = new Promise((res) => {
     const im = new Image(); im.decoding = 'async';
     im.onload = () => {
-      const t = new THREE.Texture(im), hair = !/-[cn]\.webp$/.test(f); t.colorSpace = /-c\.webp$|^skin-[fm](light|dark)/.test(f) ? THREE.SRGBColorSpace : THREE.NoColorSpace; t.anisotropy = hair ? 8 : 4; t.wrapS = t.wrapT = THREE.RepeatWrapping;
+      const t = new THREE.Texture(im), hair = !/-[cno]\.webp$/.test(f); t.colorSpace = /-c\.webp$|^skin-[fm](light|dark)/.test(f) ? THREE.SRGBColorSpace : THREE.NoColorSpace; t.anisotropy = hair ? 8 : 4; t.wrapS = t.wrapT = THREE.RepeatWrapping;
       t.userData.shared = true; t.needsUpdate = true; e.tex = t; failed.delete(f); res(t);
     };
     im.onerror = () => { texs.delete(f); failed.set(f, performance.now()); res(null); };
@@ -197,6 +207,10 @@ export function skinning(it, D, bone) {
     let tot = 0; for (let q = 0; q < 4; q++) { let m = 0; for (let b = 1; b < acc.length; b++) if (acc[b] > acc[m]) m = b; si[v * 4 + q] = m; const a = Math.max(0, acc[m]); sw[v * 4 + q] = a; tot += a; acc[m] = -1; }
     for (let q = 0; q < 4; q++) sw[v * 4 + q] /= tot || 1;
   }
+  if (it.skirt) {                                                     // one cloth over two legs: it swings with both, more with the nearer one, and does not bend at the knee
+    const B = D.boneIndex, y0 = D.feat.L.hips.y, st = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+    for (let v = 0; v < it.nv; v++) { const c = D.feat.chain[ni[v * 4]], k = st(y0 + 0.02, y0 - 0.12, it.rest[v * 3 + 1]); if (k < 0.5 || c === 2 || c === 3) continue; const l = st(-0.13, 0.13, it.rest[v * 3]), w = 0.58 * st(0.5, 1, k); si.set([B.hips, B['thigh.L'], B['thigh.R'], 0], v * 4); sw.set([1 - w, w * l, w * (1 - l), 0], v * 4); }
+  }
   return { si, sw };
 }
 // render geometry from fitted positions; extra: { name: [size, per-vertex array] }, keep(a, b, c): which triangles stay (by vertex)
@@ -207,6 +221,7 @@ export function geometry(it, pos, nor, skin, extra = {}, keep = null) {
   const out = (a, s, norm) => { const o = new a.constructor(n * s); for (let i = 0; i < n; i++) for (let c = 0; c < s; c++) o[i * s + c] = a[m[i] * s + c]; return new THREE.BufferAttribute(o, s, norm); };
   if (skin) { g.setAttribute('skinIndex', out(skin.si, 4)); g.setAttribute('skinWeight', out(skin.sw, 4)); }
   if (it.ao) g.setAttribute('aAO', out(it.ao, 1, true));
+  if (it.re) g.setAttribute('aRE', out(it.re, 4)); else if (it.slot === 'top' || it.slot === 'bottom' || it.fine) { const R = it.reN ||= (() => { const a = new Float32Array(it.nv * 4); for (let v = 0; v < it.nv; v++) { for (let c = 0; c < 3; c++) a[v * 4 + c] = it.rest[v * 3 + c] * 10; a[v * 4 + 3] = 9; } return a; })(); g.setAttribute('aRE', out(R, 4)); }
   if (it.zone) g.setAttribute('aZone', new THREE.BufferAttribute(Float32Array.from(it.zone), 1));
   for (const [k, [s, a]] of Object.entries(extra)) g.setAttribute(k, out(a, s));
   let tri = it.tri, zs = it.z;

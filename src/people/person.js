@@ -350,6 +350,7 @@ export class Person {
     const fabric = (kind, rough = 0.85, key = kind, ns = 0.16, cut = true) => mat('standard', { roughness: rough, normalMap: detailMap(kind), normalScale: new THREE.Vector2(ns, ns), side: THREE.DoubleSide }, (sh) => { if (cut) cutShader(sh); clothFx(sh, CLOTH_FX[key.split('-')[0]] || CLOTH_FX.top); }, key + (cut ? '-cut' : ''));
     const ease = { snug: 0, regular: 1, loose: 2 }[look.fit] ?? 1;                     // how roomy the clothes are
     // clothes, inside out
+    const whole = !!use.top?.whole, noTop = !use.top && (!full.top?.kind || full.top.kind === 'none'), barefoot = !use.shoes && (!full.shoes?.kind || full.shoes.kind === 'none');
     const top = look.top?.kind || 'shell', bot0 = look.bottom?.kind || 'pants', bot = W.baseBottom(bot0), shoes = look.shoes?.kind || 'boots';
     const pack = this.packSpec = opts.pack || null;
     const loose = (look.size ?? 0.5) * 0.004;
@@ -357,22 +358,23 @@ export class Person {
     const roomy = { fit: [0.72, 1, 1.4][ease] }, shoeIt = use.shoes, botIt = use.bottom, topIt = use.top, tall = shoeIt?.tall;
     let shoeG = null, botG = null, topG = null;
     if (shoeIt) { let s0 = 9; for (const b of shoeIt.ci) if (F.chain[b] >= 4) s0 = Math.min(s0, F.s[b]); shoeTop = s0 + 0.01; if (!shoeIt.bare) for (let i = 0; i < D.NB; i++) if (F.chain[i] >= 4 && F.s[i] > shoeTop + 0.03) hide[i] = 1; }
-    if (!shoeIt?.bare && (look.socks || bot === 'shorts' || bot === 'kilt' || (botIt && Dr.trimOf(botIt, full, 'bottom', M)))) { const sr = W.region('socks', look, M); layer('socks', (x, y, z, c, s, a) => Math.min(sr(x, y, z, c, s, a), shoeTop + 0.085 - s), () => 0.0018, W.flatPainter(look.socks || '#8a8478', 0.08, 300), fabric('knit', 0.95, 'socks'), { smooth: 1, cut: true }); }
-    if (!shoeIt) { for (let i = 0; i < D.NB; i++) if (F.chain[i] >= 4) { if (F.s[i] > shoeTop + 0.07) hide[i] = 1; if (F.s[i] > shoeTop - 0.004) { LY.hi[i] = Math.max(LY.hi[i], 0.011); } } }
+    if (barefoot) shoeTop = 9; if (!barefoot && !shoeIt?.bare && (look.socks || bot === 'shorts' || bot === 'kilt' || whole || (botIt && Dr.trimOf(botIt, full, 'bottom', M)))) { const sr = W.region('socks', look, M); layer('socks', (x, y, z, c, s, a) => Math.min(sr(x, y, z, c, s, a), shoeTop + 0.085 - s), () => 0.0018, W.flatPainter(look.socks || '#8a8478', 0.08, 300), fabric('knit', 0.95, 'socks'), { smooth: 1, cut: true }); }
+    if (barefoot) {} else if (!shoeIt) { for (let i = 0; i < D.NB; i++) if (F.chain[i] >= 4) { if (F.s[i] > shoeTop + 0.07) hide[i] = 1; if (F.s[i] > shoeTop - 0.004) { LY.hi[i] = Math.max(LY.hi[i], 0.011); } } }
     else if (!tall) shoeG = LY.fit(shoeIt, { gap: 0.001, loose: true });
-    const dressTop = () => { if (topIt) topG = LY.fit(topIt, { ...roomy, swing: 0.006, trim: Dr.trimOf(topIt, full, 'top', M), under: tucked ? { mask: botIt.hide, max: () => 0.0045 } : null }); };
-    const bib = botIt?.bib && topIt && !topIt.thick, tucked = !bib && full.top?.tuck && topIt && botIt && !topIt.thick;
+    const intoBoots = () => { const probe = new Dr.Layers(D, Pc, Nc, M); probe.fit(shoeIt); return { mask: probe.on, max: (b) => Math.max(0.003, probe.lo[b] - 0.003) }; };
+    const dressTop = () => { if (topIt) topG = LY.fit(topIt, { ...(topIt.tight || topIt.skirt ? {} : roomy), swing: topIt.tight ? 0 : 0.006, puff: (full.top?.loose || 0) * 0.012, trim: Dr.trimOf(topIt, full, 'top', M), under: whole && tall && !topIt.skirt ? intoBoots() : tucked ? { mask: botIt.hide, max: () => 0.0045 } : null }); };
+    const bib = botIt?.bib && topIt && !topIt.thick, tucked = !bib && (full.top?.tuck || topIt?.under) && topIt && botIt && !topIt.thick;
     if (bib || tucked) dressTop();
     if (botIt) {
-      let under = null; if (tall) { const probe = new Dr.Layers(D, Pc, Nc, M); probe.fit(shoeIt); under = { mask: probe.on, max: (b) => Math.max(0.003, probe.lo[b] - 0.003) }; }
-      botG = LY.fit(botIt, { ...(look.bottom?.kind === 'leggings' ? { fit: 1 } : roomy), trim: Dr.trimOf(botIt, full, 'bottom', M), under });
+      const under = tall ? intoBoots() : null;
+      botG = LY.fit(botIt, { ...(botIt.tight ? {} : look.bottom?.kind === 'leggings' ? { fit: 1 } : roomy), puff: (full.bottom?.loose || 0) * 0.012, trim: Dr.trimOf(botIt, full, 'bottom', M), under });
     }
     if (tall) shoeG = LY.fit(shoeIt, { gap: 0.002 });
     const baggy = bot0 === 'baggy' ? 0.011 : bot0 === 'runshorts' ? -0.003 : bot0 === 'cargo' ? 0.006 : 0;
     const bottomThick = (i) => { const c = F.chain[i]; if (bot === 'leggings') return 0.0025; return c >= 4 ? baggy + 0.007 + loose + Math.max(0, F.s[i] - M.knee) * (bot === 'shorts' ? 0 : 0.035) + (bot === 'shorts' ? 0.006 : 0) : 0.006 + loose; };
     const tight = bot === 'leggings';
     const br = W.region('bottom', look, M), long = !tight && bot !== 'shorts' && bot !== 'kilt';
-    if (!botIt) {
+    if (!botIt && !whole) {
       const tr = top === 'crop' || bot === 'kilt' || topIt ? null : W.region('top', look, M), under = (f) => (tr ? (x, y, z, c, s, a) => Math.min(f(x, y, z, c, s, a), c === 0 || c >= 4 ? 0.028 - tr(x, y, z, 0, 0, a) : 1) : f);
       if (tr) for (let i = 0; i < D.NB; i++) if (F.chain[i] === 0 || F.chain[i] >= 4) { const x = NP0[i * 3], y = NP0[i * 3 + 1], z = NP0[i * 3 + 2], t = tr(x, y, z, 0, 0, F.ang[i]); if (y < M.waistY && t > -0.04 && br(x, y, z, F.chain[i], F.s[i], F.ang[i]) > 0.03) hide[i] = 1; }   // no skin where shirt and trousers meet
       const over = (i) => long && F.chain[i] >= 4 ? Math.min(1, Math.max(0, (F.s[i] - (shoeTop - 0.11)) / 0.07)) * 0.012 : 0;
@@ -381,7 +383,7 @@ export class Person {
     }
     if (look.gaiters) layer('gaiters', W.region('gaiters', look, M), (i) => Math.max(0.02, LY.hi[i] + 0.003), W.flatPainter(look.gaiterColor || '#2b2f2c', 0.1, 40), fabric('ripstop', 0.7, 'gaiters'), { smooth: 6, cut: true });
     if (!bib && !tucked) dressTop();
-    if (!topIt) {
+    if (!topIt && !noTop) {
       const topThick = (i) => {
         const c = F.chain[i], slack = (ease - 1) * (c === 2 || c === 3 ? 0.005 : 0.004);
         const base = slack + { shell: 0.015, fleece: 0.017, hoody: 0.01, tee: 0.009, tank: 0.008, buttonup: 0.009, longsleeve: 0.006, crop: 0.008 }[top] + loose * 2;
@@ -405,9 +407,10 @@ export class Person {
       return addSkinned(Dr.garment(g, D, { extra: tw ? { aTwo: [2, tw] } : {} }), Dr.clothMat(g.it, { div, cut: !!g.cut, two: tw && two.kind, legs: two?.slot === 'bottom', ...o }, full, M, D), name);
     };
     const T = full.top || {}, B = full.bottom || {}, H = full.shoes || {}, jacket = topIt?.like === 'shell';
-    sew(shoeG, 'shoes', { color: H.color, accent: H.accent, rough: 0.72, fold: 0.05, dirt: 0.8 });
-    sew(botG, 'bottom', { color: B.color, accent: B.accent, pattern: B.pattern, rough: look.bottom?.kind === 'leggings' ? 0.7 : 0.9, fold: look.bottom?.kind === 'leggings' ? 0.12 : undefined, dirt: 0.5 }, { kind: B.two, slot: 'bottom' });
-    sew(topG, 'top', { color: T.color, accent: T.accent, pattern: T.pattern, rough: jacket ? 0.6 : 0.9 }, { kind: T.two, slot: 'top' });
+    const own = (o) => ({ amt: o.amt, gloss: o.gloss, ps: o.ps });
+    sew(shoeG, 'shoes', { color: H.color, accent: H.accent, ...own(H), rough: 0.72, fold: 0.05, dirt: 0.8 });
+    sew(botG, 'bottom', { color: B.color, accent: B.accent, pattern: B.pattern, ...own(B), rough: look.bottom?.kind === 'leggings' ? 0.7 : 0.9, fold: look.bottom?.kind === 'leggings' ? 0.12 : undefined, dirt: 0.5 }, { kind: B.two, slot: 'bottom' });
+    sew(topG, 'top', { color: T.color, accent: T.accent, pattern: T.pattern, ...own(T), dirt: whole ? 0.5 : 0, rough: jacket ? 0.6 : 0.9 }, { kind: T.two, slot: 'top' });
     const cloth = { Q: LY.skin(LY.lo), inside: LY.on };
     const strapGeo = buildStraps(D, P, N, M, pack, top, look.sex === 'f' && (look.age ?? 30) >= 18 ? 0.006 + Math.max(0, look.chest || 0) * 0.03 + Math.max(0, look.chest || 0) ** 2 * 0.026 + Math.max(0, (look.size ?? 0.5) - 0.4) * 0.015 : 0, cloth);
     if (strapGeo) addSkinned(strapGeo, mat('standard', { color: new THREE.Color(pack.strap || '#24272b'), roughness: 0.85, normalMap: detailMap('mesh'), normalScale: new THREE.Vector2(0.4, 0.4), polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 }, (sh) => clothFx(sh, { depth: 0.35, size: 1.8 }), 'straps'), 'straps');
@@ -436,7 +439,8 @@ export class Person {
     const fine = full.sk && !young && opts.fine !== false && div === 1 && skinRes >= 1024;      // the Born To Live skin, eyes and brows: for the hiker you look at closely
     // blinking: the lids and the lashes on them close together (uBlink 0..1), for people seen from close by
     const lidK = D.lid ? point(P, 'eye.L', new THREE.Vector3()).distanceTo(point(P, 'eye.R', new THREE.Vector3())) / point(D.neutral, 'eye.L', new THREE.Vector3()).distanceTo(point(D.neutral, 'eye.R', new THREE.Vector3())) : 0, blink = this.blink = D.lid && div < 4 ? { value: 0 } : null;
-    if (use.lashes && div < 4) {
+    if (use.lashes?.strand) { const at = Wd.place(use.lashes, P), Q = P.slice(), extra = {}; if (blink) { for (let i = 0; i < D.NB * 3; i++) Q[i] += D.lid[i] * lidK; const to = Wd.place(use.lashes, Q); for (let i = 0; i < to.length; i++) to[i] -= at[i]; extra.aLid = [3, to]; } addSkinned(Wd.geometry(use.lashes, at, Wd.normals(use.lashes, at), Wd.skinning(use.lashes, D, headB), extra), Dr.strandMat(new THREE.Color(full.sk?.lashC || '#0d0b0b'), blink), 'lashes', false); }
+    else if (use.lashes && div < 4) {
       const at = Wd.place(use.lashes, P), extra = {};
       if (blink) { const Q = P.slice(); for (let i = 0; i < D.NB * 3; i++) Q[i] += D.lid[i] * lidK; const to = Wd.place(use.lashes, Q); for (let i = 0; i < to.length; i++) to[i] -= at[i]; extra.aLid = [3, to]; }
       addSkinned(Wd.geometry(use.lashes, at, Wd.normals(use.lashes, at), Wd.skinning(use.lashes, D, headB), extra), Dr.wispMat(use.lashes, new THREE.Color(0x120d0b), look.sex === 'f' ? 0.95 : 0.55 + (full.liner || 0) * 0.4, 1, blink), 'lashes', false);
@@ -464,7 +468,7 @@ export class Person {
     const hat = look.hat?.kind;
     if (hatIt) {
       const pos = Wd.place(hatIt, P), h = full.hat; this.hatPos = pos;
-      addSkinned(Wd.geometry(hatIt, pos, Wd.normals(hatIt, pos), Wd.skinning(hatIt, D, headB)), Dr.clothMat(hatIt, { color: h.color, accent: h.accent, div, rough: 0.9, fold: 0.18 }, full, M, D), 'hat');
+      addSkinned(Wd.geometry(hatIt, pos, Wd.normals(hatIt, pos), Wd.skinning(hatIt, D, headB)), Dr.clothMat(hatIt, { color: h.color, accent: h.accent, amt: h.amt, gloss: h.gloss, div, rough: 0.9, fold: 0.18 }, full, M, D), 'hat');
     } else if (hat && hat !== 'none') {
       const hm = fabric(hat === 'beanie' || hat === 'outdoor76' ? 'knit' : 'twill', 0.9, 'hat-' + hat);
       const hairBulk = style === 'bald' || style === 'buzz' ? 0 : Math.max(0.004 + hl * 0.004, hairT * 0.9);
@@ -476,7 +480,7 @@ export class Person {
     tick('clothes');
     // skin: photographs in any tone, or painted while those are not here
     const pics = skinPictures(full, opts.skinDiv || (skinRes >= 2048 ? 1 : skinRes >= 1024 ? 2 : 4)), man = look.sex !== 'f' && (look.age ?? 30) > 17, hs = full.hair?.style, bs = full.beard?.style || 'none';
-    const painted = fine ? paintSkin(full, (opts.skinDiv || 1) > 1 || skinRes < 1024 ? 1024 : 2048, css(hairColor(full)), css(full.beard?.color ? new THREE.Color(full.beard.color) : hairColor(full))) : null, over = painted && overlayPainter(full, M);
+    const painted = fine ? paintSkin(full, (opts.skinDiv || 1) > 1 || skinRes < 1024 ? 1024 : 2048, css(hairColor(full)), css(full.beard?.color ? new THREE.Color(full.beard.color) : hairColor(full))) : null, over = painted && overlayPainter({ ...full, moles: 0, shadow: null, liner: 0, blush: 0 }, M);
     const skinMat = painted ? fineSkin(full, painted, over ? premul(canvasTex(paint(skinRes, over, { alpha: true }))) : null, blink) : pics ? photoSkin(full, M, pics, { blink, fine: div === 1, res: skinRes, scalp: hs === 'bald' ? (man ? 0.1 : 0) : hs === 'buzz' ? 1.05 + hl * 0.5 : hs === 'cornrows' || hs === 'dreads' ? 0.5 : hs === 'mohawk' ? 0.35 : 1.25, stubble: man ? bs === 'none' ? 0.1 : bs === 'stubble' ? 0.55 + (full.beard.len ?? 0.4) * 0.6 : 0.5 : 0 })
       : mat('physical', { map: canvasTex(paint(Math.min(1024, skinRes), W.skinPainter(use.brows ? { ...look, brows: 'none' } : look, M, W.tattooPainters(look, M)))), roughness: 0.58, normalMap: detailMap('skin'), normalScale: new THREE.Vector2(0.36, 0.36), sheen: 0.22, sheenRoughness: 0.6, sheenColor: new THREE.Color(0.5, 0.22, 0.16), specularIntensity: 0.22 }, skinShader, 'skin');
     const bg = new THREE.BufferGeometry(), NR = D.NR, bpos = new Float32Array(NR * 3), bnor = new Float32Array(NR * 3), bh = new Float32Array(NR), verts = Array.from(D.map);
@@ -489,10 +493,13 @@ export class Person {
     skinAttrs(bg, D, verts);
     this.body = addSkinned(div === 1 && skinRes >= 1024 ? refine(bg) : bg, skinMat, 'body'); tick('skin');
     // shoes
-    if (!shoeIt) for (const m of buildShoes(D, P, look, M)) addSkinned(m.geo, mat('standard', { vertexColors: true, roughness: m.rough, side: THREE.DoubleSide, normalMap: detailMap('leather'), normalScale: new THREE.Vector2(0.12, 0.12) }, null, 'shoe-' + m.name), m.name);
+    if (!shoeIt && !barefoot) for (const m of buildShoes(D, P, look, M)) addSkinned(m.geo, mat('standard', { vertexColors: true, roughness: m.rough, side: THREE.DoubleSide, normalMap: detailMap('leather'), normalScale: new THREE.Vector2(0.12, 0.12) }, null, 'shoe-' + m.name), m.name);
     const trinket = (it, name, material) => { const pos = Wd.place(it, P); addSkinned(Wd.geometry(it, pos, Wd.normals(it, pos), Wd.skinning(it, D, headB)), material, name); };
     if (use.ears) trinket(use.ears, 'earrings', use.ears.id === 'j-pearls' ? Dr.clothMat(use.ears, { color: '#ece6da', rough: 0.25, fold: 0, metal: true, div }, full, M, D) : Dr.metalMat(use.ears, full, div, M, D));
     else if (look.earrings && look.earrings !== 'none') this.bones.head.add(earrings(D, P, look, this.piv.head));
+    if (use.nails) { const pos = Wd.place(use.nails, P), n = full.nails, sh = n.shine ?? 0.8; addSkinned(Wd.geometry(use.nails, pos, Wd.normals(use.nails, pos), Wd.skinning(use.nails, D)), mat('physical', { color: new THREE.Color(n.color || '#a51d26'), roughness: 0.7 - 0.5 * sh, clearcoat: sh, side: THREE.DoubleSide }, null, 'nails'), 'nails', false); }
+    if (use.teeth) { const t = full.sk?.teethTone ?? 0.7, dy = 0.013 * Math.max(0, Math.min(1, (full.sculpt?.['x-mouth-open'] || 0) / 0.4)), pos = Wd.place(use.teeth, P); for (let i = 0; i < pos.length; i += 3) { pos[i + 1] -= dy; pos[i + 2] -= 0.003; } addSkinned(Wd.geometry(use.teeth, pos, Wd.normals(use.teeth, pos), Wd.skinning(use.teeth, D, headB)), mat('physical', { map: Wd.texture(use.teeth.tex?.c, 1), color: new THREE.Color().setRGB(0.75 + 0.25 * t, 0.62 + 0.35 * t, 0.38 + 0.54 * t), roughness: 0.22, clearcoat: 0.8, clearcoatRoughness: 0.1, side: THREE.DoubleSide }, null, 'teeth'), 'teeth', false); }
+    if (use.tongue) { const pos = Wd.place(use.tongue, P); addSkinned(Wd.geometry(use.tongue, pos, Wd.normals(use.tongue, pos), Wd.skinning(use.tongue, D, headB)), mat('physical', { color: 0x8a3a38, roughness: 0.3, clearcoat: 0.6, clearcoatRoughness: 0.2, side: THREE.DoubleSide }, null, 'tongue'), 'tongue', false); }
     if (use.pierce) trinket(use.pierce, 'piercing', Dr.metalMat(use.pierce, full, div, M, D));
     // eyes
     this.gaze = null; if (painted) this.bones.head.add(fineEyes(this, D, P, full, this.piv.head)); else this.bones.head.add(eyes(D, P, look, this.piv.head));
@@ -510,7 +517,7 @@ export class Person {
     if (this.poles) this.group.add(...this.poles.meshes);
     // stand on the ground: the lowest point of the soles
     let minY = 1e9; for (let i = 0; i < D.NB; i++) minY = Math.min(minY, P[i * 3 + 1]);
-    this.footY = minY; let sole = minY - (shoes === 'boots' ? 0.014 : 0.011); if (shoeG) { sole = 9; for (let k = 1; k < shoeG.pos.length; k += 3) sole = Math.min(sole, shoeG.pos[k]); }
+    this.footY = minY; let sole = minY - (barefoot ? 0 : shoes === 'boots' ? 0.014 : 0.011); if (shoeG) { sole = 9; for (let k = 1; k < shoeG.pos.length; k += 3) sole = Math.min(sole, shoeG.pos[k]); }
     rig.position.y = -sole;
     this.height = point(P, 'top', new THREE.Vector3()).y - minY;
     this.gait = new Gait(this);
@@ -521,7 +528,7 @@ export class Person {
   // a blink every few seconds, now and then two in a row
   blinkTick(dt) { const b = this.blink; if (!b) return; this.nextBlink = (this.nextBlink ?? 1 + Math.random() * 3) - dt; const t = -this.nextBlink; if (t < 0) { b.value = 0; return; } b.value = t < 0.07 ? t / 0.07 : t < 0.1 ? 1 : Math.max(0, 1 - (t - 0.1) / 0.13); if (t > 0.23) this.nextBlink = Math.random() < 0.14 ? 0.12 : 1.8 + Math.random() * 4.2; }
   // the eyes rest on something, then flick to something else
-  gazeTick(dt) { const G = this.gaze; if (!G) return; const e = (this.eye ||= { x: 0, y: 0, tx: 0, ty: 0, t: 1 }); if ((e.t -= dt) < 0) { const far = Math.random() < 0.3; e.tx = (Math.random() - 0.5) * (far ? 0.55 : 0.18); e.ty = (Math.random() - 0.55) * (far ? 0.25 : 0.1); e.t = 0.5 + Math.random() * 2.6; } const k = Math.min(1, dt * 26); e.x += (e.tx - e.x) * k; e.y += (e.ty - e.y) * k; G[0].set(e.x - 0.015, e.y, 1).normalize(); G[1].set(e.x + 0.015, e.y, 1).normalize(); }
+  gazeTick(dt) { const G = this.gaze; if (!G) return; const e = (this.eye ||= { x: 0, y: 0, tx: 0, ty: 0, t: 1 }); if ((e.t -= dt) < 0) { const far = Math.random() < 0.3; e.tx = (Math.random() - 0.5) * (far ? 0.55 : 0.18); e.ty = (Math.random() - 0.55) * (far ? 0.25 : 0.1); e.t = 0.5 + Math.random() * 2.6; } const k = Math.min(1, dt * 26); e.x += (e.tx - e.x) * k; e.y += (e.ty - e.y) * k; const K = this.look.sk || {}, gx = e.x + (K.gazeX || 0), gy = e.y + (K.gazeY || 0); G[0].set(gx - 0.015, gy, 1).normalize(); G[1].set(gx + 0.015, gy, 1).normalize(); }
   update(dt, st) { this.gait.update(dt, st); this.blinkTick(dt); this.gazeTick(dt); if (this.phys) this.phys.update(dt, st || {}); }
   dispose() { this.gone = true; free(this.group); this.group.removeFromParent(); }
 }
@@ -540,7 +547,7 @@ function fineEyes(p, D, P, look, head) {
   const eL = point(P, 'eye.L', new THREE.Vector3()), eR = point(P, 'eye.R', new THREE.Vector3()), k = eL.distanceTo(eR) / point(D.neutral, 'eye.L', new THREE.Vector3()).distanceTo(point(D.neutral, 'eye.R', new THREE.Vector3())) * eyeFactor(look) * (1 - (look.fx?.eyeSpace || 0) * 0.05) * (1 + (look.fx?.eyeSize || 0) * 0.1);
   const back = []; for (let i = 0; i < D.eyeSide.length; i++) if (D.eyeP[i * 3 + 2] < 0) back.push(Math.hypot(D.eyeP[i * 3], D.eyeP[i * 3 + 1], D.eyeP[i * 3 + 2])); back.sort((a, b) => a - b); const r = back[back.length >> 1] * k;      // the white of the eye, without the bulge of the cornea
   const g = new THREE.Group(), geo = new THREE.SphereGeometry(1, 40, 30); g.name = 'eyes'; p.gaze = [];
-  [eL, eR].forEach((c, i) => { const v = new THREE.Vector3(i ? 0.015 : -0.015, 0, 1).normalize(), m = new THREE.Mesh(geo, fineEye(look, v, i * 7.3)); m.name = 'eyes'; m.castShadow = false; m.scale.setScalar(r); m.position.copy(c).sub(head); g.add(m); p.gaze.push(v); });
+  [eL, eR].forEach((c, i) => { const v = new THREE.Vector3(i ? 0.015 : -0.015, 0, 1).normalize(), m = new THREE.Mesh(geo, fineEye(look, v, i * 7.3, i)); m.name = 'eyes'; m.castShadow = false; m.scale.setScalar(r); m.position.copy(c).sub(head); g.add(m); p.gaze.push(v); });
   return g;
 }
 const eyeTex = new Map();

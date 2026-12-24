@@ -1,5 +1,6 @@
 // Walking, running and standing, made from joint-angle curves of real gait, with poles planted in rhythm.
 import * as THREE from 'three';
+import { strike } from './pose.js';
 
 const R = Math.PI / 180;
 // periodic curve through [phase, value] keys (Catmull-Rom)
@@ -72,7 +73,7 @@ export class Gait {
     this.wWalk += (tw - this.wWalk) * Math.min(1, dt * 5); this.wRun += (tr - this.wRun) * Math.min(1, dt * 5);
     const wM = Math.min(1, this.wWalk + this.wRun), wR = this.wRun / Math.max(1e-3, this.wWalk + this.wRun) || 0;
     // stride length grows with speed until it tops out; beyond that the legs just go faster
-    const real = Math.min(sp, run ? 4.5 : 1.9), stride = run ? h * (1.9 + 0.35 * Math.max(0, real - 2.6)) : h * (0.95 + 0.42 * Math.min(1.7, real));
+    const real = Math.min(sp, run ? 4.5 : 1.9), stride = run ? h * (1.9 + 0.35 * Math.max(0, real - 2.6)) : h * (0.95 + 0.42 * Math.min(1.7, real)) * (this.p.look?.phys?.stride ?? 1);
     const amp = run ? 1 : Math.max(0.55, Math.min(1.15, stride / (1.55 * h)));
     if (sp > 0.02) this.phase = (this.phase + dt * sp / stride) % 1;
     const ph = this.phase;
@@ -94,7 +95,7 @@ export class Gait {
     }
     // pelvis and spine
     const bobW = Math.cos(4 * Math.PI * (ph - 0.3)), bobR = Math.cos(4 * Math.PI * (ph - 0.45));
-    const idleB = Math.sin(this.t * 1.7) * (1 - wM);
+    const idleB = Math.sin(this.t * 1.7) * (1 - wM) * (this.p.look?.phys?.live ?? 1);
     const hips = B.hips;
     hips.position.copy(this.p.piv.hips);
     hips.position.y += wM * ((1 - wR) * (0.012 * bobW - 0.008) + wR * (0.03 * bobR - 0.035)) - (st.load || 0) * 0.01 * wM;
@@ -105,7 +106,7 @@ export class Gait {
     B.spine3.quaternion.setFromEuler(new THREE.Euler(lean * 0.15 + idleB * 0.012, 3 * R * c2 * wM, 0, 'YXZ'));
     B.chest.quaternion.setFromEuler(new THREE.Euler(idleB * 0.01, 2 * R * c2 * wM, 0, 'YXZ'));
     // the head stays level and looks about now and then
-    this.look += ((st.lookAt ?? (Math.sin(this.t * 0.23) * 0.5 + Math.sin(this.t * 0.61)) * (1 - wM) * 0.45) - this.look) * Math.min(1, dt * 2);
+    this.look += ((st.lookAt ?? (Math.sin(this.t * 0.23) * 0.5 + Math.sin(this.t * 0.61)) * (1 - wM) * 0.45 * (this.p.look?.phys?.live ?? 1)) - this.look) * Math.min(1, dt * 2);
     const gy = st.gaze ? st.gaze[0] : 0, gp = st.gaze ? st.gaze[1] : 0;     // where the player is looking: yaw, pitch (up +)
     B.neck.quaternion.setFromEuler(new THREE.Euler(-lean * 0.45 - gp * 0.4, this.look * 0.4 + gy * 0.45, 0, 'YXZ'));
     B.head.quaternion.setFromEuler(new THREE.Euler(-lean * 0.45 + (st.talk ? Math.sin(this.t * 3.1) * 0.04 : 0) - gp * 0.6, this.look * 0.6 + gy * 0.55 - 4 * R * c2 * wM, 0, 'YXZ'));
@@ -131,6 +132,7 @@ export class Gait {
       }
       axisQ(B['hand.' + s].quaternion, X, -0.1 - wR * 0.2);
     }
+    const own = this.p.look; if (own?.pose) strike(this, own, (1 - wM) * (st.sit || st.squat || st.swim ? 0 : 1), !!poles);
     // squatting (over a cat hole, digging one): thighs up, knees folded, hips dropped, forearms on the knees
     this.sq = (this.sq || 0) + ((st.squat || 0) - (this.sq || 0)) * Math.min(1, dt * 4);
     const q = this.sq;

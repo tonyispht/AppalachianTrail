@@ -38,7 +38,8 @@ const SWAY_KIND = { 'hair-curtain': 'hair', ponytail: 'tail', braid: 'braid', 'b
 export class Physics {
   constructor(person, look) {
     this.p = person; this.look = look; this.t = 0; this.sp = {}; this.sway = []; this.soft = [];
-    const spring = (k) => this.sp[k] || (this.sp[k] = new Spring(...SPRINGS[k]));
+    const ph = look.phys || {}, much = (k) => (/^(breast|butt)/.test(k) ? (ph.body ?? 0.8) / 0.8 : k === 'cloth' ? ph.cloth ?? 1 : ph.hair ?? 1);
+    const spring = (k) => { if (!this.sp[k]) { const [w, z, g, d, lo, hi] = SPRINGS[k], m = much(k), l = Math.min(1.5, m); this.sp[k] = new Spring(w, z, g * m, d * m, lo.map((x) => x * l), hi.map((x) => x * l)); } return this.sp[k]; };
     // hanging strands: weight by distance along the strand (the texture v coordinate runs root to tip)
     person.group.traverse((o) => {
       const kind = SWAY_KIND[o.name]; if (!kind || !o.isMesh) return;
