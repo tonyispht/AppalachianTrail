@@ -276,3 +276,4 @@ This replaces anything older above about plant levels, `lod`, `ground` and autom
 ## All-trails dashboard (2026-12-24)
 - `all-trails.html` (https://tonyispht.github.io/AppalachianTrail/all-trails.html): one owner page for all four games. Built on its own by `node build-alltrails.mjs` from `src/alltrails/` (`model.js` = joining sessions, live hikers and leaderboard rows; `main.js` = loading and drawing; `data.json` from `tools/alltrails_data.mjs`, rerun it when a trail's `trail.json` or `path.dat` changes).
 - Numbers: each game's `/api/admin/*`. Exact places: joins each game's `/room` as the silent watcher (`z`), which only the owner key opens; without it the page uses the last ping.
+- **Clock**: time of day, length of a day and time standing still can be set on a Peaceful Walk only (`clockFree()` in main.js). A Real Hike always runs a 24-minute day while standing, whatever was chosen before.

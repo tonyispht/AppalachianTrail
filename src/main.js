@@ -226,6 +226,10 @@ function fallSnow(t, amt, biz = 0) {
 // showers come and go with the trail clock
 // In a Real Hike the weather is never yours to choose: it follows the season, the place and the hiker's clock (weather.js). Peaceful Walk may pick from the menu.
 const wxFree = () => TEST || TRAILER || S.mode === 'peaceful';
+// the clock (time of day, length of a day, time standing still) may be set on a Peaceful Walk only; a Real Hike that is visiting someone looks peaceful but is not
+let visitOf = null, visitFree = false;
+const clockFree = () => { if (!S.visit) return S.mode === 'peaceful'; if (visitOf !== S.visit) { visitOf = S.visit; visitFree = guideOk(); } return visitFree; };
+const DAY_LEN = 24, dayLen = () => (clockFree() ? cfg.dayLen : DAY_LEN);      // minutes for a day while you stand still
 const wx = () => (!wxFree() ? 'auto' : S.visit && S.vwx && cfg.weather === 'auto' ? S.vwx : cfg.weather);      // while you visit a real hiker: the weather they really have
 const NOWX = { rain: 0, snow: 0, blizzard: 0, sky: 0, air: 0, wind: 0, thunder: 1, mist: 0, inCloud: 0 }, dryT = (h) => J.temperature(trail.date(), D.latAt(S.s), D.eleAt(S.s), (S.hour + h) % 24, 0);
 const skyAt = (h = 0) => WX.weatherAt(S.wseed, (S.day - 1) * 24 + S.hour + h, trail.date(), D.latAt(S.s), D.eleAt(S.s), dryT(h));
@@ -1459,14 +1463,15 @@ $('beastBtn').onclick = () => hikers?.zoo(); $('spawnBtn').onclick = $('devSpawn
 const guideOk = () => { try { return (S.visit ? JSON.parse(S.visit.back).mode : S.mode) === 'peaceful'; } catch { return false; } };
 $('menuBtn').onclick = () => { closeAll(); paintWx(); show('beastBtn', isOwner() && started); show('spawnBtn', isOwner() && started); show('cleanBtn', mayClean() && started); show('guideBtn', guideOk()); show('festMenu', guideOk() || !!trail.fest.here()); $('time').value = S.hour; $('clockLabel').textContent = clockText(S.hour); show('menu'); };
 $('quality').onchange = (e) => { const v = e.target.value; cfg.autoQ = v === 'auto'; cfg.quality = cfg.autoQ ? guessQuality() : v; perf.n = perf.sum = perf.slow = 0; perf.grace = 3; perf.warned = false; applyQuality(); save(); if (cfg.quality === 'ultra') toast('Ultra graphics', 'volumetric fog, light shafts, 4K shadows, denser woods · needs a powerful device', 6); };
-function paintWx() {      // the menu's weather line: a choice in Peaceful Walk, a forecast in a Real Hike
+function paintWx() {      // the menu's weather and clock: a choice in Peaceful Walk, only shown in a Real Hike
+  const set = clockFree(); $('time').classList.toggle('hidden', !set); $('dayLenRow').classList.toggle('hidden', !set);
   const free = wxFree(); $('weather').classList.toggle('hidden', !free); $('wxSay').classList.toggle('hidden', free); if (free || !started) return;
   const q = skyWord(), f = S.fest ? 'fine for the festival' : WX.outlook(skyAt, S.hour); $('wxSay').innerHTML = `${q[0]} ${q[1]}, ${Math.round(tempNow)}°F<small>${f[0].toUpperCase() + f.slice(1)}</small>`;
 }
 $('weather').onchange = (e) => { if (!wxFree()) return; cfg.weather = e.target.value; save(); if (cfg.weather === 'blizzard') toast('Blizzard', S.mode === 'peaceful' ? 'a whiteout: you can hardly see, but nothing costs you' : 'a whiteout: slow, bitter cold, and it drains you without warm layers', 6); else if (cfg.weather === 'snow') toast('Snowing', 'new snow settles on the trail', 4); };
-$('dayLen').onchange = (e) => { cfg.dayLen = +e.target.value; save(); };
+$('dayLen').onchange = (e) => { if (!clockFree()) return; cfg.dayLen = +e.target.value; save(); };
 $('hpd').onchange = (e) => { cfg.hpd = +e.target.value; save(); };
-$('time').oninput = (e) => { S.hour = +e.target.value; $('clockLabel').textContent = clockText(S.hour); };
+$('time').oninput = (e) => { if (!clockFree()) return; S.hour = +e.target.value; $('clockLabel').textContent = clockText(S.hour); };
 $('packBtn').onclick = () => { closeAll(); trail.packSheet(); };
 $('photoBtn').onclick = () => (Gear.canShoot(S) ? trail.snapshot() : toast('No camera in your pack', 'add a phone or camera from 🎒', 4));
 $('journalBtn').onclick = () => { closeAll(); trail.journal(); };
@@ -1721,7 +1726,7 @@ function step(dt) {
   if (mode === 'hike') {
     if (walking) advance(dt);
     else { curSpeed = 0; if (started) S.restSec += dt; }
-    if (!walking && cfg.dayLen) { const h = S.hour + dt * cfg.pace * 24 / (cfg.dayLen * 60); if (h >= 24) S.day++; S.hour = h % 24; }
+    if (!walking && dayLen()) { const h = S.hour + dt * cfg.pace * 24 / (dayLen() * 60); if (h >= 24) S.day++; S.hour = h % 24; }
   } else if (mode === 'camp') {
     camp.t += dt;
     if (camp.sleeping) {

@@ -102,8 +102,9 @@ Damascus uses the real street, park order and business names; the exact position
 At each shelter you can **stay the night**, **eat and continue**, or **pass it by**.
 The HUD shows your mile, progress along the whole trail, elevation, grade and the
 next shelter. **Stats** shows your average hiking speed and how long a full
-thru-hike takes at that speed. The **Menu** has graphics quality, weather, time of
-day, day length and a shelter guide for scouting ahead without moving your hike.
+thru-hike takes at that speed. The **Menu** has graphics quality and, on a Peaceful
+Walk, weather, time of day, day length and a shelter guide for scouting ahead
+without moving your hike. On a Real Hike the sky and the clock run by themselves.
 
 Your hike is saved in the browser.
 
