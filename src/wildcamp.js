@@ -97,6 +97,10 @@ export function buildWild(scene, world, site, o) {
     wild: true, kind: site.kind, site, restyle: paint, stand: { ...stand, yaw: Math.atan2(-(site.x - stand.x), -(site.z - stand.z)) + ((stand.x - site.x) * sx + (stand.z - site.z) * sz > 0 ? -0.5 : 0.5) }, fireOk: !!spot, s: site.s, G, fire, flames: F.flames, light: F.light, mine: G, privy: null, social: null, lit: false,
     data: { n: `camp in the woods, mile ${o.mile.toFixed(1)}`, m: o.mile, e: o.ele, k: 'own', off: 0 },
     views: { arrive: { at: aim }, sleep: view, eat: view },
+    // the whole camp from outside: what to look at (between the bed and the fire), how much of it to each side, and the clearest way to look from
+    orbit: (() => { const f = spot ? 1.3 : 0.5, c = at(f, 0), hw = ground ? 2.7 + wide * 2 : site.l / 2 + 0.9, near = world.standing(site.x, site.z, 13); c.y = Math.max(groundH(c.x, c.z), waterAt(c.x, c.z).depth > 0 ? waterAt(c.x, c.z).y : -1e9) + (ground ? 0.5 : 0.8); let b = 0, bq = 1e9;
+      for (let i = -9; i <= 9; i++) { const a = Math.atan2(ax, az) + i * 0.16, x = c.x + Math.sin(a) * 8, z = c.z + Math.cos(a) * 8; let q = Math.abs(Math.abs(i) - 3) * 0.12 + Math.max(0, groundH(x, z) - c.y - 1) * 0.8; for (const t of near) { if (t.x === site.a?.x || t.x === site.b?.x) continue; const n = segD(t.x, t.z, { x, z }, c) - t.r; if (n < 1) q += (1 - n) * 2.2; } if (q < bq) { bq = q; b = a; } }
+      return { c, hw, yaw: b }; })(),
     tick(t, night) { if (spot) F.tick(t, this.lit); else { F.flames.visible = false; lamp.visible = !!this.lit; F.light.intensity = this.lit ? 2.4 : 0; } M.tent.emissiveIntensity = this.lit && site.kind === 'tent' ? 0.22 * (night || 0) : 0; },
     dispose() { scene.remove(G, fire); for (const r of [G, fire]) r.traverse((q) => q.geometry?.dispose()); M.tent.emissiveIntensity = 0; for (const c of own) { const i = clears.indexOf(c); if (i >= 0) clears.splice(i, 1); } world.refresh(own.map((c) => ({ ...c, reach: c.r + 14 }))); }
   };

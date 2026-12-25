@@ -1053,7 +1053,7 @@ function pitchAt(q) {
   }, 650);
 }
 function strikeCamp() {          // pack up: whatever stood here before comes back
-  if (!active?.wild) return; delete S.done[active.data.m]; active.dispose(); active = kept; kept = null; if (S.mode !== 'peaceful') addHours(0.15); world.update(P.x, P.z, S.s, 1); world.update(P.x, P.z, S.s, 25); world.compose(P.x, P.z);
+  if (!active?.wild) return; yawOff = pitchOff = 0; delete S.done[active.data.m]; active.dispose(); active = kept; kept = null; if (S.mode !== 'peaceful') addHours(0.15); world.update(P.x, P.z, S.s, 1); world.update(P.x, P.z, S.s, 25); world.compose(P.x, P.z);
   toast('All packed up', roam ? '↩ Trail leads you back' : '', 4);
 }
 function wildPanel() {
@@ -1590,8 +1590,31 @@ const tpan = (dx, dy) => {                                       // slide the to
   const k = 0.0016 * Math.max(3, camera.position.distanceTo(tcam.at || camera.position)) * 1.0;
   tcam.px = clamp(tcam.px + (-fw.z * -dx + fw.x * dy) * k, -70, 70); tcam.pz = clamp(tcam.pz + (fw.x * -dx + fw.z * dy) * k, -70, 70);
 };
+// at camp you look at the whole place from outside: drag goes round it, two fingers (or the wheel) go nearer and further
+const ccam = { zoom: 1, of: null, k: 0.25 };
+const atCamp = () => !!active && (mode === 'camp' || (mode === 'arrive' && !!active.wild)) && !townWalk && !bathSpot;
+const zoomCam = (k) => { if (atCamp()) ccam.zoom = clamp(ccam.zoom * k, 0.3, 2.2); else cfg.camDist = clamp(cfg.camDist * k, 1.4, mode === 'arrive' ? 14 : 8); };
+function campOrbit() {
+  if (active.orbit) return active.orbit; const a = active.views.arrive.at, f = active.fire.position.clone(); if (active.fire.parent && active.fire.parent !== scene) active.fire.parent.localToWorld(f);
+  const c = { x: (a.x + f.x) / 2, z: (a.z + f.z) / 2 }; c.y = groundH(c.x, c.z) + 1.1; const yaw = Math.atan2(f.x - a.x, f.z - a.z) + 0.42;
+  return (active.orbit = { c, hw: Math.max(3.6, (active.dims?.W2 || 5) / 2 + 1.4), yaw, f });
+}
+// your own place at a shelter's fire, clear of whoever is sitting there
+function campSeat() {
+  const o = campOrbit(); if (!o.f) return null; if (o.seat) return o.seat; let b = null, bq = -1; const G2 = active.social?.group, L = []; G2?.children.forEach((q) => { if (q.position.x || q.position.z) L.push(q.position); });
+  for (let i = 0; i < 16; i++) { const a = o.yaw + (i - 7.5) * 0.24, x = o.f.x + Math.sin(a) * 1.9, z = o.f.z + Math.cos(a) * 1.9, q = Math.min(2, ...L.map((p) => Math.hypot(p.x - x, p.z - z))) - Math.abs(Math.abs(i - 7.5) - 5) * 0.06; if (q > bq) { bq = q; b = { x, z, yaw: Math.atan2(o.f.x - x, o.f.z - z) }; } }
+  b.y = groundH(b.x, b.z); return (o.seat = b);
+}
+function campCam() {
+  const o = campOrbit(), asp = innerWidth / innerHeight, half = Math.tan((innerWidth < innerHeight ? 76 : 62) * Math.PI / 360); if (ccam.of !== active) { ccam.of = active; ccam.zoom = 1; ccam.k = -1; yawOff = pitchOff = 0; }
+  const pan = $(mode === 'camp' ? 'camp' : 'arrive'), pk = Math.min(0.5, (pan.offsetHeight || 0) / innerHeight); ccam.k = ccam.k < 0 ? pk : lerp(ccam.k, pk, 0.08);          // how much of the screen the panel takes
+  const D0 = clamp(o.hw / (half * Math.min(1, asp)), 5.5, 13) * (1.12 + 0.55 * ccam.k) * ccam.zoom, yaw = o.yaw + yawOff, el = clamp(0.36 - pitchOff, 0.04, 1.35), ce = Math.cos(el), x = o.c.x + Math.sin(yaw) * ce * D0, z = o.c.z + Math.cos(yaw) * ce * D0;
+  let y = o.c.y + Math.sin(el) * D0; const w = waterAt(x, z); y = Math.max(y, groundH(x, z) + 0.6, w.depth > 0.1 ? w.y + 0.4 : -1e9);
+  for (const q of [0.3, 0.55, 0.8]) { const g = groundH(o.c.x + (x - o.c.x) * q, o.c.z + (z - o.c.z) * q) + 0.35; y = Math.max(y, o.c.y + (g - o.c.y) / q); }          // over a rise in the ground, not through it
+  camera.position.set(x, y, z); camera.lookAt(o.c.x, o.c.y, o.c.z); camera.rotateX(-Math.atan(ccam.k * half));          // in the middle of what the panel leaves free
+}
 const touches = new Map();
-$('view').addEventListener('wheel', (e) => { lastInput = t; if (inTown()) { tcam.zoom = clamp(tcam.zoom * Math.exp(e.deltaY * 0.001), 0.15, 3); e.preventDefault(); return; } cfg.camDist = clamp(cfg.camDist * Math.exp(e.deltaY * 0.001), 1.4, 8); e.preventDefault(); }, { passive: false });
+$('view').addEventListener('wheel', (e) => { lastInput = t; if (inTown()) { tcam.zoom = clamp(tcam.zoom * Math.exp(e.deltaY * 0.001), 0.15, 3); e.preventDefault(); return; } zoomCam(Math.exp(e.deltaY * 0.001)); e.preventDefault(); }, { passive: false });
 $('view').addEventListener('contextmenu', (e) => e.preventDefault());
 $('view').addEventListener('pointerdown', (e) => { lastInput = t; touches.set(e.pointerId, [e.clientX, e.clientY]); drag = [e.clientX, e.clientY]; dragPan = e.button === 2 || e.button === 1 || e.shiftKey; $('view').setPointerCapture(e.pointerId); audio.start(); });
 $('view').addEventListener('pointermove', (e) => {
@@ -1604,13 +1627,13 @@ $('view').addEventListener('pointermove', (e) => {
       tpan(((c[0] + d[0]) - (a[0] + b[0])) / 2, ((c[1] + d[1]) - (a[1] + b[1])) / 2);   // two fingers also slide the view
       drag = null; return;
     }
-    if (d0 > 0) cfg.camDist = clamp(cfg.camDist * d0 / d1, 1.4, 8);
+    if (d0 > 0 && d1 > 0) zoomCam(d0 / d1);
     drag = null; return;
   }
   if (touches.has(e.pointerId)) touches.set(e.pointerId, [e.clientX, e.clientY]);
   if (!drag) return;
   if (dragPan && inTown()) { tpan(e.clientX - drag[0], e.clientY - drag[1]); drag = [e.clientX, e.clientY]; return; }
-  lastInput = t; yawOff -= (e.clientX - drag[0]) * 0.0048; pitchOff = clamp(pitchOff - (e.clientY - drag[1]) * 0.0035, -0.9, 0.9);
+  lastInput = t; yawOff -= (e.clientX - drag[0]) * 0.0048; pitchOff = clamp(pitchOff - (e.clientY - drag[1]) * 0.0035, -0.9, atCamp() ? 0.32 : 0.9);
   drag = [e.clientX, e.clientY];
 });
 let tapDown = null; const ray = new THREE.Raycaster();
@@ -1889,7 +1912,8 @@ function step(dt) {
   camera.position.y = lerp(groundH(P.x, P.z) + 1.68, swimSurf() + 0.24 + Math.sin(t * 1.6) * 0.02, swimK) + jumpY + Math.abs(Math.sin(phase)) * 0.055 * bob;
   if (self && birdNow()) camera.position.y = (flight.air ? flight.F.y : groundH(P.x, P.z)) + self.h * (flight.flying ? 0.35 : 0.95);
   camera.rotation.set((flight.flying ? flight.F.pitch * 0.8 : 0) + Math.atan(gradeS) * (gradeS < 0 ? 0.5 : 0.22) - 0.03 + pitchOff, heading + yawOff + sway, Math.sin(phase) * 0.004 * bob + sway * 0.8 + (flight.flying ? -flight.F.roll * 0.4 : 0), 'YXZ');
-  if (mode === 'camp' && active) {
+  if (atCamp()) { /* campCam, below, once everybody stands where they should */ }
+  else if (mode === 'camp' && active) {
     const v = active.views[camp.type === 'eat' ? 'eat' : 'sleep'];
     camera.position.copy(v.eye); camera.lookAt(v.at);
     camera.rotation.y += yawOff; camera.rotation.x += pitchOff;
@@ -1910,14 +1934,14 @@ function step(dt) {
     if (w.d >= w.len) { townWalk = null; w.cb(); }
   }
   // you, and the camera behind you
-  const third = (cfg.view === 'third' || !!watchNow()) && mode !== 'camp' && !!player;
+  const third = (cfg.view === 'third' || !!watchNow()) && (mode !== 'camp' || (atCamp() && !camp?.sleeping && !!(active.wild || camp?.type !== 'sleep'))) && !!player;          // at camp you see yourself, until you lie down
   if (player) {
     let gy = groundH(P.x, P.z); const moving = (walking && mode === 'hike') || !!townWalk;
     { const Hh = player.height || 1.75, was = swimOn; swimOn = !townWalk && !bathSpot && !townScene && !fall && !rescue && !beastNow() && (mode === 'hike' || mode === 'event') && wade.depth > Hh * (swimOn ? 0.66 : 0.75);      // over your chest: your feet leave the bottom
       if (swimOn && !was) { jumpY = jumpV = 0; jumped = false; waves?.splash(P.x, P.z, 0.22); wetSound(0.3, 0); if (!swimSaid) { swimSaid = 1; toast('🏊 Swimming', 'your pack floats. Stop to tread water', 4); } }
       swimK += ((swimOn ? 1 : 0) - swimK) * Math.min(1, dt * 3); if (swimK < 0.004) swimK = 0; if (swimK === 0 && !bathSpot) { player.group.updateMatrixWorld(true); swimHip = player.bones.hips.getWorldPosition(lampP).y - player.group.position.y; }
       if (swimK > 0) { const sy = swimSurf(), fl = player.gait.fl || 0; gy = lerp(gy, Math.max(gy, lerp(sy - 0.8 * Hh, sy - 0.1 - swimHip, fl)), smooth(0, 1, swimK)); } }
-    const TS = townWalk ? townWalk.cur : bathSpot || townScene?.stand;
+    const TS = townWalk ? townWalk.cur : bathSpot || townScene?.stand || (mode === 'camp' && active && !active.wild ? campSeat() : null);
     const lean = !TS && !roam && !fall ? Math.sin(t * 0.7) * 0.45 * wob : 0;          // weaving across the trail
     player.group.position.set(TS ? TS.x : P.x + Math.cos(heading) * lean, TS ? TS.y : fall ? fall.y : gy + jumpY, TS ? TS.z : P.z - Math.sin(heading) * lean);
     const face = mode === 'event' && trail.focus();
@@ -1947,7 +1971,7 @@ function step(dt) {
       const ty = flight.air ? flight.F.y + self?.h * (flight.perched ? 1 : 0.5) : lerp(groundH(P.x, P.z) + jumpY * 0.55 + (self ? self.h : player.height * 0.86), swimSurf() + 0.5, self ? 0 : swimK);
       camY = flight.air && self ? ty : camY === null || Math.abs(camY - ty) > 3 ? ty : lerp(camY, ty, Math.min(1, dt * 5));
       // when someone is talking to you, look past your shoulder at them
-      const wa = watchNow() && hikers?.seen(); let tx = wa ? wa.x : P.x, tz = wa ? wa.z : P.z, dist = cfg.camDist * (self ? self.k.far * (flight.flying ? 1.35 : 1) : 1);
+      const wa = watchNow() && hikers?.seen(); let tx = wa ? wa.x : P.x, tz = wa ? wa.z : P.z, dist = (mode === 'arrive' ? Math.max(6.5, cfg.camDist) : mode === 'hike' ? Math.min(8, cfg.camDist) : cfg.camDist) * (self ? self.k.far * (flight.flying ? 1.35 : 1) : 1);
       const foc = mode === 'event' ? trail.focus() : null;
       if (foc) {
         const rx = Math.cos(heading), rz = -Math.sin(heading), side = Math.sign((foc.x - P.x) * rx + (foc.z - P.z) * rz) || 1;
@@ -1960,9 +1984,11 @@ function step(dt) {
       else camera.rotation.set(pitch, yaw, 0, 'YXZ');
     }
   }
-  SEE.uSee.value = bath ? 1 : mode !== 'hike' && mode !== 'fall' ? -1 : third && player ? 1 : 0;   // -1 = off (inside a shelter you look around the whole interior)
+  const cc = atCamp(); if (cc) campCam();
+  SEE.uSee.value = cc ? 3.4 : bath ? 1 : mode !== 'hike' && mode !== 'fall' ? -1 : third && player ? 1 : 0;   // -1 = off (inside a shelter you look around the whole interior)
   const seeAt = townWalk && bath ? townWalk.cur : bathSpot || P;
   SEE.uSeeP.value.set(seeAt.x, flight.air ? flight.F.y + (self?.h || 0.4) * 0.6 : groundH(seeAt.x, seeAt.z) + (self?.beast.bird ? self.h * 0.6 : 1.1), seeAt.z);
+  if (cc) { const o = campOrbit().c; SEE.uSeeP.value.set(o.x, o.y + 0.5, o.z); }
   if (townWalk?.cur) {                                  // follow the walker along the road; drag to look around
     const c = townWalk.cur, f = cfg.view === 'first', ya = c.yaw + yawOff, sy = Math.sin(ya), cy = Math.cos(ya);
     if (f) { camera.position.set(c.x, c.y + 1.65, c.z); camera.lookAt(c.x + sy * 12, c.y + 1.5 + pitchOff * 8, c.z + cy * 12); }
@@ -2100,6 +2126,7 @@ function step(dt) {
   const dofT = cineK > 0.05 ? 1 : QUALITY[cfg.quality].msaa < 4 ? 0 : third ? 0.3 : overlook ? 1 : 0.12;     // (phones on Medium keep everything sharp and save the work)
   PU.dof.value = lerp(PU.dof.value, cfg.quality === 'low' ? 0 : dofT, Math.min(1, dt * 2));
   const focusT = third && player ? Math.max(1.5, camera.position.distanceTo(headV)) : overlook ? 300 : 9;
+  if (cc) PU.dof.value = 0;
   PU.focus.value = lerp(PU.focus.value, cineK > 0.05 ? Math.max(1.5, cineFocus) : focusT, Math.min(1, dt * 3));
   const lensT = (!third ? clamp((rainA - 0.25) * 1.4, 0, 1) : 0) + (cr.cas ? clamp((cr.level - 0.5) * 1.6, 0, 1) * (third ? 0.5 : 1) : 0);
   lensNow += (Math.min(1, lensT) - lensNow) * Math.min(1, dt * (lensT > lensNow ? 1.2 : 0.12)); PU.lens.value = lensNow;
