@@ -83,7 +83,7 @@ export function makeHikers(X) {
   F.onChange(redraw);
 
   /* ---------- the owner's animal mode ---------- */
-  const zooBox = $('beastBox'), bar = $('beastBar'); let pose = 0;
+  const LAST_BEAST = 'trails-last-animal', zooBox = $('beastBox'), bar = $('beastBar'); let pose = 0;
   function zoo() {
     if (!N.isOwner()) return; const now = S().visit?.beast, ps = [...N.players.values()].filter((p) => !p.b).sort((a, b) => Math.abs(a.s - S().s) - Math.abs(b.s - S().s)), btn = ([k, q]) => `<button data-z="${k}" class="${k === now ? 'on' : ''}">${q.e} ${esc(q.n)}</button>`;
     const kinds = `<h3>Birds: they really fly</h3><div class="zoo">${Object.entries(KINDS).filter(([, q]) => q.g === 'bird').map(btn).join('')}</div><h3>Wild</h3><div class="zoo">${Object.entries(KINDS).filter(([, q]) => !q.pet && !q.g).map(btn).join('')}</div><h3>Snakes</h3><div class="zoo">${Object.entries(KINDS).filter(([, q]) => q.g === 'snake').map(btn).join('')}</div><h3>Frogs and lizards</h3><div class="zoo">${Object.entries(KINDS).filter(([, q]) => q.g === 'cold').map(btn).join('')}</div><h3>Dogs and cats</h3><div class="zoo">${Object.entries(KINDS).filter(([, q]) => q.pet).map(btn).join('')}</div>`, go = `<h3>🥾 Go to a player</h3>${now ? (ps.length ? ps.slice(0, 40).map((p) => `<div class="hkp"><b>${esc(p.name)}</b> <span>mile ${(p.s / MI).toFixed(1)} · ${dist(p.s)}</span><button data-zgo="${esc(p.id)}">Sneak up</button></div>`).join('') : `<p class="note">${N.online ? 'Nobody else is on right now.' : 'Connecting…'}</p>`) : '<p class="note">Pick an animal first.</p>'}`;
@@ -94,8 +94,13 @@ export function makeHikers(X) {
   function become(kind, s = null) {
     if (!N.isOwner() || !KINDS[kind]) return; const st = S(), v = st.visit; if (!v && !X.canGo()) return X.toast('Finish up here first', 'then change', 4);
     if (!v) { const { journal, logs, ...rest } = st; st.visit = { back: JSON.stringify(rest), notes: journal.length }; } Object.assign(st.visit, { who: KINDS[kind].n, key: '', scout: 1, beast: kind }); delete st.visit.watch; st.mode = 'peaceful'; st.energy = 100; st.past = {}; delete st.vwx; pose = 0; X.closeAll(); if (s !== null) X.jump(Math.max(30, Math.min(D.TOTAL_M - 30, s)));
+    try { localStorage.setItem(LAST_BEAST, kind); } catch {}
     X.audio.ready(KINDS[kind].snd[0]); N.rejoin(); X.save(); paintBack(); lt = 0;
   }
+  // the owner's one-tap button: the last animal chosen (in any of the trail games), and one more tap to be yourself again
+  const lastBeast = () => { try { const k = localStorage.getItem(LAST_BEAST); return KINDS[k] ? k : ''; } catch { return ''; } };
+  const quickBeast = () => { if (S().visit?.beast) return home(); const k = lastBeast(); k ? become(k) : zoo(); };
+  function paintQuick(b, on) { b.classList.toggle('hidden', !(on && N.isOwner())); const now = S().visit?.beast, k = lastBeast(), t = now ? '🥾' : k ? KINDS[k].e : '🐾'; if (b.textContent !== t) { b.textContent = t; b.title = now ? 'Be yourself again' : k ? `Become the ${KINDS[k].n}` : 'Become an animal'; b.setAttribute('aria-label', b.title); } }
   zooBox.addEventListener('click', (e) => { const b = e.target.closest('button'); if (!b) return; if (b.dataset.z) { become(b.dataset.z); } else if (b.dataset.zgo) { const p = N.players.get(b.dataset.zgo); if (p) { X.closeAll(); X.jump(Math.max(30, Math.min(D.TOTAL_M - 30, p.s - p.d * 34))); X.save(); X.toast(`${p.name} is just ahead`, 'hold ◀ ▶ to come through the woods', 6); } } else if (b.dataset.zout !== undefined) home(); });
   let flyWas = '';
   // a bird's buttons change with what it is doing: in the air, on a branch, on the ground
@@ -130,7 +135,7 @@ export function makeHikers(X) {
   paintBack();
   return {
     net: N, chat, show, visit, home, others, tap: (ray) => { const q = others.tap(ray); if (!q) return false; if (q.kind === 'beast') { const w = KINDS[q.beast]; X.toast(`${w.e} ${w.pet ? 'A ' + w.n.replace(/.*\((.*)\)/, '$1').toLowerCase() : 'A ' + w.n.toLowerCase()}`, /bear|cub|moose|rattler|copperhead/.test(q.beast) ? 'give it plenty of room' : 'it is looking right at you', 5); return true; } if (q.kind === 'player' && N.isOwner() && q.p.id !== watch.id()) { watch.ask(q.p); return true; } X.toast(q.name, q.kind === 'real' ? `a real hiker, right here on the real trail · ${q.sub}` : `another player${q.sub ? ' · ' + q.sub : ''}`, 5); return true; },
-    beast: () => S().visit?.beast || '', pose: () => POSES[pose], watch, spawn, watching: () => watch.id(), seen: () => { const o = watch.id() && others.at('p:' + watch.id()); return o?.p ? o.p.group.position : null; }, stand: () => { if (pose) { pose = 0; paintBeast(); } }, zoo,
+    beast: () => S().visit?.beast || '', pose: () => POSES[pose], watch, spawn, watching: () => watch.id(), seen: () => { const o = watch.id() && others.at('p:' + watch.id()); return o?.p ? o.p.group.position : null; }, stand: () => { if (pose) { pose = 0; paintBeast(); } }, zoo, quickBeast, paintQuick,
     marks: () => gather().filter((q) => q.kind !== 'beast').map((q) => ({ s: q.s, name: q.name, kind: q.kind, mate: q.mate })),
     tick(dt, night, hidden) { if (dt > 0) { const v = ls === null ? 0 : Math.abs(S().s - ls) / dt; ls = S().s; spd += ((v < 60 ? v : 0) - spd) * Math.min(1, dt * 2); if (spd < 0.05) spd = 0; } lt -= dt; if (lt <= 0) { lt = 0.5; list = gather(); paintWave();
       for (const q of list) if (q.kind === 'real' || q.mate) { const near = Math.abs(q.s - S().s) < 500, was = told.get(q.id); if (near && !was && !S().visit && X.mode() === 'hike') X.toast(q.kind === 'real' ? `📡 ${q.name} is just ${dist(q.s).replace(/^right /, '')}` : `⭐ ${q.name} is close by`, q.kind === 'real' ? 'the real one, at this spot on the real trail' : 'from your group', 7); told.set(q.id, near); } }
