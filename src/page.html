@@ -4,6 +4,7 @@
 <link rel="manifest" href="manifest.webmanifest"><link rel="icon" type="image/png" href="%ICONS%icon-192.png"><link rel="apple-touch-icon" href="%ICONS%icon-192.png">
 <meta name="theme-color" content="#14201a"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"><meta name="apple-mobile-web-app-title" content="A.T. Hike">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="game-version" content="%VERSION%">
 <style>
 html,body{margin:0;height:100%;overflow:hidden;background:#14201a;font:14px/1.35 system-ui,sans-serif;color:#f3efe2;user-select:none;-webkit-user-select:none}
 canvas#view{position:fixed;inset:0;width:100%;height:100%;touch-action:none;display:block}
@@ -125,6 +126,11 @@ select,input[type=range]{font:inherit;background:#1c2c20;color:#f3efe2;border:1p
   #devBtn{top:calc(env(safe-area-inset-top) + 74px);right:calc(max(8px,env(safe-area-inset-right)) + 70px)}
 }
 #title .ver{position:absolute;right:max(10px,env(safe-area-inset-right));bottom:max(8px,env(safe-area-inset-bottom));opacity:.55;font-size:11px}
+/* a newer build is out (newver.js) */
+#newVer{position:fixed;left:50%;transform:translateX(-50%);top:calc(env(safe-area-inset-top) + 110px);z-index:21;display:flex;gap:8px;align-items:center;max-width:94vw;box-sizing:border-box;padding:7px 7px 7px 14px;border-radius:16px;background:rgba(24,44,28,.95);border:1px solid #d9b24a;box-shadow:0 3px 16px rgba(0,0,0,.5);color:#fffbe9;pointer-events:auto;font:600 14px/1.2 system-ui,sans-serif;white-space:nowrap}
+#newVer small{display:block;font-weight:400;font-size:11.5px;opacity:.85;margin-top:2px}#newVer button{min-height:40px;padding:6px 14px;font-size:14px}#newVer [data-n=go]{background:#d9b24a;color:#1d2417;font-weight:700;border-color:#f1d98c}#newVer [data-n=no]{min-width:40px;padding:6px}
+body:has(#devBar:not(.hidden)) #newVer{top:calc(env(safe-area-inset-top) + 172px)}body:has(#title:not(.hidden)) #newVer{top:calc(env(safe-area-inset-top) + 22px)}body.cine #newVer{opacity:0;pointer-events:none}body:has(#creator) #newVer,body:has(.modal:not(.hidden)) #newVer{display:none}
+@media (orientation:landscape) and (max-height:520px){#newVer{top:calc(env(safe-area-inset-top) + 114px)}}
 #devTag{position:fixed;left:50%;top:max(3px,env(safe-area-inset-top));transform:translateX(-50%);z-index:20;pointer-events:none;font:600 9.5px/1 system-ui,sans-serif;letter-spacing:.04em;text-transform:uppercase;color:#f3e3a0;background:rgba(10,16,12,.45);border:1px solid rgba(243,227,160,.3);border-radius:8px;padding:3px 7px;opacity:.75;white-space:nowrap}
   body.cine #hud, body.cine #bottom, body.cine #toast { opacity: 0 !important; pointer-events: none; transition: opacity 1.4s; }
   body.cine #ownerChip { opacity: 0 !important; pointer-events: none; transition: opacity 1.4s; }
