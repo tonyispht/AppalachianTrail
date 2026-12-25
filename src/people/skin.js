@@ -43,8 +43,8 @@ export function photoSkin(look, M, pics, o) {
       float pores(vec2 u){ vec2 p = u*610.0; return cs_n(p)*0.6 + cs_n(p*2.3+7.0)*0.4 + cs_n(u*vec2(210.0,330.0)+3.0)*0.5; }
       // forehead furrows and crow's feet, laid out on the face part of the skin picture
       float crease(vec2 uv){ vec2 p = vec2((0.483-uv.y)/0.075, (uv.x-0.859)/0.075); float s = 0.0, x = abs(p.x); if (x > 1.7 || p.y > 0.6 || p.y < -1.7) return 0.0;
-        for (int i=0;i<3;i++){ float k = float(i), y = -0.8-0.155*k+0.055*cos(p.x*2.1+k*1.7)+0.07*(cs_n(vec2(p.x*2.3+k*9.0,k))-0.5)-0.05*x; float a = smoothstep(1.02-0.1*k, 0.55-0.08*k, x)*mix(0.35, 1.0, smoothstep(0.25, 0.6, cs_n(vec2(p.x*2.6+k*5.0, 3.0+k)))); s += 1.35*a*exp(-pow((p.y-y)/0.02, 2.0)); }
-        vec2 q = vec2(x-1.0, p.y+0.42); for (int i=0;i<3;i++){ float k = float(i)-1.0, y = k*(0.07+q.x*0.42)+0.02*sin(q.x*9.0+k); s += 0.75*exp(-pow((q.y-y)/0.018, 2.0))*smoothstep(0.0, 0.08, q.x)*smoothstep(0.42, 0.12, q.x); } return s; }
+        for (int i=0;i<3;i++){ float k = float(i), y = -0.8-0.155*k+0.055*cos(p.x*2.1+k*1.7)+0.07*(cs_n(vec2(p.x*2.3+k*9.0,k))-0.5)-0.05*x; float a = smoothstep(1.02-0.1*k, 0.55-0.08*k, x)*mix(0.35, 1.0, smoothstep(0.25, 0.6, cs_n(vec2(p.x*2.6+k*5.0, 3.0+k)))); s += 1.35*a*exp(-(p.y-y)*(p.y-y)/(0.02*0.02)); }
+        vec2 q = vec2(x-1.0, p.y+0.42); for (int i=0;i<3;i++){ float k = float(i)-1.0, y = k*(0.07+q.x*0.42)+0.02*sin(q.x*9.0+k); s += 0.75*exp(-(q.y-y)*(q.y-y)/(0.018*0.018))*smoothstep(0.0, 0.08, q.x)*smoothstep(0.42, 0.12, q.x); } return s; }
       ` + sh.fragmentShader
       .replace('void main() {', 'void main() {\n if (vHide > 0.995) discard;')
       .replace('#include <map_fragment>', `{

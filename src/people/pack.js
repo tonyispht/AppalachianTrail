@@ -21,6 +21,16 @@ export function packFromGear(S, G) {
   };
 }
 
+// what the hiker chose in the creator (look.pack), laid over what the gear list says. Looks only: weight and room stay with the gear.
+const BASE = { framed: 'frame', rolltop: 'frameless', hauler: 'hauler', external: 'frame', rucksack: 'thrift', daypack: 'thrift', drybag: 'frameless' };
+export function dressPack(spec, c) {
+  if (!spec || spec.kind === 'none' || !c) return spec;
+  const o = { ...spec }; for (const k of ['color', 'accent', 'strap', 'net', 'roll', 'bottle', 'pat', 'pat2']) if (c[k]) o[k] = c[k];
+  if (BASE[c.model]) { o.kind = BASE[c.model]; o.model = c.model; o.liters = c.model === 'daypack' ? 20 : c.model === 'hauler' ? Math.max(62, o.liters || 0) : o.liters || 45; if (c.model === 'daypack') { o.pad = null; o.tent = false; o.can = false; } if (c.model === 'rucksack' && !o.strap) o.strap = '#5a3a22'; }
+  o.big = Math.min(1.25, Math.max(0.75, +c.size || 1));
+  return o;
+}
+
 /* ---------- straps: ribbons laid along the body's surface, bending with it ---------- */
 // probes find the body surface on the neutral body; the ribbon then follows this body's vertices
 function probe(D) {
@@ -106,21 +116,36 @@ export function buildStraps(D, P, N, M, spec, top, bust = 0, cloth = null) {
 }
 
 /* ---------- the pack ---------- */
+export function packSize(spec, k = 1) { const L = spec.liters || 40, q = k * (spec.big || 1); return { h: (0.3 + L * 0.0052) * q, w: (0.25 + L * 0.0016) * (0.5 * k + 0.5 * q), d: (0.11 + L * 0.0026) * q }; }
 export function packLayout(spec, P, piv) {
   const D = people(), F = D.feat, k = Math.max(0.72, Math.min(1.12, (piv.neck.y - piv.hips.y) / 0.54));
   // the back's surface between the hips and the shoulder blades
   let back = 9, low = 9;
   for (let i = 0; i < D.NB; i++) { if (F.chain[i] !== 0) continue; const x = P[i * 3], y = P[i * 3 + 1], z = P[i * 3 + 2]; if (Math.abs(x) > 0.09) continue; if (y > piv.hips.y + 0.17 * k && y < piv.chest.y + 0.05) back = Math.min(back, z); else if (y > piv.hips.y + 0.06 * k && y <= piv.hips.y + 0.17 * k) low = Math.min(low, z); }
-  const L = spec.liters || 40, kind = spec.kind;
-  const h = (0.3 + L * 0.0052) * k, w = (0.25 + L * 0.0016) * k, d = (0.11 + L * 0.0026) * k;
+  const kind = spec.kind, { w, h, d } = packSize(spec, k);
   const front = back - 0.006, bottom = piv.hips.y + 0.05 * k, tilt = Math.min(0.2, Math.max(0, Math.atan((back - low) / (0.26 * k))));   // snug on the upper back, leaning out over the hips
   return { k, w, h, d, tilt, front, bottom, kind, box: { min: new THREE.Vector3(-w / 2 - 0.04, bottom - 0.05, front - d - 0.06), max: new THREE.Vector3(w / 2 + 0.04, bottom + h + (kind === 'frameless' ? 0.04 : 0.06), front + 0.01) } };
 }
 const packMats = new Map();
-function packMat(col, acc, kind) {
-  const key = col + acc + kind; if (packMats.has(key)) return packMats.get(key);
+// patterns are large and soft: fine, hard detail shimmers on a moving pack
+function fabric(g, pat, c2) {
+  let s = 7; const R = () => (s = (s * 16807) % 2147483647) / 2147483647, W = 256;
+  const wrap = (x, y, r, fn) => { for (const dx of [-W, 0, W]) for (const dy of [-W, 0, W]) if (x + dx > -r && x + dx < W + r && y + dy > -r && y + dy < W + r) fn(x + dx, y + dy); };
+  g.save(); g.fillStyle = g.strokeStyle = c2;
+  if (pat === 'camo') for (let i = 0; i < 26; i++) { const x = R() * W, y = R() * W, a = R() * 3, q = 14 + R() * 20, b = [R(), R(), R()]; g.globalAlpha = [0.85, 0.5, 0.7][i % 3]; g.fillStyle = i % 3 === 2 ? '#1c1f1a' : c2; wrap(x, y, 60, (X, Y) => { g.beginPath(); for (let j = 0; j < 3; j++) g.ellipse(X + Math.cos(a + j * 2) * q * 0.7, Y + Math.sin(a + j * 2) * q * 0.5, q * (0.5 + b[j] * 0.5), q * 0.45, a, 0, 7); g.fill(); }); }
+  if (pat === 'stripes') { g.globalAlpha = 0.9; for (const y of [30, 62, 158, 190]) g.fillRect(0, y, W, y % 4 ? 18 : 10); }
+  if (pat === 'plaid') { g.globalAlpha = 0.42; for (let i = 0; i < 4; i++) { g.fillRect(i * 64 + 8, 0, 26, W); g.fillRect(0, i * 64 + 8, W, 26); } g.globalAlpha = 0.5; g.fillStyle = '#15171a'; for (let i = 0; i < 4; i++) { g.fillRect(i * 64 + 46, 0, 4, W); g.fillRect(0, i * 64 + 46, W, 4); } }
+  if (pat === 'dots') { g.globalAlpha = 0.9; for (let y = 0; y < 8; y++) for (let x = 0; x < 8; x++) { g.beginPath(); g.arc(x * 32 + (y % 2 ? 24 : 8), y * 32 + 16, 7, 0, 7); g.fill(); } }
+  if (pat === 'stars') { g.globalAlpha = 0.95; for (let i = 0; i < 26; i++) { const r = 5 + R() * 8, a = R() * 6; wrap(R() * W, R() * W, 14, (X, Y) => { g.beginPath(); for (let j = 0; j < 10; j++) { const q = j % 2 ? r * 0.42 : r; g.lineTo(X + Math.cos(a + j * Math.PI / 5) * q, Y + Math.sin(a + j * Math.PI / 5) * q); } g.fill(); }); } }
+  if (pat === 'tiedye') { g.filter = 'none'; for (let i = 0; i < 9; i++) { g.globalAlpha = 0.5; g.strokeStyle = i % 3 === 1 ? '#f4efe2' : c2; g.lineWidth = 9; g.beginPath(); for (let a = 0; a < 6.3; a += 0.12) { const r = 14 + i * 20 + Math.sin(a * 9 + i) * 6; g.lineTo(128 + Math.cos(a) * r, 128 + Math.sin(a) * r); } g.closePath(); g.stroke(); } }
+  if (pat === 'topo') { g.globalAlpha = 0.75; g.lineWidth = 3; for (let i = -2; i < 14; i++) { g.beginPath(); for (let x = 0; x <= W; x += 8) { const t = x / W * Math.PI * 2; g.lineTo(x, i * 22 + Math.sin(t) * 20 + Math.sin(t * 2 + i * 0.35) * 11); } g.stroke(); } }
+  if (pat === 'peaks') { for (const [y, q, a] of [[96, 34, 0.35], [150, 40, 0.6], [206, 34, 1]]) { g.globalAlpha = a; g.beginPath(); g.moveTo(0, W); for (let x = 0; x <= W; x += 32) g.lineTo(x, y + ((x / 32) % 2 ? -q : q * 0.4) * (0.6 + 0.4 * Math.cos(x / W * 6.283 * 2))); g.lineTo(W, W); g.fill(); } }
+  g.restore();
+}
+function packMat(col, acc, kind, pat = '', c2 = '', gloss = 0) {
+  const key = [col, acc, kind, pat, c2, gloss].join(); if (packMats.has(key)) return packMats.get(key);
   const c = document.createElement('canvas'); c.width = 256; c.height = 256; const g = c.getContext('2d');
-  g.fillStyle = col; g.fillRect(0, 0, 256, 256);
+  g.fillStyle = col; g.fillRect(0, 0, 256, 256); if (pat && pat !== 'none') fabric(g, pat, c2 || '#e8e0c8');
   const shadeG = g.createLinearGradient(0, 0, 0, 256); shadeG.addColorStop(0, 'rgba(255,255,255,.07)'); shadeG.addColorStop(1, 'rgba(0,0,0,.16)'); g.fillStyle = shadeG; g.fillRect(0, 0, 256, 256);
   g.strokeStyle = 'rgba(0,0,0,.2)'; g.lineWidth = 1.5; g.setLineDash([5, 3]);
   for (const v of [62, 190]) { g.beginPath(); g.moveTo(0, v); g.lineTo(256, v); g.stroke(); }
@@ -129,16 +154,16 @@ function packMat(col, acc, kind) {
   if (kind === 'frameless') { g.strokeStyle = 'rgba(0,0,0,.12)'; g.lineWidth = 1; for (let i = 0; i < 256; i += 10) { g.beginPath(); g.moveTo(i, 0); g.lineTo(i, 256); g.stroke(); g.beginPath(); g.moveTo(0, i); g.lineTo(256, i); g.stroke(); } }
   // no ripstop normal map and a high roughness: a fine normal map under the hard sun sparkled and shimmered on the moving pack
   const tex = canvasTex(c); tex.wrapS = THREE.RepeatWrapping;
-  const m = atmo(new THREE.MeshStandardMaterial({ map: tex, roughness: 0.92, envMapIntensity: 0.5, side: THREE.DoubleSide }), 'pack', (sh) => clothFx(sh, { depth: 0.8, size: 0.85, grain: 1.6 }));
+  const m = atmo(new THREE.MeshStandardMaterial({ map: tex, roughness: gloss ? 0.55 : 0.92, envMapIntensity: 0.5, side: THREE.DoubleSide }), 'pack', (sh) => clothFx(sh, { depth: 0.8, size: 0.85, grain: 1.6 }));
   packMats.set(key, m); return m;
 }
 const plain = new Map();
 const flat = (color, rough = 0.8, metal = 0) => { const k = color + ':' + rough + ':' + metal; if (!plain.has(k)) plain.set(k, atmo(new THREE.MeshStandardMaterial({ color, roughness: rough, metalness: metal }), 'gear')); return plain.get(k); };
 let meshMat = null;
-function netMat(color) {
+function netMat(color, base = '#2a3033') {
   // opaque: a dark base with the mesh lines drawn on it. (It used to be see-through alpha-tested thin lines, which aliased and flickered light/dark on every step.)
   const c = document.createElement('canvas'); c.width = c.height = 64; const g = c.getContext('2d');
-  g.fillStyle = '#2a3033'; g.fillRect(0, 0, 64, 64);
+  g.fillStyle = base; g.fillRect(0, 0, 64, 64);
   g.globalAlpha = 0.35; g.strokeStyle = color; g.lineWidth = 3.2; for (let i = -64; i < 128; i += 8) { g.beginPath(); g.moveTo(i, 0); g.lineTo(i + 64, 64); g.stroke(); g.beginPath(); g.moveTo(i + 64, 0); g.lineTo(i, 64); g.stroke(); }
   const t = canvasTex(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(5, 6);
   return atmo(new THREE.MeshStandardMaterial({ map: t, side: THREE.DoubleSide, roughness: 0.85 }), 'net');
@@ -193,23 +218,23 @@ const bottleGeo = (r, l) => new THREE.LatheGeometry([[0, 0], [r * 0.9, 0.004], [
 const cyl = (r, l, seg = 14, r2 = r) => new THREE.CylinderGeometry(r2, r, l, seg);
 // a rolled sleeping pad or tent: soft round ends
 const rollGeo = (r, l) => new THREE.LatheGeometry([[0, -l / 2 + 0.008], [r * 0.3, -l / 2], [r * 0.55, -l / 2 + 0.008], [r * 0.7, -l / 2], [r * 0.92, -l / 2 + 0.006], [r, -l / 2 + 0.03], [r * 0.96, 0], [r, l / 2 - 0.03], [r * 0.92, l / 2 - 0.006], [r * 0.7, l / 2], [r * 0.55, l / 2 - 0.008], [r * 0.3, l / 2], [0, l / 2 - 0.008]].map(([x, y]) => new THREE.Vector2(x, y)), 22);
-const PACK_COLORS = { frame: ['#2b3a52', '#1c2230'], frameless: ['#d9d9d2', '#3a3d40'], hauler: ['#25324a', '#20242a'], thrift: ['#8a3b2e', '#3b302a'] };
+const PACK_COLORS = { frame: ['#2b3a52', '#1c2230'], frameless: ['#d9d9d2', '#3a3d40'], hauler: ['#25324a', '#20242a'], thrift: ['#8a3b2e', '#3b302a'], external: ['#b3471f', '#8f3718'], rucksack: ['#6f6a45', '#5a3a22'], daypack: ['#2f7f86', '#25324a'], drybag: ['#c9a227', '#2f3133'] };
 
 export function buildPack(spec, lay, origin) {
   const g = new THREE.Group(); g.name = 'pack';
   if (!spec || spec.kind === 'none') return g;
-  const { w, h, d, front, bottom, k } = lay, kind = spec.kind;
-  const [c0, c1] = PACK_COLORS[kind] || PACK_COLORS.frame, col = spec.color || c0, acc = spec.accent || c1;
+  const { w, h, d, front, bottom, k } = lay, kind = spec.kind, model = spec.model || '', sack = model === 'rucksack', day = model === 'daypack', dry = model === 'drybag';
+  const [c0, c1] = PACK_COLORS[model] || PACK_COLORS[kind] || PACK_COLORS.frame, col = spec.color || c0, acc = spec.accent || c1;
   const add = (geo, m, x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0) => { const o = new THREE.Mesh(geo, m); o.position.set(x, y, z); o.rotation.set(rx, ry, rz); o.castShadow = true; o.receiveShadow = true; for (const mm of [].concat(m)) if (mm.side !== THREE.DoubleSide) mm.shadowSide = THREE.BackSide; g.add(o); return o; };
-  const M = packMat(col, acc, kind), side = packMat(acc, acc, kind), webbing = flat('#1d1f22', 0.95), piping = flat('#33373c', 0.85), buckle = flat('#101113', 0.45);
-  const shape = bagShape(w, h, d, front, bottom, { taper: kind === 'frameless' ? 0.05 : 0.11 });
+  const M = packMat(col, acc, kind, spec.pat, spec.pat2, dry), side = packMat(acc, acc, kind, '', '', dry), webbing = flat(spec.strap || '#1d1f22', 0.95), piping = flat('#33373c', 0.85), buckle = flat('#101113', 0.45);
+  const shape = bagShape(w, h, d, front, bottom, { taper: day ? 0.2 : kind === 'frameless' ? 0.05 : 0.11 });
   const at = (th, t, lift = 0) => shape(th, t, lift);
   const BACK = -Math.PI / 2;                                                        // the face away from the hiker
   add(surface(56, 32, (u, v, out) => shape(u * Math.PI * 2, v, 0, out), (u, v) => [u * 2, v]), M);
   const top = bottom + h, cz = front - d / 2;
   if (!meshMat) meshMat = new Map();
-  const nk = acc + kind; if (!meshMat.has(nk)) meshMat.set(nk, netMat(kind === 'frameless' ? '#3a3d40' : '#5a6068'));
-  const net = meshMat.get(nk);
+  const nk = (spec.net || '') + kind; if (!meshMat.has(nk)) meshMat.set(nk, spec.net ? netMat('#101214', spec.net) : netMat(kind === 'frameless' ? '#3a3d40' : '#5a6068'));
+  const net = sack && !spec.net ? M : meshMat.get(nk);
   // the tough bottom
   add(surface(56, 8, (u, v, out) => shape(u * Math.PI * 2, v * 0.17, 0.0025, out)), side);
   add(trim((u) => at(-u * Math.PI, 0.17, 0.004), 0.003), piping);
@@ -218,6 +243,10 @@ export function buildPack(spec, lay, origin) {
     add(rollGeo(0.036 * k, w * 0.76), M, 0, top - 0.012, cz + 0.012, 0, 0, Math.PI / 2);
     add(rollGeo(0.026 * k, w * 0.72), side, 0, top + 0.022, cz + 0.02, 0, 0, Math.PI / 2);
     for (const s of [-1, 1]) add(trim((u) => new THREE.Vector3(s * w * 0.3, top + 0.045 - u * 0.13, cz + 0.02 - Math.sin(u * 2.4) * d * 0.34 - u * d * 0.16), 0.006, 0.4), webbing);
+  } else if (day) {
+    // a day pack: one big zip over the top
+    add(trim((u) => at(BACK - 1.05 + u * 2.1, 0.62 + Math.sin(u * Math.PI) * 0.3, 0.004), 0.0045), buckle);
+    for (const s of [-1, 1]) { const p = at(BACK + s * 0.16, 0.918, 0.006); add(new THREE.CapsuleGeometry(0.004, 0.03, 3, 6), webbing, p.x, p.y - 0.016, p.z - 0.004); }
   } else {
     // a floating lid that drapes over the top, with its own zip pocket
     const lid = (u, v, out) => {
@@ -231,14 +260,20 @@ export function buildPack(spec, lay, origin) {
     add(trim((u) => lid(u, 0, new THREE.Vector3()), 0.005), piping);
     add(trim((u) => lid(0.14 + u * 0.72, 0.42, new THREE.Vector3()).add(new THREE.Vector3(0, 0.003, -0.002)), 0.0025), buckle);
     for (const s of [-1, 1]) {
-      add(trim((u) => at(BACK + s * 0.62, 0.84 - u * 0.2, 0.014), 0.006, 0.45), webbing);
-      const p = at(BACK + s * 0.62, 0.71, 0.02); add(new THREE.CapsuleGeometry(0.008, 0.016, 3, 8), buckle, p.x, p.y, p.z);
+      add(trim((u) => at(BACK + s * (sack ? 0.5 : 0.62), 0.84 - u * (sack ? 0.36 : 0.2), sack ? 0.03 : 0.014), sack ? 0.011 : 0.006, 0.45), webbing);
+      const p = at(BACK + s * (sack ? 0.5 : 0.62), sack ? 0.56 : 0.71, sack ? 0.036 : 0.02); if (sack) add(new THREE.TorusGeometry(0.014, 0.003, 6, 4), flat('#b08d4a', 0.35, 0.8), p.x, p.y, p.z, 0, 0, Math.PI / 4); else add(new THREE.CapsuleGeometry(0.008, 0.016, 3, 8), buckle, p.x, p.y, p.z);
     }
   }
   // stretch front pocket, a zipped pocket above it and their seams
-  add(pillow(shape, BACK - 0.82, BACK + 0.82, 0.1, 0.5, 0.03 * k), net);
-  add(trim((u) => at(BACK - 0.74 + u * 1.48, 0.5, 0.012), 0.005), webbing);
-  if (kind !== 'frameless') {
+  if (dry) {                                                                          // a dry bag: smooth, with one ladder of webbing down the face
+    add(trim((u) => at(BACK, 0.16 + u * 0.68, 0.005), 0.012, 0.3), webbing);
+    for (let i = 0; i < 6; i++) add(trim((u) => at(BACK - 0.13 + u * 0.26, 0.24 + i * 0.1, 0.009 + Math.sin(u * Math.PI) * 0.005), 0.004, 0.5), webbing);
+  } else {
+    add(pillow(shape, BACK - 0.82, BACK + 0.82, 0.1, 0.5, (day ? 0.038 : 0.03) * k), day ? side : net);
+    add(trim((u) => at(BACK - 0.74 + u * 1.48, day ? 0.44 : 0.5, day ? 0.026 : 0.012), day ? 0.0035 : 0.005), day ? buckle : webbing);
+  }
+  if (sack || day || dry) { /* their fronts are done */ }
+  else if (kind !== 'frameless') {
     add(pillow(shape, BACK - 0.6, BACK + 0.6, 0.54, 0.75, 0.024 * k, 4), M);
     add(trim((u) => at(BACK - 0.48 + u * 0.96, 0.69 + Math.sin(u * Math.PI) * 0.015, 0.027 * k), 0.0028), buckle);
     const z = at(BACK + 0.36, 0.69, 0.035 * k); add(new THREE.BoxGeometry(0.005, 0.022, 0.004), flat('#c8462f', 0.6), z.x, z.y - 0.012, z.z);
@@ -253,28 +288,35 @@ export function buildPack(spec, lay, origin) {
     add(pillow(shape, c - 0.8, c + 0.62, 0.07, 0.36, 0.022 * k, 5), net);
     add(trim((u) => at(c - 0.72 + u * 1.26, 0.355, 0.01), 0.0045), webbing);
     add(trim((u) => at(BACK + s * 0.98, 0.1 + u * 0.74, 0.003), 0.0028), piping);
-    for (const t of [0.46, 0.66]) {
+    if (!sack && !day) for (const t of [0.46, 0.66]) {
       add(trim((u) => at(c - 0.95 + u * 1.7, t - (u - 0.5) * 0.05 * s, 0.006), 0.0055), webbing);
       const p = at(c - 0.12, t, 0.012); add(new THREE.CapsuleGeometry(0.0065, 0.012, 3, 8), buckle, p.x, p.y, p.z);
     }
   }
   add(new THREE.TorusGeometry(0.022, 0.0045, 6, 14, Math.PI), webbing, 0, top - 0.002, front - 0.022);
+  // an old external frame: aluminium tubes behind the bag, standing above and below it
+  if (model === 'external') {
+    const alu = flat('#b9bec2', 0.35, 0.75), z = front - 0.014, x0 = w * 0.5 + 0.006, lo = bottom - 0.12 * k, hi = top + 0.085 * k;
+    for (const s of [-1, 1]) add(trim((u) => new THREE.Vector3(s * (x0 - Math.sin(u * Math.PI) * 0.006), lo + (hi - lo) * u, z - Math.sin(u * Math.PI * 2) * 0.008), 0.0085), alu);
+    add(trim((u) => new THREE.Vector3((u * 2 - 1) * x0, hi + Math.sin(u * Math.PI) * 0.022, z), 0.0085), alu);
+    for (const y of [lo + 0.015, bottom + 0.02, top + 0.03]) add(trim((u) => new THREE.Vector3((u * 2 - 1) * x0, y, z), 0.0065), alu);
+  }
   // bottles tucked into the side pockets
   for (let i = 0; i < (spec.bottles ?? 2); i++) {
     const s = i ? -1 : 1, p = at(s > 0 ? -0.08 : Math.PI + 0.08, 0.14, 0.02);
-    add(bottleGeo(0.031 * k, 0.24 * k), flat('#a9d2e8', 0.15, 0), p.x, p.y - 0.02, p.z, -0.05, 0, -s * 0.06);
+    add(bottleGeo(0.031 * k, 0.24 * k), flat(spec.bottle || '#a9d2e8', 0.15, 0), p.x, p.y - 0.02, p.z, -0.05, 0, -s * 0.06);
     add(cyl(0.016 * k, 0.022 * k, 14), flat('#2d6fb8', 0.4), p.x + s * 0.0135 * k, p.y + 0.208 * k, p.z - 0.011 * k, -0.05, 0, -s * 0.06);
   }
   // foam pad or tent bag strapped underneath (a hauler carries a pad on top as well)
   const strapRound = (x, y, z, r) => add(new THREE.TorusGeometry(r, 0.006, 6, 24), webbing, x, y, z, 0, Math.PI / 2);
   if (spec.pad === 'foam') {
-    const r = 0.062 * k, m = flat(kind === 'frameless' ? '#4a6f8a' : '#5d6064', 0.95);
+    const r = 0.062 * k, m = flat(spec.roll || (kind === 'frameless' ? '#4a6f8a' : '#5d6064'), 0.95);
     for (const y of kind === 'hauler' ? [top + r * 0.55, bottom - r * 0.75] : [bottom - r * 0.75]) {
       add(rollGeo(r, w + 0.09), m, 0, y, cz + 0.005, 0, 0, Math.PI / 2);
       for (const s of [-1, 1]) strapRound(s * w * 0.29, y, cz + 0.005, r + 0.003);
     }
   } else if (spec.tent) {
-    add(rollGeo(0.056 * k, w * 0.96), flat('#3b4a3c', 0.85), 0, bottom - 0.036 * k, cz, 0, 0, Math.PI / 2);
+    add(rollGeo(0.056 * k, w * 0.96), flat(spec.roll || '#3b4a3c', 0.85), 0, bottom - 0.036 * k, cz, 0, 0, Math.PI / 2);
     for (const s of [-1, 1]) strapRound(s * w * 0.27, bottom - 0.036 * k, cz, 0.058 * k);
   }
   if (spec.can) { add(rollGeo(0.105 * k, 0.21 * k), flat('#202326', 0.4), 0, top + 0.085 * k, cz - 0.005); for (const s of [-1, 1]) add(trim((u) => new THREE.Vector3(s * 0.045, top - 0.06 + Math.sin(u * Math.PI) * 0.27 * k, cz - 0.005 + Math.cos(u * Math.PI) * 0.112 * k), 0.006), webbing); }
@@ -312,16 +354,16 @@ export function buildHipKit(spec, piv) {
 export function buildPoles(kind, look) {
   if (!kind) return null;
   const k = Math.max(0.7, Math.min(1.1, (look.height ?? 0.5) * 0.25 + 0.88 - (look.age < 16 ? 0.22 : 0)));
-  const len = 1.12 * k, out = [];
+  const len = 1.12 * k, out = [], tone = look.pack?.pole;
   for (let s = 0; s < 2; s++) {
     const g = new THREE.Group(); g.name = 'pole';
     const add = (geo, m, y, ry = 0) => { const o = new THREE.Mesh(geo, m); o.position.y = y; o.rotation.y = ry; o.castShadow = true; g.add(o); return o; };
     if (kind === 'stick') {
       const geo = cyl(0.016, len + 0.12, 9, 0.022); const p = geo.attributes.position;
       for (let i = 0; i < p.count; i++) { const y = p.getY(i); p.setX(i, p.getX(i) + Math.sin(y * 9) * 0.006); p.setZ(i, p.getZ(i) + Math.cos(y * 7) * 0.005); }
-      geo.computeVertexNormals(); add(geo, flat('#6b4f35', 0.95), -len / 2 + 0.06);
+      geo.computeVertexNormals(); add(geo, flat(tone || '#6b4f35', 0.95), -len / 2 + 0.06);
     } else {
-      const shaft = kind === 'carbon' ? flat('#202224', 0.35) : flat('#9da3a8', 0.3, 0.7);
+      const shaft = tone ? flat(tone, 0.4, 0.25) : kind === 'carbon' ? flat('#202224', 0.35) : flat('#9da3a8', 0.3, 0.7);
       add(cyl(0.017, 0.13, 14, 0.019), flat(s ? '#8b6a46' : '#8b6a46', 0.9), -0.02);       // cork grip
       add(cyl(0.02, 0.012, 14), flat('#1f2124', 0.5), 0.05);
       add(cyl(0.0095, len * 0.55, 10), shaft, -0.08 - len * 0.27);

@@ -11,6 +11,8 @@ const VS = 'varying vec2 vUv; void main(){ vUv=uv; gl_Position=vec4(position.xy,
 const DEPTH = `uniform sampler2D tDepth; uniform mat4 proj, invProj; varying vec2 vUv;
   vec3 viewPos(vec2 uv){ float d = texture2D(tDepth,uv).x; vec4 p = invProj*vec4(uv*2.0-1.0, d*2.0-1.0, 1.0); return p.xyz/p.w; }
   float ign(vec2 p){ return fract(52.9829189*fract(dot(p,vec2(0.06711056,0.00583715)))); }`;
+// one broken pixel (not a number) must never reach a blur: it would spread into a black square
+const SANE = 'vec3 sane(vec3 c){ return any(isnan(c)) || any(isinf(c)) ? vec3(0.0) : clamp(c, 0.0, 500.0); }';
 const mat = (uniforms, frag) => new THREE.ShaderMaterial({ depthTest: false, depthWrite: false, uniforms, vertexShader: VS, fragmentShader: frag });
 
 export class Post {
@@ -48,6 +50,7 @@ export class Post {
     }, `${DEPTH}
       uniform sampler2D t, tAO, tBloom, tBloom2, tVol, tShaft; uniform vec2 px; uniform float expo, sharp, useAO, shaft, night, rain, bloomAmt, flash, sat, contrast, dof, focus, lens, clock, aspect, ultra, volOn, dofN, shaftN; uniform vec2 sun, aoTexel; uniform vec3 col, up, tint, ax, az; uniform vec2 camXZ;
       ${RIP_GLSL}
+      ${SANE}
       float hsh(vec2 p){ return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453); }
       vec2 lensDrops(vec2 uv, out float m){                     // raindrops and spray on the lens: each bends the picture behind it
         m = 0.0; vec2 off = vec2(0.0);
@@ -71,7 +74,7 @@ export class Post {
           vec2 o = vec2(cos(a)/aspect, sin(a))*r, u2 = clamp(uv+o, 0.002, 0.998);
           float z2 = -viewPos(u2).z, c2 = clamp(abs(1.0/focus - 1.0/max(z2,0.2))*0.008*dof, 0.0, 0.008);
           float w = smoothstep(r*0.6, r*1.1, max(c2, coc*0.35));
-          acc += texture2D(t, u2).rgb*w; wsum += w;
+          acc += sane(texture2D(t, u2).rgb)*w; wsum += w;
         }
         return acc/wsum;
       }
@@ -103,7 +106,7 @@ export class Post {
         vec2 v = (uv-0.5)*vec2(aspect,1.0), s = (sun-0.5)*vec2(aspect,1.0);
         float ds = length(v - s);
         vec3 f = col*(exp(-ds*ds*55.0)*0.5 + exp(-ds*5.0)*0.07);
-        f += mix(col, vec3(0.7,0.85,1.0), 0.5)*exp(-pow((ds-0.2)*17.0, 2.0))*0.045;                   // halo ring
+        f += mix(col, vec3(0.7,0.85,1.0), 0.5)*exp(-(ds-0.2)*(ds-0.2)*289.0)*0.045;                   // halo ring
         for(int i=1;i<=4;i++){ vec2 gp = -s*(float(i)*0.42 - 0.2); float r = 0.022 + 0.015*float(i), d = length(v - gp);
           f += mix(vec3(1.0,0.75,0.45), vec3(0.45,0.7,1.0), float(i)/4.0)*smoothstep(r, r*0.5, d)*0.05/float(i); }
         float edge = 1.0 - smoothstep(0.55, 1.15, length(s));
@@ -122,9 +125,9 @@ export class Post {
         if(lens > 0.01){ uvL += lensDrops(vUv, lm); }
         vec4 s0 = texture2D(t,uvL);
         if(ultra > 0.5){ vec2 ca = (vUv-0.5)*0.0018; s0.r = texture2D(t, uvL + ca).r; s0.b = texture2D(t, uvL - ca).b; }     // faint colour fringing toward the corners
-        vec3 c = s0.rgb;
+        vec3 c = sane(s0.rgb);
         if(sharp > 0.0){                                 // crisp detail back after smoothing, held in check around bright edges
-          vec3 a = texture2D(t, uvL+vec2(px.x,0.0)).rgb, b = texture2D(t, uvL-vec2(px.x,0.0)).rgb, e = texture2D(t, uvL+vec2(0.0,px.y)).rgb, f = texture2D(t, uvL-vec2(0.0,px.y)).rgb;
+          vec3 a = sane(texture2D(t, uvL+vec2(px.x,0.0)).rgb), b = sane(texture2D(t, uvL-vec2(px.x,0.0)).rgb), e = sane(texture2D(t, uvL+vec2(0.0,px.y)).rgb), f = sane(texture2D(t, uvL-vec2(0.0,px.y)).rgb);
           vec3 mn = min(c,min(min(a,b),min(e,f))), mx = max(c,max(max(a,b),max(e,f))); c = clamp(c + (c - (a+b+e+f)*0.25)*sharp*1.6, mn*0.85, mx*1.08); }
         if(dof > 0.01) c = dofGather(uvL, c, texture2D(tDepth,vUv).x < 0.99999 ? -viewPos(vUv).z : 400.0);
         if(s0.a > 1.95) c = reflection(c, clamp(s0.a-2.0, 0.0, 0.85));
@@ -147,7 +150,7 @@ export class Post {
         if(ultra > 0.5 && shaft > 0.001) c += sunFlare(vUv)*shaft;
         c += vec3(0.62,0.7,1.0)*flash*0.16;
         if(lm > 0.0) c = mix(c, c*0.82 + vec3(0.05,0.06,0.07)*lm, lm*0.5);
-        c *= expo*tint;
+        c = sane(c)*expo*tint;
         float lum = dot(c,vec3(0.3,0.59,0.11));
         c *= mix(vec3(0.98,0.99,1.03), vec3(1.05,1.0,0.93), smoothstep(0.03,0.6,lum));   // cool shade, warm sun
         c = film(c, 1.0 + (contrast-1.0)*1.2 + 0.32 - 0.24*night, (1.26 - night*0.35 - rain*0.24)*sat);
@@ -200,8 +203,8 @@ export class Post {
         gl_FragColor = vec4(L, T);
       }`);
     const bw = (src, frag) => new THREE.ShaderMaterial({ depthTest: false, depthWrite: false, uniforms: { t: { value: null }, dir: { value: new THREE.Vector2() }, thr: { value: 1 } }, vertexShader: VS, fragmentShader: frag });
-    this.brightMat = bw(0, `uniform sampler2D t; uniform float thr; varying vec2 vUv; void main(){
-      vec3 c = texture2D(t,vUv).rgb; float l = dot(c,vec3(0.3,0.59,0.11));
+    this.brightMat = bw(0, `uniform sampler2D t; uniform float thr; varying vec2 vUv; ${SANE} void main(){
+      vec3 c = sane(texture2D(t,vUv).rgb); float l = dot(c,vec3(0.3,0.59,0.11));
       gl_FragColor = vec4(thr > 0.5 ? c*(smoothstep(1.0,2.6,l)*0.9 + 0.025) : c, 1.0); }`);
     this.blurMat = bw(0, `uniform sampler2D t; uniform vec2 dir; varying vec2 vUv; void main(){
       vec3 a = texture2D(t,vUv).rgb*0.2270;
@@ -209,9 +212,9 @@ export class Post {
       a += (texture2D(t,vUv+dir*3.231).rgb + texture2D(t,vUv-dir*3.231).rgb)*0.0702;
       gl_FragColor = vec4(a,1.0); }`);
     // sun shafts, gathered at quarter size: the picture's bright parts smeared away from the sun
-    this.shaftMat = new THREE.ShaderMaterial({ depthTest: false, depthWrite: false, uniforms: { t: { value: null }, tDepth: { value: null }, sun: { value: new THREE.Vector2() }, col: { value: new THREE.Color() }, k: { value: 0 }, n: { value: 24 } }, vertexShader: VS, fragmentShader: `uniform sampler2D t, tDepth; uniform vec2 sun; uniform vec3 col; uniform float k, n; varying vec2 vUv; void main(){
+    this.shaftMat = new THREE.ShaderMaterial({ depthTest: false, depthWrite: false, uniforms: { t: { value: null }, tDepth: { value: null }, sun: { value: new THREE.Vector2() }, col: { value: new THREE.Color() }, k: { value: 0 }, n: { value: 24 } }, vertexShader: VS, fragmentShader: `uniform sampler2D t, tDepth; uniform vec2 sun; uniform vec3 col; uniform float k, n; varying vec2 vUv; ${SANE} void main(){
       vec2 d = (sun-vUv)/n, p = vUv + d*fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(0.06711056,0.00583715)))); float acc = 0.0, w = 1.0;
-      for(int i=0;i<40;i++){ if(float(i) >= n) break; p += d; vec2 q = clamp(p,0.001,0.999); acc += clamp(dot(texture2D(t,q).rgb,vec3(0.33))-0.6,0.0,1.5)*step(0.9999,texture2D(tDepth,q).x)*w; w *= 0.955; }
+      for(int i=0;i<40;i++){ if(float(i) >= n) break; p += d; vec2 q = clamp(p,0.001,0.999); acc += clamp(dot(sane(texture2D(t,q).rgb),vec3(0.33))-0.6,0.0,1.5)*step(0.9999,texture2D(tDepth,q).x)*w; w *= 0.955; }
       gl_FragColor = vec4(col*acc*k*0.055*28.0/n, 1.0); }` });
     this.sq = new FullScreenQuad(this.shaftMat); this.sh = [];
     this.bq = new FullScreenQuad(this.brightMat); this.blq = new FullScreenQuad(this.blurMat);

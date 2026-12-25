@@ -1437,7 +1437,7 @@ function syncHiker() { if (TRAILER || S.visit || S.fest || document.getElementBy
 addEventListener('storage', (e) => { if (e.key === BACKUP_KEY && !TEST && !TRAILER && !PREVIEW) { frozen = true; location.reload(); } else if (e.key === 'trails-hiker' && player && !frozen) syncHiker(); }); addEventListener('pageshow', (e) => { if (e.persisted && player) syncHiker(); });
 function creator(after, tab) {
   closeAll(); const was = walking; setWalking(false);
-  openCreator({ tab, look: S.look || defaultLook(), pack: playerSpec(), gear: S, Gear, here: HERE, own: !!S.ownHiker, onDone(look, dogKey, own) { if (look) { track('char', lookSummary(look)); S.look = look; S.ownHiker = own ? 1 : 0; keepHiker(); ensurePlayer(); if (dogKey !== undefined) { S.dog = dogKey === 'none' ? null : { kind: dogKey }; S.dogOut = false; ensureDog(); } save(); } if (after) after(); else if (was) setWalking(true); } });
+  openCreator({ tab, look: S.look || defaultLook(), pack: playerSpec(), gear: S, Gear, here: HERE, own: !!S.ownHiker, onDone(look, dogKey, own) { if (look) { track('char', lookSummary(look)); S.look = look; S.ownHiker = own ? 1 : 0; { const g = S.gear?.poles, on = look.pack?.poles !== 'none'; if (g && !!g.on !== on) { g.on = on; g.v ||= 'alu'; } } keepHiker(); ensurePlayer(); if (dogKey !== undefined) { S.dog = dogKey === 'none' ? null : { kind: dogKey }; S.dogOut = false; ensureDog(); } save(); } if (after) after(); else if (was) setWalking(true); } });
 }
 $('lookBtn').onclick = () => creator();
 $('wearBtn').onclick = () => creator(null, 'Clothes');
@@ -1922,6 +1922,7 @@ function step(dt) {
       player.group.updateMatrixWorld(true); player.lampAim.getWorldPosition(lampP); player.lampAim.getWorldDirection(lampD);
       headlamp.position.copy(lampP); headlamp.target.position.copy(lampP).addScaledVector(lampD, 4);
     } else if (headlamp.parent !== camera) { camera.add(headlamp, headlamp.target); headlamp.position.set(0.1, 0.12, 0); headlamp.target.position.set(0, -0.35, -4); }
+    if (player.lampOn) player.lampOn.visible = headlamp.intensity > 1.5;      // worn when it is dark enough to need it, in the pack by day
     if (player.lampMat) player.lampMat.emissiveIntensity = headlamp.intensity > 0.5 ? 6 : 0;
     // the head follows where you look, up to a limit (about 75° sideways, 35° up or down)
     // only while the view is within the head's reach and was moved recently: orbit round to see your face, or leave the view alone, and the head comes back to centre

@@ -26,8 +26,8 @@ const COMMON = `vec3 lin(vec3 c){ return pow(c,vec3(2.2)); }
       else { p=vUv*46.; vec2 i=floor(p),f=fract(p); if(bt_h21(i)>.5) f.x=1.-f.x; float d=min(abs(length(f)-.5),abs(length(f-1.)-.5)); t=smoothstep(.07,.03,d)*step(.35,bt_vn(vUv*9.+3.)); vec3 v=bt_voro(p*.5); t=max(t,smoothstep(.12,.06,v.x)*step(.7,v.z)); }
       return t; }
     // forehead furrows and crow's feet
-    float crease(vec2 uv){ vec2 p=vec2((uv.y-.517)/.075,(uv.x-.859)/.075); float s=0.,x=abs(p.x); for(int i=0;i<3;i++){ float k=float(i), y=-.8-.155*k+.055*cos(p.x*2.1+k*1.7)+.07*(bt_vn(vec2(p.x*2.3+k*9.,k))-.5)-.05*x; float a=smoothstep(1.02-.1*k,.55-.08*k,x)*mix(.35,1.,smoothstep(.25,.6,bt_vn(vec2(p.x*2.6+k*5.,3.+k)))); s+=1.35*a*exp(-pow((p.y-y)/.02,2.)); }
-      vec2 q=vec2(x-1.0,p.y+.42); for(int i=0;i<3;i++){ float k=float(i)-1.; float y=k*(.07+q.x*.42)+.02*sin(q.x*9.+k); s+=.75*exp(-pow((q.y-y)/.018,2.))*smoothstep(.0,.08,q.x)*smoothstep(.42,.12,q.x); } return s; }
+    float crease(vec2 uv){ vec2 p=vec2((uv.y-.517)/.075,(uv.x-.859)/.075); float s=0.,x=abs(p.x); for(int i=0;i<3;i++){ float k=float(i), y=-.8-.155*k+.055*cos(p.x*2.1+k*1.7)+.07*(bt_vn(vec2(p.x*2.3+k*9.,k))-.5)-.05*x; float a=smoothstep(1.02-.1*k,.55-.08*k,x)*mix(.35,1.,smoothstep(.25,.6,bt_vn(vec2(p.x*2.6+k*5.,3.+k)))); s+=1.35*a*exp(-(p.y-y)*(p.y-y)/(.02*.02)); }
+      vec2 q=vec2(x-1.0,p.y+.42); for(int i=0;i<3;i++){ float k=float(i)-1.; float y=k*(.07+q.x*.42)+.02*sin(q.x*9.+k); s+=.75*exp(-(q.y-y)*(q.y-y)/(.018*.018))*smoothstep(.0,.08,q.x)*smoothstep(.42,.12,q.x); } return s; }
     float paint(){ vec2 p=fc(); float n=(bt_fbm(vUv*vec2(160.,60.))-.5)*.28, h=isHead(), e=.05;
       if(paintType<.5) return 0.; float x=abs(p.x);
       if(paintType<1.5) return h*smoothstep(.27,.2,abs(p.y+.44)+n*.5)*smoothstep(1.5,1.2,x+n);

@@ -167,10 +167,14 @@ export function randomHiker(seed) {
 
 
 /* ---------- sharing a build: export to a small JSON file, import it back safely ---------- */
+// the backpack picked in the creator: '' = the one in the gear list. Looks only (dressPack in pack.js).
+export const PACK_MODELS = { '': 'Matches my gear', framed: 'Framed pack', rolltop: 'Ultralight roll-top', hauler: 'Big hauler', external: 'Old external frame', rucksack: 'Canvas rucksack', daypack: 'Day pack', drybag: 'Dry bag pack' };
+export const PACK_PATS = { none: 'Plain', camo: 'Camo', plaid: 'Plaid', stripes: 'Stripes', dots: 'Dots', stars: 'Stars', topo: 'Topo map', peaks: 'Mountains', tiedye: 'Tie-dye' };
 const hex = (v, d) => (typeof v === 'string' && /^#[0-9a-f]{6}$/i.test(v) ? v : d);
 const num = (v, lo, hi, d) => (typeof v === 'number' && Number.isFinite(v) ? Math.min(hi, Math.max(lo, v)) : d);
 const key = (v, T, d) => (typeof v === 'string' && Object.prototype.hasOwnProperty.call(T, v) ? v : d);
 const obj = (v) => (v && typeof v === 'object' && !Array.isArray(v) ? v : {});
+const packPick = (p) => { const o = {}; if (p.model && Object.hasOwn(PACK_MODELS, p.model)) o.model = p.model; if (p.pat !== 'none' && typeof p.pat === 'string' && Object.hasOwn(PACK_PATS, p.pat)) o.pat = p.pat; for (const k of ['strap', 'net', 'roll', 'bottle', 'pole', 'pat2']) { const c = hex(p[k], null); if (c) o[k] = c; } const z = num(p.size, 0.75, 1.25, 1); if (z !== 1) o.size = z; if (p.poles === 'none') o.poles = 'none'; return o; };
 export const exportBuild = (look, name = 'My hiker') => ({ app: 'AppalachianTrail', kind: 'hiker-build', v: 1, name: String(name).slice(0, 40), look: JSON.parse(JSON.stringify(look)) });
 // Takes the text of an exported build (or a bare look), checks every field against the creator's own lists and returns { name, look }.
 export function importBuild(text) {
@@ -192,7 +196,7 @@ export function importBuild(text) {
     shoes: { kind: key(sh.kind, SHOES, 'boots'), color: hex(sh.color, made('s-', sh, '#6b4a30')), accent: hex(sh.accent, '#3a2c22') },
     glasses: { style: key(obj(src.glasses).style, GLASSES, 'none'), lens: hex(obj(src.glasses).lens, '#2b2d30'), frame: hex(obj(src.glasses).frame, null) },
     socks: hex(src.socks, '#8a8478'), sockKind: key(src.sockKind, SOCKS, 'crew'), gaiters: !!src.gaiters, gloves: !!src.gloves, braless: !!src.braless, hat: { kind: key(ha.kind, HATS, 'none'), color: hex(ha.color, made('c-', ha, '#2f3133')), accent: hex(ha.accent, null) },
-    bandana: hex(src.bandana, null), pack: { color: hex(pk.color, null), accent: hex(pk.accent, null) },
+    bandana: hex(src.bandana, null), pack: { color: hex(pk.color, null), accent: hex(pk.accent, null), ...packPick(pk) },
     fx: Object.fromEntries(SHAPE_KEYS.map((k) => [k, num(obj(src.fx)[k], -1, 1, 0)]).filter((e) => e[1])),
     sculpt: cleanSculpt(src.sculpt), body: cleanBody(src.body), sk: cleanSkin(src.sk), lines: num(src.lines, 0, 1, 0), hip: key(src.hip, HIPS, 'none'), hipColor: hex(src.hipColor, '#e3267f'),
     brows: key(String(src.brows), BROWS, '1'), lashes: src.lashes === 'none' ? 'none' : ['s1', 's5'].includes(src.lashes) ? src.lashes : Math.round(num(+src.lashes, 1, 4, 1)), pierce: key(src.pierce, PIERCINGS, 'none'), neck: key(src.neck, NECKS, 'none'), wrist: key(src.wrist, WRISTS, 'none'), mask: key(src.mask, MASKS, 'none'), maskColor: hex(src.maskColor, null), metal: key(src.metal, METALS, 'gold'), paint: hex(src.paint, null), browColor: hex(src.browColor, null), lips: hex(src.lips, null), shadow: hex(src.shadow, null),

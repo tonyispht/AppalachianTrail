@@ -5,7 +5,7 @@ import { people, shapePoints, bodyNormals, pivot, point } from './body.js';
 import { Physics } from './physics.js';
 import * as W from './wear.js';
 import { paint, canvasTex, detail } from './paint.js';
-import { buildPack, buildPoles, buildStraps, packLayout, buildHipKit } from './pack.js';
+import { dressPack, buildPack, buildPoles, buildStraps, packLayout, buildHipKit } from './pack.js';
 import { buildHair } from './hair.js';
 import { Gait } from './anim.js';
 import { atmo, clothFx } from '../sky.js';
@@ -352,7 +352,7 @@ export class Person {
     // clothes, inside out
     const whole = !!use.top?.whole, noTop = !use.top && (!full.top?.kind || full.top.kind === 'none'), barefoot = !use.shoes && (!full.shoes?.kind || full.shoes.kind === 'none');
     const top = look.top?.kind || 'shell', bot0 = look.bottom?.kind || 'pants', bot = W.baseBottom(bot0), shoes = look.shoes?.kind || 'boots';
-    const pack = this.packSpec = opts.pack || null;
+    const pack = this.packSpec = dressPack(opts.pack || null, look.pack);
     const loose = (look.size ?? 0.5) * 0.004;
     let shoeTop = M.ankle - (shoes === 'boots' ? 0.135 : 0.045);
     const roomy = { fit: [0.72, 1, 1.4][ease] }, shoeIt = use.shoes, botIt = use.bottom, topIt = use.top, tall = shoeIt?.tall;
@@ -506,7 +506,7 @@ export class Person {
     this.gaze = null; if (painted) this.bones.head.add(fineEyes(this, D, P, full, this.piv.head)); else this.bones.head.add(eyes(D, P, look, this.piv.head));
     if (use.glasses) { const fr = Dr.clothMat(use.glasses, { color: full.glasses.frame, rough: 0.35, fold: 0, div }, full, M, D); trinket(use.glasses, 'glasses', use.glasses.z.some((z) => z[0] === 3) ? [fr, Dr.lensMat(full)] : fr); }
     else if (look.glasses?.style && look.glasses.style !== 'none') this.bones.head.add(shades(P, look, this.piv.head));
-    if (opts.lamp) { const L = headlampMesh(P, this.piv.head, hatIt && this.hatPos, HX.hat); this.bones.head.add(L.group); this.lampAim = L.aim; this.lampMat = L.lens; }
+    if (opts.lamp) { const L = headlampMesh(P, this.piv.head, hatIt && this.hatPos, HX.hat); L.group.visible = false; this.lampOn = L.group; this.bones.head.add(L.group); this.lampAim = L.aim; this.lampMat = L.lens; }
     // long hair, ponytails, braids and buns hang from the head
     const lay = this.lay = pack && pack.kind !== 'none' ? packLayout(pack, worn, this.piv) : null;
     const extra = buildHair(look, P, this.piv, lay?.box, D, worn);

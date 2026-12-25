@@ -11,6 +11,7 @@ import { file } from '../util.js';
 import { SK, SKC, cleanSkin } from './fineskin.js';
 import { POSE, PHYS } from './pose.js';
 import { SCULPT_GROUPS, sculptReady, fetchSculpt } from './sculpt.js';
+import { dressPack, buildPack, packSize } from './pack.js';
 import { sharedHiker, sameLook } from '../myhiker.js';
 import THUMBS from './thumbs.json';
 
@@ -47,17 +48,22 @@ const CSS = `
 #creator .sw button{width:28px;height:28px;padding:0;border-radius:50%;border:2px solid rgba(255,255,255,.25)}
 #creator .sw button.on{border-color:#fff;box-shadow:0 0 0 2px #d9b24a}
 #creator .sw input[type=color]{width:30px;height:30px;padding:0;border:none;background:none;border-radius:50%}
-#creator .pics{display:grid;grid-auto-flow:column;grid-template-rows:repeat(2,auto);justify-content:start;gap:6px;overflow-x:auto;overscroll-behavior-x:contain;padding:2px 2px 8px;margin:0 -16px;padding-inline:16px;scrollbar-width:thin;scroll-snap-type:x proximity}
+#creator .pics{display:grid;grid-auto-flow:column;grid-template-rows:repeat(2,auto);justify-content:start;gap:6px;overflow-x:auto;overscroll-behavior-x:contain;padding:2px 2px 8px;margin:0 -16px;padding-inline:16px;scrollbar-width:thin;scroll-snap-type:x proximity;scroll-padding-inline:16px}
 #creator .pics.one{grid-template-rows:auto}
 #creator .pics button{width:78px;padding:3px 3px 4px;border-radius:12px;border:1.5px solid rgba(240,232,200,.14);background:rgba(240,232,200,.06);font-size:10.5px;line-height:1.15;display:flex;flex-direction:column;align-items:center;gap:2px;scroll-snap-align:start}
 #creator .pics button b{display:block;width:70px;height:70px;border-radius:9px;background-repeat:no-repeat;font:400 26px/70px system-ui;text-align:center;opacity:1}
 #creator .pics button span{display:block;width:100%;height:24px;overflow:hidden;text-align:center;opacity:.86}
 #creator .pics button.on{background:rgba(108,132,52,.55);border-color:#d9b24a;box-shadow:0 0 0 1.5px #d9b24a}
+#creator .pics.packs button{width:96px}#creator .pics.packs button canvas{position:static;width:84px;height:84px;cursor:pointer}
 #creator .chips{display:flex;gap:5px;margin:0 0 7px;overflow-x:auto;scrollbar-width:none}#creator .chips button{flex:none;padding:5px 12px;font-size:12px;border-radius:14px}#creator .chips button.on{background:rgba(217,178,74,.9);color:#1d2417}
-#creator .more .pics{margin:0;padding-inline:14px}
-#creator .more[open]{max-height:52vh;overflow-y:auto;flex:none}
-#creator .cred{max-height:46vh;overflow:auto;font-size:12px;line-height:1.5;padding:0 14px 8px}#creator .cred a{color:#d6e6a0}
-@media (pointer:fine){#creator .more .pics{max-height:240px}#creator .pics{grid-auto-flow:row;grid-template-rows:none;grid-template-columns:repeat(auto-fill,78px);justify-content:space-between;max-height:356px;overflow:hidden auto;overscroll-behavior:contain}#creator .pics.one{grid-template-rows:none;max-height:none}}
+#creator .ready{display:none;flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain;padding:2px 14px 12px}
+#creator .side.pick .body{display:none}#creator .side.pick .ready{display:block}
+#creator .ready .pics{grid-auto-flow:row;grid-template-rows:none;grid-template-columns:repeat(auto-fill,minmax(74px,1fr));justify-content:stretch;max-height:none;overflow:visible;margin:0;padding:2px 0 8px}#creator .ready .pics button{width:auto}
+#creator .ready .io,#creator .ready .btl{padding-inline:0}#creator .ready .io{align-items:center;flex-wrap:wrap;margin-top:6px}#creator .ready .hpdog{min-height:36px;font-size:13px;margin:0}#creator .ready .hpdog input{width:22px;height:22px;margin:0;accent-color:#a9c45a}#creator .ready .more{margin-top:8px}#creator .ready .more>summary{padding-inline:0}
+#creator .head,#creator .tabs,#creator .all4,#creator .foot,#creator .bring{flex:none}
+body:has(#creator) #devTag{display:none}
+#creator .cred{font-size:12px;line-height:1.5;padding:0 14px 8px}#creator .cred a{color:#d6e6a0}
+@media (pointer:fine){#creator .body .pics{grid-auto-flow:row;grid-template-rows:none;grid-template-columns:repeat(auto-fill,78px);justify-content:space-between;max-height:356px;overflow:hidden auto;overscroll-behavior:contain}#creator .body .pics.one{grid-template-rows:none;max-height:none}}
 #creator .ink{display:grid;grid-template-columns:repeat(auto-fill,minmax(64px,1fr));gap:6px}
 #creator .ink button{padding:4px;border-radius:10px;font-size:11px;display:flex;flex-direction:column;align-items:center;gap:2px}
 #creator .ink button.on{background:rgba(108,132,52,.92)}
@@ -68,7 +74,7 @@ const CSS = `
 #creator .foot button{flex:1}
 #creator .all4{display:flex;align-items:center;gap:10px;min-height:40px;padding:4px 14px 0;font-size:13.5px;cursor:pointer;border-top:1px solid rgba(240,232,200,.15)}#creator .all4 input{width:22px;height:22px;margin:0;accent-color:#a9c45a}#creator .all4~.foot{border-top:none}#creator .bring{margin:4px 14px 0;padding:9px 12px;font-size:13px}#creator .bring[hidden]{display:none}
 #creator .more>summary{cursor:pointer;list-style:none;padding:3px 14px 6px;font-size:12.5px;opacity:.8}#creator .more>summary::-webkit-details-marker{display:none}#creator .more>summary::before{content:'▸ '}#creator .more[open]>summary::before{content:'▾ '}
-@media (max-aspect-ratio:1/1){#creator{grid-template-columns:minmax(0,1fr);grid-template-rows:34% minmax(0,1fr)}#creator .head{padding:6px 14px 2px}#creator h2{font-size:19px}#creator .head button{padding:5px 10px;font-size:12.5px}#creator .tabs button{padding:6px 7px;font-size:12.5px}#creator .body{padding:2px 14px 10px}#creator .row{padding:4px 0 0}#creator .lab{margin-bottom:2px}#creator .rng{padding:0}#creator input[type=range]{height:22px}#creator .seg button{padding:5px 10px;font-size:12.5px}#creator .foot{padding:6px 12px max(8px,env(safe-area-inset-bottom))}#creator .foot button{padding:8px 12px}#creator .cams{flex-wrap:nowrap;gap:4px;bottom:5px}#creator .cams button{padding:4px 8px;font-size:11.5px;white-space:nowrap}#creator .tag{top:6px;font-size:11px}#creator .tag b{font-size:15px}#creator .side{border-left:none;border-top:1px solid rgba(240,232,200,.16)}#creator .cams{bottom:8px}#creator .cams button{padding:6px 10px;font-size:12.5px}}
+@media (max-aspect-ratio:1/1){#creator{grid-template-columns:minmax(0,1fr);grid-template-rows:34% minmax(0,1fr)}#creator .head{padding:6px 14px 2px}#creator h2{font-size:19px}#creator .head button{padding:5px 10px;font-size:12.5px}#creator .tabs button{padding:6px 7px;font-size:12.5px}#creator .body{padding:2px 14px 10px}#creator .row{padding:4px 0 0}#creator .body .pics{margin:0 -14px;padding-inline:14px;scroll-padding-inline:14px}#creator .lab{margin-bottom:2px}#creator .rng{padding:0}#creator input[type=range]{height:22px}#creator .seg button{padding:5px 10px;font-size:12.5px}#creator .foot{padding:6px 12px max(8px,env(safe-area-inset-bottom))}#creator .foot button{padding:8px 12px}#creator .cams{flex-wrap:nowrap;gap:4px;bottom:5px}#creator .cams button{padding:4px 8px;font-size:11.5px;white-space:nowrap}#creator .tag{top:6px;font-size:11px}#creator .tag b{font-size:15px}#creator .side{border-left:none;border-top:1px solid rgba(240,232,200,.16)}#creator .cams{left:6px;right:6px;transform:none;bottom:8px}#creator .cams button{flex:1 1 auto;min-width:0;padding:6px 3px;font-size:12.5px}}
 @media (max-height:520px){#creator h2{font-size:17px}#creator .head{padding:6px 12px 2px}#creator .head button{padding:5px 10px;font-size:12.5px}
   #creator .presets{padding:2px 12px 5px}#creator .presets button{padding:4px 9px;font-size:12px}#creator .tabs button{padding:6px 7px;font-size:12.5px}
   #creator .body{padding:2px 14px 10px}#creator .row{padding:6px 0 2px}#creator .foot{padding:6px 12px max(6px,env(safe-area-inset-bottom))}#creator .foot button{padding:7px 12px}
@@ -78,26 +84,26 @@ const CSS = `
 const clone = (o) => JSON.parse(JSON.stringify(o));
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const feet = (m) => { const inch = Math.round(m / 0.0254); return `${Math.floor(inch / 12)}′ ${inch % 12}″ · ${Math.round(m * 100)} cm`; };
-const PACK_NAME = { frame: 'Framed pack', frameless: 'Frameless pack', hauler: 'Big hauler', thrift: 'Thrift store pack', none: 'No pack' };
 
 export function openCreator({ look, pack, gear, Gear, onDone, tab: tab0, here, own }) {
   if (!document.getElementById('creatorCss')) { const st = document.createElement('style'); st.id = 'creatorCss'; st.textContent = CSS; document.head.appendChild(st); }
   let L = K.modernise(clone(look)); L.pack ||= {}; L.tattoos ||= []; L.fx ||= {};
   let needCm = !L.cm;                                                // older saves: take the height they had and keep it from now on
+  let noPoles = gear?.gear?.poles ? !gear.gear.poles.on : !pack.poles;                                                // poles in hand or not: also ticks them in the gear list
   const root = document.createElement('div'); root.id = 'creator';
   root.innerHTML = `<div class="stage"><canvas></canvas><div class="busy">Tailoring…</div><div class="tag"></div>
       <div class="cams"><button data-cam="body" class="on">Body</button><button data-cam="face">Face</button><button data-cam="top">Top</button><button data-cam="legs">Legs</button><button data-cam="back">Pack</button><button data-anim="walk">▶ Walk</button><button data-anim="run">🏃</button></div></div>
     <div class="side"><div class="head"><h2>Your hiker</h2><button data-act="random" title="Surprise me">🎲 Random</button></div>
-      <details class="more"><summary>Ready-made hikers, import &amp; export</summary>
-      <div class="io"><button data-act="export" title="Save this hiker as a file you can share">⬇ Export</button><button data-act="import" title="Load a hiker file">⬆ Import</button><button data-act="paste" title="Load a hiker you copied, or a character code from Born To Live">📋 Paste</button><input type="file" accept=".json,application/json,text/plain" hidden></div>
-      <div class="btl"><textarea rows="2" placeholder="Paste a Born To Live character code here" aria-label="Born To Live character code"></textarea><button data-act="btl">Bring them hiking</button></div>
-      <div class="pics one hp" title="Ready-made hikers"></div>
-      <label class="io hpdog"><input type="checkbox" class="takedog"> <span>Also take their trail companion</span></label>
-      <div class="pics one rm"></div>
-      <details class="more credits"><summary>Who made the hair and clothes</summary><div class="cred">…</div></details>
-      </details>
-      <div class="tabs">${['Body', 'Face', 'Shape', 'Skin', 'Hair', 'Clothes', 'Extras', 'Pose', 'Pack', 'Tattoos', 'Studio'].map((t, i) => `<button data-tab="${t}" class="${t === (tab0 || 'Body') ? 'on' : ''}">${t}</button>`).join('')}</div>
+      <div class="tabs">${['Hikers', 'Body', 'Face', 'Shape', 'Skin', 'Hair', 'Clothes', 'Extras', 'Pose', 'Pack', 'Tattoos', 'Studio'].map((t, i) => `<button data-tab="${t}" class="${t === (tab0 || 'Body') ? 'on' : ''}">${t}</button>`).join('')}</div>
       <div class="body"></div>
+      <div class="ready"><p class="note">Tap a hiker to wear them, then change anything you like in the other tabs.</p>
+        <div class="pics hp" title="Ready-made hikers"></div>
+        <label class="io hpdog"><input type="checkbox" class="takedog"> <span>Also take their trail companion</span></label>
+        <div class="pics rm"></div>
+        <div class="sec">Save, share or bring a hiker</div>
+        <div class="io"><button data-act="export" title="Save this hiker as a file you can share">⬇ Export</button><button data-act="import" title="Load a hiker file">⬆ Import</button><button data-act="paste" title="Load a hiker you copied, or a character code from Born To Live">📋 Paste</button><input type="file" accept=".json,application/json,text/plain" hidden></div>
+        <div class="btl"><textarea rows="2" placeholder="Paste a Born To Live character code here" aria-label="Born To Live character code"></textarea><button data-act="btl">Bring them hiking</button></div>
+        <details class="more credits"><summary>Who made the hair and clothes</summary><div class="cred">…</div></details></div>
       <label class="all4"><input type="checkbox" class="same"${own ? '' : ' checked'}> <span>Same hiker on all four trails</span></label><button class="bring" data-act="bring" hidden></button>
       <div class="foot"><button data-act="cancel">Cancel</button><button data-act="done" class="primary">Hit the trail</button></div></div>`;
   document.body.appendChild(root);
@@ -154,7 +160,7 @@ export function openCreator({ look, pack, gear, Gear, onDone, tab: tab0, here, o
       requestAnimationFrame(() => setTimeout(() => {
         if (t !== building) return;
         const look = clone(L); if (tab === 'Hair' && look.hat) look.hat.kind = 'none';                              // the hat comes off while you choose hair
-        const p = new Person(look, { pack: { ...pack, ...(tab === 'Pose' ? { poles: null } : {}), color: L.pack.color || undefined, accent: L.pack.accent || undefined }, res: quick ? 256 : 512, skinRes: quick && !look.sk ? 512 : 1024, div: 1, skinDiv: COARSE && !quick ? 1 : quick ? 2 : 1, once: true });
+        const p = new Person(look, { pack: { ...pack, poles: tab === 'Pose' || noPoles ? null : pack.poles || gear?.gear?.poles?.v || 'alu', color: L.pack.color || undefined, accent: L.pack.accent || undefined }, res: quick ? 256 : 512, skinRes: quick && !look.sk ? 512 : 1024, div: 1, skinDiv: COARSE && !quick ? 1 : quick ? 2 : 1, once: true });
         if (person) { p.group.rotation.y = person.group.rotation.y; person.dispose(); }
         person = p; scene.add(p.group); frameCam();
         if (needCm) { needCm = false; L.cm = Math.round(p.height * 100); draw(); }
@@ -226,7 +232,7 @@ export function openCreator({ look, pack, gear, Gear, onDone, tab: tab0, here, o
   function light() { const r = 4.6, c = Math.cos(stage.up) * r; key.position.set(Math.sin(stage.rot) * c, Math.sin(stage.up) * r, Math.cos(stage.rot) * c); key.intensity = 2.8 * stage.key; key.color.set(stage.keyC); rim.intensity = 1.6 * stage.rim; rim.color.set(stage.rimC); scene.children.find((o) => o.isHemisphereLight).intensity = 1.15 * stage.amb; root.style.background = stage.bg || ''; const f = cam.fov; cam.fov = stage.lens; if (f !== cam.fov) { cam.updateProjectionMatrix(); frameCam(); } }
   const made = (id) => (ITEMS[id]?.photo ? 'As made' : false), item = (pre, o) => ITEMS[pre + o?.kind], two = (id) => id && ((L.top.two && L.top.two !== 'none') || (L.top.pattern && L.top.pattern !== 'none'));
   function draw() {
-    const m = L.sex === 'm', keep = {}, y = body.scrollTop, same = body.dataset.tab === tab; body.querySelectorAll('[data-strip]').forEach((e) => { keep[e.dataset.strip] = [e.scrollLeft, e.scrollTop]; }); body.dataset.tab = tab;
+    const m = L.sex === 'm', keep = {}, y = body.scrollTop, same = body.dataset.tab === tab; body.querySelectorAll('[data-strip]').forEach((e) => { keep[e.dataset.strip] = [e.scrollLeft, e.scrollTop]; }); body.dataset.tab = tab; $('.side').classList.toggle('pick', tab === 'Hikers');
     if (tab === 'Body') body.innerHTML = seg('Sex', 'sex', { m: 'Male', f: 'Female' }, 'sex') + slider('Age', 'age', 10, 85, 1, fmt.age) + slider('Height', 'cm', 120, 210, 1, fmt.h)
       + slider('Body size', 'size', 0, 1, 0.01, fmt.pct) + slider('Muscle', 'muscle', 0, 1, 0.01, fmt.mus)
       + slider('Biceps', 'bicep', -1, 1, 0.01, fmt.rel) + slider('Legs', 'legs', -1, 1, 0.01, fmt.rel)
@@ -284,10 +290,16 @@ export function openCreator({ look, pack, gear, Gear, onDone, tab: tab0, here, o
       + (L.age >= 18 ? seg('Nails', 'nails.kind', K.NAILS) + (L.nails?.kind && L.nails.kind !== 'none' ? swatch('Polish', 'nails.color', [...PAINTS, '#e8c4b4']) + slider('Nail shine', 'nails.shine', 0, 1, 0.01, fmt.len, 0.8) : '') : '')
       + seg('Gloves', 'gloves', { false: 'None', true: 'Fingerless' }, 'bool') + seg('Gaiters', 'gaiters', { false: 'None', true: 'Over the boots' }, 'bool'); }
     if (tab === 'Pack') {
-      const t = Gear && gear ? Gear.totals(gear) : null;
-      body.innerHTML = `<div class="row"><div class="lab">Your pack</div><p class="note"><b>${PACK_NAME[pack.kind] || 'Pack'}</b>${pack.kind !== 'none' ? ` · about ${Math.round(pack.liters || 40)} litres` : ''}${t ? ` · ${t.lb.toFixed(1)} lb of gear` : ''}.<br>The size follows your gear list: a light load rides in a small frameless pack, a heavy one in a big framed hauler. A foam pad rides outside, bottles sit in the side pockets, and poles go in your hands.</p></div>`
-        + swatch('Pack colour', 'pack.color', ['#2b3a52', '#25324a', '#d9d9d2', '#8a3b2e', '#3f5a45', '#c9a227', '#2f7f86', '#2f3133', '#7a4560', '#d0782e'], true)
-        + swatch('Bottom panel', 'pack.accent', ['#1c2230', '#3a3d40', '#20242a', '#3b302a', '#55583f'], true);
+      const t = Gear && gear ? Gear.totals(gear) : null, C = ['#2b3a52', '#2a62b8', '#2f7f86', '#3f5a45', '#6f6a45', '#c9a227', '#d0782e', '#8a3b2e', '#c1272d', '#e3267f', '#7a4560', '#6d3a91', '#d9d9d2', '#7d8287', '#2f3133', '#17181a'], sw = (l, k) => swatch(l, 'pack.' + k, C, 'Usual');
+      body.innerHTML = (pack.kind === 'none' ? '<p class="note">You left your backpack at home. Tick Backpack in your gear list to wear one; what you pick here is kept for then.</p>' : '')
+        + `<div class="row"><div class="lab">Backpack</div><div class="pics packs" data-seg="pack.model">${Object.entries(K.PACK_MODELS).map(([k, n]) => `<button data-v="${k}" class="${(L.pack.model || '') === k ? 'on' : ''}"><canvas width="140" height="140" data-pk="${k}"></canvas><span>${n}</span></button>`).join('')}</div></div>`
+        + `<div class="row"><div class="lab">Trekking poles</div><div class="seg"><button data-act="poleson" class="${noPoles ? '' : 'on'}">In my hands</button><button data-act="polesoff" class="${noPoles ? 'on' : ''}">No poles</button></div></div>` + (noPoles ? '' : sw('Pole colour', 'pole'))
+        + slider('Size', 'pack.size', 0.75, 1.25, 0.01, (v) => Math.round(v * 100) + '%', 1)
+        + sw('Pack colour', 'color') + sw('Bottom and trim', 'accent')
+        + seg('Fabric', 'pack.pat', K.PACK_PATS) + (L.pack.pat && L.pack.pat !== 'none' ? sw('Pattern colour', 'pat2') : '')
+        + sw('Straps', 'strap') + sw('Mesh pockets', 'net') + sw('Rolled pad or tent', 'roll') + sw('Water bottles', 'bottle') 
+        + `<div class="row"><button data-act="resetpack">↺ Back to the usual pack</button></div><p class="note">This changes how your pack looks. What it weighs${t ? ` (${t.lb.toFixed(1)} lb of gear now)` : ''} and what is in it stay with your gear list.</p>`;
+      packPics();
     }
     if (tab === 'Tattoos') {
       const cur = L.tattoos.find((t) => t.at === spot);
@@ -301,6 +313,29 @@ export function openCreator({ look, pack, gear, Gear, onDone, tab: tab0, here, o
     // the menus stay where they were; a new tab starts at the chosen picture
     body.querySelectorAll('[data-strip]').forEach((e) => { const k = same && keep[e.dataset.strip]; if (k) [e.scrollLeft, e.scrollTop] = k; else { const on = e.querySelector('.on'); if (on) { e.scrollLeft = Math.max(0, on.offsetLeft - e.offsetLeft - 90); e.scrollTop = Math.max(0, on.offsetTop - e.offsetTop - 90); } } });
     body.scrollTop = same ? y : 0;
+  }
+  // little pictures of every pack in the colours chosen, taken by the creator's own camera so nothing new has to be compiled
+  const PIC = 140, picCache = new Map(); let picRT = null, picRun = 0;
+  function packPics() {
+    const run = ++picRun, todo = [...body.querySelectorAll('[data-pk]')], { model: _m, size: _s, pole: _p, ...tone } = L.pack, base = pack.kind === 'none' ? { kind: 'frame', liters: 45, bottles: 2 } : pack;
+    const next = () => {
+      if (run !== picRun || !root.isConnected) return; const c = todo.shift(); if (!c) return; if (!c.isConnected) return next();
+      const key = c.dataset.pk + JSON.stringify(tone); let im = picCache.get(key);
+      if (!im) { im = packPic(dressPack(base, { ...tone, model: c.dataset.pk })); if (picCache.size > 60) picCache.clear(); picCache.set(key, im); }
+      c.getContext('2d').putImageData(im, 0, 0); setTimeout(next, 0);
+    };
+    setTimeout(next, 30);
+  }
+  function packPic(spec) {
+    const { w, h, d } = packSize(spec), g = buildPack(spec, { k: 1, w, h, d, tilt: 0, front: 0, bottom: 0 }, new THREE.Vector3()), hid = scene.children.filter((o) => !o.isLight && o.visible), bg = scene.background, au = renderer.shadowMap.autoUpdate;
+    picRT ||= new THREE.WebGLRenderTarget(PIC, PIC, { samples: 4 });
+    const eye = new THREE.PerspectiveCamera(26, 1, 0.05, 20), px = new Uint8Array(PIC * PIC * 4), out = new ImageData(PIC, PIC), pos = key.position.clone(); eye.position.set(1.0, h * 0.5 + 0.35, -1.75); eye.lookAt(0, h * 0.5 + 0.01, -d / 2);
+    try {
+      for (const o of hid) o.visible = false; scene.background = null; g.position.set(0, 0, 0); g.rotation.set(0, 0, 0); g.traverse((o) => { o.receiveShadow = false; }); scene.add(g); key.position.set(2, 3, -4); renderer.shadowMap.autoUpdate = false;
+      renderer.setRenderTarget(picRT); renderer.setClearColor(0, 0); renderer.clear(); renderer.render(scene, eye); renderer.readRenderTargetPixels(picRT, 0, 0, PIC, PIC, px);
+      for (let y = 0; y < PIC; y++) for (let x = 0; x < PIC; x++) { const a = ((PIC - 1 - y) * PIC + x) * 4, b = (y * PIC + x) * 4, al = px[a + 3]; for (let k = 0; k < 3; k++) out.data[b + k] = al ? 255 * Math.pow(Math.min(1, px[a + k] / al), 1 / 2.2) : 0; out.data[b + 3] = al; }
+    } finally { renderer.setRenderTarget(null); scene.remove(g); for (const o of hid) o.visible = true; scene.background = bg; key.position.copy(pos); renderer.shadowMap.autoUpdate = au; g.traverse((o) => o.geometry?.dispose()); }
+    return out;
   }
   function icon(c, design) {
     const g = c.getContext('2d'); g.clearRect(0, 0, 40, 40); if (!design) { g.strokeStyle = '#999'; g.lineWidth = 2; g.beginPath(); g.moveTo(10, 10); g.lineTo(30, 30); g.stroke(); return; }
@@ -394,7 +429,7 @@ export function openCreator({ look, pack, gear, Gear, onDone, tab: tab0, here, o
   root.querySelector('.hp').addEventListener('click', (e) => { const b = e.target.closest('button'); const pp = b && HIKER_PRESETS.find((x) => x.id === b.dataset.hp); if (!pp) return; L = clone(pp.look); L.pack ||= {}; L.tattoos ||= []; L.fx ||= {}; pickedDog = pp.dog || 'none'; root.querySelector('.takedog').checked = pickedDog !== 'none'; draw(); rebuild(); say(pp.name + ' · ' + pp.blurb.slice(0, 60)); });
   root.querySelector('.rm').addEventListener('click', (e) => { const b = e.target.closest('button'); if (!b) return; L = clone(K.PRESETS[+b.dataset.preset].look); L.pack ||= {}; L.tattoos ||= []; L.fx ||= {}; draw(); rebuild(); });
   let sayT; function say(m) { busyEl.textContent = m; busyEl.classList.add('on'); clearTimeout(sayT); sayT = setTimeout(() => { busyEl.classList.remove('on'); busyEl.textContent = 'Tailoring…'; }, 3500); }
-  function loadText(text) { try { const r = K.importBuild(text); L = r.look; draw(); rebuild(); say('Loaded ' + r.name); } catch (err) { say(err.message); } }
+  function loadText(text) { try { const r = K.importBuild(text); L = r.look; if (L.pack?.poles === 'none') noPoles = true; draw(); rebuild(); say('Loaded ' + r.name); } catch (err) { say(err.message); } }
   function exportLook() {
     const txt = JSON.stringify(K.exportBuild(L), null, 1), a = document.createElement('a');
     a.href = URL.createObjectURL(new Blob([txt], { type: 'application/json' })); a.download = 'hiker-build.json'; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 2000);
@@ -406,7 +441,7 @@ export function openCreator({ look, pack, gear, Gear, onDone, tab: tab0, here, o
       box.innerHTML = '<p class="note">Made by members of the <a href="http://www.makehumancommunity.org/" target="_blank" rel="noopener">MakeHuman community</a> and shared under free licences (CC0, or <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC-BY</a>). Refitted, thinned and recoloured for this game.</p>' + Object.entries(by).sort((a, b) => b[1].length - a[1].length).map(([k, l]) => `<p><b>${esc(k.split('|')[0])}</b> (${esc(k.split('|')[1])}): ${l.map((r) => `<a href="${esc(r.url)}" target="_blank" rel="noopener">${esc(r.label)}</a>`).join(', ')}</p>`).join(''); box.dataset.done = 1; } catch { box.textContent = 'The list needs a connection. It is also in CREDITS-PEOPLE.md in the game’s repository.'; }
   }, true);
   root.querySelector('.io input').addEventListener('change', (e) => { const f = e.target.files[0]; e.target.value = ''; if (f) f.text().then(loadText); });
-  function close(result, dog, only) { cancelAnimationFrame(raf); removeEventListener('resize', resize); clearTimeout(timer); building++; person?.dispose(); renderer.dispose(); root.remove(); onDone(result, dog, only); }
+  function close(result, dog, only) { cancelAnimationFrame(raf); removeEventListener('resize', resize); clearTimeout(timer); building++; person?.dispose(); picRT?.dispose(); renderer.dispose(); root.remove(); onDone(result, dog, only); }
   root.addEventListener('click', (e) => {
     const a = e.target.closest('[data-act]')?.dataset.act;
     if (a === 'random') { L = K.randomHiker(Math.floor(Math.random() * 1e6)).look; L.pack ||= {}; draw(); rebuild(); }
@@ -416,6 +451,8 @@ export function openCreator({ look, pack, gear, Gear, onDone, tab: tab0, here, o
     if (a === 'resetshape') { for (const g of SCULPT_GROUPS) if (g[0] === part) for (const s of g[2]) { delete L.sculpt?.[s[0]]; delete L.sculpt?.[s[0] + '#r']; } draw(); rebuild(); }
     if (a === 'fine') { L.sk = cleanSkin({ gender: L.sex === 'f' ? 0 : 1, brow: '3' }); draw(); rebuild(); }
     if (a === 'plain') { delete L.sk; draw(); rebuild(); }
+    if (a === 'poleson' || a === 'polesoff') { noPoles = a === 'polesoff'; draw(); rebuild(); }
+    if (a === 'resetpack') { L.pack = {}; draw(); rebuild(); }
     if (a === 'resetpose') { delete L.pose; draw(); rebuild(); }
     if (a === 'exact') { const m0 = L.muscle ?? 0.5, w0 = L.size ?? 0.5; L.body = { sex: L.sex === 'f' ? 0 : 1, m: 0.25 + m0 * 0.55, w: 0.15 + w0 * 1.4, mix: [0.33, 0.33, 0.34], prop: 0.5, cup: 0.5, firm: 0.5, m0, w0 }; draw(); rebuild(); }
     if (a === 'nobody') { delete L.body; draw(); rebuild(); }
@@ -423,6 +460,7 @@ export function openCreator({ look, pack, gear, Gear, onDone, tab: tab0, here, o
     if (a === 'paste') navigator.clipboard?.readText().then(loadText, () => say('Paste is blocked here. Use Import with the file instead.'));
     if (a === 'bring') { L = K.modernise(clone(mine.look)); L.pack ||= {}; L.tattoos ||= []; L.fx ||= {}; root.querySelector('.bring').hidden = true; root.querySelector('.same').checked = true; draw(); rebuild(); say('Here is your hiker'); }
     if (a === 'cancel') close(null);
+    if (a === 'done') { L.pack ||= {}; if (noPoles) L.pack.poles = 'none'; else delete L.pack.poles; }
     if (a === 'done') close(L, root.querySelector('.takedog').checked ? pickedDog : undefined, !root.querySelector('.same').checked);
   });
   addEventListener('resize', resize);

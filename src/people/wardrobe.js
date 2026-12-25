@@ -148,7 +148,15 @@ export function normals(it, pos, out = new Float32Array(pos.length)) {
     const nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
     for (const k of [a, b, c]) { out[k] += nx; out[k + 1] += ny; out[k + 2] += nz; }
   }
-  for (let i = 0; i < out.length; i += 3) { const l = Math.hypot(out[i], out[i + 1], out[i + 2]) || 1; out[i] /= l; out[i + 1] /= l; out[i + 2] /= l; }
+  let flat = 0;
+  for (let i = 0; i < out.length; i += 3) { const l = Math.hypot(out[i], out[i + 1], out[i + 2]); if (l < 1e-14) { flat++; out[i] = out[i + 1] = out[i + 2] = 0; continue; } out[i] /= l; out[i + 1] /= l; out[i + 2] /= l; }
+  // a point whose triangles are squeezed flat has no direction of its own: it takes its neighbours'. Left at zero it draws a broken pixel, which glow turns into a black square
+  for (let pass = 0; flat && pass < 3; pass++) {
+    const add = new Map(), none = (k) => !out[k] && !out[k + 1] && !out[k + 2];
+    for (let t = 0; t < tri.length; t += 3) for (let e = 0; e < 3; e++) { const k = map[tri[t + e]] * 3; if (!none(k)) continue; const v = add.get(k) || add.set(k, [0, 0, 0]).get(k); for (let o = 1; o < 3; o++) { const j = map[tri[t + (e + o) % 3]] * 3; for (let c = 0; c < 3; c++) v[c] += out[j + c]; } }
+    for (const [k, v] of add) { const l = Math.hypot(...v); if (l > 1e-6) { flat--; for (let c = 0; c < 3; c++) out[k + c] = v[c] / l; } }
+  }
+  if (flat) for (let i = 0; i < out.length; i += 3) if (!out[i] && !out[i + 1] && !out[i + 2]) out[i + 2] = 1;
   return out;
 }
 // the four body vertices under each vertex, on the neutral body: what it lies on, whatever it was tied to (worked out once per item)
