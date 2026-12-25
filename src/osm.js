@@ -1,10 +1,12 @@
 // Live OpenStreetMap data (roads, buildings, lakes) fetched from the Overpass API while you play, then cached on the phone.
 // Everything here fails quietly: with no network the game falls back to its own generated roads and has no extra lakes.
+import { trimMaps } from './store.js';
+trimMaps();                                                          // players from before December 24, 2026 may have megabytes of these
 const EPS = ['https://overpass-api.de/api/interpreter', 'https://overpass.kumi.systems/api/interpreter'];
 const mem = new Map(), pending = new Map();
 const key = (k, lat, lon, r) => `osm1:${k}:${lat.toFixed(3)}:${lon.toFixed(3)}:${r}`;
 function load(k) { if (mem.has(k)) return mem.get(k); try { const v = localStorage.getItem(k); if (v) { const j = JSON.parse(v); mem.set(k, j); return j; } } catch (e) { /* no storage */ } return null; }
-function save(k, v) { mem.set(k, v); try { const s = JSON.stringify(v); if (s.length < 260000) localStorage.setItem(k, s); } catch (e) { /* full */ } }
+function save(k, v) { mem.set(k, v); try { const s = JSON.stringify(v); if (s.length < 260000) { trimMaps(600000 - s.length); localStorage.setItem(k, s); } } catch (e) { /* full */ } }
 async function overpass(text) {
   for (const ep of EPS) {
     try {

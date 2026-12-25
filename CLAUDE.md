@@ -288,3 +288,7 @@ This replaces anything older above about plant levels, `lod`, `ground` and autom
 - Calls `aeagle aredtail aperegrine agreathorn abarnowl acardinal` are synthesised (`tools/foundry/birdcalls.py`), not recordings.
 - **The flying stick** (`stick` in main.js, `#stick`; owner's wish): press anywhere in the right half of the lower 55% of the screen that is not a button and it comes up there; analog, follows the thumb past its rim, replaces ◀ ▶ while a bird is in the air or on a branch. A quick tap there still picks a branch (`tapBranch`). New HUD buttons in that corner must be real `button`s, so the stick leaves them alone.
 - Controls: 🪽 fly, the stick (or A D W S), 🌿 branch (Space), tap a tree, ⤵️ ground, ⏸ hover, 🏃 fast, ↩ Trail flies home. Test: `__game.takeOff()`, `__game.fly(up, down)`, `__game.flight`, `__game.raptors.add(kind, pos, inTree)`.
+
+## Saving when storage is full (2026-12-24)
+- Bug: OpenStreetMap copies (`osm1:*`, `src/osm.js`) were kept in localStorage without a limit. All four games share about 5 MB, so after some hundred miles it was full and `save()` failed silently: a player at mile 125 kept waking up at mile 113.3.
+- `src/store.js`: `keep(key, text, photosKey)` makes room (map copies, then the backup undo, then the oldest photos) and tries again; returns false when it really cannot. `trimMaps()` holds the map copies under 600,000 characters. **Write anything that matters through `keep()`, never `setItem` inside an empty catch.** `save()` warns the player when it fails, and also runs when the page is hidden or closed.

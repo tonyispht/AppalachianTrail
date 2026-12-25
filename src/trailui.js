@@ -17,6 +17,7 @@ import { TOWNS, PRICE } from './towns.js';
 import { fktLook } from './people/looks.js';
 import { makeRoads } from './roads.js';
 import { SNAP, ROADS } from './crossings.js';
+import { keep } from './store.js';
 import ROADX from '../data/roads.json';
 import FEAT from '../data/features.json';
 import { meetWild } from './wildmeet.js';
@@ -92,7 +93,7 @@ export function createTrail(G) {
       photos[e.photo] = photo;
       const ids = Object.keys(photos);
       while (ids.length > 30) delete photos[ids.shift()];
-      try { localStorage.setItem('at-hike-photos' + KEYX, JSON.stringify(photos)); } catch {}
+      keep('at-hike-photos' + KEYX, JSON.stringify(photos));
     }
     S().journal.push(e);
     if (S().journal.length > 300) S().journal.splice(0, S().journal.findIndex((x) => !x.photo) + 1 || 1);

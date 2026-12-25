@@ -6,6 +6,7 @@ import { ATM, SEE, makeSky, makeLights, applyTime, tuneShadow } from './sky.js';
 import { World, buildPathIndex, groundH, waterAt, nearest, pads, clears, QUALITY, uOpen } from './world.js';
 import * as LAND from './land.js';
 import { seedRoads } from './osm.js';
+import { keep } from './store.js';
 import { makeBridges } from './bridges.js';
 import { emerald, ownBiome, rockiness, BIOME_NAME } from './biome.js';
 import { makeTextures, loadPhoto, loadAmbient, loadGenerated } from './textures.js';
@@ -98,7 +99,10 @@ Gear.ensure(S);
 if (!PACES.some((p) => p[0] === cfg.pace)) cfg.pace = cfg.pace > 4 ? 4 : 2;
 if (!HSPEEDS.some((p) => p[0] === cfg.hs)) cfg.hs = 1;
 let frozen = false;      // a backup was just loaded: the page reloads, and nothing may be saved over it
-const save = () => { if (TEST || TRAILER || frozen) return; try { localStorage.setItem('at-hike-v1' + KEYX, JSON.stringify({ S, cfg })); } catch {} };
+let saveBad = 0;
+const save = () => { if (TEST || TRAILER || frozen) return; if (keep('at-hike-v1' + KEYX, JSON.stringify({ S, cfg }), 'at-hike-photos' + KEYX)) { saveBad = 0; return; } if (Date.now() - saveBad > 12e4) { saveBad = Date.now(); toast('Your hike could not be saved', 'this browser has no room, or is in a private window. ☰ > Back up keeps a copy', 10); } };
+// phones close pages without a word: keep the hike the moment it goes out of sight
+const saveNow = () => { if (started && mode !== 'title') save(); }; addEventListener('pagehide', saveNow); document.addEventListener('visibilitychange', () => { if (document.hidden) saveNow(); });
 
 /* ---------- renderer and scenes ---------- */
 const renderer = new THREE.WebGLRenderer({ canvas: $('view'), antialias: false, powerPreference: 'high-performance', preserveDrawingBuffer: TEST });
