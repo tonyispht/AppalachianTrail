@@ -244,6 +244,20 @@ body.air #newVer{top:calc(env(safe-area-inset-top) + 192px)!important}
 body.ownerChip{--air:60px}
 @media (orientation:landscape) and (max-height:520px){body.air #visitBar,body.air.roam #visitBar{top:calc(env(safe-area-inset-top) + 8px)}body.air #flyTag{top:calc(env(safe-area-inset-top) + 124px)}}
 #sheet .gear .more{display:grid;grid-template-columns:1fr 1fr;gap:2px 10px;margin:4px 0 8px;font-size:13px}#sheet .gear .more label{display:flex;align-items:center;gap:6px;min-height:34px}
+/* the main screen fits without scrolling (2026-12-25, owner's wish): Continue first, short cards, the small buttons in one row. Check 320x480, 360x560, 390x660, 412x690 and 844x340 when adding anything; scrolling is only the last resort */
+body:has(#title:not(.hidden)) :is(#beastBar,#visitBar,#flyTag,#stick,#steer,#waveBar,#watchBar){display:none!important}
+#title .modes{display:grid;grid-template-columns:1fr 1fr;gap:9px;width:min(560px,100%);margin:0 0 10px}#title .modes .modecard.fest{grid-column:1/-1;width:auto;max-width:none}#title #goFest{margin:0;align-self:stretch}
+#title .modecard{min-height:0;gap:3px;padding:11px 14px}#title .modecard span{font-size:13px;line-height:1.35}
+#title #go{width:min(560px,100%);min-height:52px;margin:4px 0 10px;border-radius:26px;background:#6c8434;color:#fff;font-weight:700;font-size:16px;line-height:1.2;padding:8px 14px}
+#title .choices{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;width:min(560px,100%);margin:0 0 auto}#title .choices button{width:auto;min-width:0;margin:0;min-height:48px;padding:6px 4px;font-size:14px;line-height:1.15}
+@media (max-width:420px){#title .modes{grid-template-columns:1fr}#title .modes .modecard.fest{grid-column:auto}}
+@media (max-height:860px){#trailsBtn{margin-bottom:8px}#title .modes{gap:8px}}
+@media (max-height:760px){#title>p{display:none}#title h1{margin:0 0 8px}}
+@media (max-height:620px){#title{padding-top:calc(max(6px,env(safe-area-inset-top)) + 26px)!important;padding-bottom:max(6px,env(safe-area-inset-bottom))!important}#title h1{font-size:23px}#title h1 br{display:none}#title .modecard{padding:7px 12px;gap:1px}#title .modecard b{font-size:15.5px}#title .modecard span{font-size:12.5px;line-height:1.28}#title #go{min-height:46px;margin:0 0 8px}#title .choices button{min-height:44px;font-size:13px}#title .modes{gap:6px;margin-bottom:8px}#trailsBtn{padding:6px 14px;margin-bottom:6px}}
+@media (max-height:540px) and (orientation:portrait){#title h1{display:none}#title .modes .modecard{min-height:44px;justify-content:center}}
+@media (max-height:470px) and (orientation:portrait){#title .modecard span{display:none}}
+@media (max-height:520px) and (orientation:landscape){#title h1{display:none}#title .modes{grid-template-columns:none;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);width:min(860px,100%)}#title .modes .modecard.fest{grid-column:auto}#title #go,#title .choices{width:min(560px,100%)}}
+@media (max-height:310px){#title .modes .modecard{min-height:44px;justify-content:center}#title .modecard span{display:none}}
 </style></head><body>
 <canvas id="view" aria-label="Hiking the Appalachian Trail"></canvas>
 <div id="whiteout"></div>
@@ -338,14 +352,15 @@ body.ownerChip{--air:60px}
 <div id="guide" class="modal panel hidden"><h2>Shelter guide</h2><p>Tap a shelter to look around there on a scouting trip. Your own hike waits right where you left it. Nothing you do while scouting counts for your miles, shelters or the leaderboard; tap <b>↩ My hike</b> to go back.</p><div id="guideList"></div><div class="choices"><button data-close>Close</button></div></div>
 <div id="title" class="hidden">
   <button id="trailsBtn" aria-label="Choose your trail">🧭 <b>Appalachian Trail</b> <span>Change trail ▾</span></button>
-  <h1>APPALACHIAN<br>TRAIL</h1>
+  <h1>APPALACHIAN <br>TRAIL</h1>
   <p>2,197.9 miles from Springer Mountain, Georgia to Mount Katahdin, Maine. Real climbs, real shelters, real distances.</p>
+  <button id="go" class="hidden">Continue</button>
   <div class="modes">
-    <button id="goPeace" class="modecard peace"><b>🌿 Peaceful Walk</b><span>Just take in the trail. Nothing to manage: no hunger, thirst, blisters, bears or money worries. Visit shelters, towns, kitchens and campfires whenever you like, and skip them whenever you like.</span></button>
-    <button id="goReal" class="modecard real"><b>🥾 Real Hike</b><span>A true thru-hike. Carry food and water, look after your feet, budget your cash, and deal with weather, wildlife and long days on the trail.</span></button>
+    <button id="goPeace" class="modecard peace"><b>🌿 Peaceful Walk</b><span>Nothing to manage. Just walk, and stop at shelters, towns and campfires whenever you like.</span></button>
+    <button id="goReal" class="modecard real"><b>🥾 Real Hike</b><span>A true thru-hike. Carry food and water, budget your cash, and deal with weather, wildlife and tired feet.</span></button>
+    <button id="goFest" class="modecard fest"><b>🎪 Trail Days</b><span>Go straight to the Damascus festival: the parade, Tent City and live music.</span></button>
   </div>
-  <button id="goFest" class="modecard fest"><b>🎪 Trail Days</b><span>Go straight to the Damascus festival: the hiker parade, the whole town street, Tent City and live music.</span></button>
-  <div class="choices"><button id="go" class="hidden">Continue</button><button id="backupBtn" data-backup>💾 Back up or load a hiker</button><button data-report>🐞 Report a problem</button><button data-donor>💛 Donor rewards</button></div>
+  <div class="choices"><button id="backupBtn" data-backup title="Back up or load a hiker">💾 Back up</button><button data-report title="Report a problem">🐞 Report</button><button data-donor title="Donor rewards">💛 Donors</button></div>
   <small class="ver">%VERSION%</small>
 </div>
 <div id="devTag">In development · %VERSION%</div>
