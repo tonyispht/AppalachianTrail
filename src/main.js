@@ -1450,18 +1450,19 @@ function creator(after, tab) {
 }
 $('lookBtn').onclick = () => creator();
 $('wearBtn').onclick = () => creator(null, 'Clothes');
-// the flying stick (birds only): press anywhere on the bottom half of the screen that is not a button and it comes up under your thumb. Sideways turns, up climbs, down dives;
+// the flying stick (birds only): press anywhere beside or below the round buttons (never above the highest one: that is for looking round and tapping branches) and it comes up under your thumb. Sideways turns, up climbs, down dives;
 // go past the rim and the whole stick follows. A quick tap there is still a tap on a tree.
 const stick = { id: null, x: 0, y: 0, turn: 0, lift: 0, t: 0, far: 0 }, STICK_R = 50;
+const stickTop = () => { let y = innerHeight; for (const b of $('beastBar').querySelectorAll('button')) { const r = b.getBoundingClientRect(); if (r.height) y = Math.min(y, r.top); } return y < innerHeight ? Math.min(y, innerHeight - 150) : innerHeight * 0.62; };
 function stickOff() { if (stick.id === null) return; stick.id = null; stick.turn = stick.lift = 0; $('stick').className = 'rest'; $('stick').removeAttribute('style'); }
 addEventListener('pointerdown', (e) => {
-  if (!flight.air || mode !== 'hike' || stick.id !== null || e.button > 0 || e.clientY < innerHeight * 0.5 || e.target.closest?.('button,a,input,select,textarea,label,.modal,.panel')) return;
-  e.preventDefault(); e.stopPropagation(); audio.start(); lastInput = t; Object.assign(stick, { id: e.pointerId, x: e.clientX, y: e.clientY, x0: e.clientX, y0: e.clientY, turn: 0, lift: 0, t: performance.now(), far: 0 });
+  if (!flight.air || mode !== 'hike' || stick.id !== null || e.button > 0 || e.clientY < stickTop() || e.target.closest?.('button,a,input,select,textarea,label,.modal,.panel')) return;
+  e.preventDefault(); e.stopPropagation(); audio.start(); lastInput = t; Object.assign(stick, { id: e.pointerId, x: e.clientX, y: e.clientY, x0: e.clientX, y0: e.clientY, turn: 0, lift: 0, t: performance.now(), far: 0, top: stickTop() });
   const s = $('stick'); s.className = ''; s.style.left = stick.x + 'px'; s.style.top = stick.y + 'px'; s.firstChild.style.transform = '';
 }, { capture: true, passive: false });
 addEventListener('pointermove', (e) => {
   if (e.pointerId !== stick.id) return; e.preventDefault(); e.stopPropagation(); lastInput = t; let dx = e.clientX - stick.x, dy = e.clientY - stick.y; const d = Math.hypot(dx, dy); stick.far = Math.max(stick.far, Math.hypot(e.clientX - stick.x0, e.clientY - stick.y0));
-  if (d > STICK_R) { const k = STICK_R / d; stick.x += dx * (1 - k); stick.y += dy * (1 - k); dx *= k; dy *= k; $('stick').style.left = stick.x + 'px'; $('stick').style.top = stick.y + 'px'; }
+  if (d > STICK_R) { const k = STICK_R / d; stick.x += dx * (1 - k); stick.y = Math.max(Math.min(stick.top, stick.y), stick.y + dy * (1 - k)); dx = e.clientX - stick.x; dy = e.clientY - stick.y; const q = Math.min(1, STICK_R / Math.hypot(dx, dy)); dx *= q; dy *= q; $('stick').style.left = stick.x + 'px'; $('stick').style.top = stick.y + 'px'; }
   const f = (v) => { const a = Math.abs(v) / STICK_R; return a < 0.16 ? 0 : Math.sign(v) * Math.pow((a - 0.16) / 0.84, 1.25); }; stick.turn = -f(dx); stick.lift = -f(dy); $('stick').firstChild.style.transform = `translate(${dx}px,${dy}px)`;
   if (flight.perched && stick.lift > 0.5) takeOff();
 }, { capture: true, passive: false });

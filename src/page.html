@@ -238,7 +238,7 @@ body.clean > *:not(#view):not(#fade):not(#whiteout):not(#cleanTip){opacity:0!imp
 body.air :is(#next,#chips,#barLabel,#profile,#right){display:none}
 body.air #visitBar,body.air.roam #visitBar{bottom:auto;top:calc(env(safe-area-inset-top) + var(--air,46px));left:auto;right:max(10px,env(safe-area-inset-right));transform:none}
 body.air #flyTag{bottom:auto;top:calc(env(safe-area-inset-top) + var(--air,46px) + 2px);left:max(10px,env(safe-area-inset-left));transform:none}
-body.air #stBack{left:max(14px,env(safe-area-inset-left));right:auto;transform:none;bottom:calc(var(--b) + var(--up) + 130px)}
+body.air #stBack{left:max(14px,env(safe-area-inset-left));right:auto;transform:none;bottom:calc(var(--b) + var(--up) + 130px)}@media (orientation:portrait),(min-height:521px){body.air:has(#beastBar button:nth-child(5)) #stBack{bottom:calc(var(--b) + var(--up) + 192px)}}
 body.air #newVer{top:calc(env(safe-area-inset-top) + 192px)!important}
 @media (max-width:370px){body.air #flyTag{padding:5px 8px;font-size:12px}body.air #visitBar{font-size:12px;gap:4px;padding-left:8px}}
 body.ownerChip{--air:60px}
