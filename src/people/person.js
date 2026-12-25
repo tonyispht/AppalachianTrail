@@ -492,7 +492,7 @@ export class Person {
     bg.setAttribute('uv', new THREE.BufferAttribute(D.uv, 2)); bg.setAttribute('aHide', new THREE.BufferAttribute(bh, 1)); { const T = []; for (let t = 0; t < D.tri.length; t += 3) if (!(hide[D.btri[t]] && hide[D.btri[t + 1]] && hide[D.btri[t + 2]])) T.push(D.tri[t], D.tri[t + 1], D.tri[t + 2]); bg.setIndex(new THREE.BufferAttribute(new D.tri.constructor(T), 1)); }      // only the skin that shows
     if (blink) { const l = new Float32Array(NR * 3); for (let r = 0; r < NR; r++) for (let c = 0; c < 3; c++) l[r * 3 + c] = D.lid[D.map[r] * 3 + c] * lidK; bg.setAttribute('aLid', new THREE.BufferAttribute(l, 3)); }
     skinAttrs(bg, D, verts);
-    this.body = addSkinned(div === 1 && skinRes >= 1024 ? refine(bg) : bg, skinMat, 'body'); tick('skin');
+    this.body = addSkinned(div === 1 && skinRes >= 1024 && opts.skinDiv === 1 ? refine(bg) : bg, skinMat, 'body'); tick('skin');
     // shoes
     if (!shoeIt && !barefoot) for (const m of buildShoes(D, P, look, M)) addSkinned(m.geo, mat('standard', { vertexColors: true, roughness: m.rough, side: THREE.DoubleSide, normalMap: detailMap('leather'), normalScale: new THREE.Vector2(0.12, 0.12) }, null, 'shoe-' + m.name), m.name);
     const trinket = (it, name, material) => { const pos = Wd.place(it, P); addSkinned(Wd.geometry(it, pos, Wd.normals(it, pos), Wd.skinning(it, D, headB)), material, name); };
