@@ -1,5 +1,6 @@
 // Camp anywhere: finds a level spot for a tent, tarp, bivy or sleeping bag, or two good trees for a hammock near where you stand, and builds the camp there.
 // The same file in all four trail games. The camp looks to main.js like a shelter (`active`), marked with wild: true.
+import { seatLog } from './sitting.js';
 import * as THREE from 'three';
 import { Kit, backpack, makeFire } from './build.js';
 import { drawBed, drawHammock, rope, bedMats, wideOf } from './bed.js';
@@ -67,6 +68,12 @@ export function buildWild(scene, world, site, o) {
   const pick = (L, m) => L.map(([f, s]) => at(f, s)).find((p) => room(p, m)), tent = ground;
   const stand = pick(tent ? [[2.7, 1.1], [2.7, -1.1], [3.2, 0], [0, 2.2], [0, -2.2]] : [[1.6, 0.5], [1.6, -0.5], [1.9, 0], [-1.6, 0]], 0.35) || at(tent ? 2.6 : 1.5, 0.6);
   let spot = o.fire ? pick(tent ? [[3.9, -1.0], [3.9, 1.0], [4.4, 0], [4.8, -1.8], [4.8, 1.8]] : [[3.2, -1.2], [3.2, 1.2], [3.6, 0], [4.2, 1.5], [4.2, -1.5]], 1.0) : null; if (spot && Math.hypot(spot.x - stand.x, spot.z - stand.z) < 1.1) spot = null;
+  // a log to sit on, on the far side of the fire so your face is to the light and to whoever is looking; without a fire, by the door
+  const seat = (() => {
+    const c = spot || stand, r = spot ? 1.42 : 0, back = Math.atan2(site.x - c.x, site.z - c.z); let b = null, bq = 1e9;
+    for (let i = 0; i < (spot ? 24 : 1); i++) { const a = back + i * Math.PI / 12, x = c.x + Math.sin(a) * r, z = c.z + Math.cos(a) * r; let q = Math.abs(Math.abs(Math.atan2(Math.sin(a - back), Math.cos(a - back))) - 0.95) + Math.abs(H(x, z) - H(c.x, c.z)) * 3; if (spot && !room({ x, z }, 0.42)) q += 9; const near = own.reduce((m, o) => Math.min(m, Math.hypot(o.x - x, o.z - z) - o.r), 9); if (near < 0.3) q += (0.3 - near) * 5; if (q < bq) { bq = q; b = { x, z, yaw: spot ? Math.atan2(c.x - x, c.z - z) : Math.atan2(ax, az) + 0.3 }; } }
+    b.y = H(b.x, b.z); return b;
+  })(); own.push({ x: seat.x, z: seat.z, r: 0.6 });
   if (spot) own.push({ x: spot.x, z: spot.z, r: 1.2 }); own.push({ x: stand.x, z: stand.z, r: 0.5 });
   // the camera stands where no trunk is in the way
   const aim = new THREE.Vector3(site.x, (tent ? groundH(site.x, site.z) + (small ? 0.2 : 0.55) : site.y - 0.55), site.z); let eye = null, bs = 1e9;
@@ -90,11 +97,11 @@ export function buildWild(scene, world, site, o) {
   scene.add(G);
   const F = makeFire(null, !!spot), fire = F.group, fp = spot || at(tent ? 1.9 : 0.9, tent ? -0.6 : -0.3), fw = waterAt(fp.x, fp.z); fire.position.set(fp.x, Math.max(H(fp.x, fp.z), fw.depth > 0 ? fw.y : -1e9) + 0.02, fp.z); let lamp = null;
   if (!spot) { for (const c of fire.children) if (!c.isLight) c.visible = false; F.light.color.set(0xffe2b8); lamp = new THREE.Mesh(new THREE.SphereGeometry(0.05, 12, 10), new THREE.MeshBasicMaterial({ color: 0xfff0d0 })); lamp.position.y = tent ? 0.12 : site.y + 0.3 - fire.position.y; if (!tent) { fire.position.x = site.x; fire.position.z = site.z; F.light.position.y = lamp.position.y; } lamp.visible = false; fire.add(lamp); }      // no fire: a lamp by the door, or hung under the tarp
-  scene.add(fire);
+  scene.add(fire); const log = seatLog(scene, seat, 1.75, 1.0);
 
   const view = { eye, at: aim }, M = bedMats();
   return {
-    wild: true, kind: site.kind, site, restyle: paint, stand: { ...stand, yaw: Math.atan2(-(site.x - stand.x), -(site.z - stand.z)) + ((stand.x - site.x) * sx + (stand.z - site.z) * sz > 0 ? -0.5 : 0.5) }, fireOk: !!spot, s: site.s, G, fire, flames: F.flames, light: F.light, mine: G, privy: null, social: null, lit: false,
+    wild: true, kind: site.kind, site, seat, log, restyle: paint, stand: { ...stand, yaw: Math.atan2(-(site.x - stand.x), -(site.z - stand.z)) + ((stand.x - site.x) * sx + (stand.z - site.z) * sz > 0 ? -0.5 : 0.5) }, fireOk: !!spot, s: site.s, G, fire, flames: F.flames, light: F.light, mine: G, privy: null, social: null, lit: false,
     data: { n: `camp in the woods, mile ${o.mile.toFixed(1)}`, m: o.mile, e: o.ele, k: 'own', off: 0 },
     views: { arrive: { at: aim }, sleep: view, eat: view },
     // the whole camp from outside: what to look at (between the bed and the fire), how much of it to each side, and the clearest way to look from
@@ -102,6 +109,6 @@ export function buildWild(scene, world, site, o) {
       for (let i = -9; i <= 9; i++) { const a = Math.atan2(ax, az) + i * 0.16, x = c.x + Math.sin(a) * 8, z = c.z + Math.cos(a) * 8; let q = Math.abs(Math.abs(i) - 3) * 0.12 + Math.max(0, groundH(x, z) - c.y - 1) * 0.8; for (const t of near) { if (t.x === site.a?.x || t.x === site.b?.x) continue; const n = segD(t.x, t.z, { x, z }, c) - t.r; if (n < 1) q += (1 - n) * 2.2; } if (q < bq) { bq = q; b = a; } }
       return { c, hw, yaw: b }; })(),
     tick(t, night) { if (spot) F.tick(t, this.lit); else { F.flames.visible = false; lamp.visible = !!this.lit; F.light.intensity = this.lit ? 2.4 : 0; } M.tent.emissiveIntensity = this.lit && site.kind === 'tent' ? 0.22 * (night || 0) : 0; },
-    dispose() { scene.remove(G, fire); for (const r of [G, fire]) r.traverse((q) => q.geometry?.dispose()); M.tent.emissiveIntensity = 0; for (const c of own) { const i = clears.indexOf(c); if (i >= 0) clears.splice(i, 1); } world.refresh(own.map((c) => ({ ...c, reach: c.r + 14 }))); }
+    dispose() { log.dispose(); scene.remove(G, fire); for (const r of [G, fire]) r.traverse((q) => q.geometry?.dispose()); M.tent.emissiveIntensity = 0; for (const c of own) { const i = clears.indexOf(c); if (i >= 0) clears.splice(i, 1); } world.refresh(own.map((c) => ({ ...c, reach: c.r + 14 }))); }
   };
 }

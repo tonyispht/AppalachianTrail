@@ -267,6 +267,8 @@ function drape(D, P, Q, inside, strength) {
 
 /* ---------- the person ---------- */
 export class Person {
+// pack and poles set down (at camp) or put back on
+  stow(on) { this.stowed = !!on; for (const m of [this.pack, this.straps, ...(this.poles?.meshes || [])]) if (m) m.visible = !on; }
   constructor(look, opts = {}) {
     modernise(look);                                                // hikers saved before the wardrobe get its nearest clothes and hair
     this.look = look; this.opts = opts;
@@ -414,7 +416,7 @@ export class Person {
     sew(topG, 'top', { color: T.color, accent: T.accent, pattern: T.pattern, ...own(T), dirt: whole ? 0.5 : 0, rough: jacket ? 0.6 : 0.9 }, { kind: T.two, slot: 'top' });
     const cloth = { Q: LY.skin(LY.lo), inside: LY.on, soft: !!full.body };
     const strapGeo = buildStraps(D, P, N, M, pack, top, look.sex === 'f' && (look.age ?? 30) >= 18 ? 0.006 + Math.max(0, look.chest || 0) * 0.03 + Math.max(0, look.chest || 0) ** 2 * 0.026 + Math.max(0, (look.size ?? 0.5) - 0.4) * 0.015 : 0, cloth);
-    if (strapGeo) addSkinned(strapGeo, mat('standard', { color: new THREE.Color(pack.strap || '#24272b'), roughness: 0.85, normalMap: detailMap('mesh'), normalScale: new THREE.Vector2(0.4, 0.4), polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 }, (sh) => clothFx(sh, { depth: 0.35, size: 1.8 }), 'straps'), 'straps');
+    this.straps = null; if (strapGeo) this.straps = addSkinned(strapGeo, mat('standard', { color: new THREE.Color(pack.strap || '#24272b'), roughness: 0.85, normalMap: detailMap('mesh'), normalScale: new THREE.Vector2(0.4, 0.4), polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 }, (sh) => clothFx(sh, { depth: 0.35, size: 1.8 }), 'straps'), 'straps');
     if (use.hip) sew(LY.fit(use.hip, { gap: 0.004, soft: 2, loose: true }), 'hipband', { color: full.hipColor || '#e3267f', fold: 0.2 });
     // neck, wrist and face
     if (use.mask) sew(LY.fit(use.mask, { gap: 0.002, loose: true }), 'mask', { color: full.maskColor, fold: 0.3 });
@@ -515,6 +517,7 @@ export class Person {
     if (pack && pack.kind !== 'none') { this.pack = buildPack(pack, lay, this.piv.spine3); this.bones.spine3.add(this.pack); }
     else if (pack?.hip && this.bones.hips) { this.pack = buildHipKit(pack, this.piv); this.bones.hips.add(this.pack); }
     this.poles = buildPoles(pack?.poles, look);
+    if (this.stowed) this.stow(true);
     if (this.poles) this.group.add(...this.poles.meshes);
     // stand on the ground: the lowest point of the soles
     let minY = 1e9; for (let i = 0; i < D.NB; i++) minY = Math.min(minY, P[i * 3 + 1]);

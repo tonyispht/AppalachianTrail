@@ -3,6 +3,7 @@
 import * as THREE from 'three';
 import { hiker, built, spare } from './people/crowd.js';
 import { Kit, tentAt, mats } from './build.js';
+import { seatLog } from './sitting.js';
 
 const rng = (seed) => { let s = (seed * 9301 + 49297) >>> 0; return () => ((s = (s * 1664525 + 1013904223) >>> 0) / 4294967296); };
 const TENT_COLORS = [0x3d6b4f, 0xc8742a, 0x3b5f8a, 0x8a3b3b, 0x6b6b3b, 0x7a4f8a, 0xd9b53a, 0x4a4a52];
@@ -98,7 +99,8 @@ export function makeSocial(scene, shelter, hour, groundH, seed = 1, friends = []
           if (!built(q.id)) { const f = typeof q.id === 'number' ? spare() : null; if (f !== null) q.id = f; else cool = 1.6; }
           const p = hiker(q.id); if (people.some((x) => x.p === p)) return;
           const w = world(q.lx, 0, q.lz); p.group.position.set(w.x, groundH(w.x, w.z), w.z); p.group.rotation.y = yawG + q.face; group.add(p.group);
-          const o = { p, ...q, home: { x: w.x, z: w.z }, state: 'fire' };
+          const o = { p, ...q, home: { x: w.x, z: w.z }, state: 'fire' }; o.sits = Math.sin(o.phase * 7.3) > -0.88;          // most sit on a log, a few stand
+          if (o.sits) { o.log = seatLog(group, { x: w.x, y: groundH(w.x, w.z), z: w.z, yaw: yawG + o.face }, p.height); p.gait.sit = 1; }
           if (eve && evOf(hour) >= o.bed && evOf(hour) < o.wake) { o.state = 'bed'; p.group.visible = false; }
           people.push(o);
         } catch (e) { console.warn('shelter hiker', e); }
@@ -125,12 +127,12 @@ export function makeSocial(scene, shelter, hour, groundH, seed = 1, friends = []
             const st = Math.min(d, v * dt); g.position.x += dx / d * st; g.position.z += dz / d * st; g.position.y = groundH(g.position.x, g.position.z);
           }
         }
-        o.p.update(dt, { speed: v, load: v ? 0.3 : 0, talk: !v && Math.sin(t * 0.7 + o.phase) > 0.4 });
+        o.p.stow(true); o.p.update(dt, { sit: o.sits && !v && o.state === 'fire' ? 1 : 0, speed: v, load: v ? 0.3 : 0, talk: !v && Math.sin(t * 0.7 + o.phase) > 0.4 });
       }
       if (lit) lit.emissiveIntensity = night * (hour > 22.6 || hour < 5 ? 0.03 : 0.55);
     },
     dispose() {
-      for (const o of people) o.p.group.removeFromParent();              // the people are cached for reuse
+      for (const o of people) { o.p.stow(false); o.p.gait.sit = 0; o.log?.dispose(); o.p.group.removeFromParent(); }              // the people are cached for reuse
       for (const tt of tents) tt.traverse((o) => o.geometry?.dispose());
       scene.remove(group);
     }

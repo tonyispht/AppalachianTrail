@@ -1,3 +1,4 @@
+import { seatLog, holdMug, sipOf } from './sitting.js';
 import { say, per, unit, pair, watchUnits, metric } from './units.js';
 import * as THREE from 'three';
 import * as D from './data.js';
@@ -1603,7 +1604,7 @@ function campOrbit() {
 function campSeat() {
   const o = campOrbit(); if (!o.f) return null; if (o.seat) return o.seat; let b = null, bq = -1; const G2 = active.social?.group, L = []; G2?.children.forEach((q) => { if (q.position.x || q.position.z) L.push(q.position); });
   for (let i = 0; i < 16; i++) { const a = o.yaw + (i - 7.5) * 0.24, x = o.f.x + Math.sin(a) * 1.9, z = o.f.z + Math.cos(a) * 1.9, q = Math.min(2, ...L.map((p) => Math.hypot(p.x - x, p.z - z))) - Math.abs(Math.abs(i - 7.5) - 5) * 0.06; if (q > bq) { bq = q; b = { x, z, yaw: Math.atan2(o.f.x - x, o.f.z - z) }; } }
-  b.y = groundH(b.x, b.z); return (o.seat = b);
+  b.y = groundH(b.x, b.z); const a = active, log = seatLog(scene, b, player?.height || 1.75), d0 = a.dispose; a.dispose = function () { log.dispose(); return d0.apply(this, arguments); }; return (o.seat = b);
 }
 function campCam() {
   const o = campOrbit(), asp = innerWidth / innerHeight, half = Math.tan((innerWidth < innerHeight ? 76 : 62) * Math.PI / 360); if (ccam.of !== active) { ccam.of = active; ccam.zoom = 1; ccam.k = -1; yawOff = pitchOff = 0; }
@@ -1941,7 +1942,10 @@ function step(dt) {
       if (swimOn && !was) { jumpY = jumpV = 0; jumped = false; waves?.splash(P.x, P.z, 0.22); wetSound(0.3, 0); if (!swimSaid) { swimSaid = 1; toast('🏊 Swimming', 'your pack floats. Stop to tread water', 4); } }
       swimK += ((swimOn ? 1 : 0) - swimK) * Math.min(1, dt * 3); if (swimK < 0.004) swimK = 0; if (swimK === 0 && !bathSpot) { player.group.updateMatrixWorld(true); swimHip = player.bones.hips.getWorldPosition(lampP).y - player.group.position.y; }
       if (swimK > 0) { const sy = swimSurf(), fl = player.gait.fl || 0; gy = lerp(gy, Math.max(gy, lerp(sy - 0.8 * Hh, sy - 0.1 - swimHip, fl)), smooth(0, 1, swimK)); } }
-    const TS = townWalk ? townWalk.cur : bathSpot || townScene?.stand || (mode === 'camp' && active && !active.wild ? campSeat() : null);
+    const cooks = mode === 'arrive' && !!active?.wild && !!$('arrive').querySelector('[data-act^="k:"]');          // cooking at your own camp
+    const TS = townWalk ? townWalk.cur : bathSpot || townScene?.stand || (mode === 'camp' && active ? active.seat || campSeat() : cooks ? active.seat : null);
+    // at camp the pack comes off; once you settle in you sit on the log, with a mug while you eat
+    const home = atCamp(), sits = home && (mode === 'camp' || cooks) && !!TS, mugOn = sits && (cooks || camp?.type === 'eat'); if (home || player.stowed) player.stow(home); if (sits !== (player.sat || false)) { player.sat = sits; player.gait.sit = sits ? 1 : 0; if (sits) playerYaw = null; }
     const lean = !TS && !roam && !fall ? Math.sin(t * 0.7) * 0.45 * wob : 0;          // weaving across the trail
     player.group.position.set(TS ? TS.x : P.x + Math.cos(heading) * lean, TS ? TS.y : fall ? fall.y : gy + jumpY, TS ? TS.z : P.z - Math.sin(heading) * lean);
     const face = mode === 'event' && trail.focus();
@@ -1965,7 +1969,8 @@ function step(dt) {
     const reach = clamp((1.9 - Math.abs(yawOff)) / 0.6, 0, 1), fresh = drag || t - lastInput < 6 ? 1 : 0, gwK = mode === 'hike' ? reach * fresh : 0;
     const gwY = trailerOn ? 0 : clamp(yawOff, -1.3, 1.3) * gwK, gwP = trailerOn ? 0 : clamp(pitchOff, -0.6, 0.6) * gwK, gk = Math.min(1, dt * 7);
     gazeY += (gwY - gazeY) * gk; gazeP += (gwP - gazeP) * gk;
-    if (third) player.update(dt, { swim: swimOn ? 1 : 0, cheer: cheerT > 0.4 ? 0.75 : 0, gaze: [gazeY, gazeP], speed: fall ? 0 : townWalk ? townWalk.v || 3.4 : moving ? Math.min(curSpeed, 6) : 0, run: running && moving, grade: roam ? (roam.slope || 0) / D.VEX : D.gradeAt(S.s) * dir(), load: clamp((U.weight(S) - 15) / 30, 0, 1), talk: mode === 'event' && !townWalk && !bath, squat: !townWalk && bathSpot?.squat || 0, dig: !!bathSpot?.dig });
+    if (third) player.update(dt, { swim: swimOn ? 1 : 0, cheer: cheerT > 0.4 ? 0.75 : 0, gaze: [gazeY, gazeP], speed: fall ? 0 : townWalk ? townWalk.v || 3.4 : moving ? Math.min(curSpeed, 6) : 0, run: running && moving, grade: roam ? (roam.slope || 0) / D.VEX : D.gradeAt(S.s) * dir(), load: clamp((U.weight(S) - 15) / 30, 0, 1), talk: mode === 'event' && !townWalk && !bath, sit: sits ? 1 : 0, ...(mugOn ? { coffee: sipOf(t) } : {}), squat: !townWalk && bathSpot?.squat || 0, dig: !!bathSpot?.dig });
+    if (mugOn || player.mug?.visible) holdMug(player, mugOn && third, t);
     if (third) {
       const yaw = heading + yawOff + sway, pitch = clamp((trailerOn ? -0.16 : CAM_PITCH) + pitchOff * 0.9 + (flight.flying ? flight.F.pitch * 0.45 : 0), -1.3, 0.7), cp = Math.cos(pitch);
       const ty = flight.air ? flight.F.y + self?.h * (flight.perched ? 1 : 0.5) : lerp(groundH(P.x, P.z) + jumpY * 0.55 + (self ? self.h : player.height * 0.86), swimSurf() + 0.5, self ? 0 : swimK);

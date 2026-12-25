@@ -111,7 +111,7 @@ export class Gait {
     B.neck.quaternion.setFromEuler(new THREE.Euler(-lean * 0.45 - gp * 0.4, this.look * 0.4 + gy * 0.45, 0, 'YXZ'));
     B.head.quaternion.setFromEuler(new THREE.Euler(-lean * 0.45 + (st.talk ? Math.sin(this.t * 3.1) * 0.04 : 0) - gp * 0.6, this.look * 0.6 + gy * 0.55 - 4 * R * c2 * wM, 0, 'YXZ'));
     // arms swing against the legs; poles add a deliberate reach
-    const poles = this.poles, swingAmp = (poles ? 0.75 : 0.6) * (1 - wR) + 1.0 * wR;
+    const poles = this.p.stowed ? null : this.poles, swingAmp = (poles ? 0.75 : 0.6) * (1 - wR) + 1.0 * wR;
     for (const [s, off] of [['L', 0.5], ['R', 0]]) {
       const a = this.arm[s], legHip = WALK.hip(ph + off) * (1 - wR) + RUN.hip(ph + off) * wR;
       const swing = (legHip - 8) * swingAmp * wM * amp + (1 - wM) * (poles ? 8 : 2);
@@ -172,6 +172,10 @@ export class Gait {
         const Rr = this.arm.R;
         B['upperarm.R'].quaternion.slerp(Rr.hang.clone().premultiply(axisQ(qa, X, -28 * R)), qs);
         B['forearm.R'].quaternion.slerp(axisQ(qa, Rr.elbowAxis, -(96 + st.coffee * 34) * R).multiply(Rr.foreFix), qs);
+      } else {                                                                // or rests on the other thigh
+        const Rr = this.arm.R;
+        B['upperarm.R'].quaternion.slerp(Rr.hang.clone().premultiply(axisQ(qa, X, -24 * R)), qs);
+        B['forearm.R'].quaternion.slerp(axisQ(qa, Rr.elbowAxis, -58 * R).multiply(Rr.foreFix), qs);
       }
     }
     // swimming: level in the water while you make way, upright and sculling when you stop (st.swim 0..1)
