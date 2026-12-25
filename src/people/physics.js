@@ -24,27 +24,33 @@ class Spring {
 
 // springs by what they move: [w, zeta, gain, drag, lo[x,y,z], hi[x,y,z]]
 const SPRINGS = {
-  hair: [9, 0.28, 0.7, 0.3, [-0.05, -0.03, -0.07], [0.05, 0.04, 0.012]],
-  tail: [11, 0.2, 0.9, 0.35, [-0.07, -0.05, -0.1], [0.07, 0.05, 0.03]],
-  braid: [10, 0.22, 0.8, 0.3, [-0.06, -0.04, -0.09], [0.06, 0.05, 0.02]],
-  beard: [12, 0.3, 0.7, 0.2, [-0.03, -0.035, -0.012], [0.03, 0.03, 0.04]],
+  hair: [10, 0.2, 2.1, 1.1, [-0.1, -0.05, -0.15], [0.1, 0.08, 0.03]],
+  tail: [11, 0.15, 2.6, 1.4, [-0.15, -0.08, -0.19], [0.15, 0.11, 0.06]],
+  braid: [10, 0.17, 2.2, 1.1, [-0.12, -0.06, -0.15], [0.12, 0.08, 0.05]],
+  beard: [13, 0.24, 1.5, 0.5, [-0.05, -0.04, -0.015], [0.05, 0.05, 0.05]],
+  flag: [10, 0.16, 2.4, 0.9, [-0.09, -0.04, -0.09], [0.09, 0.08, 0.05]],
   breast: [16, 0.16, 1.4, 0, [-0.008, -0.02, -0.012], [0.008, 0.02, 0.014]],
   buttL: [21, 0.24, 1.4, 0, [-0.005, -0.013, -0.008], [0.005, 0.013, 0.008]],
   buttR: [23, 0.24, 1.6, 0, [-0.005, -0.013, -0.008], [0.005, 0.013, 0.008]],
-  cloth: [8, 0.4, 0.6, 0.45, [-0.03, -0.03, -0.045], [0.03, 0.03, 0.03]]
+  cloth: [11, 0.24, 1.5, 0.9, [-0.05, -0.03, -0.06], [0.05, 0.05, 0.045]]
 };
-const SWAY_KIND = { 'hair-curtain': 'hair', ponytail: 'tail', braid: 'braid', 'beard-hang': 'beard' };
+const SWAY_KIND = { 'hair-curtain': 'hair', ponytail: 'tail', braid: 'braid', 'beard-hang': 'beard', hipband: 'flag' };
 
 export class Physics {
   constructor(person, look) {
     this.p = person; this.look = look; this.t = 0; this.sp = {}; this.sway = []; this.soft = [];
-    const ph = look.phys || {}, much = (k) => (/^(breast|butt)/.test(k) ? (ph.body ?? 0.8) / 0.8 : k === 'cloth' ? ph.cloth ?? 1 : ph.hair ?? 1);
+    const ph = look.phys || {}, much = (k) => (/^(breast|butt)/.test(k) ? (ph.body ?? 0.8) / 0.8 : k === 'cloth' || k === 'flag' ? ph.cloth ?? 1 : ph.hair ?? 1);
     const spring = (k) => { if (!this.sp[k]) { const [w, z, g, d, lo, hi] = SPRINGS[k], m = much(k), l = Math.min(1.5, m); this.sp[k] = new Spring(w, z, g * m, d * m, lo.map((x) => x * l), hi.map((x) => x * l)); } return this.sp[k]; };
     // hanging strands: weight by distance along the strand (the texture v coordinate runs root to tip)
+    // wardrobe hair says nothing about roots and tips: what lies on the skull is held, what hangs clear of it is free, more so the further it is
+    const B = person.P, D = person.D, head = person.piv?.head; let skull = null;
+    if (B && D && head) { let top = -9; for (let i = 0; i < D.NB; i++) top = Math.max(top, B[i * 3 + 1]); const hh = top - head.y; skull = { y: top - hh * 0.5, z: head.z + hh * 0.1, R: hh * 0.62 }; }
     person.group.traverse((o) => {
       const kind = SWAY_KIND[o.name]; if (!kind || !o.isMesh) return;
       const pos = o.geometry.attributes.position, uv = o.geometry.attributes.uv, hw = o.geometry.attributes.hw, hs = o.geometry.attributes.hs?.array, w = new Float32Array(pos.count);
-      for (let i = 0; i < pos.count; i++) w[i] = hw ? Math.pow(hw.getX(i), 1.5) : Math.pow(clamp((1 - uv.getY(i)) / 0.97, 0, 1), 1.5);   // draped hair: still on the scalp
+      if (kind === 'flag') { let a = 9, b = -9; for (let i = 0; i < pos.count; i++) { a = Math.min(a, pos.getY(i)); b = Math.max(b, pos.getY(i)); } for (let i = 0; i < pos.count; i++) w[i] = smooth(b - (b - a) * 0.12, a, pos.getY(i)); }
+      else if (!hw && skull) for (let i = 0; i < pos.count; i++) { const d = Math.hypot(pos.getX(i), pos.getY(i) - skull.y, pos.getZ(i) - skull.z) - skull.R; w[i] = kind === 'beard' ? smooth(0.015, 0.17, d) : smooth(0.005, 0.26, d); }
+      else for (let i = 0; i < pos.count; i++) w[i] = hw ? Math.pow(hw.getX(i), 1.5) : Math.pow(clamp((1 - uv.getY(i)) / 0.97, 0, 1), 1.5);   // draped hair: still on the scalp
       const idx = []; for (let i = 0; i < pos.count; i++) if (w[i] > 0.002) idx.push(i); if (idx.length) this.sway.push({ hs, pos, rest: Float32Array.from(pos.array), w, idx: Uint32Array.from(idx), spring: spring(kind), phase: Math.random() * 6.28, kind });
     });
     this.buildSoft(spring);
@@ -94,7 +100,7 @@ export class Physics {
         }
         if (isBot && legLoose > 0) wCloth[i] = (y < hipsY - 0.02 ? smooth(hipsY - 0.15, ankleY, y) * 0.85 + (y > kneeY ? 0 : 0.15) : 0.08 * smooth(hipsY + 0.1, hipsY - 0.02, y)) * legLoose;
       }
-      const entry = (w, kind, scale, mapper) => { const idx = []; for (let i = 0; i < n; i++) if (w[i] > 0.015) idx.push(i); if (!idx.length) return; this.soft.push({ pos, rest: Float32Array.from(pos.array), idx: Uint32Array.from(idx), w, spring: spring(kind), scale, mapper }); };
+      const entry = (w, kind, scale, mapper) => { const idx = []; for (let i = 0; i < n; i++) if (w[i] > 0.015) idx.push(i); if (!idx.length) return; this.soft.push({ pos, rest: Float32Array.from(pos.array), idx: Uint32Array.from(idx), w, spring: spring(kind), scale, mapper, nor: kind === 'cloth' && m.geometry.attributes.normal ? Float32Array.from(m.geometry.attributes.normal.array) : null }); };
       if (tips.length && (isBody || isTop)) entry(wBreast, 'breast', size, (s, k) => [s[0] * 0.6, s[1], s[2] * 0.7]);
       seat.forEach((t, side) => {
         const w = new Float32Array(n);
@@ -125,23 +131,31 @@ export class Physics {
     for (const k in this.sp) this.sp[k].step(dt, this.a, this.vl);
     // a little idle sway, so nothing is ever perfectly still
     const idle = Math.sin(this.t * 1.3) * 0.004, idle2 = Math.cos(this.t * 0.9) * 0.003;
+    const ripple = Math.min(speed, 3.5) * 0.0055;
     for (const e of this.sway) {
       const s = e.spring.s, a = e.pos.array, r = e.rest, w = e.w;
       for (const i of e.idx) {
         const k = w[i];
         const q = e.hs ? e.hs[i] : 0;                                              // locks lying on the chest or back swing out from it, never into it
         if (q) { const z = s[2] + idle2; a[i * 3] = r[i * 3] + (s[0] + idle) * k * 0.4; a[i * 3 + 1] = r[i * 3 + 1] + s[1] * k * 0.5; a[i * 3 + 2] = r[i * 3 + 2] + (q > 0 ? Math.max(-0.002, z * 0.6 + Math.abs(s[0]) * 0.2) : Math.min(0.002, z * 0.5)) * k; continue; }
-        a[i * 3] = r[i * 3] + (s[0] + idle) * k; a[i * 3 + 1] = r[i * 3 + 1] + s[1] * k + Math.abs(s[0]) * 0.15 * k * -1; a[i * 3 + 2] = r[i * 3 + 2] + (s[2] + idle2) * k;
+        const x0 = r[i * 3], y0 = r[i * 3 + 1], z0 = r[i * 3 + 2], rip = Math.sin(this.t * 8.5 + y0 * 21 + x0 * 13 + e.phase) * ripple * k; let dx = (s[0] + idle) * k + rip * 0.8; const dz = (s[2] + idle2) * k + rip;
+        if (dx * x0 < 0 && Math.abs(x0) > 0.03) dx *= 0.35;
+        a[i * 3] = x0 + dx; a[i * 3 + 1] = y0 + s[1] * k + Math.abs(dx) * 0.2; a[i * 3 + 2] = z0 + (dz > 0 && z0 < 0 ? dz * 0.45 : dz);
       }
       e.pos.needsUpdate = true;
     }
     for (const e of this.soft) { const a = e.pos.array, r = e.rest; for (const i of e.idx) { a[i * 3] = r[i * 3]; a[i * 3 + 1] = r[i * 3 + 1]; a[i * 3 + 2] = r[i * 3 + 2]; } }   // several springs may share a vertex, so they add up
-    const flutter = Math.min(speed, 3) * 0.004;
+    const flutter = Math.min(speed, 3.5) * 0.0065;
     for (const e of this.soft) {
       const o = e.mapper(e.spring.s, 0), a = e.pos.array, r = e.rest, w = e.w, cloth = e.spring === this.sp.cloth;
       for (let q = 0; q < e.idx.length; q++) {
         const i = e.idx[q], k = w[i] * e.scale, fl = cloth ? Math.sin(this.t * 9 + r[i * 3 + 1] * 24 + r[i * 3] * 6) * flutter * w[i] : 0;
-        a[i * 3] += o[0] * k; a[i * 3 + 1] += o[1] * k; a[i * 3 + 2] += o[2] * k + fl;
+        if (cloth) {                                                  // cloth swings away from the body freely, never into what it lies on (its own normal)
+          let dx = o[0] * k, dy = o[1] * k, dz = o[2] * k + fl; const N = e.nor;
+          if (N) { const nx = N[i * 3], ny = N[i * 3 + 1], nz = N[i * 3 + 2], into = dx * nx + dy * ny + dz * nz; if (into < 0) { const back = into * 0.96; dx -= back * nx; dy -= back * ny; dz -= back * nz; } }
+          a[i * 3] += dx; a[i * 3 + 1] += dy; a[i * 3 + 2] += dz; continue;
+        }
+        a[i * 3] += o[0] * k; a[i * 3 + 1] += o[1] * k; a[i * 3 + 2] += o[2] * k;
       }
       e.pos.needsUpdate = true;
     }

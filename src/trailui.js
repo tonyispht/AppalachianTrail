@@ -153,7 +153,7 @@ export function createTrail(G) {
       <button data-s="gear" style="width:100%">🎒 Choose your gear · ${Gear.totals(st).lb.toFixed(1)} lb · $${Math.round(Gear.totals(st).cost).toLocaleString()}</button>
       <p id="su_warn" class="warn"></p>
       <p>The season, daylight and weather follow your start date and calendar pace. Carry as much or as little as you like.</p>
-      <div class="choices"><button data-s="go" class="primary">Start at the trailhead</button></div>`);
+      <div class="gobar"><button data-s="go" class="primary">🥾 Start hiking</button></div>`);
     const val = () => ({ route: $('su_route').value, start: $('su_date').value || J.DEFAULT_START[$('su_route').value], mpd: $('su_kind').value === 'fkt' ? 54 : +$('su_mpd').value, mode: lockMode || $('su_mode').value, dog: $('su_dog').value, kind: $('su_kind').value, cash: +$('su_cash').value, preset: $('su_pre').value });
     const kindUi = () => { const k = $('su_kind').value === 'fkt'; $('su_fkt').classList.toggle('hidden', !k); $('su_mpdrow').classList.toggle('hidden', k); $('su_cashrow').classList.toggle('hidden', $('su_mode').value === 'peaceful' || k); };
     const check = () => { const v = val(); $('su_warn').textContent = J.warnings(v.route, v.start, v.mpd, TOTAL).join(' '); };

@@ -231,6 +231,9 @@ body.clean > *:not(#view):not(#fade):not(#whiteout):not(#cleanTip){opacity:0!imp
 #title>*{flex-shrink:0}#title>:first-child{margin-top:auto}#title .choices{margin-bottom:auto}
 @media (max-height:860px){#title .ver{display:none}#title h1{font-size:clamp(26px,8.2vw,36px);line-height:1.04;margin:0 0 6px}#title>p{font-size:13.5px;line-height:1.35;margin:2px 0 8px}#title .modes{margin-top:4px;gap:8px}#title .modecard{min-height:0;height:auto;padding:10px 14px}#title #goFest{margin-top:8px}#title .modecard span{font-size:12.5px;line-height:1.32}#title .choices{margin-top:10px}#trailsBtn{margin-bottom:10px}}
 @media (max-height:700px) and (orientation:portrait){#title>p{display:none}}
+/* the one button that leads on (Start hiking, Done) stays in sight while the page scrolls behind it: people who did not scroll never found it */
+#sheet .gobar,#sheet>.choices:last-child:has(>button:only-child){position:sticky;bottom:-16px;z-index:3;margin:10px -18px -16px;padding:18px 18px calc(12px + env(safe-area-inset-bottom)*.3);background:linear-gradient(rgba(16,28,20,0),rgba(16,28,20,.97) 14px);border-radius:0 0 14px 14px}
+#sheet .gobar button,#sheet>.choices:last-child:has(>button:only-child) button{width:100%;min-height:50px;font-size:17px;font-weight:700}
 </style></head><body>
 <canvas id="view" aria-label="Hiking the Appalachian Trail"></canvas>
 <div id="whiteout"></div>

@@ -279,7 +279,8 @@ const CAM_PITCH = -0.38;      // the usual view: from above and behind, looking 
 let walking = false, yawOff = 0, pitchOff = 0, heading = 0, gradeS = 0, phase = 0, curSpeed = 0, mode = 'title';
 let active = null, pending = null, camp = null, toastT = 0, lastBio = '', hudT = 0, saveT = 0, shadowT = 0;
 const P = new THREE.Vector3(), A = {}, Bp = {};
-const tobler = (g) => 6 * Math.exp(-3.5 * Math.abs(g + 0.05)) / 3.6;     // m/s
+// walking speed on a slope, m/s. Tobler's formula up to its flat value, but with gentler losses: on true-to-scale land his climbs were a crawl (owner, 2026-12-24)
+const tobler = (g) => (g > 0 ? 1.4 * Math.exp(-1.9 * g) : g > -0.05 ? 1.4 - g * 5.3 : 1.665 * Math.exp(2.3 * (g + 0.05)));
 const mile = () => S.s / D.MI;
 const dir = () => J.dirOf(S);
 const shelterAhead = (back) => dir() > 0 ? SHELTERS.find((h) => h.m * D.MI > S.s - back) : [...SHELTERS].reverse().find((h) => h.m * D.MI < S.s + back);
@@ -468,7 +469,7 @@ function advance(dt) {
   const tired = 1 - Math.max(0, 30 - S.energy) / 100;
   const peace = S.mode === 'peaceful', fk = S.type === 'fkt';
   const base = tobler(g) * (birdNow() ? 0.35 : beastNow() ? 1.35 : 1) * tired * (peace ? 1 : U.speedFactor(S)) * (fk ? 1.9 : 1) * (cfg.hs || 1) * (0.94 + 0.12 * legs) * (peace ? 1 : 1 - 0.1 * snowA - 0.3 * blizA) * (peace ? 1 : boozeK() * needK()) * waterPace();    // wading through new snow; a buzz or a hangover slows you
-  const runK = running ? clamp(2.5 - Math.max(0, g) * 6 - Math.max(0, -g - 0.15) * 4, 1.35, 2.5) : 1;   // a jog: slower up steep ground and down very steep ground
+  const runK = running ? clamp(2.5 - Math.max(0, g) * 4 - Math.max(0, -g - 0.15) * 4, 1.35, 2.5) : 1;   // a jog: slower up steep ground and down very steep ground
   curSpeed = base * cfg.pace * runK;
   const before = S.s, p0 = J.progress(S, mile(), D.META.total), y0 = D.eleAt(S.s), ev = trailerOn || clean || beastNow() ? null : trail.next(curSpeed * dt);
   S.s = clamp(S.s + d * (ev ? ev.go : curSpeed * dt), 0, D.TOTAL_M);
