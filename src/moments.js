@@ -129,23 +129,30 @@ export function makeMoments(X) {
   }
 
   /* ---------- a tramily: up to three of the hikers you keep meeting walk with you ---------- */
-  function join(h) { const s = st(); (s.tram ||= []).push({ id: h.id, mi: 0, next: 70 + Math.random() * 90 }); note(`${h.name} and I are hiking together now.`); }
+  function join(h) { const s = st(); (s.tram ||= []).push({ id: h.id, mi: 0, next: 20 + Math.random() * 30 }); note(`${h.name} and I are hiking together now.`); }
   const canJoin = (h) => st().type !== 'fkt' && (st().tram || []).length < 3 && !(st().tram || []).some((x) => x.id === h.id);
   let talkT = 12;
   function tram(miles) {
     const s = st(); if (!s.tram?.length) return;
-    for (const f of [...s.tram]) { f.mi += miles; if (f.mi < f.next || s.slack || G.roaming) continue; const h = friend(f.id); f.next = f.mi + 90 + Math.random() * 160; if (X.total - X.prog() < 150 || Math.random() > 0.55) continue; const [, why] = pick(LEFT); s.tram.splice(s.tram.indexOf(f), 1); s.met[f.id] = 1; note(`${h.name} left the tramily after ${f.mi.toFixed(0)} miles together.`); return ask(`👋 ${h.name}`, `<p>After ${f.mi.toFixed(0)} miles together, ${h.name} ${why}</p>`, [['🤗 Hug it out', () => { s.energy = Math.min(100, s.energy + 5); done(['It gets quiet', 'you will see them again. The trail is small']); }], ['🥜 Give them your good snacks', () => { s.food = Math.max(0, s.food - 0.5); done(['Half your chocolate, gone', 'worth it']); }]]); }
+    for (const f of [...s.tram]) { f.mi += miles; if (f.mi < f.next || s.slack || G.roaming) continue; const h = friend(f.id); f.next = f.mi + 90 + Math.random() * 160; if (X.total - X.prog() < 150) continue; if (Math.random() > 0.55) { f.next = f.mi + 30 + Math.random() * 40; return talk(f.id); } const [, why] = pick(LEFT); s.tram.splice(s.tram.indexOf(f), 1); s.met[f.id] = 1; note(`${h.name} left the tramily after ${f.mi.toFixed(0)} miles together.`); return ask(`👋 ${h.name}`, `<p>After ${f.mi.toFixed(0)} miles together, ${h.name} ${why}</p>`, [['🤗 Hug it out', () => { s.energy = Math.min(100, s.energy + 5); done(['It gets quiet', 'you will see them again. The trail is small']); }], ['🥜 Give them your good snacks', () => { s.food = Math.max(0, s.food - 0.5); done(['Half your chocolate, gone', 'worth it']); }]]); }
   }
-  const walkers = new Map(), P = {}, A = {}, B = {};
+  // parting ways: whenever you like, from a tap on them, the pack sheet or a shelter
+  function part(id) { const s = st(), f = (s.tram || []).find((x) => x.id === id), h = friend(id); if (!f) return done(); s.tram.splice(s.tram.indexOf(f), 1); s.met[id] = 1; note(`${h.name} and I parted ways after ${f.mi < 1 ? 'a short stretch' : `${f.mi.toFixed(0)} miles`} together.`); G.save(); done([`👋 See you up the trail, ${h.name}`, 'no hard feelings. Everyone hikes their own hike']); }
+  function talk(id) { const f = (st().tram || []).find((x) => x.id === id), h = friend(id); if (!f) return; ask(`🥾 ${h.name}`, `<p>${f.mi < 1 ? 'You have only just started walking together.' : `You have walked ${f.mi.toFixed(0)} miles together.`}</p>`, [['🤝 Keep hiking together', () => done()], ['👋 Part ways', () => part(id)]]); }
+  function friends() { const l = st().tram || []; if (l.length === 1) return talk(l[0].id); if (l.length) ask('🤝 Your hiking partners', '<p>Who do you want to talk to?</p>', [...l.map((x) => [`🥾 ${friend(x.id).name}`, () => talk(x.id)]), ['🤝 Keep hiking together', () => done()]]); }
+  // near(position, height, metres): is this under the finger?
+  function tapFriend(near) { for (const [id, w] of walkers) if (w.p.group.parent && near(w.p.group.position, 1, 25)) { talk(id); return true; } return false; }
+  const walkers = new Map(), P = {}, A = {}, B = {}; let was = null;
   function people(dt, on, speed, close) {                // draws the tramily a few steps ahead of you
     const s = st(), want = on && !close ? (s.tram || []).map((x) => x.id) : [];
     for (const [id, w] of walkers) if (!want.includes(id)) { if (!close) w.p.group.removeFromParent(); walkers.delete(id); }
+    const you = was === null || Math.abs(s.s - was) > 40 ? 0 : s.s - was; was = s.s;      // they keep pace with you at any speed: they used to lag at 4x or a run, until you walked into their backs
     want.forEach((id, i) => {
-      let w = walkers.get(id); if (!w) { const p = hiker(id); G.scene.add(p.group); walkers.set(id, w = { p, s: s.s + dir() * (4 + i * 2.6), yaw: null, v: 0 }); }
+      let w = walkers.get(id); if (!w) { const p = hiker(id); G.scene.add(p.group); walkers.set(id, w = { p, s: s.s + dir() * (5.6 + i * 2.7), yaw: null, v: 0 }); }
       if (!w.p.group.parent) G.scene.add(w.p.group);
-      const goal = s.s + dir() * (4.4 + i * 2.7 + Math.sin(performance.now() / 4000 + i * 2) * 0.5), gap = goal - w.s; if (Math.abs(gap) > 40) w.s = goal; const v = Math.min(speed * 1.6 + 1.2, Math.abs(gap) * 1.6), step = Math.sign(gap) * Math.min(Math.abs(gap), v * dt); w.v = w.v * 0.85 + (Math.abs(step) / Math.max(dt, 0.001)) * 0.15; w.s = Math.max(0, Math.min(D.TOTAL_M, w.s + step));
+      const goal = s.s + dir() * (5.6 + i * 2.7 + Math.sin(performance.now() / 4000 + i * 2) * 0.5), g0 = goal - w.s; if (Math.abs(g0) > 40) w.s = goal; w.s += Math.abs(g0) > 40 ? 0 : you; const gap = goal - w.s, step0 = Math.sign(gap) * Math.min(Math.abs(gap), Math.min(3, Math.abs(gap) * 1.6) * dt), step = step0 + you; w.v = w.v * 0.85 + (Math.abs(step) / Math.max(dt, 0.001)) * 0.15; w.s = Math.max(0, Math.min(D.TOTAL_M, w.s + step0));
       D.pathPos(w.s, P); D.pathPos(Math.max(0, w.s - 2), A); D.pathPos(Math.min(D.TOTAL_M, w.s + 2), B); const l = Math.hypot(B.x - A.x, B.z - A.z) || 1, fx = (B.x - A.x) / l * dir(), fz = (B.z - A.z) / l * dir(), side = i % 2 ? -0.8 : 0.85, x = P.x - fz * side, z = P.z + fx * side, still = w.v < 0.25, yaw = Math.atan2(fx, fz) + (still ? Math.PI * 0.8 : 0);
-      w.yaw = w.yaw === null ? yaw : w.yaw + Math.atan2(Math.sin(yaw - w.yaw), Math.cos(yaw - w.yaw)) * Math.min(1, dt * 4); w.p.group.position.set(x, groundH(x, z), z); w.p.group.rotation.y = w.yaw; w.p.update(dt, { speed: still ? 0 : w.v, grade: D.gradeAt(w.s) * dir(), load: 0.3, talk: still });
+      w.yaw = w.yaw === null ? yaw : w.yaw + Math.atan2(Math.sin(yaw - w.yaw), Math.cos(yaw - w.yaw)) * Math.min(1, dt * 4); w.p.group.position.set(x, groundH(x, z), z); w.p.group.rotation.y = w.yaw; w.p.update(dt, { speed: still ? 0 : Math.min(w.v, 6), run: w.v > 3.2, grade: D.gradeAt(w.s) * dir(), load: 0.3, talk: still });
     });
     if (want.length && speed > 0.3 && (talkT -= dt) < 0) { talkT = 45 + Math.random() * 60; const id = pick(want); G.toast(`“${pick(TRAM_TALK[id])}”`, friend(id).name, 5); }
   }
@@ -173,7 +180,7 @@ export function makeMoments(X) {
   // the last page of the story
   function finale(where) { const s = st(), out = []; if (s.stone?.n) { out.push(`You take the ${s.stone.n} from ${s.stone.from} out of your pocket and set it down on ${where}. It looks smaller than it felt.`); s.stone.done = 1; } if (s.tram?.length) out.push(`${s.tram.map((x) => friend(x.id).name).join(' and ')} ${s.tram.length > 1 ? 'are' : 'is'} standing right there with you.`); if (s.badges?.four) out.push(`Four states in ${s.badges.four} hours, somewhere back there.`); if (s.crew) out.push(`${s.crew} ${s.crew > 1 ? 'pieces' : 'piece'} of trail you helped keep open.`); if (s.hq) out.push(`Hiker no. ${s.hq} in the Harpers Ferry album.`); return out; }
   const packRow = (row) => { const s = st(); return `${calm() ? '' : row('Shoes', `${Math.round(s.shoeMi || 0)} miles${(s.shoeMi || 0) > 400 ? ' (worn out)' : ''}`)}${calm() || (s.smell || 0) < 20 ? '' : row('Smell', s.smell > 70 ? 'legendary' : s.smell > 45 ? 'strong' : 'hikery')}${s.stone?.n ? row('In your pocket', s.stone.n) : ''}${s.tag ? row('A.T. tag', 'no. ' + s.tag) : ''}${s.tram?.length ? row('Tramily', s.tram.map((x) => friend(x.id).name).join(', ')) : ''}${s.slack ? row('Slackpacking to', esc(s.slack.name)) : ''}${s.lyme ? row('Health', 'feverish: see a doctor') : ''}${s.sentWarm ? row('Warm gear', 'mailed home') : ''}`; };
-  return { handle: (e) => AT[e.id]?.(e), has: (id) => !!AT[id], encounter, offSeason, buttons, act, town, walk, morning, people, join, canJoin, mood, finale, packRow, tagRow };
+  return { handle: (e) => AT[e.id]?.(e), has: (id) => !!AT[id], encounter, offSeason, buttons, act, town, walk, morning, people, join, canJoin, friends, tapFriend, mood, finale, packRow, tagRow };
 }
 // the new kinds of encounter, spread along the trail: [every how many miles, chance]
 export function wild(total) {
