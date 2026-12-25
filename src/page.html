@@ -180,7 +180,7 @@ body.cine #steer{opacity:0}
 body.cine #beastBar{opacity:0}
 /* flying: one stick that comes up under your thumb (main.js, "the flying stick"); at rest a faint ring shows where */
 body.air #stL,body.air #stR{display:none}body.air{touch-action:none}#stick{position:fixed;z-index:6;width:124px;height:124px;margin:-62px 0 0 -62px;border-radius:50%;box-sizing:border-box;border:2px solid rgba(255,255,255,.5);background:radial-gradient(circle,rgba(14,18,16,.18),rgba(14,18,16,.46));pointer-events:none;display:none}body.air #stick{display:block}#stick i{position:absolute;left:50%;top:50%;width:54px;height:54px;margin:-27px;border-radius:50%;background:rgba(255,251,233,.82);box-shadow:0 2px 9px rgba(0,0,0,.45)}#stick.rest{left:auto!important;right:calc(max(10px,env(safe-area-inset-right)) + 2px);top:auto!important;bottom:calc(max(8px,env(safe-area-inset-bottom)) + 156px);width:84px;height:84px;margin:0;opacity:.55}#stick.rest i{width:34px;height:34px;margin:-17px;transform:none!important}body.cine #stick,body:has(.modal:not(.hidden)) #stick{display:none}@media (orientation:landscape) and (max-height:520px){#stick.rest{bottom:calc(max(6px,env(safe-area-inset-bottom)) + 92px)}}
-body.bird #bathBtn,body.bird #tentBtn{display:none}
+body.bird #bathBtn,body.bird #tentBtn,body.bird #birdGo{display:none}
 #lastBeast{position:fixed;right:max(8px,env(safe-area-inset-right));top:calc(env(safe-area-inset-top) + 126px);width:50px;height:38px;padding:0;font-size:20px;line-height:1;pointer-events:auto;z-index:3;border-radius:12px;opacity:.85}#lastBeast.hidden{display:none}body.cine #lastBeast{opacity:0;pointer-events:none}@media (orientation:landscape) and (max-height:520px){#lastBeast{top:calc(env(safe-area-inset-top) + 74px);right:calc(max(8px,env(safe-area-inset-right)) + 118px);height:34px}}
 #flyTag{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(max(8px,env(safe-area-inset-bottom)) + 246px);z-index:5;font:600 13px system-ui,sans-serif;color:#fffbe9;background:rgba(14,18,16,.5);border-radius:14px;padding:5px 12px;white-space:nowrap;pointer-events:none}#flyTag.hidden,body.clean #flyTag,body.cine #flyTag,body:has(.modal:not(.hidden)) #flyTag{display:none}
 @media (orientation:landscape) and (max-height:520px){#flyTag{bottom:calc(max(6px,env(safe-area-inset-bottom)) + 134px)}}
@@ -209,7 +209,7 @@ body.cine #waveBar,body.town #waveBar{opacity:0;pointer-events:none}
 #tour .sh{position:fixed;background:rgba(4,8,5,.62);pointer-events:auto}#tour.asking .sh,#tour.asking .ring{display:none!important}
 #tour .ring{position:fixed;border:2px solid #ffd27a;border-radius:12px;box-shadow:0 0 14px rgba(255,210,122,.7)}
 #tour .card{position:fixed;left:50%;transform:translateX(-50%);width:min(360px,92vw);padding:12px 14px;pointer-events:auto;background:rgba(14,24,17,.96);box-sizing:border-box}
-#tour.look .card{background:rgba(14,24,17,.86)}
+#tour.look .card{background:rgba(14,24,17,.86)}#tour.free .sh{display:none}@media (orientation:landscape) and (max-height:520px){#tour.fly.side:not(.asking) .card{left:auto;right:12px;transform:none;width:310px}#tour.fly p{font-size:13px;line-height:1.35}}#tour.fly h2{font-size:17px}#tour.fly .card{padding:10px 12px}#tour.fly p{margin-bottom:6px}
 #tour h2{margin:0 0 5px;font-size:18px}#tour p{margin:0 0 8px;font-size:14px;line-height:1.42}#tour p i{opacity:.65;white-space:nowrap}#tour .todo{color:#ffd27a;font-weight:600}
 #tour .row{border:0;display:flex;gap:8px;align-items:center;justify-content:flex-end}#tour .row span{margin:0 auto;font-size:12px;opacity:.65}#tour .row button{min-height:44px;padding:8px 14px;font-size:14px}#tour .row .go{background:#6c8434;color:#fff;font-weight:700}
 /* the maker's clean screen for filming: only the 3D view (and its fades) stay */
@@ -259,7 +259,7 @@ body.ownerChip{--air:60px}
   <button id="devBtn" class="hidden" title="Developer mode">🛠</button>
   <button id="lastBeast" class="hidden">🐾</button>
   <div id="devBar" class="hidden" aria-label="Move along the trail (developer)"><button data-d="-10">−10</button><button data-d="-1">−1</button><button data-d="-0.5">−.5</button><button data-d="-0.1">−.1</button><i>mi</i><button data-d="0.1">+.1</button><button data-d="0.5">+.5</button><button data-d="1">+1</button><button data-d="10">+10</button></div>
-  <div id="steer"><span class="stcol"><button id="townBtn" class="hidden" aria-label="Town" title="Road to town">🏘️</button><button id="waterBtn" class="hidden" aria-label="Water" title="Water">💧</button><button id="bathBtn" aria-label="Bathroom" title="Bathroom" style="width:54px;height:54px;font-size:22px">🧻</button><button id="stL" aria-label="Steer left">◀</button></span><button id="stBack">↩ Trail</button><span class="stcol"><button id="jumpBtn" class="hidden" aria-label="Jump" title="Jump (J)" style="width:54px;height:54px;font-size:22px">💦</button><button id="tentBtn" class="hidden" aria-label="Camp here" title="Camp here" style="width:54px;height:54px;font-size:22px">⛺</button><button id="stR" aria-label="Steer right">▶</button></span></div>
+  <div id="steer"><span class="stcol"><button id="townBtn" class="hidden" aria-label="Town" title="Road to town">🏘️</button><button id="waterBtn" class="hidden" aria-label="Water" title="Water">💧</button><button id="bathBtn" aria-label="Bathroom" title="Bathroom" style="width:54px;height:54px;font-size:22px">🧻</button><button id="stL" aria-label="Steer left">◀</button></span><button id="stBack">↩ Trail</button><span class="stcol"><button id="jumpBtn" class="hidden" aria-label="Jump" title="Jump (J)" style="width:54px;height:54px;font-size:22px">💦</button><button id="birdGo" class="hidden" aria-label="Become a bird" title="Become a bird" style="width:54px;height:54px;font-size:22px">🦅</button><button id="tentBtn" class="hidden" aria-label="Camp here" title="Camp here" style="width:54px;height:54px;font-size:22px">⛺</button><button id="stR" aria-label="Steer right">▶</button></span></div>
   <div id="bottom">
     <div id="chips"></div>
     <canvas id="profile"></canvas>
@@ -298,6 +298,7 @@ body.ownerChip{--air:60px}
   <div class="opt"><span>Hiking hours per day (estimates)</span><select id="hpd"><option>6</option><option>8</option><option>10</option><option>12</option></select></div>
   <div class="choices">
     <button id="howBtn">❓ How to play</button>
+    <button id="flyHow" class="hidden">🪽 How to fly</button>
     <button id="lookBtn">👤 Your hiker: looks and clothes</button>
     <button id="hikersBtn">👥 Hikers: see who is on the trail</button>
     <button id="birdBtn" class="hidden">🦅 Fly as a bird</button>

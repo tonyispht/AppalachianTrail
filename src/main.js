@@ -1458,7 +1458,7 @@ const stickTop = () => { let y = innerHeight; for (const b of $('beastBar').quer
 function stickOff() { if (stick.id === null) return; stick.id = null; stick.turn = stick.lift = 0; $('stick').className = 'rest'; $('stick').removeAttribute('style'); }
 addEventListener('pointerdown', (e) => {
   if (!flight.air || mode !== 'hike' || stick.id !== null || e.button > 0 || e.clientY < stickTop() || e.target.closest?.('button,a,input,select,textarea,label,.modal,.panel')) return;
-  e.preventDefault(); e.stopPropagation(); audio.start(); lastInput = t; Object.assign(stick, { id: e.pointerId, x: e.clientX, y: e.clientY, x0: e.clientX, y0: e.clientY, turn: 0, lift: 0, t: performance.now(), far: 0, top: stickTop() });
+  e.preventDefault(); e.stopPropagation(); audio.start(); lastInput = t; Object.assign(stick, { id: e.pointerId, x: e.clientX, y: e.clientY, x0: e.clientX, y0: e.clientY, turn: 0, lift: 0, t: performance.now(), far: 0, top: stickTop(), view: e.target === $('view') });
   const s = $('stick'); s.className = ''; s.style.left = stick.x + 'px'; s.style.top = stick.y + 'px'; s.firstChild.style.transform = '';
 }, { capture: true, passive: false });
 addEventListener('pointermove', (e) => {
@@ -1532,10 +1532,13 @@ const report = startReport({ api: (TEST && new URLSearchParams(location.search).
   ready: () => started && mode === 'hike' && !TRAILER, go: (mi, label, hour, w) => { if (!hikers.visit(mi * D.MI, label, null, true, true)) return; if (hour !== null) S.hour = hour; if (w) S.vwx = w; hud(); } });
 // donor rewards: the panel (anything with data-donor), the patch and the birds (hikers.js)
 let donorClosed = null; const donor = startDonor({ api: (TEST && new URLSearchParams(location.search).get('donor')?.match(/^http:\/\/127\.0\.0\.1:\d+$/)?.[0]) || 'https://ai-showcase-api.tonyispht.workers.dev', started: () => started, fly: () => hikers?.zoo(), changed: () => { sewPatch(player, patchOn()); hikers?.net.rejoin(); }, lost: () => hikers?.grounded(), close: () => { donorClosed?.(); donorClosed = null; } });
-document.addEventListener('click', (e) => { if (!e.target.closest?.('[data-donor]')) return; const was = walking; closeAll(); setWalking(false); donorClosed = () => { if (was) setWalking(true); }; donor.open(); }); $('birdBtn').onclick = () => hikers?.zoo();
+document.addEventListener('click', (e) => { if (!e.target.closest?.('[data-donor]')) return; const was = walking; closeAll(); setWalking(false); donorClosed = () => { if (was) setWalking(true); }; donor.open(); }); $('birdBtn').onclick = () => hikers?.zoo(); $('birdGo').onclick = () => { setWalking(false); hikers?.goBird(); };
+// the flying lesson (tutorial.js): offered the first time you are a bird, and always in ☰ > How to fly
+let wantFly = false; $('flyHow').onclick = () => { closeAll(); if (mode !== 'hike') return toast('Finish what you are doing first', 'then open the menu again', 4); if (birdNow()) return tour.start('fly'); wantFly = true; hikers?.goBird(); };
+const bornBird = () => { if (wantFly) { wantFly = false; setTimeout(() => { if (birdNow()) tour?.start('fly'); }, 700); } else if (!TEST || /[?&]names/.test(location.search)) tour?.offer('fly'); };
 document.addEventListener('click', (e) => { if (!e.target.closest?.('[data-report]')) return; const was = walking; closeAll(); setWalking(false); reportClosed = () => { if (was) setWalking(true); }; report.open(); });
 let reportClosed = null;
-$('menuBtn').onclick = () => { report.snap(); closeAll(); paintWx(); show('beastBtn', isOwner() && started); show('birdBtn', isDonor() && !isOwner() && started); show('spawnBtn', isOwner() && started); show('cleanBtn', mayClean() && started); show('guideBtn', guideOk()); show('festMenu', guideOk() || !!trail.fest.here()); $('time').value = S.hour; $('clockLabel').textContent = clockText(S.hour); show('menu'); };
+$('menuBtn').onclick = () => { report.snap(); closeAll(); paintWx(); show('beastBtn', isOwner() && started); show('birdBtn', isDonor() && !isOwner() && started); show('flyHow', (isDonor() || isOwner()) && started); show('spawnBtn', isOwner() && started); show('cleanBtn', mayClean() && started); show('guideBtn', guideOk()); show('festMenu', guideOk() || !!trail.fest.here()); $('time').value = S.hour; $('clockLabel').textContent = clockText(S.hour); show('menu'); };
 $('quality').onchange = (e) => { const v = e.target.value; cfg.autoQ = v === 'auto'; cfg.quality = cfg.autoQ ? guessQuality() : v; perf.n = perf.sum = perf.slow = 0; perf.grace = 3; perf.warned = false; applyQuality(); save(); if (cfg.quality === 'ultra') toast('Ultra graphics', 'volumetric fog, light shafts, 4K shadows, denser woods · needs a powerful device', 6); };
 function paintWx() {      // the menu's weather and clock: a choice in Peaceful Walk, only shown in a Real Hike
   const set = clockFree(); $('time').classList.toggle('hidden', !set); $('dayLenRow').classList.toggle('hidden', !set);
@@ -1631,9 +1634,16 @@ function campCam() {
   camera.position.set(x, y, z); camera.lookAt(o.c.x, o.c.y, o.c.z); camera.rotateX(-Math.atan(ccam.k * half));          // in the middle of what the panel leaves free
 }
 const touches = new Map();
+// Phones do not always tell the page that a finger was lifted (iPhones above all: a swipe from the edge, a notification). One forgotten finger and the next single
+// finger counts as the second of two: it zooms instead of turning the view. So the fingers are counted afresh from what the screen itself reports.
+for (const ev of ['touchstart', 'touchend', 'touchcancel']) addEventListener(ev, (e) => {
+  if (!e.touches.length) { touches.clear(); stickOff(); return; }
+  const n = [...e.touches].filter((q) => q.target === $('view')).length - (stick.id !== null && stick.view ? 1 : 0); while (touches.size > Math.max(0, n)) touches.delete(touches.keys().next().value);
+}, { capture: true, passive: true });
+addEventListener('blur', () => touches.clear()); for (const ev of ['gesturestart', 'gesturechange']) document.addEventListener(ev, (e) => e.preventDefault(), { passive: false });      // Safari's own page zoom, which ignores the viewport line
 $('view').addEventListener('wheel', (e) => { lastInput = t; if (inTown()) { tcam.zoom = clamp(tcam.zoom * Math.exp(e.deltaY * 0.001), 0.15, 3); e.preventDefault(); return; } zoomCam(Math.exp(e.deltaY * 0.001)); e.preventDefault(); }, { passive: false });
 $('view').addEventListener('contextmenu', (e) => e.preventDefault());
-$('view').addEventListener('pointerdown', (e) => { lastInput = t; touches.set(e.pointerId, [e.clientX, e.clientY]); drag = [e.clientX, e.clientY]; dragPan = e.button === 2 || e.button === 1 || e.shiftKey; $('view').setPointerCapture(e.pointerId); audio.start(); });
+$('view').addEventListener('pointerdown', (e) => { lastInput = t; if (e.isPrimary) touches.clear(); touches.set(e.pointerId, [e.clientX, e.clientY]); drag = [e.clientX, e.clientY]; dragPan = e.button === 2 || e.button === 1 || e.shiftKey; $('view').setPointerCapture(e.pointerId); audio.start(); });
 $('view').addEventListener('pointermove', (e) => {
   if (touches.size === 2 && touches.has(e.pointerId)) {
     const [a, b] = [...touches.values()], d0 = Math.hypot(a[0] - b[0], a[1] - b[1]);
@@ -1648,7 +1658,7 @@ $('view').addEventListener('pointermove', (e) => {
     drag = null; return;
   }
   if (touches.has(e.pointerId)) touches.set(e.pointerId, [e.clientX, e.clientY]);
-  if (!drag) return;
+  if (!drag || (e.pointerType === 'touch' && !touches.has(e.pointerId))) return;
   if (dragPan && inTown()) { tpan(e.clientX - drag[0], e.clientY - drag[1]); drag = [e.clientX, e.clientY]; return; }
   lastInput = t; yawOff -= (e.clientX - drag[0]) * 0.0048; pitchOff = clamp(pitchOff - (e.clientY - drag[1]) * 0.0035, -0.9, atCamp() ? 0.32 : 0.9);
   drag = [e.clientX, e.clientY];
@@ -1656,7 +1666,7 @@ $('view').addEventListener('pointermove', (e) => {
 let tapDown = null; const ray = new THREE.Raycaster();
 $('view').addEventListener('pointerdown', (e) => { tapDown = { x: e.clientX, y: e.clientY, t: performance.now(), n: touches.size }; });
 $('view').addEventListener('pointerup', (e) => {
-  touches.delete(e.pointerId); drag = null; dragPan = false;
+  touches.delete(e.pointerId); drag = touches.size === 1 ? [...touches.values()][0] : null; dragPan = false;
   // a quick tap on the shelter sign opens the shelter menu (sleep, cook, logbook...)
   const td = tapDown; tapDown = null;
   if (clean) {
@@ -1753,7 +1763,7 @@ function fktLine() {
 function hud() {
   settleBody();
   $('festBtn').classList.toggle('hidden', !(started && mode === 'hike' && trail.fest.here()));
-  $('steer').style.visibility = mode === 'hike' && started ? '' : 'hidden'; $('waterBtn').classList.toggle('hidden', !waterNow()); $('jumpBtn').classList.toggle('hidden', !(mode === 'hike' && started && wade.depth > 0.06 && !beastNow())); $('tentBtn').classList.toggle('hidden', !(mode === 'hike' && started && !beastNow() && !watchNow() && !swimOn)); hikers?.paintQuick($('lastBeast'), mode === 'hike' && started); $('bathBtn').style.visibility = beastNow() || watchNow() ? 'hidden' : ''; $('townBtn').classList.toggle('hidden', !(mode === 'hike' && started && !roam && !beastNow() && trail.townHere()));
+  $('steer').style.visibility = mode === 'hike' && started ? '' : 'hidden'; $('waterBtn').classList.toggle('hidden', !waterNow()); $('jumpBtn').classList.toggle('hidden', !(mode === 'hike' && started && wade.depth > 0.06 && !beastNow())); $('tentBtn').classList.toggle('hidden', !(mode === 'hike' && started && !beastNow() && !watchNow() && !swimOn)); $('birdGo').classList.toggle('hidden', !(mode === 'hike' && started && !beastNow() && !watchNow() && (isDonor() || isOwner()))); hikers?.paintQuick($('lastBeast'), mode === 'hike' && started); $('bathBtn').style.visibility = beastNow() || watchNow() ? 'hidden' : ''; $('townBtn').classList.toggle('hidden', !(mode === 'hike' && started && !roam && !beastNow() && trail.townHere()));
   trail.refresh();
   const m = mile(), d = dir(), ft = Math.round(D.eleAt(S.s) * 3.28084), g = D.gradeAt(S.s) * d * 100;
   const prog = trail.prog(), total = D.META.total;
@@ -2249,7 +2259,7 @@ async function boot() {
   D.setFrame(S.s); buildPathIndex(S.s); world.setVistas(S.s);
   if (TRAILER) { S = Object.assign(fresh(), { mode: 'peaceful', name: 'Hypno', look: JSON.parse(JSON.stringify(presetById('hypno').look)) }); Gear.preset(S, 'hypno'); cfg.cine = 0; cfg.view = 'third'; cfg.weather = 'clear'; }
   ensurePlayer(); passers = makePassers({ D, scene, groundH });
-  hikers = makeHikers({ donorCheck: () => donor.check(true), audio: { ready: (n) => { audio.start(); audio.snd?.ready(n); }, animal: audio.animal }, act: (n) => self?.act(n), flight: () => flight, flyDo, airborne: (pose) => { if (!birdNow()) return {}; const F = flight.F; return { air: 1, v: flight.air ? Math.min(40, Math.max(0, F.alt) / 10) : 0, st: !flight.air ? pose : flight.perched ? 7 : F.air.soar ? 6 : 5 }; }, stop: () => setWalking(false), place: () => { const q = D.pathPos(S.s, {}), a = D.pathPos(Math.max(0, S.s - 2), {}), b = D.pathPos(Math.min(D.TOTAL_M, S.s + 2), {}), l = Math.hypot(b.x - a.x, b.z - a.z) || 1, fx = (b.x - a.x) / l, fz = (b.z - a.z) / l, yw = (self?.group.rotation.y ?? 0) - Math.atan2(fx, fz); return { o: roam ? (P.x - q.x) * -fz + (P.z - q.z) * fx : dir() * 0.9, y: Math.atan2(Math.sin(yw), Math.cos(yw)) }; }, S: () => S, scene, groundH, drawnH, camera, toast, save, closeAll, show, jump: (s) => { settle(); jump(s); hud(); }, mode: () => mode, pos: () => P, dir, clock: () => clockText(S.hour), canGo: () => !camp && !S.fest && (!roam || birdNow()) && (mode === 'hike' || mode === 'arrive'),
+  hikers = makeHikers({ bornBird, donorCheck: () => donor.check(true), audio: { ready: (n) => { audio.start(); audio.snd?.ready(n); }, animal: audio.animal }, act: (n) => self?.act(n), flight: () => flight, flyDo, airborne: (pose) => { if (!birdNow()) return {}; const F = flight.F; return { air: 1, v: flight.air ? Math.min(40, Math.max(0, F.alt) / 10) : 0, st: !flight.air ? pose : flight.perched ? 7 : F.air.soar ? 6 : 5 }; }, stop: () => setWalking(false), place: () => { const q = D.pathPos(S.s, {}), a = D.pathPos(Math.max(0, S.s - 2), {}), b = D.pathPos(Math.min(D.TOTAL_M, S.s + 2), {}), l = Math.hypot(b.x - a.x, b.z - a.z) || 1, fx = (b.x - a.x) / l, fz = (b.z - a.z) / l, yw = (self?.group.rotation.y ?? 0) - Math.atan2(fx, fz); return { o: roam ? (P.x - q.x) * -fz + (P.z - q.z) * fx : dir() * 0.9, y: Math.atan2(Math.sin(yw), Math.cos(yw)) }; }, S: () => S, scene, groundH, drawnH, camera, toast, save, closeAll, show, jump: (s) => { settle(); jump(s); hud(); }, mode: () => mode, pos: () => P, dir, clock: () => clockText(S.hour), canGo: () => !camp && !S.fest && (!roam || birdNow()) && (mode === 'hike' || mode === 'arrive'),
     ready: () => started && mode !== 'title' && !TRAILER && !!S.name, nearShelter: (m) => { let b = null; for (const h of SHELTERS) if (Math.abs(h.m - m) < 3 && (!b || Math.abs(h.m - m) < Math.abs(b.m - m))) b = h; return b?.n; }, wave: () => { cheerT = 1.8; }, self: () => (player?.group.visible ? player.group.position : null) }); $('hud').classList.toggle('mini', !!cfg.mini); setView(cfg.view === 'first' ? 'first' : 'third');
   $('quality').value = cfg.autoQ ? 'auto' : cfg.quality; $('cineSel').value = String(cfg.cine ? 1 : 0); $('weather').value = cfg.weather; $('dayLen').value = cfg.dayLen; $('hpd').value = cfg.hpd;
   $('hsSel').innerHTML = HSPEEDS.map(([v, n]) => `<option value="${v}">${n}</option>`).join(''); $('hsSel').value = cfg.hs;
@@ -2260,7 +2270,7 @@ async function boot() {
   $('loading').classList.add('out'); setTimeout(() => { $('loading').style.display = 'none'; }, 650);
   if (S.hiked > 1) { $('go').textContent = `Continue at mile ${mile().toFixed(1)} (${S.mode === 'peaceful' ? 'peaceful walk' : 'real hike'})`; $('go').classList.remove('hidden'); $('goPeace').querySelector('b').textContent = '🌿 New Peaceful Walk'; $('goReal').querySelector('b').textContent = '🥾 New Real Hike'; }
   show('title'); if (!TEST && !TRAILER) backupNote();
-  tour = makeTutorial({ mode: () => mode, walking: () => walking, yaw: () => yawOff, stop: () => setWalking(false), peaceful: () => S.mode === 'peaceful', awake: () => { lastInput = t; }, mini: (v) => { const was = !!cfg.mini; cfg.mini = v; $('hud').classList.toggle('mini', v); drawProfile.dirty = true; return was; } });
+  tour = makeTutorial({ bird: birdNow, fly: { get on() { return flight.flying; }, get perched() { return flight.perched; }, get F() { return flight.F; }, turn: () => steerIn() + stick.turn, lift: () => (upK || keys.KeyW || keys.ArrowUp ? 1 : 0) - (dnK || keys.KeyS || keys.ArrowDown ? 1 : 0) + stick.lift }, mode: () => mode, walking: () => walking, yaw: () => yawOff, stop: () => setWalking(false), peaceful: () => S.mode === 'peaceful', awake: () => { lastInput = t; }, mini: (v) => { const was = !!cfg.mini; cfg.mini = v; $('hud').classList.toggle('mini', v); drawProfile.dirty = true; return was; } });
   $('howBtn').onclick = () => { closeAll(); if (mode !== 'hike') return toast('Finish what you are doing first', 'then open the menu again', 4); tour.start(); };
   const begin = (isNew) => {
     if (!started) { if (S.hiked > 1) track('resume', { mile: Math.round(mile()), mode: S.mode }); else track('start', { mode: S.mode, type: S.type || 'hiker', route: S.route, preset: S.preset || '', dog: S.dog?.kind || 'none', ...lookSummary(S.look) }); }

@@ -98,6 +98,7 @@ export function makeHikers(X) {
     if (!may(kind)) return; const st = S(), v = st.visit; if (!v && !X.canGo()) return X.toast('Finish up here first', 'then change', 4);
     if (!v) { const { journal, logs, ...rest } = st; st.visit = { back: JSON.stringify(rest), notes: journal.length }; } Object.assign(st.visit, { who: KINDS[kind].n, key: '', scout: 1, beast: kind }); delete st.visit.watch; st.mode = 'peaceful'; st.energy = 100; st.past = {}; delete st.vwx; pose = 0; X.closeAll(); if (s !== null) X.jump(Math.max(30, Math.min(D.TOTAL_M - 30, s)));
     try { localStorage.setItem(LAST_BEAST, kind); } catch {}
+    if (KINDS[kind].g === 'bird') { try { localStorage.setItem(LAST_BIRD, kind); } catch { /* private window */ } X.bornBird?.(); }
     X.audio.ready(KINDS[kind].snd[0]); N.rejoin(); X.save(); paintBack(); lt = 0;
   }
   // the owner's one-tap button: the last animal chosen (in any of the trail games), and one more tap to be yourself again
@@ -105,6 +106,8 @@ export function makeHikers(X) {
   const quickBeast = () => { if (S().visit?.beast) return home(); const k = lastBeast(); k ? become(k) : zoo(); };
   function paintQuick(b, on) { b.classList.toggle('hidden', !(on && N.isOwner())); const now = S().visit?.beast, k = lastBeast(), t = now ? '🥾' : k ? KINDS[k].e : '🐾'; if (b.textContent !== t) { b.textContent = t; b.title = now ? 'Be yourself again' : k ? `Become the ${KINDS[k].n}` : 'Become an animal'; b.setAttribute('aria-label', b.title); } }
   zooBox.addEventListener('click', (e) => { const b = e.target.closest('button'); if (!b) return; if (b.dataset.z) { become(b.dataset.z); } else if (b.dataset.zgo) { const p = N.players.get(b.dataset.zgo); if (p) { X.closeAll(); X.jump(Math.max(30, Math.min(D.TOTAL_M - 30, p.s - p.d * 34))); X.save(); X.toast(`${p.name} is just ahead`, 'hold ◀ ▶ to come through the woods', 6); } } else if (b.dataset.zout !== undefined) home(); });
+  // the bird button on the main screen: the last bird you were, or the choice the first time
+  const LAST_BIRD = 'trails-last-bird'; function goBird() { if (S().visit?.beast) return; let k = ''; try { k = localStorage.getItem(LAST_BIRD); } catch { /* private window */ } KINDS[k]?.g === 'bird' && may(k) ? become(k) : zoo(); }
   let flyWas = '';
   // a bird's buttons change with what it is doing: in the air, on a branch, on the ground
   function birdBar(q) {
@@ -137,7 +140,7 @@ export function makeHikers(X) {
     onEmote: (p, k) => { if (chat.muted(p)) return; const [e, w] = N.EMOTES[k], shown = others.pop('p:' + p.id, e); if (shown || p.mate) X.toast(`${e} ${p.name}`, w, 3.5); } });
   paintBack();
   return {
-    grounded: () => { if (S().visit?.beast && !N.isOwner()) home(); }, net: N, chat, show, visit, home, others, tap: (ray) => { const q = others.tap(ray); if (!q) return false; if (q.kind === 'beast') { const w = KINDS[q.beast]; if (q.name) { X.toast(`${w.e} ${q.name}`, `another player, flying as a ${w.n.toLowerCase()}`, 5); return true; } X.toast(`${w.e} ${w.pet ? 'A ' + w.n.replace(/.*\((.*)\)/, '$1').toLowerCase() : 'A ' + w.n.toLowerCase()}`, /bear|cub|moose|rattler|copperhead/.test(q.beast) ? 'give it plenty of room' : 'it is looking right at you', 5); return true; } if (q.kind === 'player' && N.isOwner() && q.p.id !== watch.id()) { watch.ask(q.p); return true; } X.toast(q.name, q.kind === 'real' ? `a real hiker, right here on the real trail · ${q.sub}` : `another player${q.sub ? ' · ' + q.sub : ''}`, 5); return true; },
+    goBird, grounded: () => { if (S().visit?.beast && !N.isOwner()) home(); }, net: N, chat, show, visit, home, others, tap: (ray) => { const q = others.tap(ray); if (!q) return false; if (q.kind === 'beast') { const w = KINDS[q.beast]; if (q.name) { X.toast(`${w.e} ${q.name}`, `another player, flying as a ${w.n.toLowerCase()}`, 5); return true; } X.toast(`${w.e} ${w.pet ? 'A ' + w.n.replace(/.*\((.*)\)/, '$1').toLowerCase() : 'A ' + w.n.toLowerCase()}`, /bear|cub|moose|rattler|copperhead/.test(q.beast) ? 'give it plenty of room' : 'it is looking right at you', 5); return true; } if (q.kind === 'player' && N.isOwner() && q.p.id !== watch.id()) { watch.ask(q.p); return true; } X.toast(q.name, q.kind === 'real' ? `a real hiker, right here on the real trail · ${q.sub}` : `another player${q.sub ? ' · ' + q.sub : ''}`, 5); return true; },
     beast: () => S().visit?.beast || '', pose: () => POSES[pose], watch, spawn, watching: () => watch.id(), seen: () => { const o = watch.id() && others.at('p:' + watch.id()); return o?.p ? o.p.group.position : null; }, stand: () => { if (pose) { pose = 0; paintBeast(); } }, zoo, quickBeast, paintQuick,
     marks: () => gather().filter((q) => q.kind !== 'beast').map((q) => ({ s: q.s, name: q.name, kind: q.kind, mate: q.mate })),
     tick(dt, night, hidden) { if (dt > 0) { const v = ls === null ? 0 : Math.abs(S().s - ls) / dt; ls = S().s; spd += ((v < 60 ? v : 0) - spd) * Math.min(1, dt * 2); if (spd < 0.05) spd = 0; } lt -= dt; if (lt <= 0) { lt = 0.5; list = gather(); paintWave();
