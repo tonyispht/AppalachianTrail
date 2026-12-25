@@ -19,7 +19,9 @@ import { makeFlight, isBird, flyOf } from './flight.js';
 import { makeRaptors } from './raptors.js';
 import { isOwner } from './net.js';
 import { startOffline, showOffline } from './offline.js';
+import { startReport } from './report.js';
 import { startNewver } from './newver.js';
+import { named } from './trailname.js';
 import * as BEAST from './beast.js';
 const { loadTown } = BUILD; startOffline(/[?&#](test|trailer)/.test(location.href)); startNewver(/[?&#](test|trailer)/.test(location.href), () => save());
 import { buildShelter } from './shelter.js';
@@ -1519,7 +1521,16 @@ const openMap = () => {
 $('beastBtn').onclick = () => hikers?.zoo(); $('spawnBtn').onclick = $('devSpawn').onclick = () => (isOwner() ? hikers?.spawn.open() : toast('Your owner key is needed', 'open the owner page once in this browser', 5)); $('devWatch').onclick = () => hikers?.show(); $('statsBtn').onclick = openMap; $('hikersBtn').onclick = () => hikers?.show(); $('offBtn').onclick = () => { closeAll(); showOffline($('offBox'), cfg.quality); show('offBox'); };
 // Peaceful Walk may go anywhere: the shelter guide, visiting people, the ride to Trail Days. A Real Hike moves on foot (or by paid ride, which the leaderboard leaves out). (Also not while a Real Hike is visiting someone, which looks peaceful)
 const guideOk = () => { try { return (S.visit ? JSON.parse(S.visit.back).mode : S.mode) === 'peaceful'; } catch { return false; } };
-$('menuBtn').onclick = () => { closeAll(); paintWx(); show('beastBtn', isOwner() && started); show('spawnBtn', isOwner() && started); show('cleanBtn', mayClean() && started); show('guideBtn', guideOk()); show('festMenu', guideOk() || !!trail.fest.here()); $('time').value = S.hour; $('clockLabel').textContent = clockText(S.hour); show('menu'); };
+// Report a problem (report.js): the picture is taken as the menu opens
+const shotNow = () => { post.render(scene, camera, farScene, farCam, nightNow); const s = renderer.domElement, k = Math.min(1, 1280 / Math.max(s.width, s.height)), c = document.createElement('canvas'); c.width = Math.round(s.width * k); c.height = Math.round(s.height * k); c.getContext('2d').drawImage(s, 0, 0, c.width, c.height); return c; };
+const wxWord = () => (blizA > 0.3 ? 'blizzard' : snowA > 0.3 ? 'snow' : rainA > 0.3 ? 'rain' : fogNow > 0.5 ? 'fog' : 'clear');
+const doingNow = () => [mode !== 'hike' && mode, ...['event', 'arrive', 'camp'].map((id) => { const e = $(id); return e && !e.classList.contains('hidden') && 'panel: ' + e.textContent.replace(/\s+/g, ' ').trim().slice(0, 80); }), beastNow() && `as an animal (${beastNow()})`, watchNow() && 'watching a player', S.visit && !beastNow() && !watchNow() && 'visiting', swimOn && 'swimming', roam && !birdNow() && `off the trail at ${roam.x.toFixed(0)}, ${roam.z.toFixed(0)}`, walking ? (running ? 'running' : 'walking') : 'standing'].filter(Boolean).join(', ').slice(0, 200);
+const report = startReport({ api: (TEST && new URLSearchParams(location.search).get('net')?.match(/^http:\/\/127\.0\.0\.1:\d+$/)?.[0]) || 'https://ai-showcase-api.tonyispht.workers.dev', site: 'appalachian', visitor: 'at-visitor', skip: (TEST && !/[?&]net=/.test(location.search)) || TRAILER, shot: shotNow, toast, owner: isOwner, close: () => { reportClosed?.(); reportClosed = null; },
+  info: () => ({ trail: 'Appalachian Trail', owner: isOwner(), q: `${cfg.quality}${cfg.autoQ ? ' (auto)' : ''}, picture ${Math.round(resK * 100)}%`, view: cfg.view, ...(started ? { name: S.name || '', cid: S.cid || '', mile: Math.round(mile() * 100) / 100, place: D.stateAt(mile()), clock: `day ${trail.day()}, ${clockText(S.hour)}`, hour: Math.round(S.hour * 100) / 100, hike: `${S.mode === 'peaceful' ? 'Peaceful Walk' : 'Real Hike'}, ${S.route}${S.type === 'fkt' ? ', record attempt' : ''}`, hiked: Math.round((S.hiked || 0) * 10) / 10, wx: wxWord(), doing: doingNow() } : { doing: 'title page' }) }),
+  ready: () => started && mode === 'hike' && !TRAILER, go: (mi, label, hour, w) => { if (!hikers.visit(mi * D.MI, label, null, true, true)) return; if (hour !== null) S.hour = hour; if (w) S.vwx = w; hud(); } });
+document.addEventListener('click', (e) => { if (!e.target.closest?.('[data-report]')) return; const was = walking; closeAll(); setWalking(false); reportClosed = () => { if (was) setWalking(true); }; report.open(); });
+let reportClosed = null;
+$('menuBtn').onclick = () => { report.snap(); closeAll(); paintWx(); show('beastBtn', isOwner() && started); show('spawnBtn', isOwner() && started); show('cleanBtn', mayClean() && started); show('guideBtn', guideOk()); show('festMenu', guideOk() || !!trail.fest.here()); $('time').value = S.hour; $('clockLabel').textContent = clockText(S.hour); show('menu'); };
 $('quality').onchange = (e) => { const v = e.target.value; cfg.autoQ = v === 'auto'; cfg.quality = cfg.autoQ ? guessQuality() : v; perf.n = perf.sum = perf.slow = 0; perf.grace = 3; perf.warned = false; applyQuality(); save(); if (cfg.quality === 'ultra') toast('Ultra graphics', 'volumetric fog, light shafts, 4K shadows, denser woods · needs a powerful device', 6); };
 function paintWx() {      // the menu's weather and clock: a choice in Peaceful Walk, only shown in a Real Hike
   const set = clockFree(); $('time').classList.toggle('hidden', !set); $('dayLenRow').classList.toggle('hidden', !set);
@@ -2264,7 +2275,8 @@ async function boot() {
   const kickoff = () => { audio.start(); };     // (full screen is asked for when the hike starts: asking on the title tap resized the page and ate the tap)
   const goFull = () => { if (!TEST && matchMedia('(pointer: coarse)').matches && !document.fullscreenElement) toggleFull(); };
   if (TRAILER) { window.__trl = trailer; trailer.init(); begin(); }     // after goFull/kickoff exist (begin uses them)
-  $('go').onclick = () => { kickoff(); if (!TEST && !S.name && S.hiked < 1) trail.setup(() => { rebase(); begin(true); }, { lockMode: null }); else begin(); };
+  const askName = (then) => (TEST && !/[?&]names\b/.test(location.search) ? then() : named(S, then, save));      // no hiker without a trail name (trailname.js)
+  $('go').onclick = () => { kickoff(); if (!TEST && !S.name && S.hiked < 1) trail.setup(() => { rebase(); begin(true); }, { lockMode: null }); else askName(() => begin()); };
   const fresh0 = (m) => {
     kickoff();
     if (S.hiked > 1) { const kept = { gear: S.gear, custom: S.custom, waterCap: S.waterCap, gearFx: S.gearFx, look: S.look, lookT: S.lookT, ownHiker: S.ownHiker }; forgetHome(); S = Object.assign(fresh(), kept); }
@@ -2272,7 +2284,7 @@ async function boot() {
     if (TEST) { begin(); return; }
     trail.setup(() => { rebase(); begin(true); }, { lockMode: m, mode: m });
   };
-  $('goFest').onclick = () => { kickoff(); const title = !(S.hiked > 1); if (title) { S.mode = 'peaceful'; S.name ||= 'Wanderer'; } begin(); trail.fest.visit(2, 12.7, title); };
+  $('goFest').onclick = () => { kickoff(); const title = !(S.hiked > 1); askName(() => { if (title) S.mode = 'peaceful'; begin(); trail.fest.visit(2, 12.7, title); }); };
   $('goPeace').onclick = () => fresh0('peaceful'); $('goReal').onclick = () => fresh0('challenge');
   if (TEST) {
     window.__game = { B: BUILD, A: BEAST, scene, D, get hikers() { return hikers; },

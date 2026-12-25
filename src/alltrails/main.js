@@ -27,7 +27,7 @@ async function load(g, board) {
     g.d = await call(g, `dashboard?tz=${new Date().getTimezoneOffset()}&site=${g.id}`); g.at = Date.now(); g.error = '';
     if (board || Date.now() - g.boardAt > 115000) { g.rows = (await call(g, 'board')).rows.map((r) => ({ ...r, stats: parse(r.stats) })); g.boardAt = Date.now(); }
   } catch (e) { g.error = /fetch|network|load failed/i.test(e.message) ? 'Could not reach this game’s server.' : `The server answered: ${e.message}`; }
-  g.busy = false; stamp = Date.now(); paint();
+  g.busy = false; stamp = Date.now(); paint(); if (g.d) mail(g);
 }
 async function pulse(g) {
   try {
@@ -36,6 +36,13 @@ async function pulse(g) {
     if (!document.hidden && g.d && p.online !== g.d.online.length && Date.now() - g.at > 15000) load(g);
     if (document.hidden) { g.pulseOnline = p.online; title(); }
   } catch { /* the next full load reports it */ }
+}
+
+// reports players sent from inside the game. Asked for on their own, so trouble here never hides the numbers
+async function mail(g) {
+  if (Date.now() - (g.mailAt || 0) < 25000) return; g.mailAt = Date.now();
+  try { const m = await call(g, 'reports'), top = m.rows[0]?.id || 0; if (g.mail && top > g.mailTop) ding(true); g.mail = m; g.mailTop = top; g.mailError = ''; } catch (e) { g.mailError = e.message; }
+  reports(); title();
 }
 
 /* ---------- live positions ---------- */
@@ -75,7 +82,7 @@ const boardOf = (g, name, h) => { const c = g.rows.filter((r) => !nameless(name)
 
 /* ---------- drawing ---------- */
 const set = (el, html) => { if (el.__h !== html) { el.__h = html; const a = document.activeElement, k = el.contains(a) && a.dataset?.who; el.innerHTML = html; if (k) el.querySelector(`[data-who="${CSS.escape(k)}"]`)?.focus({ preventScroll: true }); } };
-function title() { const n = G.reduce((a, g) => a + (document.hidden ? g.pulseOnline ?? g.people.length : g.people.length), 0); document.title = `${n ? `(${n}) ` : ''}All trails dashboard`; return n; }
+function title() { const n = G.reduce((a, g) => a + (document.hidden ? g.pulseOnline ?? g.people.length : g.people.length), 0); document.title = `${n ? `(${n}) ` : ''}${G.some((g) => g.mail?.open) ? '🐞 ' : ''}All trails dashboard`; return n; }
 
 function paint(liveOnly) {
   G.forEach(sortOut); const n = title(), up = G.filter((g) => g.d).length;
@@ -164,6 +171,42 @@ function feed() {
   set($('#feed'), all.length ? `<ul class="feed">${all.map(({ e, g }) => `<li>${bz(g)}<div><button class="name" data-who="t:${g.id}:${esc(e.tag)}:${esc(parse(e.data).cid || '')}">${esc(evName(e, g))}</button> ${esc(said(e))} <span class="dim">${g.short}</span></div><time title="${esc(when(e.at))}">${ago(e.at)}</time></li>`).join('')}</ul>` : `<p>${G.some((g) => g.d) ? 'Nothing yet.' : 'Loading…'}</p>`);
 }
 
+/* ---------- reports ---------- */
+const KIND = { stuck: '🪤 Stuck', looks: '👀 Looks wrong', controls: '👆 Controls', lost: '💾 Lost progress', slow: '🐢 Slow or crashed', idea: '💡 Idea', other: '🐞 Other' };
+let box2 = 'open', moreReports = 12, opened = null; const pics = new Map();
+const who2 = (r) => (!nameless(r.info.name) ? r.info.name : `Unnamed #${r.tag || '?'}`), allReports = () => G.flatMap((g) => (g.mail?.rows || []).map((r) => ({ ...r, g, info: parse(r.info) }))).sort((a, b) => b.at - a.at);
+function reports() {
+  const all = allReports(), n = { open: G.reduce((a, g) => a + (g.mail?.open || 0), 0), fixed: all.filter((r) => r.state === 'fixed').length }, list = all.filter((r) => box2 === 'all' || r.state === box2), bad = G.filter((g) => g.mailError);
+  $('#repCount').hidden = !n.open; $('#repCount').textContent = `🐞 ${n.open} open`;
+  set($('#repSpan'), [['open', `Open (${n.open})`], ['fixed', 'Fixed'], ['all', 'All']].map(([k, t]) => `<button data-box="${k}" aria-pressed="${box2 === k}">${t}</button>`).join(''));
+  set($('#repList'), `${list.length ? `<ul class="people">${list.slice(0, moreReports).map((r) => `<li><button class="person" data-rep="${r.g.id}:${r.id}">${bz(r.g)}<span><b>${esc(r.text.slice(0, 140) || KIND[r.kind])}</b><br><span class="dim small">${esc(join([KIND[r.kind], who2(r), r.info.mile != null && `mile ${Number(r.info.mile).toFixed(1)}`, r.pic && '📷']))}</span></span><em>${esc(r.label)}<br>${ago(r.at)}${r.state === 'fixed' ? '<br>✓ fixed' : ''}</em></button></li>`).join('')}</ul>${list.length > moreReports ? `<button data-morerep style="margin-top:10px">Show more (${list.length - moreReports} left)</button>` : ''}`
+    : `<p class="dim" style="margin:0">${!G.some((g) => g.mail) ? 'Loading…' : box2 === 'open' ? 'Nothing open. Reports that players send with “Report a problem” show up here.' : 'Nothing here yet.'}</p>`}${bad.length ? `<p class="warn" style="margin-top:8px">Could not load reports from ${esc(bad.map((g) => g.short).join(', '))}. Trying again soon.</p>` : ''}`);
+}
+function report() {
+  const el = $('#rep'), r = opened && allReports().find((x) => x.g.id === opened.g && x.id === opened.id); if (!r) { if (el.open) el.close(); return; }
+  const f = r.info, id = `${r.g.id}:${r.id}`, img = pics.get(id), dd = (rows) => `<dl>${rows.filter(([, v]) => v !== undefined && v !== null && v !== '').map(([a, b]) => `<dt>${a}</dt><dd>${esc(b)}</dd>`).join('')}</dl>`, go = f.mile != null;
+  set(el, `<header><div><h2 id="repName">${esc(r.label)} ${KIND[r.kind]}</h2><p style="margin:6px 0 0">${bz(r.g)}${esc(r.g.name)} <span class="pill${r.state === 'fixed' ? ' on' : ''}">${r.state === 'fixed' ? '✓ fixed' : `open, ${esc(ago(r.at))}`}</span></p></div><button data-close2>Close</button></header>
+    <p class="said">${esc(r.text) || '<span class="dim">No words, only the kind of problem.</span>'}</p>
+    ${r.pic ? (img === undefined ? '<p class="dim">Loading the picture…</p>' : img ? `<a href="#" data-big aria-label="Make the picture bigger or smaller"><img class="shot" alt="Picture sent with the report" src="${img}"></a>` : '<p class="dim">The picture is no longer kept.</p>') : ''}
+    <div class="acts">${go ? `<a class="btn" target="_blank" rel="noopener" href="${r.g.url}#report=${Number(f.mile).toFixed(2)},${f.hour ?? ''},${esc(f.wx || '')},${esc(r.label)}">🥾 Go there</a>` : ''}<button data-set="${r.state === 'fixed' ? 'open' : 'fixed'}">${r.state === 'fixed' ? '↩ Open again' : '✓ Mark fixed'}</button><button data-set="delete">🗑 Delete</button></div>
+    ${go ? '<p class="dim small">Go there opens the game at this mile, hour and weather. Start or continue your hike, and use ↩ My hike to come back.</p>' : ''}
+    <h3>Who and where</h3>${dd([['Player', who2(r) + (f.owner ? ' (you)' : '')], ['Answer to', r.contact], ['Mile', f.mile != null ? Number(f.mile).toFixed(2) : ''], ['Area', f.place], ['Game time', f.clock], ['Weather', f.wx], ['Hike', f.hike], ['Miles walked', f.hiked], ['Doing', f.doing], ['Sent', when(r.at)]])}
+    <h3>Their device</h3>${dd([['Game version', f.v], ['Graphics', f.q], ['Frames a second', f.fps || ''], ['Screen', f.screen], ['Installed as an app', f.app === true ? 'yes' : ''], ['Game open for', f.open != null ? `${f.open} min` : ''], ['Browser', f.ua]])}
+    <h3>Errors the game noted</h3>${Array.isArray(f.errors) && f.errors.length ? `<pre>${esc(f.errors.join('\n'))}</pre>` : '<p class="dim">None.</p>'}`);
+}
+async function openReport(gid, id) {
+  opened = { g: gid, id }; $('#rep').__h = ''; report(); if (!$('#rep').open) $('#rep').showModal(); $('#rep').scrollTop = 0; const k = `${gid}:${id}`, r = allReports().find((x) => x.g.id === gid && x.id === id);
+  if (r?.pic && !pics.get(k)) { try { const { img } = await call(r.g, `reports/image?id=${id}`); pics.set(k, /^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(img) ? img : ''); } catch { pics.set(k, ''); setTimeout(() => pics.delete(k), 5000); } if (opened?.id === id) report(); }
+}
+$('#rep').addEventListener('close', () => { opened = null; });
+document.addEventListener('click', async (e) => {
+  if (e.target === $('#rep')) return $('#rep').close(); const b = e.target.closest?.('[data-rep],[data-box],[data-morerep],[data-close2],[data-set],[data-big]'); if (!b) return; const d = b.dataset;
+  if (d.rep) { const [g, id] = d.rep.split(':'); openReport(g, +id); } else if (d.box) { box2 = d.box; moreReports = 12; reports(); } else if (d.morerep !== undefined) { moreReports += 30; reports(); } else if (d.close2 !== undefined) $('#rep').close(); else if (d.big !== undefined) { e.preventDefault(); b.classList.toggle('big'); }
+  else if (d.set && opened) { const g = byId(opened.g), id = opened.id; if (d.set === 'delete' && !confirm('Delete this report and its picture? This cannot be undone.')) return; b.disabled = true;
+    try { await call(g, 'reports/set', { method: 'POST', body: JSON.stringify({ id, state: d.set }) }); g.mailAt = 0; await mail(g); if (d.set === 'open') report(); else $('#rep').close(); } catch (x) { alert(`That did not work: ${x.message}`); b.disabled = false; } }
+});
+$('#repCount').onclick = () => { box2 = 'open'; reports(); $('#reports').scrollIntoView({ block: 'start' }); };
+
 function mix() {
   const ds = G.map((g) => g.d).filter(Boolean), bars = (t, f, other) => { const r = addUp(ds.map(f)).slice(0, 7), max = Math.max(1, ...r.map((x) => x.n)), all = r.reduce((a, x) => a + x.n, 0); return `<div class="panel"><h3>${t}</h3>${r.length ? r.map((x) => `<div class="row"><span>${esc(x.name ? nice(x.name) : other || 'Unknown')}</span><div><i style="width:${(x.n / max) * 100}%"></i></div><span class="dim">${n0(x.n)}, ${Math.round((x.n / all) * 100)}%</span></div>`).join('') : '<p class="dim">Nothing yet.</p>'}</div>`; };
   set($('#mix'), [bars('Device', (d) => d.devices), bars('Hike type', (d) => d.starts.mode), bars('Direction', (d) => d.starts.route), bars('Trail companion', (d) => d.starts.dog), bars('Graphics level', (d) => d.quality), bars('Where visitors came from', (d) => d.visits?.sources.map((s) => ({ ...s, name: s.name || 'Direct or unknown' })))].join(''));
@@ -222,14 +265,14 @@ let chime = get('at-owner-chime') !== '0', audio = null; const wake = () => { tr
 function ding(fresh) { if (!chime) return; wake(); try { (fresh ? [659, 880, 1319] : [659, 880]).forEach((f, i) => { const o = audio.createOscillator(), v = audio.createGain(), t = audio.currentTime + i * 0.14; o.frequency.value = f; v.gain.setValueAtTime(0.0001, t); v.gain.exponentialRampToValueAtTime(0.3, t + 0.02); v.gain.exponentialRampToValueAtTime(0.0001, t + 0.5); o.connect(v); v.connect(audio.destination); o.start(t); o.stop(t + 0.55); }); } catch { /* no sound */ } }
 addEventListener('pointerdown', wake, { once: true }); addEventListener('keydown', wake, { once: true });
 const bell = () => { $('#chime').textContent = chime ? '🔔 Chime on' : '🔕 Chime off'; }; $('#chime').onclick = () => { chime = !chime; put('at-owner-chime', chime ? '1' : '0'); bell(); if (chime) ding(false); };
-$('#refresh').onclick = () => G.forEach((g) => load(g, true));
+$('#refresh').onclick = () => G.forEach((g) => { g.mailAt = 0; load(g, true); });
 $('#out').onclick = () => { if (!confirm('Sign out on this browser? The games and AI Showcase will also count it as a regular visitor again.')) return; try { localStorage.removeItem('adminKey'); } catch { /* blocked */ } location.reload(); };
 
 /* ---------- start ---------- */
 async function check(k) { try { const r = await fetch(`${G[0].api}/api/admin/pulse?after=0&site=appalachian`, { headers: { Authorization: `Bearer ${k}` } }); return r.ok ? '' : r.status === 401 || r.status === 403 ? 'That admin key was not accepted.' : `The server answered with an error (${r.status}). Try again in a moment.`; } catch { return 'Could not reach the server. Check your connection and try again.'; } }
 function begin(k) {
-  key = k; $('#gate').hidden = true; $('#app').hidden = false; bell(); paint(); G.forEach((g) => { load(g, true); pulse(g); link(g); });
-  setInterval(() => G.forEach(pulse), 20000);
+  key = k; $('#gate').hidden = true; $('#app').hidden = false; bell(); paint(); reports(); if (location.hash === '#reports') setTimeout(() => $('#reports').scrollIntoView({ block: 'start' }), 300); G.forEach((g) => { load(g, true); pulse(g); link(g); });
+  setInterval(() => G.forEach(pulse), 20000); setInterval(() => { if (!document.hidden) G.forEach(mail); }, 60000);
   setInterval(() => { if (document.hidden) return; for (const g of G) { if (Date.now() - g.at > (g.people.length ? 30000 : 60000)) load(g); link(g); } }, 5000);
   setInterval(() => { if (!document.hidden) for (const g of G) if (g.linked) follow(g, g.following && g.players.get(g.following)); }, 20500);
   document.addEventListener('visibilitychange', () => { if (document.hidden) G.forEach(unlink); else G.forEach((g) => { g.retry = g.refused ? g.retry : 0; link(g); if (Date.now() - g.at > 20000) load(g); }); });

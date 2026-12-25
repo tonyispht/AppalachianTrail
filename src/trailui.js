@@ -1,4 +1,5 @@
 // Everything that happens along the way: setup, water, towns, people, animals, journal and planner.
+import { nameProblem, suggest, tidy } from './trailname.js';
 import { say, per, metric } from './units.js';
 import * as L from '../data/logistics.json';
 import * as J from './journey.js';
@@ -39,6 +40,7 @@ const LEVEL = ['limited resupply', 'partial resupply', 'full resupply'], FOOD_CA
 const SKIP_CALM = new Set(['bear', 'moose', 'fork', 'snake']);
 const STANDOFF = { town: 11, hiker: 3.2, magic: 3.4, fork: 4.5, bear: 12, moose: 17, piece: 8, snake: 2.9, forage: 2.6, crew: 5 };
 
+const TEST_NAMES_OFF = /[?&#]test\b/.test(location.href) && !/[?&]names\b/.test(location.search);      // the test page may start without one
 export function createTrail(G) {
   const { D, scene } = G, MI = D.MI, TOTAL = D.META.total;
   const towns = L.towns.map(([m, name, level]) => ({ kind: 'town', m, name, level }));
@@ -132,12 +134,13 @@ export function createTrail(G) {
   let lockMode = null;
   function setup(begin, form = {}) {
     if ('lockMode' in form) lockMode = form.lockMode; if (lockMode) form = { ...form, mode: lockMode };
-    const st = S(), name = form.name || st.name || (!st.ownHiker && sharedHiker()?.name) || C.NAMES[Math.floor(Math.random() * C.NAMES.length)];
+    const st = S(), name = form.name ?? suggest(st);
     Gear.ensure(st);
     const f = { route: 'nobo', mpd: 16, days: 4, mode: st.mode || 'challenge', kind: st.type || 'hiker', cash: st.cash0 ?? 1500, ...form };
     sheet(`<h2>${lockMode === 'peaceful' ? 'Plan your peaceful walk' : lockMode === 'challenge' ? 'Plan your real hike' : 'Plan your thru-hike'}</h2>
       <button class="swap" data-trails aria-label="Change trail">🧭 <b>Appalachian Trail</b> <span>Change trail ▾</span></button>
-      <label class="opt"><span>Trail name</span><span><input id="su_name" maxlength="18" value="${esc(name)}"> <button data-s="dice" title="Another name">🎲</button></span></label>
+      <label class="opt"><span>Trail name</span><span><input id="su_name" maxlength="18" value="${esc(name)}" placeholder="Make one up" aria-label="Trail name" autocomplete="off" autocapitalize="words" spellcheck="false"></span></label>
+      <p id="su_nameNo" class="warn" role="alert"></p>
       <p style="font-size:11.5px;opacity:.65;margin:-2px 0 6px">Your trail name and stats show on the public leaderboard (you can hide yourself from the menu).</p>
       <label class="opt"><span>Quick start hiker</span><select id="su_pre"><option value="">Choose a ready-made hiker (or build your own below)</option>${HIKER_PRESETS.map((p) => `<option value="${p.id}">${esc(p.name)}</option>`).join('')}</select></label>
       <p id="su_preNote" class="note hidden"></p>
@@ -178,11 +181,12 @@ export function createTrail(G) {
       st.mode = keep.mode; gearSheet(st, (html) => (sheet(html), sacts), { mode: keep.mode, days: keep.days, onDays: (d) => { keep.days = d; }, onClose: () => setup(begin, keep) });
     };
     sacts.look = () => { const keep = { ...val(), name: $('su_name').value, days: f.days }; closeSheet(); G.creator(() => setup(begin, keep)); };
-    sacts.dice = () => { $('su_name').value = C.NAMES[Math.floor(Math.random() * C.NAMES.length)]; };
+    $('su_name').oninput = () => { $('su_nameNo').textContent = ''; };
     sacts.go = () => {
+      const no = nameProblem($('su_name').value); if (no && !TEST_NAMES_OFF) { $('su_nameNo').textContent = no; $('su_name').scrollIntoView({ block: 'center' }); $('su_name').focus({ preventScroll: true }); return; }      // owner's rule: no hiker without a name of its own
       const v = val(), t = S();
       const { kind, cash, dog, preset, ...rest } = v;
-      Object.assign(t, rest, { bedPack: 1, preset: preset || '', name: $('su_name').value.trim() || 'Wanderer', type: kind, cash: v.mode === 'peaceful' ? 0 : kind === 'fkt' ? 0 : cash, cash0: cash, fktStop: 0, leg: 1, back: false, retraced: 0, s: J.startMile(v.route, TOTAL) * MI });
+      Object.assign(t, rest, { bedPack: 1, preset: preset || '', name: tidy($('su_name').value) || 'Tester', type: kind, cash: v.mode === 'peaceful' ? 0 : kind === 'fkt' ? 0 : cash, cash0: cash, fktStop: 0, leg: 1, back: false, retraced: 0, s: J.startMile(v.route, TOTAL) * MI });
       if (kind === 'fkt') { Gear.preset(t, 'fkt'); t.look = fktLook(t.look); t.fkt = { t0: 0 }; t.hikerSec = 0; t.fktStop = 0; t.food = 4; }
       t.water = t.waterCap; if (kind !== 'fkt') t.food = f.days * 2;
       t.dog = dog && dog !== 'none' ? { kind: dog } : null; t.dogOut = false;

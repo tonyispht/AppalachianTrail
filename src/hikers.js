@@ -35,12 +35,12 @@ export function makeHikers(X) {
   // scout: looking around from the shelter guide. The hike itself waits in S.visit.back, so nothing done here can move it along
   // jumping along the trail is for Peaceful Walk; on a Real Hike you meet people by walking there
   const free = () => { try { const v = S().visit; return (v ? JSON.parse(v.back).mode : S().mode) === 'peaceful'; } catch { return false; } };
-  function visit(s, name, f, scout) {
-    if (!free()) return X.toast('This is a Real Hike', 'you meet people by walking to them; visiting is for Peaceful Walk', 6);
+  function visit(s, name, f, scout, owner) {      // owner: a look at a reported spot, also from a Real Hike (your own hike waits)
+    if (!free() && !(owner && N.isOwner())) return X.toast('This is a Real Hike', 'you meet people by walking to them; visiting is for Peaceful Walk', 6);
     if (!X.canGo()) return X.toast('Finish up here first', 'then go and see them', 4); const st = S(); if (!st.visit) { const { journal, logs, ...rest } = st; st.visit = { back: JSON.stringify(rest), notes: journal.length }; } st.visit.who = name; st.visit.key = f?.key || ''; st.visit.scout = scout ? 1 : 0; delete st.visit.watch; if (scout) { st.done = {}; delete st.vwx; } st.mode = 'peaceful'; st.energy = 100; st.past = {}; X.closeAll();
     const d = f?.fix?.dir || (f ? 1 : X.dir()); st.back = false; st.route = d > 0 ? 'nobo' : 'sobo'; st.leg = 1; X.jump(Math.max(30, Math.min(D.TOTAL_M - 30, s - d * 14))); delete st.vwx;
     if (f) { const now = new Date(), est = new Date(now.toLocaleString('en-US', { timeZone: 'America/New_York' })); st.hour = est.getHours() + est.getMinutes() / 60; realWeather(f.fix.lat, f.fix.lon).then((w) => { if (!w || S().visit?.key !== f.key) return; S().vwx = w.wx; S().visit.sky = `${w.word}, ${w.temp}°F`; X.toast(`${name} has ${w.word}`, `${w.temp}°F where they are right now`, 6); paintBack(); }); }
-    if (scout) X.toast(`Scouting ${name}`, 'your own hike waits right where you left it', 6); else X.toast(`You find ${name}`, f ? `${sub(f)} · it is ${X.clock()} on the trail` : 'walk together for a while', 6); X.save(); paintBack(); lt = 0;
+    if (scout) X.toast(`Scouting ${name}`, 'your own hike waits right where you left it', 6); else X.toast(`You find ${name}`, f ? `${sub(f)} · it is ${X.clock()} on the trail` : 'walk together for a while', 6); X.save(); paintBack(); lt = 0; return true;
   }
   function home() { const st = S(), v = st.visit; if (!v) return; if (!X.canGo()) return X.toast('Finish up here first', '', 3); const b = JSON.parse(v.back), keep = { journal: v.scout ? st.journal.filter((n, i) => i < (v.notes ?? 0) || n.photo) : st.journal, logs: st.logs };      // a scouting trip leaves photos in the journal, but no “Reached…” notes
     const wasBeast = !!(v.beast || v.watch); for (const k of Object.keys(st)) delete st[k]; Object.assign(st, b, keep); delete st.visit; delete st.vwx; X.closeAll(); if (wasBeast) { N.rejoin(); pose = 0; } X.jump(st.s); X.save(); paintBack(); X.toast('Back on your own hike', `mile ${(st.s / MI).toFixed(1)}`, 4); }
