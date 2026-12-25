@@ -1619,7 +1619,7 @@ $('view').addEventListener('pointerup', (e) => {
   if (flight.air) return tapBranch(e.clientX, e.clientY);
   {                                                              // an animal under the finger (generous: they are small on a phone)
     const v = new THREE.Vector3(), near = (p, up, far) => { if (Math.hypot(p.x - P.x, p.z - P.z) > far) return false; v.set(p.x, p.y + up, p.z).project(camera); return Math.abs(v.z) < 1 && Math.hypot(e.clientX - (v.x + 1) / 2 * r.width - r.left, e.clientY - (1 - v.y) / 2 * r.height - r.top) < Math.max(38, r.height * 0.055); };
-    if (!beastNow() && !watchNow() && !roam) { if (trail.tapWild(near)) return; const a = smallWild?.live.find((q) => q.mode !== 'climb' && near(q.c.group.position, 0.08, 15)); if (a) { setWalking(false); return trail.meet(a.kind, KINDS[a.kind], () => { a.mode = 'go'; }); } }
+    if (!beastNow() && !watchNow() && !roam) { if (trail.moments.tapFriend(near)) return; if (trail.tapWild(near)) return; const a = smallWild?.live.find((q) => q.mode !== 'climb' && near(q.c.group.position, 0.08, 15)); if (a) { setWalking(false); return trail.meet(a.kind, KINDS[a.kind], () => { a.mode = 'go'; }); } }
   }
   { const te = trail.tapTown(ray); if (te) return trail.openTown(te); }          // tap a shop or the depot to open its menus
   if (!active?.post) return;
