@@ -97,6 +97,8 @@ try {
   if (v) { S = Object.assign(fresh(), v.S); Object.assign(cfg, v.cfg); if ((v.cfg?.cineV || 0) < 2) cfg.cine = 0;   /* cinematic camera is now off by default, including for existing saves (they can turn it back on in the menu) */ hadQuality = !!v.cfg?.quality; }
 } catch {}
 Gear.ensure(S);
+// until 2026-12-25 a Peaceful Walk could sleep in anything: a hike from then keeps what it last slept in, now in the pack
+if (!S.bedPack) { if (S.mode === 'peaceful' && S.hiked > 1 && S.bed?.kind && S.bed.kind !== 'cowboy' && !Gear.shelters(S).some((g) => Gear.kindOf(g.v) === S.bed.kind)) { const g = S.gear.shelter; g.v = S.bed.kind; g.on = true; delete g.oz; delete g.cost; } S.bedPack = 1; }
 if (!PACES.some((p) => p[0] === cfg.pace)) cfg.pace = cfg.pace > 4 ? 4 : 2;
 if (!HSPEEDS.some((p) => p[0] === cfg.hs)) cfg.hs = 1;
 let frozen = false;      // a backup was just loaded: the page reloads, and nothing may be saved over it
@@ -1009,8 +1011,8 @@ function bathTick(dt) {
 
 /* ---------- camp anywhere: a tent on a level spot, or a hammock between two trees (wildcamp.js) ---------- */
 let kept = null, sitesFound = null;          // kept: the shelter or camp that was already standing nearby, put back when you pack up
-// what you can sleep in tonight: anything on a Peaceful Walk; on a Real Hike what is in your pack, or a sleeping bag under the sky
-const bedKinds = () => { const g = S.gear?.shelter; return S.mode === 'peaceful' ? Object.keys(BEDS) : [...(g?.on ? [{ budget: 'tent' }[g.v] || g.v] : []), 'cowboy']; };
+// what you can sleep in tonight: the shelter in your pack (or both, if you carry two), on any kind of hike. With none, a sleeping bag under the sky
+const bedKinds = () => { const L = [...new Set(Gear.shelters(S).map((g) => Gear.kindOf(g.v)))]; return L.length ? L : ['cowboy']; };
 const chooserHead = () => `<h2>Make camp here?</h2><p>${clockText(S.hour)} · ${Math.round(tempNow)}°F${rainA > 0.2 ? ' · 🌧️ raining' : ''}</p>`;
 function makeCamp() {
   if (mode !== 'hike' || !started || beastNow() || townWalk || townScene || fall || rescue || bath || S.visit?.beast) return;
@@ -1018,6 +1020,7 @@ function makeCamp() {
   if (trail.townHere()) return toast('Too close to the road', 'go a little way into the woods', 4);
   const bed = bedOf(S), reach = roam ? 7 : 17, big = Math.max(wideOf(bed, 'tent'), 0), L = {}; setWalking(false);
   for (const k of bedKinds()) L[k] = k === 'hammock' ? hammockSpot(world, P.x, P.z, reach + 4) : tentSpot(world, P.x, P.z, reach, k, k === 'tent' ? big : wideOf(bed, k));
+  if (!L.cowboy && Object.values(L).every((q) => q.why)) { const q = tentSpot(world, P.x, P.z, reach, 'cowboy', 0); if (!q.why) L.cowboy = q; }          // it will not go up here: you can still lie down under the sky
   if (L.hammock?.why) {          // no trees here: say where the nearest good pair is
     const q = hammockSpot(world, P.x, P.z, 32); if (!q.why) { const y = roam ? roam.yaw : heading, dx = q.x - P.x, dz = q.z - P.z, f = -Math.sin(y) * dx - Math.cos(y) * dz, r = Math.cos(y) * dx - Math.sin(y) * dz; L.hammock.why = `No hammock trees here. Try ${Math.round(q.d * 3.28)} ft ${Math.abs(f) > Math.abs(r) ? (f > 0 ? 'ahead' : 'behind you') : r > 0 ? 'to your right' : 'to your left'}`; }
   }
@@ -1026,7 +1029,7 @@ function makeCamp() {
 }
 function chooser() {
   const bed = bedOf(S), HOW = { tent: 'Pitch your', hammock: 'Hang your', tarp: 'Set up your', bivy: 'Roll out your', cowboy: '' }, far = (q) => (q.d < 2.5 ? 'right here' : `${Math.round(q.d * 3.28)} ft away`), L = Object.entries(sitesFound).sort((a, b) => (b[0] === bed.kind) - (a[0] === bed.kind));
-  $('arrive').innerHTML = `${chooserHead()}<div class="choices">${L.map(([k, q]) => { const n = k === 'cowboy' ? 'Cowboy camp under the sky' : `${HOW[k]} ${bedName(bed, k)}`; return q.why ? `<button disabled style="opacity:.5">${BEDS[k][0]} ${q.why}</button>` : `<button data-wc="${k}">${BEDS[k][0]} ${n} <small>(${far(q)})</small></button>`; }).join('')}<button data-wc="style">🎨 Change styles and colors</button><button data-wc="no">⬅️ Not here</button></div>`;
+  $('arrive').innerHTML = `${chooserHead()}<div class="choices">${L.map(([k, q]) => { const n = k === 'cowboy' ? 'Cowboy camp under the sky' : `${HOW[k]} ${bedName(bed, k)}`; return q.why ? `<button disabled style="opacity:.5">${BEDS[k][0]} ${q.why}</button>` : `<button data-wc="${k}">${BEDS[k][0]} ${n} <small>(${far(q)})</small></button>`; }).join('')}<button data-wc="style">🎨 Change style and colors</button><button data-wc="no">⬅️ Not here</button></div>`;
 }
 $('arrive').addEventListener('click', (ev) => {
   const k = ev.target.closest('[data-wc]')?.dataset.wc; if (!k) return;

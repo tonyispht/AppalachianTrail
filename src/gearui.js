@@ -9,16 +9,23 @@ const num = (v, max) => Math.max(0, Math.min(max, +v || 0));
 const shown = (oz) => (kilos() ? Math.round(oz * per('oz')) : oz), typed = (v) => (kilos() ? Math.min(640, num(v, 18200) / per('oz')) : num(v, 640));      // weights are kept in ounces
 const fields = (key, oz, cost, label) => `<label><input type="number" inputmode="decimal" min="0" step="${kilos() ? 1 : 0.5}" data-oz="${key}" value="${shown(oz)}" aria-label="${label} weight in ${kilos() ? 'grams' : 'ounces'}"> ${unit('oz')}</label><label>$<input type="number" inputmode="decimal" min="0" step="1" data-cost="${key}" value="${cost}" aria-label="${label} price"></label>`;
 
+const shelterRow = (S, locked) => {
+  const g = S.gear.shelter, more = (g.more || []).filter((m) => m.v !== g.v), rest = G.SHELTERS.filter((v) => v[0] !== g.v);
+  return `${locked ? `${more.length ? `<small>Also in the pack: ${more.map((m) => G.shelterName(m.v)).join(', ')}.</small>` : ''}<small>🔒 On a Real Hike you change shelters in town: swap it, carry a second one or send one home.</small>`
+    : g.on ? `<small>Carry a second one too? It weighs what it weighs:</small><div class="more">${rest.map(([v, n, oz]) => `<label><input type="checkbox" data-more="${v}"${more.some((m) => m.v === v) ? ' checked' : ''}> ${n} (${shown(oz)} ${unit('oz')})</label>`).join('')}</div>` : ''}<button data-s="bedstyle">🎨 ${locked ? 'Change its style and colors' : 'Choose the style and colors'}</button>`;
+};
+
 export function gearHTML(S, { days, msg, mode } = {}) {
   G.ensure(S);
+  const locked = days === undefined && S.mode !== 'peaceful';          // on a Real Hike the shelter you set off with is the one you have, until a town
   let group = '', rows = '';
   for (const it of G.ITEMS) {
     if (it.group !== group) rows += `<h3>${group = it.group}</h3>`;
     const g = S.gear[it.id], blocked = G.packless(S) && it.id !== 'backpack' && !G.PACKLESS_OK.has(it.id);
     rows += `<div class="gear${g.on && !blocked ? '' : ' off'}" data-item="${it.id}">
-      <label class="take"><input type="checkbox" data-on="${it.id}"${g.on && !blocked ? ' checked' : ''}${blocked ? ' disabled' : ''}> <b>${it.name}</b></label>
-      <div class="spec">${it.variants.length > 1 ? `<select data-v="${it.id}" aria-label="Kind of ${it.name}">${it.variants.map(([v, n]) => `<option value="${v}"${v === g.v ? ' selected' : ''}>${n}</option>`).join('')}</select>` : ''}${fields(it.id, G.ozOf(S, it.id), G.costOf(S, it.id), it.name)}</div>
-      ${blocked ? '<small>Needs a pack. Tick Backpack to bring it.</small>' : it.id === 'backpack' ? `<small>Untick to hike without a pack: one ${G.PACKLESS_WATER} L bottle, ${G.PACKLESS_FOOD} lb of food, and only pocket-sized gear.</small>` : it.effect ? `<small>${it.effect}</small>` : ''}${it.id === 'shelter' ? '<button data-s="bedstyle">🎨 Choose the style and colors</button>' : ''}</div>`;
+      <label class="take"><input type="checkbox" data-on="${it.id}"${g.on && !blocked ? ' checked' : ''}${blocked || (locked && it.id === 'shelter') ? ' disabled' : ''}> <b>${it.name}</b></label>
+      <div class="spec">${it.variants.length > 1 ? `<select data-v="${it.id}" aria-label="Kind of ${it.name}"${locked && it.id === 'shelter' ? ' disabled' : ''}>${it.variants.map(([v, n]) => `<option value="${v}"${v === g.v ? ' selected' : ''}>${n}</option>`).join('')}</select>` : ''}${fields(it.id, G.ozOf(S, it.id), G.costOf(S, it.id), it.name)}</div>
+      ${blocked ? '<small>Needs a pack. Tick Backpack to bring it.</small>' : it.id === 'backpack' ? `<small>Untick to hike without a pack: one ${G.PACKLESS_WATER} L bottle, ${G.PACKLESS_FOOD} lb of food, and only pocket-sized gear.</small>` : it.effect ? `<small>${it.effect}</small>` : ''}${it.id === 'shelter' && !blocked ? shelterRow(S, locked) : ''}</div>`;
   }
   const own = S.custom.map((c, i) => `<div class="gear${c.on ? '' : ' off'}" data-item="c${i}"><label class="take"><input type="checkbox" data-on="c${i}"${c.on ? ' checked' : ''}> <b>${esc(c.name)}</b></label>
       <div class="spec">${fields('c' + i, c.oz, c.cost, esc(c.name))}<button data-s="drop${i}" title="Remove">✕</button></div></div>`).join('');
@@ -43,22 +50,24 @@ export function summary(S) {
 
 // show the gear list in the sheet; `open(html)` paints it and returns the table of button actions
 export function gearSheet(S, open, { days, onDays, onClose, msg, mode } = {}) {
-  const root = document.getElementById('sheet');
+  const root = document.getElementById('sheet'), locked = days === undefined && S.mode !== 'peaceful';
   const sacts = open(gearHTML(S, { days, msg, mode }));
   const sum = () => { S.water = Math.min(S.water, S.waterCap); document.getElementById('gearSum').innerHTML = summary(S); };
   const redraw = (opts = {}) => { const y = root.scrollTop; gearSheet(S, open, { days, onDays, onClose, mode, ...opts }); root.scrollTop = y; };
   const entry = (key) => (key[0] === 'c' && S.custom[+key.slice(1)]) || S.gear[key];
   root.onchange = (ev) => {
     const el = ev.target, d = el.dataset;
+    if (d.more !== undefined) { if (el.checked) G.addShelter(S, d.more); else G.dropShelter(S, d.more); return sum(); }
     if (d.on !== undefined) {
       entry(d.on).on = el.checked; el.closest('.gear').classList.toggle('off', !el.checked);
       if (d.on === 'backpack' && G.counts(S)) {                     // with no pack, what does not fit in a pocket stays home
-        if (!el.checked) { for (const it of G.ITEMS) if (!G.PACKLESS_OK.has(it.id) && it.id !== 'backpack') S.gear[it.id].on = false; S.waterCap = Math.min(S.waterCap, G.PACKLESS_WATER); S.food = Math.min(S.food, G.PACKLESS_FOOD); }
+        if (!el.checked) { for (const it of G.ITEMS) if (!G.PACKLESS_OK.has(it.id) && it.id !== 'backpack' && !(locked && it.id === 'shelter')) S.gear[it.id].on = false; S.waterCap = Math.min(S.waterCap, G.PACKLESS_WATER); S.food = Math.min(S.food, G.PACKLESS_FOOD); }
         S.water = Math.min(S.water, S.waterCap); return redraw();
       }
+      if (d.on === 'shelter') return redraw();
     }
     else if (d.v !== undefined) {
-      const g = S.gear[d.v]; g.v = el.value; g.on = true; delete g.oz; delete g.cost;
+      const g = S.gear[d.v]; g.v = el.value; g.on = true; delete g.oz; delete g.cost; if (g.more) g.more = g.more.filter((m) => m.v !== g.v);
       return redraw();
     } else if (d.oz !== undefined) { entry(d.oz).oz = typed(el.value); el.value = shown(entry(d.oz).oz); }
     else if (d.cost !== undefined) { el.value = entry(d.cost).cost = num(el.value, 99999); }
@@ -69,7 +78,7 @@ export function gearSheet(S, open, { days, onDays, onClose, msg, mode } = {}) {
     else return;
     sum();
   };
-  for (const k of Object.keys(G.PRESETS)) sacts['pre_' + k] = () => { G.preset(S, k); if (days !== undefined) S.water = S.waterCap; redraw({ msg: `${G.PRESETS[k].name}: now change anything you like.` }); };
+  for (const k of Object.keys(G.PRESETS)) sacts['pre_' + k] = () => { const own = S.gear.shelter; G.preset(S, k); if (locked) S.gear.shelter = own; if (days !== undefined) S.water = S.waterCap; redraw({ msg: `${G.PRESETS[k].name}: now change anything you like.` }); };
   S.custom.forEach((c, i) => { sacts['drop' + i] = () => { S.custom.splice(i, 1); redraw(); }; });
   sacts.add = () => {
     const name = document.getElementById('own_name').value.trim();
@@ -78,10 +87,10 @@ export function gearSheet(S, open, { days, onDays, onClose, msg, mode } = {}) {
     redraw();
   };
   sacts.bedstyle = () => {          // the shelter you carry decides the kind on a Real Hike, so picking one here packs it
-    const b = bedOf(S), g = S.gear.shelter, y = root.scrollTop, real = (mode || S.mode) !== 'peaceful'; if (real) b.kind = g.on ? { budget: 'tent' }[g.v] || g.v : 'cowboy';
-    const pack = (q) => { const v = q.kind, was = g.on ? { budget: 'tent' }[g.v] || g.v : 'cowboy'; if (v === was) return; g.on = v !== 'cowboy'; if (g.on) { g.v = v; delete g.oz; delete g.cost; } };
+    const b = bedOf(S), g = S.gear.shelter, y = root.scrollTop, mine = [...new Set(G.shelters(S).map((m) => G.kindOf(m.v)))], now = mine[0] || 'cowboy'; if (!mine.includes(b.kind)) b.kind = now;
+    const pack = (q) => { const v = q.kind; if (v === 'cowboy') { g.on = false; return; } if (g.on && G.shelters(S).some((m) => G.kindOf(m.v) === v)) return; if (g.on) g.more = (g.more || []).filter((m) => m.v !== v); g.on = true; g.v = v; delete g.oz; delete g.cost; };
     const sa = open('<h2>🎨 Your camp</h2><p>Pick what you sleep in. Drag the picture to turn it.</p><div id="bedEd"></div><div class="choices"><button data-s="bedok" class="primary">Done</button></div>'); root.onchange = null; root.scrollTop = 0;
-    bedEditor(document.getElementById('bedEd'), S, { onChange: (q) => { if (real) pack(q); } }); sa.bedok = () => { keepBed(S); redraw({ msg: `You sleep in: ${bedName(S.bed)}.` }); root.scrollTop = y; };
+    bedEditor(document.getElementById('bedEd'), S, { ...(locked ? { kinds: mine.length ? mine : ['cowboy'] } : {}), onChange: (q) => { if (!locked) pack(q); } }); sa.bedok = () => { keepBed(S); redraw({ msg: `You sleep in: ${bedName(S.bed)}.` }); root.scrollTop = y; };
   };
   sacts.close = () => { root.onchange = null; onClose(); };
   sum();

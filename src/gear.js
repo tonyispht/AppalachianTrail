@@ -2,7 +2,7 @@
 export const ITEMS = [
   // [id, group, name, what it does in the game, variants: [id, name, oz, $]]
   ['backpack', 'Carrying', 'Backpack', '', [['frame', 'Framed pack', 38, 220], ['frameless', 'Frameless pack', 20, 180], ['hauler', 'Big hauler', 78, 260], ['thrift', 'Thrift store pack', 60, 25]]],
-  ['shelter', 'Sleep', 'Shelter', 'Camp anywhere: tents, tarps and bivies want a level spot, a hammock wants two trees. Without one you cowboy camp.', [['tent', 'Trail tent', 30, 300], ['tarp', 'Tarp', 12, 100], ['hammock', 'Hammock', 30, 150], ['budget', 'Budget tent', 68, 50], ['bivy', 'Bivy sack', 16, 150]]],
+  ['shelter', 'Sleep', 'Shelter', 'Camp anywhere: tents, tarps and bivies want a level spot, a hammock wants two trees. It is the only one you can use out there. Without one you cowboy camp.', [['tent', 'Trail tent', 30, 300], ['tarp', 'Tarp', 12, 100], ['hammock', 'Hammock', 30, 150], ['budget', 'Budget tent', 68, 50], ['bivy', 'Bivy sack', 16, 150]]],
   ['bag', 'Sleep', 'Sleeping bag or quilt', 'Without it, cold nights leave you tired.', [['down', 'Down bag', 32, 300], ['quilt', 'Down quilt', 20, 250], ['synth', 'Synthetic bag', 52, 55]]],
   ['pad', 'Sleep', 'Sleeping pad', 'Without it, you wake a bit stiff.', [['air', 'Inflatable pad', 16, 160], ['foam', 'Foam pad', 14, 25]]],
   ['stove', 'Kitchen', 'Stove and fuel', 'Without it you cold soak. No other effect.', [['gas', 'Gas canister stove', 14, 55], ['alcohol', 'Alcohol stove', 6, 15], ['wood', 'Wood burner', 7, 20]]],
@@ -71,9 +71,20 @@ export const packless = (S) => counts(S) && !has(S, 'backpack');   // hiking wit
 export const lacks = (S, id) => counts(S) && !has(S, id);
 export const canShoot = (S) => !counts(S) || has(S, 'phone') || has(S, 'camera');
 export const canMap = (S) => !counts(S) || has(S, 'phone') || has(S, 'map');
+// What you sleep in: the shelter on the list, plus any second one you chose to carry (gear.shelter.more = [{ v }]; .home = sent home, can be mailed back).
+export const SHELTERS = BY.shelter.variants;
+export const kindOf = (v) => (v === 'budget' ? 'tent' : v);
+export const shelterName = (v) => (SHELTERS.find((x) => x[0] === v) || SHELTERS[0])[1];
+export function shelters(S) { const g = S.gear?.shelter; return !g?.on || packless(S) ? [] : [g, ...(g.more || []).filter((m) => m.v !== g.v)]; }
+export function addShelter(S, v) { const g = S.gear.shelter; if (!g.on) { g.on = true; g.v = v; g.more = []; delete g.oz; delete g.cost; } else if (g.v !== v && !(g.more || []).some((m) => m.v === v)) g.more = [...(g.more || []), { v }]; }
+export function dropShelter(S, v) {
+  const g = S.gear.shelter, more = (g.more || []).filter((m) => m.v !== v); if (g.v !== v) { g.more = more; return; }
+  delete g.oz; delete g.cost; if (more.length) { g.v = more[0].v; g.more = more.slice(1); } else { g.on = false; g.more = []; }
+}
 export function totals(S) {
   let oz = S.waterCap * BOTTLE.oz, cost = S.waterCap * BOTTLE.cost, n = 0;
-  for (const it of ITEMS) if (has(S, it.id)) { oz += ozOf(S, it.id); cost += costOf(S, it.id); n++; }
+  for (const m of shelters(S).slice(1)) { const q = SHELTERS.find((x) => x[0] === m.v) || SHELTERS[0]; oz += q[2]; cost += q[3]; n++; }
+  for (const it of ITEMS) if (has(S, it.id) && !(it.id === 'shelter' && packless(S))) { oz += ozOf(S, it.id); cost += costOf(S, it.id); n++; }
   for (const c of S.custom) if (c.on) { oz += c.oz; cost += c.cost; n++; }
   return { lb: oz / 16, cost, n };
 }
