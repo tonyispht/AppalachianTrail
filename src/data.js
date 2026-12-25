@@ -67,7 +67,14 @@ function cr(A, s) { // Catmull-Rom
 export const latAt = (s) => cr(LAT, s);
 export const lonAt = (s) => cr(LON, s);
 export const eleAt = (s) => cr(ELE, s);
-export const gradeAt = (s) => (eleAt(s + 15) - eleAt(s - 15)) / 30;
+// metres of real ground per metre of `s`, over s-r .. s+r. The line was smoothed after its points were laid, so they are not evenly spaced: in bends 10-60% too
+// close, and at Springer 2.5 times too far apart. Anything that moves a body along the trail must divide by this, or it speeds up and slows down by itself.
+export function stretchAt(s, r = 6) {
+  const a = Math.max(0, s - r), b = Math.min((META.n - 1.001) * META.step, s + r), n = Math.max(2, Math.ceil((b - a) / 3)), ky = 110950, kx = 111320 * Math.cos(latAt(s) * Math.PI / 180);
+  let L = 0, y = latAt(a), x = lonAt(a); for (let i = 1; i <= n; i++) { const q = a + (b - a) * i / n, y1 = latAt(q), x1 = lonAt(q); L += Math.hypot((y1 - y) * ky, (x1 - x) * kx); y = y1; x = x1; }
+  return b - a < 1 ? 1 : Math.max(0.12, Math.min(3, L / (b - a)));
+}
+export const gradeAt = (s) => { const a = Math.max(0, s - 15), b = Math.min((META.n - 1.001) * META.step, s + 15); return (eleAt(b) - eleAt(a)) / Math.max(10, (b - a) * stretchAt((a + b) / 2, (b - a) / 2)); };
 
 // Heights are drawn true to scale (VEX 1): with 1 m lidar the steep pitches are really in the ground. (Until December 2026 the ground came
 // from 110 m cells that smoothed them away, and was drawn 1.6 times taller to make up for it.)

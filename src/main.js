@@ -471,8 +471,9 @@ function advance(dt) {
   const base = tobler(g) * (birdNow() ? 0.35 : beastNow() ? 1.35 : 1) * tired * (peace ? 1 : U.speedFactor(S)) * (fk ? 1.9 : 1) * (cfg.hs || 1) * (0.94 + 0.12 * legs) * (peace ? 1 : 1 - 0.1 * snowA - 0.3 * blizA) * (peace ? 1 : boozeK() * needK()) * waterPace();    // wading through new snow; a buzz or a hangover slows you
   const runK = running ? clamp(2.5 - Math.max(0, g) * 4 - Math.max(0, -g - 0.15) * 4, 1.35, 2.5) : 1;   // a jog: slower up steep ground and down very steep ground
   curSpeed = base * cfg.pace * runK;
-  const before = S.s, p0 = J.progress(S, mile(), D.META.total), y0 = D.eleAt(S.s), ev = trailerOn || clean || beastNow() ? null : trail.next(curSpeed * dt);
-  S.s = clamp(S.s + d * (ev ? ev.go : curSpeed * dt), 0, D.TOTAL_M);
+  const go = curSpeed * dt / D.stretchAt(S.s);       // evenly over the real ground (see stretchAt)
+  const before = S.s, p0 = J.progress(S, mile(), D.META.total), y0 = D.eleAt(S.s), ev = trailerOn || clean || beastNow() ? null : trail.next(go);
+  S.s = clamp(S.s + d * (ev ? ev.go : go), 0, D.TOTAL_M);
   const moved = Math.abs(S.s - before), dy = D.eleAt(S.s) - y0, miles = moved / D.MI;
   // ground walked twice still takes days: the calendar never runs backwards
   S.retraced = (S.retraced || 0) + Math.max(0, miles - (J.progress(S, mile(), D.META.total) - p0));

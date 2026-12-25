@@ -60,7 +60,7 @@ export function makePassers({ D, scene, groundH }) {
       greetT -= dt;
       for (let i = live.length - 1; i >= 0; i--) {
         const w = live[i], v = w.speed * (you.pace || 1);
-        w.s += w.dir * v * dt;
+        w.s += w.dir * v * dt / D.stretchAt(w.s);
         place(w);
         w.p.update(dt, { speed: v, grade: w.grade, load: 0.3 });
         const ahead = (w.s - you.s) * you.d;

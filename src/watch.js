@@ -1,6 +1,6 @@
 // The owner watches a player without being seen: the camera goes along behind them, nobody is told, and jumps and odd speeds are written down.
 const MPH = 2.23694, clock = (t) => new Date(t).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit', second: '2-digit' }), KIND = { 1: '🥾 Real Hike', 2: '🌿 Peaceful Walk', 3: '⏱ Record attempt' };
-export const FAST = 24;          // m/s: running downhill at the fastest pace and 4× viewing stays under this
+export const FAST = 45;          // m/s along the trail line: running downhill at 4x stays under 24 on real ground, and squeezed bits of the line pass quicker (D.stretchAt)
 
 // X: hikers.js' X plus { esc, others, start(p) puts you in the sandbox, home() }; N = net.js
 export function makeWatch(X, N) {
