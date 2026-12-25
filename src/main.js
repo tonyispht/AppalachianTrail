@@ -20,6 +20,7 @@ import { makeRaptors } from './raptors.js';
 import { isOwner } from './net.js';
 import { startOffline, showOffline } from './offline.js';
 import { startReport } from './report.js';
+import { startDonor, isDonor, patchOn, sewPatch } from './donor.js';
 import { startNewver } from './newver.js';
 import { named } from './trailname.js';
 import * as BEAST from './beast.js';
@@ -304,11 +305,11 @@ function ensurePlayer(force) {
   const old = player, low = cfg.quality === 'low';
   const fine = cfg.quality === 'high' || cfg.quality === 'ultra';
   player = new Person(S.look, { pack: spec, lamp, res: low ? 256 : 512, skinRes: low ? 512 : 1024, div: low ? 2 : 1, skinDiv: low ? 4 : fine ? 1 : 2 });
-  player.onbuild = () => { if (S.tag && player.pack) hangTag(player.pack, S.tag); };
+  player.onbuild = () => { if (S.tag && player.pack) hangTag(player.pack, S.tag); if (patchOn()) sewPatch(player, true); };
   // a rebuilt model takes over the old one's place at once (it used to be hidden for a frame: a flash)
   if (old) { player.group.visible = old.group.visible; player.group.position.copy(old.group.position); player.group.rotation.copy(old.group.rotation); } else player.group.visible = false;
   scene.add(player.group);
-  if (S.tag && player.pack) hangTag(player.pack, S.tag);
+  if (S.tag && player.pack) hangTag(player.pack, S.tag); if (patchOn()) sewPatch(player, true);
   if (old) old.dispose();
 }
 // the numbered tag thru-hikers hang on their packs: a small rounded triangle on a cord
@@ -1529,9 +1530,12 @@ const doingNow = () => [mode !== 'hike' && mode, ...['event', 'arrive', 'camp'].
 const report = startReport({ api: (TEST && new URLSearchParams(location.search).get('net')?.match(/^http:\/\/127\.0\.0\.1:\d+$/)?.[0]) || 'https://ai-showcase-api.tonyispht.workers.dev', site: 'appalachian', visitor: 'at-visitor', skip: (TEST && !/[?&]net=/.test(location.search)) || TRAILER, shot: shotNow, toast, owner: isOwner, close: () => { reportClosed?.(); reportClosed = null; },
   info: () => ({ trail: 'Appalachian Trail', owner: isOwner(), q: `${cfg.quality}${cfg.autoQ ? ' (auto)' : ''}, picture ${Math.round(resK * 100)}%`, view: cfg.view, ...(started ? { name: S.name || '', cid: S.cid || '', mile: Math.round(mile() * 100) / 100, place: D.stateAt(mile()), clock: `day ${trail.day()}, ${clockText(S.hour)}`, hour: Math.round(S.hour * 100) / 100, hike: `${S.mode === 'peaceful' ? 'Peaceful Walk' : 'Real Hike'}, ${S.route}${S.type === 'fkt' ? ', record attempt' : ''}`, hiked: Math.round((S.hiked || 0) * 10) / 10, wx: wxWord(), doing: doingNow() } : { doing: 'title page' }) }),
   ready: () => started && mode === 'hike' && !TRAILER, go: (mi, label, hour, w) => { if (!hikers.visit(mi * D.MI, label, null, true, true)) return; if (hour !== null) S.hour = hour; if (w) S.vwx = w; hud(); } });
+// donor rewards: the panel (anything with data-donor), the patch and the birds (hikers.js)
+let donorClosed = null; const donor = startDonor({ api: (TEST && new URLSearchParams(location.search).get('donor')?.match(/^http:\/\/127\.0\.0\.1:\d+$/)?.[0]) || 'https://ai-showcase-api.tonyispht.workers.dev', started: () => started, fly: () => hikers?.zoo(), changed: () => { sewPatch(player, patchOn()); hikers?.net.rejoin(); }, lost: () => hikers?.grounded(), close: () => { donorClosed?.(); donorClosed = null; } });
+document.addEventListener('click', (e) => { if (!e.target.closest?.('[data-donor]')) return; const was = walking; closeAll(); setWalking(false); donorClosed = () => { if (was) setWalking(true); }; donor.open(); }); $('birdBtn').onclick = () => hikers?.zoo();
 document.addEventListener('click', (e) => { if (!e.target.closest?.('[data-report]')) return; const was = walking; closeAll(); setWalking(false); reportClosed = () => { if (was) setWalking(true); }; report.open(); });
 let reportClosed = null;
-$('menuBtn').onclick = () => { report.snap(); closeAll(); paintWx(); show('beastBtn', isOwner() && started); show('spawnBtn', isOwner() && started); show('cleanBtn', mayClean() && started); show('guideBtn', guideOk()); show('festMenu', guideOk() || !!trail.fest.here()); $('time').value = S.hour; $('clockLabel').textContent = clockText(S.hour); show('menu'); };
+$('menuBtn').onclick = () => { report.snap(); closeAll(); paintWx(); show('beastBtn', isOwner() && started); show('birdBtn', isDonor() && !isOwner() && started); show('spawnBtn', isOwner() && started); show('cleanBtn', mayClean() && started); show('guideBtn', guideOk()); show('festMenu', guideOk() || !!trail.fest.here()); $('time').value = S.hour; $('clockLabel').textContent = clockText(S.hour); show('menu'); };
 $('quality').onchange = (e) => { const v = e.target.value; cfg.autoQ = v === 'auto'; cfg.quality = cfg.autoQ ? guessQuality() : v; perf.n = perf.sum = perf.slow = 0; perf.grace = 3; perf.warned = false; applyQuality(); save(); if (cfg.quality === 'ultra') toast('Ultra graphics', 'volumetric fog, light shafts, 4K shadows, denser woods · needs a powerful device', 6); };
 function paintWx() {      // the menu's weather and clock: a choice in Peaceful Walk, only shown in a Real Hike
   const set = clockFree(); $('time').classList.toggle('hidden', !set); $('dayLenRow').classList.toggle('hidden', !set);
@@ -2245,7 +2249,7 @@ async function boot() {
   D.setFrame(S.s); buildPathIndex(S.s); world.setVistas(S.s);
   if (TRAILER) { S = Object.assign(fresh(), { mode: 'peaceful', name: 'Hypno', look: JSON.parse(JSON.stringify(presetById('hypno').look)) }); Gear.preset(S, 'hypno'); cfg.cine = 0; cfg.view = 'third'; cfg.weather = 'clear'; }
   ensurePlayer(); passers = makePassers({ D, scene, groundH });
-  hikers = makeHikers({ audio: { ready: (n) => { audio.start(); audio.snd?.ready(n); }, animal: audio.animal }, act: (n) => self?.act(n), flight: () => flight, flyDo, airborne: (pose) => { if (!birdNow()) return {}; const F = flight.F; return { air: 1, v: flight.air ? Math.min(40, Math.max(0, F.alt) / 10) : 0, st: !flight.air ? pose : flight.perched ? 7 : F.air.soar ? 6 : 5 }; }, stop: () => setWalking(false), place: () => { const q = D.pathPos(S.s, {}), a = D.pathPos(Math.max(0, S.s - 2), {}), b = D.pathPos(Math.min(D.TOTAL_M, S.s + 2), {}), l = Math.hypot(b.x - a.x, b.z - a.z) || 1, fx = (b.x - a.x) / l, fz = (b.z - a.z) / l, yw = (self?.group.rotation.y ?? 0) - Math.atan2(fx, fz); return { o: roam ? (P.x - q.x) * -fz + (P.z - q.z) * fx : dir() * 0.9, y: Math.atan2(Math.sin(yw), Math.cos(yw)) }; }, S: () => S, scene, groundH, drawnH, camera, toast, save, closeAll, show, jump: (s) => { settle(); jump(s); hud(); }, mode: () => mode, pos: () => P, dir, clock: () => clockText(S.hour), canGo: () => !camp && !S.fest && (!roam || birdNow()) && (mode === 'hike' || mode === 'arrive'),
+  hikers = makeHikers({ donorCheck: () => donor.check(true), audio: { ready: (n) => { audio.start(); audio.snd?.ready(n); }, animal: audio.animal }, act: (n) => self?.act(n), flight: () => flight, flyDo, airborne: (pose) => { if (!birdNow()) return {}; const F = flight.F; return { air: 1, v: flight.air ? Math.min(40, Math.max(0, F.alt) / 10) : 0, st: !flight.air ? pose : flight.perched ? 7 : F.air.soar ? 6 : 5 }; }, stop: () => setWalking(false), place: () => { const q = D.pathPos(S.s, {}), a = D.pathPos(Math.max(0, S.s - 2), {}), b = D.pathPos(Math.min(D.TOTAL_M, S.s + 2), {}), l = Math.hypot(b.x - a.x, b.z - a.z) || 1, fx = (b.x - a.x) / l, fz = (b.z - a.z) / l, yw = (self?.group.rotation.y ?? 0) - Math.atan2(fx, fz); return { o: roam ? (P.x - q.x) * -fz + (P.z - q.z) * fx : dir() * 0.9, y: Math.atan2(Math.sin(yw), Math.cos(yw)) }; }, S: () => S, scene, groundH, drawnH, camera, toast, save, closeAll, show, jump: (s) => { settle(); jump(s); hud(); }, mode: () => mode, pos: () => P, dir, clock: () => clockText(S.hour), canGo: () => !camp && !S.fest && (!roam || birdNow()) && (mode === 'hike' || mode === 'arrive'),
     ready: () => started && mode !== 'title' && !TRAILER && !!S.name, nearShelter: (m) => { let b = null; for (const h of SHELTERS) if (Math.abs(h.m - m) < 3 && (!b || Math.abs(h.m - m) < Math.abs(b.m - m))) b = h; return b?.n; }, wave: () => { cheerT = 1.8; }, self: () => (player?.group.visible ? player.group.position : null) }); $('hud').classList.toggle('mini', !!cfg.mini); setView(cfg.view === 'first' ? 'first' : 'third');
   $('quality').value = cfg.autoQ ? 'auto' : cfg.quality; $('cineSel').value = String(cfg.cine ? 1 : 0); $('weather').value = cfg.weather; $('dayLen').value = cfg.dayLen; $('hpd').value = cfg.hpd;
   $('hsSel').innerHTML = HSPEEDS.map(([v, n]) => `<option value="${v}">${n}</option>`).join(''); $('hsSel').value = cfg.hs;

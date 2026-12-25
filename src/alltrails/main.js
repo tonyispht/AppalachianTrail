@@ -207,6 +207,21 @@ document.addEventListener('click', async (e) => {
 });
 $('#repCount').onclick = () => { box2 = 'open'; reports(); $('#reports').scrollIntoView({ block: 'start' }); };
 
+/* ---------- donors (all four games, kept by the AI Showcase server) ---------- */
+let don = null, donAt = 0; const donSay = (t) => { $('#donSay').textContent = t; }, showcase = G[0];
+async function donors(now) {
+  if (!now && Date.now() - donAt < 55000) return; donAt = Date.now(); let no = ''; try { don = await call(showcase, 'donors'); } catch (e) { no = e.message; }
+  if (!don) { set($('#donList'), `<p class="warn">Could not load donors (${esc(no)}). Trying again soon.</p>`); return; } const seen = Math.max(don.test, don.live);
+  $('#donLink').textContent = !don.linked ? 'Buy Me a Coffee: not connected yet' : seen ? `Buy Me a Coffee: connected, last heard ${ago(seen)}` : 'Buy Me a Coffee: secret saved, waiting for the first event'; if (!donors.once) { donors.once = 1; $('#donSetup').open = !don.linked; }
+  set($('#donList'), don.rows.length ? don.rows.map((r) => `<div class="don${r.state === 'on' ? '' : ' off'}"><span><b>${esc(r.name || 'No name')}</b> <span class="dim">${esc(r.hint)}</span><br><span class="dim small">${esc(join([r.amount > 0 && `${Number(r.amount).toFixed(2)} ${r.cur}`, r.hand && 'added by you', when(r.at), r.used ? `unlocked in ${r.used} browser${r.used > 1 ? 's' : ''}` : 'not unlocked yet', r.state !== 'on' && 'reward off']))}</span></span><button data-don="${r.id}:${r.state === 'on' ? 'off' : 'on'}">${r.state === 'on' ? 'Turn off' : 'Turn on'}</button><button data-don="${r.id}:delete" aria-label="Delete ${esc(r.name || 'this donor')}">🗑</button></div>`).join('') : '<p class="dim" style="margin:0">No donors yet. Donations show up here by themselves once Buy Me a Coffee is connected.</p>');
+}
+const donSet = async (b, done) => { try { const r = await call(showcase, 'donors/set', { method: 'POST', body: JSON.stringify(b) }); donSay(done(r)); } catch (e) { donSay(`That did not work: ${e.message}`); return false; } await donors(true); return true; };
+$('#donMail').onsubmit = async (e) => { e.preventDefault(); const v = $('#donEmail').value.trim(); if (v && await donSet({ email: v }, () => `Added. ${v} can unlock the reward in the game now.`)) $('#donEmail').value = ''; };
+$('#donCode').onsubmit = async (e) => { e.preventDefault(); if (await donSet({ code: true, name: $('#donName').value }, (r) => `Donor code: ${r.code}. Copy it now, it is shown only once.`)) $('#donName').value = ''; };
+$('#donSecret').onsubmit = async (e) => { e.preventDefault(); const v = $('#donSec').value.trim(); if (v && await donSet({ secret: v }, () => 'Secret saved. Now send a test event from Buy Me a Coffee, then refresh.')) $('#donSec').value = ''; };
+$('#donCopy').onclick = async () => { try { await navigator.clipboard.writeText($('#donUrl').textContent); $('#donCopy').textContent = 'Copied'; } catch { getSelection().selectAllChildren($('#donUrl')); } };
+$('#donList').onclick = (e) => { const b = e.target.closest('[data-don]'); if (!b) return; const [id, state] = b.dataset.don.split(':'); if (state === 'delete' && !confirm('Delete this donor? They lose the patch and the birds.')) return; donSet({ id: +id, state }, () => (state === 'delete' ? 'Deleted.' : state === 'on' ? 'Reward turned on.' : 'Reward turned off.')); };
+
 function mix() {
   const ds = G.map((g) => g.d).filter(Boolean), bars = (t, f, other) => { const r = addUp(ds.map(f)).slice(0, 7), max = Math.max(1, ...r.map((x) => x.n)), all = r.reduce((a, x) => a + x.n, 0); return `<div class="panel"><h3>${t}</h3>${r.length ? r.map((x) => `<div class="row"><span>${esc(x.name ? nice(x.name) : other || 'Unknown')}</span><div><i style="width:${(x.n / max) * 100}%"></i></div><span class="dim">${n0(x.n)}, ${Math.round((x.n / all) * 100)}%</span></div>`).join('') : '<p class="dim">Nothing yet.</p>'}</div>`; };
   set($('#mix'), [bars('Device', (d) => d.devices), bars('Hike type', (d) => d.starts.mode), bars('Direction', (d) => d.starts.route), bars('Trail companion', (d) => d.starts.dog), bars('Graphics level', (d) => d.quality), bars('Where visitors came from', (d) => d.visits?.sources.map((s) => ({ ...s, name: s.name || 'Direct or unknown' })))].join(''));
@@ -265,14 +280,14 @@ let chime = get('at-owner-chime') !== '0', audio = null; const wake = () => { tr
 function ding(fresh) { if (!chime) return; wake(); try { (fresh ? [659, 880, 1319] : [659, 880]).forEach((f, i) => { const o = audio.createOscillator(), v = audio.createGain(), t = audio.currentTime + i * 0.14; o.frequency.value = f; v.gain.setValueAtTime(0.0001, t); v.gain.exponentialRampToValueAtTime(0.3, t + 0.02); v.gain.exponentialRampToValueAtTime(0.0001, t + 0.5); o.connect(v); v.connect(audio.destination); o.start(t); o.stop(t + 0.55); }); } catch { /* no sound */ } }
 addEventListener('pointerdown', wake, { once: true }); addEventListener('keydown', wake, { once: true });
 const bell = () => { $('#chime').textContent = chime ? '🔔 Chime on' : '🔕 Chime off'; }; $('#chime').onclick = () => { chime = !chime; put('at-owner-chime', chime ? '1' : '0'); bell(); if (chime) ding(false); };
-$('#refresh').onclick = () => G.forEach((g) => { g.mailAt = 0; load(g, true); });
+$('#refresh').onclick = () => { donors(true); G.forEach((g) => { g.mailAt = 0; load(g, true); }); };
 $('#out').onclick = () => { if (!confirm('Sign out on this browser? The games and AI Showcase will also count it as a regular visitor again.')) return; try { localStorage.removeItem('adminKey'); } catch { /* blocked */ } location.reload(); };
 
 /* ---------- start ---------- */
 async function check(k) { try { const r = await fetch(`${G[0].api}/api/admin/pulse?after=0&site=appalachian`, { headers: { Authorization: `Bearer ${k}` } }); return r.ok ? '' : r.status === 401 || r.status === 403 ? 'That admin key was not accepted.' : `The server answered with an error (${r.status}). Try again in a moment.`; } catch { return 'Could not reach the server. Check your connection and try again.'; } }
 function begin(k) {
-  key = k; $('#gate').hidden = true; $('#app').hidden = false; bell(); paint(); reports(); if (location.hash === '#reports') setTimeout(() => $('#reports').scrollIntoView({ block: 'start' }), 300); G.forEach((g) => { load(g, true); pulse(g); link(g); });
-  setInterval(() => G.forEach(pulse), 20000); setInterval(() => { if (!document.hidden) G.forEach(mail); }, 60000);
+  key = k; $('#gate').hidden = true; $('#app').hidden = false; bell(); paint(); reports(); donors(true); if (/^#(reports|donors)$/.test(location.hash)) setTimeout(() => $(location.hash).scrollIntoView({ block: 'start' }), 300); G.forEach((g) => { load(g, true); pulse(g); link(g); });
+  setInterval(() => G.forEach(pulse), 20000); setInterval(() => { if (!document.hidden) { G.forEach(mail); donors(); } }, 60000);
   setInterval(() => { if (document.hidden) return; for (const g of G) { if (Date.now() - g.at > (g.people.length ? 30000 : 60000)) load(g); link(g); } }, 5000);
   setInterval(() => { if (!document.hidden) for (const g of G) if (g.linked) follow(g, g.following && g.players.get(g.following)); }, 20500);
   document.addEventListener('visibilitychange', () => { if (document.hidden) G.forEach(unlink); else G.forEach((g) => { g.retry = g.refused ? g.retry : 0; link(g); if (Date.now() - g.at > 20000) load(g); }); });

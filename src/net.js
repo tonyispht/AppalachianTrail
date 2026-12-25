@@ -1,6 +1,7 @@
 // The shared trail: other players appear beside you when you are close, wave, and sign the same registers. Worker: worker/trail.js.
 // Never connects under ?test (unless ?net=<address>), ?trailer, or while you are visiting somewhere (Trail Days, a followed hiker).
 import { PREVIEW } from './util.js';
+import { donorKey, patchOn } from './donor.js';
 const q = new URLSearchParams(location.search);
 export const API = (/^http:\/\/(127\.0\.0\.1|localhost):\d+$/.test(q.get('net') || '') && q.get('net')) || 'https://appalachian-trail.tonyispht.workers.dev';
 const get = (k) => { try { return localStorage.getItem(k); } catch { return null; } }, put = (k, v) => { try { localStorage.setItem(k, v); } catch { /* full */ } };
@@ -13,12 +14,12 @@ const visitor = () => { let id = get('at-visitor'); if (!/^[A-Za-z0-9-]{16,64}$/
 let ws = null, H = null, wait = 3000, retry = 0, last = 0, sent = '', lookKey = '', myId = '';
 export const players = new Map(); export let online = false, down = false;      // id -> { id, name, s, d, v, st, mate, look, at }
 const send = (m) => { if (ws?.readyState === 1) ws.send(JSON.stringify(m)); };
-const learn = ([id, name, s, d, v, st, mate, b, o, y, hm], near) => { const p = players.get(id) || { id }; Object.assign(p, { name: String(name).slice(0, 24), s: +s || 0, d: d < 0 ? -1 : 1, v: +v || 0, st: +st || 0, mate: !!mate, at: Date.now() }); if (b) Object.assign(p, { b: String(b), o: +o || 0, y: +y || 0 }); if (hm) p.hm = +hm; if (near) p.near = Date.now(); players.set(id, p); return p; };
+const learn = ([id, name, s, d, v, st, mate, b, o, y, hm, dn], near) => { const p = players.get(id) || { id }; Object.assign(p, { name: String(name).slice(0, 24), s: +s || 0, d: d < 0 ? -1 : 1, v: +v || 0, st: +st || 0, mate: !!mate, dn: !!dn, at: Date.now() }); if (b) Object.assign(p, { b: String(b), o: +o || 0, y: +y || 0 }); if (hm) p.hm = +hm; if (near) p.near = Date.now(); players.set(id, p); return p; };
 // H: { ok() may we be online, me() -> { name, look, s, d, v, st }, look(p) -> cleaned look, onEmote(p, k), onChange() }
 export function startNet(h) { H = h; if (PREVIEW) document.documentElement.dataset.preview = '1'; kick(); setInterval(tick, 450); document.addEventListener('visibilitychange', () => { if (document.hidden) stop(true); else kick(); }); }
 const allowed = () => H && wanted() && !document.hidden && H.ok() && typeof WebSocket !== 'undefined' && (!navigator.webdriver || !!q.get('net'));
 function kick() { clearTimeout(retry); retry = 0; if (ws || !allowed()) return; try { ws = new WebSocket(API.replace(/^http/, 'ws') + '/room'); } catch { return again(); }
-  ws.onopen = () => { const m = H.me(); wait = 3000; lookKey = JSON.stringify(m.look); if (m.z) return send({ t: 'hi', v: 2, z: m.z, k: get('adminKey') || '', s: Math.round(m.s) }); if (m.b) return send({ t: 'hi', v: 2, b: m.b, k: get('adminKey') || '', s: +m.s.toFixed(1), o: m.o, y: m.y }); send({ t: 'hi', v: 2, name: m.name, look: m.look, s: Math.round(m.s), d: m.d, g: group(), q: m.q }); };
+  ws.onopen = () => { const m = H.me(); wait = 3000; lookKey = JSON.stringify(m.look); if (m.z) return send({ t: 'hi', v: 2, z: m.z, k: get('adminKey') || '', s: Math.round(m.s) }); if (m.b) return send({ t: 'hi', v: 2, b: m.b, k: get('adminKey') || '', dk: donorKey(), name: m.name, s: +m.s.toFixed(1), o: m.o, y: m.y }); send({ t: 'hi', v: 2, name: m.name, look: m.look, s: Math.round(m.s), d: m.d, g: group(), q: m.q, ...(patchOn() ? { dk: donorKey() } : {}) }); };
   ws.onmessage = (e) => { let m; try { m = JSON.parse(e.data); } catch { return; }
     if (m.t === 'w') { myId = m.id; online = true; down = false; H.onChange(); } else if (m.t === 'r') { const keep = new Set(m.p.map((p) => p[0])); for (const id of players.keys()) if (!keep.has(id)) players.delete(id); m.p.forEach((p) => learn(p)); H.onChange(); }
     else if (m.t === 'p') m.p.forEach((p) => learn(p, true)); else if (m.t === 'x') { players.delete(m.id); H.onChange(); } else if (m.t === 'l') { const p = players.get(m.id); if (p) p.look = H.look(m.look); } else if (m.t === 'a') { const p = players.get(m.id); if (p?.b) H.onAct(p, m.k); } else if (m.t === 'no') H.onNo(); else if (m.t === 'nozoo') H.onNoZoo(); else if (m.t === 'sx') H.onSay(null, String(m.x).slice(0, 200)); else if (m.t === 's') { const p = players.get(m.id); H.onSay(p || { me: true, id: m.id }, Array.from(String(m.x)).slice(0, 80).join(''), m.m, p ? false : m.id === myId); } else if (m.t === 'e') { const p = players.get(m.id); if (p && EMOTES[m.k]) H.onEmote(p, m.k); } };

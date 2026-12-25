@@ -328,3 +328,11 @@ This replaces anything older above about plant levels, `lod`, `ground` and autom
 - Inbox: all-trails dashboard (AppalachianTrail repo, `src/alltrails/`). "Go there" opens the game with `#report=mile,hour,weather,label`: a sandbox visit for the owner, also from a Real Hike (`visit(..., owner)` in hikers.js).
 - Test: `?test&names&net=http://127.0.0.1:<port>` sends reports to a local server.
 - `build-alltrails.mjs` must define every `__NAME__` that `util.js` uses (a missing `__OWN__` made a blank page). Open the built page once before publishing.
+
+## Donor rewards: a patch and the birds (2026-12-25, same files in all four games)
+- Owner's wish: **anyone who donates any amount** gets a supporter patch (on the pack, 💛 by the name; can be turned off) and may be any of the 11 birds. Others see the bird with the donor's trail name. Works from a Real Hike too: it is a sandbox visit (`S.visit.beast`), so the hike never moves. Everything else in animal mode stays owner-only (`may()` in hikers.js).
+- `src/donor.js` (same file in all four): panel (anything with `data-donor`), key in `localStorage['trails-donor']`, `sewPatch(person, on)`, `patchArt()`. A rebuilt hiker loses the patch: sew it again in `onbuild`. **Never put the donor key in a backup or a report.**
+- Server: AI Showcase worker. `POST /api/bmc` = Buy Me a Coffee webhook (HMAC in `x-signature-sha256`; the secret is typed by the owner in the all-trails dashboard, table `gp_settings`). `POST /api/donor {email|code}` gives a key, `/api/donor/check {key}`, owner-only `/api/admin/donors` and `/donors/set`. Tables `gp_donors`, `gp_donor_pay`, `gp_donor_keys`: emails, codes and keys as hashes only. A full refund turns the reward off, unless the owner added the donor by hand. Six browsers per donor.
+- Rooms (`worker/trail.js`): `hi` with `dk` (key) = patch, `b` + `dk` = bird; checked over the service binding with host `donor.internal`. Player rows carry `[11] = 1` for a donor. The list of birds a donor may be is `BIRDS` there: **a new bird must be added to it**, and needs a deploy.
+- Dashboard: section Donors in `all-trails.html` (add by email, make a code, turn off, connect Buy Me a Coffee).
+- Test: `?test&net=<room server>&donor=http://127.0.0.1:<port>`.

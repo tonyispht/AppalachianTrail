@@ -86,6 +86,7 @@ dl{display:grid;grid-template-columns:minmax(110px,36%) 1fr;gap:0;margin:0;font-
 @media(max-width:980px){.games{grid-template-columns:repeat(2,minmax(0,1fr))}.now{grid-template-columns:1fr}.three{grid-template-columns:1fr 1fr}}
 @media(max-width:600px){#app{padding-inline:10px}.games{gap:8px}.game{padding:10px}.count b{font-size:38px}.facts{font-size:11.5px}.facts b{font-size:15px}.strip span{font-size:10.5px}.links{flex-direction:column;gap:6px}.two,.three{grid-template-columns:1fr}.wide{display:none}th,td{padding:8px 5px}#totals{padding:10px}#totals table{font-size:12.5px}#totals th,#totals td{padding:8px 3px}#totals .bz{margin-right:3px}#totals td:first-child{white-space:normal}#totals td:not(:first-child){font-size:12px}dialog{border:0}.top h1{flex-basis:100%}}
 @media(prefers-reduced-motion:no-preference){.pulse{animation:pulse 2.4s ease-out infinite}@keyframes pulse{0%{opacity:.7}100%{opacity:0}}}
+#donors details{border-top:1px solid var(--line);margin-top:10px}#donors summary{cursor:pointer;min-height:44px;display:flex;align-items:center;font-weight:600}#donors summary::before{content:"+";width:20px;color:var(--dim)}#donors details[open] summary::before{content:"–"}#donors form{display:flex;gap:8px;margin:8px 0}#donors input{flex:1;min-width:0;background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:10px 12px;font-size:16px}#donors ol{margin:0;padding-left:20px}#donors li{margin:8px 0}#donors code{overflow-wrap:anywhere;background:var(--bg);padding:3px 6px;border-radius:6px}#donSay{margin:8px 0 0;font-weight:600;overflow-wrap:anywhere}#donSay:empty{display:none}#donList .don{display:flex;gap:10px;align-items:center;padding:8px 0;border-bottom:1px solid var(--line)}#donList .don:last-child{border:0}#donList .don>span{flex:1;min-width:0;overflow-wrap:anywhere}#donList .off{opacity:.55}
 </style>
 </head>
 <body>
@@ -101,6 +102,19 @@ dl{display:grid;grid-template-columns:minmax(110px,36%) 1fr;gap:0;margin:0;font-
   <section id="games" class="games" aria-label="Players online per game"></section>
   <section id="reports" aria-label="Reports from players"><div class="bar"><h2>Reports from players</h2><div class="seg" id="repSpan" role="group" aria-label="Which reports"></div></div>
   <div class="panel" id="repList"></div></section>
+  <section id="donors" aria-label="Donors"><div class="bar"><h2>Donors</h2><span class="dim small" id="donLink"></span></div>
+  <div class="panel"><div id="donList"></div>
+    <details id="donAdd"><summary>Add a donor by hand</summary>
+      <p class="dim small">For someone who donated before this was connected, or in another way. They unlock the reward in the game with this email or code.</p>
+      <form id="donMail"><input type="email" id="donEmail" placeholder="Email they donated with" aria-label="Email they donated with" autocomplete="off"><button>Add email</button></form>
+      <form id="donCode"><input type="text" id="donName" maxlength="40" placeholder="Name, just for you" aria-label="Name, just for you" autocomplete="off"><button>Make a code</button></form></details>
+    <details id="donSetup"><summary>Connect Buy Me a Coffee</summary>
+      <ol><li>On buymeacoffee.com open <b>Integrations</b>, then <b>Webhooks</b>, and tap <b>Create webhook</b>. Any name will do.</li>
+      <li>Endpoint URL: <code id="donUrl">https://ai-showcase-api.tonyispht.workers.dev/api/bmc</code> <button type="button" id="donCopy">Copy</button></li>
+      <li>Events: donation created and refunded, monthly support started, membership started, wishlist payment created and refunded. Save it.</li>
+      <li>Copy its signing secret and save it here:<form id="donSecret"><input type="password" id="donSec" placeholder="Signing secret" aria-label="Signing secret" autocomplete="off"><button>Save</button></form></li>
+      <li>Tap <b>Send test event</b> there, then refresh this page. It should say connected.</li></ol></details>
+    <p id="donSay" role="status"></p></div></section>
   <h2>Playing right now</h2>
   <div class="now">
     <div class="panel mapbox"><div class="zoom" id="zoom" role="group" aria-label="Map area"></div><svg id="map" role="group" aria-label="Map of the four trails with players"></svg>

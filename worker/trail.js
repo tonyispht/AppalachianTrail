@@ -65,6 +65,12 @@ async function ownerKey(key, env) {
   if (!/^.{6,200}$/.test(key)) return false; const h = [...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode('ft-owner|' + key)))].join(); if (good.get(h) > Date.now()) return true;
   try { const q = new Request((env.OWNER_URL || 'https://ai-showcase-api.tonyispht.workers.dev') + '/api/admin/pulse?site=showcase', { headers: { Authorization: 'Bearer ' + key } }), ok = (await (env.OWNER_URL ? fetch(q) : env.SHOWCASE.fetch(q))).status === 200; if (ok) { if (good.size > 20) good.clear(); good.set(h, Date.now() + 6e5); } return ok; } catch { return false; }
 }
+// Donors get a key from the AI Showcase worker (POST /api/donor). It opens two things here: the patch beside their name, and being a bird.
+const BIRDS = /^(eagle|golden|redtail|peregrine|vulture|barred|greathorn|barnowl|raven|bluejay|cardinal)$/, gave = new Map();
+async function donorKey(key, env) {
+  if (!/^[0-9a-f]{48}$/.test(key)) return false; if (gave.get(key) > Date.now()) return true;
+  try { const b = { method: 'POST', body: JSON.stringify({ key }) }, r = env.OWNER_URL ? await fetch(env.OWNER_URL + '/api/donor/check', b) : await env.SHOWCASE.fetch(new Request('https://donor.internal/', b)), ok = r.ok && (await r.json()).ok === true; if (ok) { if (gave.size > 300) gave.clear(); gave.set(key, Date.now() + 6e5); } return ok; } catch { return false; }
+}
 const isOwner = (req, env) => ownerKey((req.headers.get('Authorization') || '').replace(/^Bearer /, ''), env);
 
 export default {
@@ -147,12 +153,12 @@ export class TrailRoom extends DurableObject {
   keep(ws, a) { ws.serializeAttachment(a); }
   send(ws, m) { try { ws.send(JSON.stringify(m)); } catch { /* gone */ } }
   others(ws, me, all) { const r = []; for (const w of this.ctx.getWebSockets()) { if (w === ws) continue; const a = this.at(w); if (!a?.n) continue; const near = Math.abs(a.s - me.s) < NEAR; if ((all || near || (me.g && a.g === me.g) || (a.z && a.f === me.id)) && (all ? this.sees(a, me, near) : this.sees(me, a, near))) r.push([w, a]); } return r; }
-  pub(a, me) { return a.b ? [a.id, '', Math.round(a.s * 10) / 10, a.d, a.v, a.st, 0, a.b, a.o || 0, a.y || 0] : [a.id, a.n, Math.round(a.s), a.d, a.v, a.st, me.g && a.g === me.g ? 1 : 0, ...(me.z ? ['', 0, 0, a.hm || 0] : [])]; }
+  pub(a, me) { return a.b ? [a.id, a.own ? '' : a.n, Math.round(a.s * 10) / 10, a.d, a.v, a.st, 0, a.b, a.o || 0, a.y || 0, ...(a.dn ? [0, 1] : [])] : [a.id, a.n, Math.round(a.s), a.d, a.v, a.st, me.g && a.g === me.g ? 1 : 0, ...(me.z || a.dn ? ['', 0, 0, me.z ? a.hm || 0 : 0, a.dn ? 1 : 0] : [])]; }
   // animals the owner put in the woods: kept on the owner's connection, sent like any other animal
   pets(a) { return (a.l || []).map((q) => [a.pz + q[0], '', q[2], 1, q[5], q[6], 0, q[1], q[3], q[4]]); }
   async webSocketMessage(ws, raw) {
     if (typeof raw !== 'string' || raw.length > 9000) return; const me = this.at(ws); if (!me) return; const now = Date.now();
-    if (now - me.w > 10000) { me.w = now; me.c = 0; } if (++me.c > (me.own ? 70 : 30)) { if (me.c > 90) ws.close(1008, 'too fast'); else this.keep(ws, me); return; }        // at most 30 messages in 10 s
+    if (now - me.w > 10000) { me.w = now; me.c = 0; } if (++me.c > (me.own || me.b ? 70 : 30)) { if (me.c > 90) ws.close(1008, 'too fast'); else this.keep(ws, me); return; }        // at most 30 messages in 10 s
     let m; try { m = JSON.parse(raw); } catch { return; } const num = (v, a, b) => (Number.isFinite(+v) ? Math.min(b, Math.max(a, +v)) : a);
     const code = (g) => (/^[A-Z0-9]{4,8}$/.test(String(g || '')) ? String(g) : '');
     if (m.t === 'hi') {
@@ -161,11 +167,11 @@ export class TrailRoom extends DurableObject {
         if (me.n || !(await ownerKey(String(m.k || ''), this.env))) { this.send(ws, { t: 'no' }); return; }
         me.n = '~'; me.z = 1; me.own = 1; me.f = String(m.z).slice(0, 8); me.s = num(m.s, 0, 4e6); me.g = ''; me.r = Date.now(); this.keep(ws, me); this.send(ws, { t: 'w', id: me.id, name: '' }); this.roster(ws, me); return;
       }
-      if (m.b) {                                          // only the owner may be an animal: the key is checked with the showcase worker, never stored
-        const kind = /^[a-z]{2,12}$/.test(String(m.b)) ? String(m.b) : '', ok = kind && !me.n && (await ownerKey(String(m.k || ''), this.env)); if (!ok) { this.send(ws, { t: 'no' }); return; }
-        me.n = '~'; me.own = 1; me.b = kind; me.s = num(m.s, 0, 4e6); me.d = 1; me.g = ''; me.o = num(m.o, -300, 300); me.y = num(m.y, -7, 7); me.r = Date.now(); this.keep(ws, me); this.send(ws, { t: 'w', id: me.id, name: '' }); this.roster(ws, me); for (const [w, a] of this.others(ws, me)) this.send(w, { t: 'p', p: [this.pub(me, a)] }); return;
+      if (m.b) {                                          // the owner may be any animal, unseen in the lists; a donor any bird, with their name. Keys are checked with the showcase worker, never stored
+        const kind = /^[a-z]{2,12}$/.test(String(m.b)) ? String(m.b) : '', own = kind && !me.n && (await ownerKey(String(m.k || ''), this.env)), ok = own || (BIRDS.test(kind) && !me.n && (await donorKey(String(m.dk || ''), this.env))); if (!ok) { this.send(ws, { t: 'no' }); return; }
+        if (own) { me.n = '~'; me.own = 1; } else { me.n = cleanName(m.name); me.dn = 1; } me.b = kind; me.s = num(m.s, 0, 4e6); me.d = 1; me.g = ''; me.o = num(m.o, -300, 300); me.y = num(m.y, -7, 7); me.r = Date.now(); this.keep(ws, me); this.send(ws, { t: 'w', id: me.id, name: '' }); this.roster(ws, me); for (const [w, a] of this.others(ws, me)) this.send(w, { t: 'p', p: [this.pub(me, a)] }); return;
       }
-      if (me.b) return; me.n = cleanName(m.name); me.s = num(m.s, 0, 4e6); me.d = +m.d < 0 ? -1 : 1; me.g = code(m.g); me.r = now; const look = JSON.stringify(m.look || {}); if (look.length < 8000) this.ctx.storage.sql.exec('INSERT OR REPLACE INTO looks VALUES (?, ?)', me.id, look);
+      if (me.b) return; me.n = cleanName(m.name); me.s = num(m.s, 0, 4e6); me.d = +m.d < 0 ? -1 : 1; me.g = code(m.g); me.r = now; const look = JSON.stringify(m.look || {}); me.dn = m.dk && (await donorKey(String(m.dk), this.env)) ? 1 : 0; if (look.length < 8000) this.ctx.storage.sql.exec('INSERT OR REPLACE INTO looks VALUES (?, ?)', me.id, look);
       this.keep(ws, me); this.send(ws, { t: 'w', id: me.id, name: me.n }); this.roster(ws, me); for (const [w, a] of this.others(ws, me)) this.send(w, { t: 'p', p: [this.pub(me, a)] }); return;
     }
     if (!me.n) return;
