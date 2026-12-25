@@ -124,6 +124,7 @@ export function openCreator({ look, pack, gear, Gear, onDone, tab: tab0, here, o
   floor.rotation.x = -Math.PI / 2; floor.receiveShadow = true; scene.add(floor);
   const ring = new THREE.Mesh(new THREE.RingGeometry(1.28, 1.34, 64), new THREE.MeshBasicMaterial({ color: 0xd9b24a, transparent: true, opacity: 0.35 })); ring.rotation.x = -Math.PI / 2; ring.position.y = 0.002; scene.add(ring);
   let person = null, spin = 0.35, view = 'body', anim = null, zoom = 1, raf = 0, building = 0, last = performance.now();
+  const pan = { x: 0, y: 0 };                                          // how far two fingers have pushed the view (metres); a view button puts it back
   const camGoal = { y: 1, d: 4, ty: 0.9 }, camNow = { y: 1, d: 4, ty: 0.9 };
   function frameCam() {
     const h = person?.height || 1.75;
@@ -143,7 +144,7 @@ export function openCreator({ look, pack, gear, Gear, onDone, tab: tab0, here, o
       person.group.rotation.y += (want - person.group.rotation.y) * Math.min(1, dt * 6);
       person.update(dt, { speed: anim === 'walk' ? 1.35 : anim === 'run' ? 3 : 0, run: anim === 'run', load: tab === 'Pose' ? 0 : 0.3 });
     }
-    cam.position.set(0, camNow.y, camNow.d); cam.lookAt(0, camNow.ty, 0);
+    cam.position.set(pan.x, Math.max(0.05, camNow.y + pan.y), camNow.d); cam.lookAt(pan.x, camNow.ty + pan.y, 0);
     // the game's air would fog a close-up: clear it while drawing the stage
     for (const k of ['uMist', 'uHaze', 'uWet', 'uNight']) { saved[k] = ATM[k].value; ATM[k].value = k === 'uHaze' ? 1e-6 : 0; }
     renderer.render(scene, cam);
@@ -171,32 +172,39 @@ export function openCreator({ look, pack, gear, Gear, onDone, tab: tab0, here, o
     }, fast ? 30 : 160);
   }
   function tag() { $('.tag').innerHTML = `<b>${esc(L.sex === 'f' ? 'Woman' : 'Man')}, ${Math.round(L.age)}</b>${person ? feet(person.height) : ''}`; }
-  // drag to turn, wheel or pinch to come closer
+  // drag to turn, wheel or pinch to come closer, two fingers (or the right button, or Shift) to move the view: the hiker stays under the fingers
+  function moveView(dx, dy) {
+    const u = 2 * Math.tan(cam.fov * Math.PI / 360) * camNow.d / Math.max(1, canvas.clientHeight), h = person?.height || 1.75;
+    pan.x = Math.max(-0.9, Math.min(0.9, pan.x - dx * u)); pan.y = Math.max(0.03 - camGoal.ty, Math.min(h + 0.15 - camGoal.ty, pan.y + dy * u));
+  }
   // a finger that leaves without a pointerup (cancelled, captured elsewhere) must not leave a stale touch behind
-  let drag = null, pinch = 0; const pts = new Map();
-  const release = (e) => { pts.delete(e.pointerId); drag = pts.size === 1 ? [...pts.values()][0][0] : null; pinch = 0; };
+  let drag = null, pinch = 0, mid = null, push = false; const pts = new Map();
+  const release = (e) => { pts.delete(e.pointerId); drag = pts.size === 1 ? [...pts.values()][0][0] : null; pinch = 0; mid = null; };
   canvas.addEventListener('pointerdown', (e) => {
-    pts.set(e.pointerId, [e.clientX, e.clientY]); drag = e.clientX; pinch = 0;
+    pts.set(e.pointerId, [e.clientX, e.clientY]); drag = e.clientX; pinch = 0; mid = null; push = e.button === 2 || e.button === 1 || e.shiftKey;
     try { canvas.setPointerCapture(e.pointerId); } catch {}
-    if (view === 'back') { view = 'body'; spin = person?.group.rotation.y ?? spin; setCamBtn(); }
+    if (view === 'back' && !push) { view = 'body'; spin = person?.group.rotation.y ?? spin; setCamBtn(); }
   });
   canvas.addEventListener('pointermove', (e) => {
     if (!pts.has(e.pointerId)) return;
-    pts.set(e.pointerId, [e.clientX, e.clientY]);
+    const was = pts.get(e.pointerId); pts.set(e.pointerId, [e.clientX, e.clientY]);
+    if (push && pts.size === 1) return moveView(e.clientX - was[0], e.clientY - was[1]);
     if (pts.size >= 2) {
       const [a, b] = [...pts.values()], d = Math.hypot(a[0] - b[0], a[1] - b[1]);
       if (pinch) { zoom = Math.max(0.45, Math.min(1.5, zoom * pinch / d)); frameCam(); }
+      const c = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2]; if (mid) moveView(c[0] - mid[0], c[1] - mid[1]); mid = c;
       pinch = d; return;
     }
     if (drag === null) { drag = e.clientX; return; }
     spin += (e.clientX - drag) * 0.012; drag = e.clientX;
   });
   for (const ev of ['pointerup', 'pointercancel', 'lostpointercapture']) canvas.addEventListener(ev, release);
+  canvas.addEventListener('contextmenu', (e) => e.preventDefault());
   canvas.addEventListener('wheel', (e) => { zoom = Math.max(0.45, Math.min(1.5, zoom * Math.exp(e.deltaY * 0.001))); frameCam(); e.preventDefault(); }, { passive: false });
   const setCamBtn = () => root.querySelectorAll('[data-cam]').forEach((b) => b.classList.toggle('on', b.dataset.cam === view));
   root.querySelector('.cams').addEventListener('click', (e) => {
     const b = e.target.closest('button'); if (!b) return;
-    if (b.dataset.cam) { view = b.dataset.cam; zoom = 1; setCamBtn(); frameCam(); }
+    if (b.dataset.cam) { view = b.dataset.cam; zoom = 1; pan.x = pan.y = 0; setCamBtn(); frameCam(); }
     if (b.dataset.anim) { anim = anim === b.dataset.anim ? null : b.dataset.anim; root.querySelectorAll('[data-anim]').forEach((x) => x.classList.toggle('on', x.dataset.anim === anim)); }
   });
 
@@ -379,7 +387,7 @@ export function openCreator({ look, pack, gear, Gear, onDone, tab: tab0, here, o
   // the camera goes to what is being changed
   function look2(path) {
     const v = /^nails/.test(path) ? 'body' : /^(sk\.|hair|beard|brow|lash|eyes|glasses|earrings|pierce|hat|mask|lips|shadow|paint|scar|face)/.test(path) ? 'face' : /^(top|neck|bandana)/.test(path) ? 'top' : /^(bottom|shoes|sock|gaiters|hip)/.test(path) ? 'legs' : null;
-    if (v && view !== 'back' && view !== v) { view = v; zoom = 1; setCamBtn(); frameCam(); }
+    if (v && view !== 'back' && view !== v) { view = v; zoom = 1; pan.x = pan.y = 0; setCamBtn(); frameCam(); }
   }
   // sliders move only on a sideways drag, so scrolling the panel up and down never changes them
   let sl = null;
@@ -422,7 +430,7 @@ export function openCreator({ look, pack, gear, Gear, onDone, tab: tab0, here, o
     if (e.target.dataset.range) { rebuild(); if (/^(age|hair.streakA|glasses.tint)$/.test(e.target.dataset.range)) draw(); }
     if (e.target.dataset.color) { draw(); rebuild(); }
   });
-  root.querySelector('.tabs').addEventListener('click', (e) => { const b = e.target.closest('button'); if (!b) return; const hair = tab === 'Hair' || b.dataset.tab === 'Hair', posed = tab === 'Pose' || b.dataset.tab === 'Pose'; tab = b.dataset.tab; root.querySelectorAll('.tabs button').forEach((x) => x.classList.toggle('on', x === b)); b.scrollIntoView({ inline: 'center', block: 'nearest' }); draw(); if (posed || (hair && L.hat?.kind && L.hat.kind !== 'none')) rebuild(); if (tab === 'Face' || (tab === 'Shape' && part !== 'body') || tab === 'Skin' || tab === 'Hair' || tab === 'Extras') { view = 'face'; setCamBtn(); frameCam(); } else if (tab === 'Pack') { view = 'back'; setCamBtn(); } else if (view !== 'body') { view = 'body'; setCamBtn(); frameCam(); } });
+  root.querySelector('.tabs').addEventListener('click', (e) => { const b = e.target.closest('button'); if (!b) return; const hair = tab === 'Hair' || b.dataset.tab === 'Hair', posed = tab === 'Pose' || b.dataset.tab === 'Pose'; tab = b.dataset.tab; root.querySelectorAll('.tabs button').forEach((x) => x.classList.toggle('on', x === b)); b.scrollIntoView({ inline: 'center', block: 'nearest' }); draw(); if (posed || (hair && L.hat?.kind && L.hat.kind !== 'none')) rebuild(); if (tab === 'Face' || (tab === 'Shape' && part !== 'body') || tab === 'Skin' || tab === 'Hair' || tab === 'Extras') { view = 'face'; pan.x = pan.y = 0; setCamBtn(); frameCam(); } else if (tab === 'Pack') { view = 'back'; pan.x = pan.y = 0; setCamBtn(); } else if (view !== 'body') { view = 'body'; pan.x = pan.y = 0; setCamBtn(); frameCam(); } });
   let pickedDog;
   root.querySelector('.hp').innerHTML = HIKER_PRESETS.map((p) => `<button data-hp="${p.id}" title="${esc(p.blurb)}">${tile('hp-' + p.id)}<span>${esc(p.name)}</span></button>`).join('');
   root.querySelector('.rm').innerHTML = K.PRESETS.map((p, i) => `<button data-preset="${i}">${tile('pr-' + i)}<span>${esc(p.name)}</span></button>`).join('');
