@@ -73,7 +73,7 @@ export class Gait {
     this.wWalk += (tw - this.wWalk) * Math.min(1, dt * 5); this.wRun += (tr - this.wRun) * Math.min(1, dt * 5);
     const wM = Math.min(1, this.wWalk + this.wRun), wR = this.wRun / Math.max(1e-3, this.wWalk + this.wRun) || 0;
     // stride length grows with speed until it tops out; beyond that the legs just go faster
-    const real = Math.min(sp, run ? 4.5 : 1.9), stride = run ? h * (1.9 + 0.35 * Math.max(0, real - 2.6)) : h * (0.95 + 0.42 * Math.min(1.7, real)) * (this.p.look?.phys?.stride ?? 1);
+    const real = Math.min(sp, run ? 4.5 : 1.9), stride = run ? h * (1.9 + 0.35 * Math.max(0, real - 2.6)) : h * (0.95 + 0.42 * Math.min(1.7, real)) * Math.max(0.93, Math.min(1.12, Math.sqrt(0.96 / h))) * (this.p.look?.phys?.stride ?? 1);      // short legs step out a little further for their length, or a small hiker seems to hurry
     const amp = run ? 1 : Math.max(0.55, Math.min(1.15, stride / (1.55 * h)));
     if (sp > 0.02) this.phase = (this.phase + dt * sp / stride) % 1;
     const ph = this.phase;

@@ -116,7 +116,7 @@ export function createTrail(G) {
   }
   function done(msg) {
     $('event').classList.add('hidden'); $('bottom').style.visibility = '';
-    G.setMode('hike'); if (resume) G.setWalking(true);
+    G.setMode('hike'); if (resume && G.autoWalk()) G.setWalking(true);      // whoever walks with the stick stays put until they push it again
     if (msg) G.toast(msg[0], msg[1] || '', 6);
     G.save();
   }

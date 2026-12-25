@@ -101,7 +101,7 @@ export function makeHikers(X) {
   const lastBeast = () => { try { const k = localStorage.getItem(LAST_BEAST); return KINDS[k] ? k : ''; } catch { return ''; } };
   const quickBeast = () => { if (S().visit?.beast) return home(); const k = lastBeast(); k ? become(k) : zoo(); };
   function paintQuick(b, on) { b.classList.toggle('hidden', !(on && N.isOwner())); const now = S().visit?.beast, k = lastBeast(), t = now ? '🥾' : k ? KINDS[k].e : '🐾'; if (b.textContent !== t) { b.textContent = t; b.title = now ? 'Be yourself again' : k ? `Become the ${KINDS[k].n}` : 'Become an animal'; b.setAttribute('aria-label', b.title); } }
-  zooBox.addEventListener('click', (e) => { const b = e.target.closest('button'); if (!b) return; if (b.dataset.z) { become(b.dataset.z); } else if (b.dataset.zgo) { const p = N.players.get(b.dataset.zgo); if (p) { X.closeAll(); X.jump(Math.max(30, Math.min(D.TOTAL_M - 30, p.s - p.d * 34))); X.save(); X.toast(`${p.name} is just ahead`, 'hold ◀ ▶ to come through the woods', 6); } } else if (b.dataset.zout !== undefined) home(); });
+  zooBox.addEventListener('click', (e) => { const b = e.target.closest('button'); if (!b) return; if (b.dataset.z) { become(b.dataset.z); } else if (b.dataset.zgo) { const p = N.players.get(b.dataset.zgo); if (p) { X.closeAll(); X.jump(Math.max(30, Math.min(D.TOTAL_M - 30, p.s - p.d * 34))); X.save(); X.toast(`${p.name} is just ahead`, 'steer with the stick to come through the woods', 6); } } else if (b.dataset.zout !== undefined) home(); });
   let flyWas = '';
   // a bird's buttons change with what it is doing: in the air, on a branch, on the ground
   function birdBar(q) {
