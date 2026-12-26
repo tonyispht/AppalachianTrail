@@ -263,6 +263,11 @@ body:has(#title:not(.hidden)) :is(#beastBar,#visitBar,#flyTag,#stick,#steer,#wav
 #camp .wakeSet button{width:52px;min-height:40px;margin:0;padding:0;font-size:22px;line-height:1}.wakePre{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px;margin-top:5px}
 #camp .wakePre button{margin:0;padding:4px 2px;min-height:38px;font-size:11px;line-height:1.2}#camp .wakePre button.on{outline:2px solid #c9dd8a;outline-offset:-2px}
 @media(max-height:420px){#camp:has(.wake){max-height:62vh!important}.wake{margin-top:3px}.wakeSet small{display:inline;margin-left:8px}#camp .wakeSet button{min-height:30px}#camp .wakePre button{min-height:28px}.wakePre br{display:none}}
+.anyNum{display:grid;grid-template-columns:auto auto minmax(0,1fr) auto auto;gap:5px;margin:10px 0}.anyNum button{min-width:46px;min-height:46px;padding:0 6px;margin:0;font-size:15px}
+#anyIn{font:600 22px/1 system-ui,sans-serif;text-align:center;background:#1c2c20;color:#f3efe2;border:1px solid #586a50;border-radius:10px;width:100%;min-width:0;box-sizing:border-box;padding:6px 2px;appearance:textfield;-moz-appearance:textfield}#anyIn::-webkit-inner-spin-button,#anyIn::-webkit-outer-spin-button{appearance:none;margin:0}
+#anySlide{width:100%;max-width:none;height:38px;margin:0;padding:0;border:0;background:none;accent-color:#8fab48;touch-action:none;box-sizing:border-box}.anyEnds{display:flex;justify-content:space-between;font-size:11px;opacity:.7}#anyWhere{min-height:2.6em}.anyGo{font-weight:700;outline:2px solid #c9dd8a;outline-offset:-2px}
+@media(max-width:350px){.anyNum{gap:3px}.anyNum button{min-width:38px;padding:0 3px;font-size:13px}#anyIn{font-size:19px}}
+@media(max-height:420px){#anyBox{width:min(560px,92vw);max-height:94vh;padding:9px 16px}#anyBox p{margin:3px 0;font-size:12px}.anyNum{margin:5px 0}.anyNum button{min-height:38px}#anySlide{height:28px}#anyWhere{min-height:0}#anyBox .choices{flex-direction:row;margin-top:5px}#anyBox .choices button{flex:1;margin:0;min-height:38px;padding:4px 6px}}
 </style></head><body>
 <canvas id="view" aria-label="Hiking the Appalachian Trail"></canvas>
 <div id="whiteout"></div>
@@ -330,6 +335,7 @@ body:has(#title:not(.hidden)) :is(#beastBar,#visitBar,#flyTag,#stick,#steer,#wav
     <button data-backup>💾 Back up or move your hiker</button>
     <button id="journalBtn">📓 Journal and photos</button>
     <button id="planBtn">🗓️ Itinerary planner</button>
+    <button id="anyBtn">✨ Go to any mile</button>
     <button id="guideBtn">🗺️ Shelter guide and scouting</button>
     <button id="sound">🔊 Sound: on</button>
     <button id="offBtn">📲 Install and play offline</button>
@@ -354,6 +360,7 @@ body:has(#title:not(.hidden)) :is(#beastBar,#visitBar,#flyTag,#stick,#steer,#wav
   <div id="devList"></div>
   <div class="choices"><button id="devBack">↩ Return to my real hike</button><button id="devKeep">📌 Stay here for good</button><button data-close>Close</button></div>
 </div>
+<div id="anyBox" class="modal panel hidden"></div>
 <div id="guide" class="modal panel hidden"><h2>Shelter guide</h2><p>Tap a shelter to look around there on a scouting trip. Your own hike waits right where you left it. Nothing you do while scouting counts for your miles, shelters or the leaderboard; tap <b>↩ My hike</b> to go back.</p><div id="guideList"></div><div class="choices"><button data-close>Close</button></div></div>
 <div id="title" class="hidden">
   <button id="trailsBtn" aria-label="Choose your trail">🧭 <b>Appalachian Trail</b> <span>Change trail ▾</span></button>

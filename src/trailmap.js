@@ -18,7 +18,7 @@ function route() {
 // Puts the map in the page with zooming (mapzoom.js): tap, pinch, wheel, drag and the buttons beside it.
 export const openTrailMap = (cv, data) => mapZoom(cv, (v) => drawTrailMap(cv, data, v));
 
-export function drawTrailMap(cv, { s, dirN, shelters, towns, landmarks, states, startS, metric, marks = [] }, v = { z: 1, x: 0, y: 0 }) {
+export function drawTrailMap(cv, { s, dirN, shelters, towns, landmarks, states, startS, walked = [], metric, marks = [] }, v = { z: 1, x: 0, y: 0 }) {
   const R = route(), dpr = Math.min(2, window.devicePixelRatio || 1);
   const kx = Math.cos(((R.minLat + R.maxLat) / 2) * Math.PI / 180);
   const wUnits = (R.maxLon - R.minLon) * kx, hUnits = R.maxLat - R.minLat;
@@ -56,6 +56,7 @@ export function drawTrailMap(cv, { s, dirN, shelters, towns, landmarks, states, 
   for (const h of shelters) { const [x, y] = at(h.m), w = close ? 1.6 * big : 1.4; if (seen(x, y)) g.fillRect(x - (close ? w / 2 : 0.6), y - (close ? w / 2 : 0.6), w, w); }
   g.fillStyle = '#9fd0ff';
   for (const t of towns) { const [x, y] = at(t.m); g.beginPath(); if (!seen(x, y)) continue; g.arc(x, y, 1.7 * big, 0, 7); g.fill(); }
+  for (const [a, b] of walked) line(Math.min(a, b) * D.MI, Math.max(a, b) * D.MI, '#8fe08a', 4);
   line(lo, hi, '#8fe08a', 4);
   for (const [m] of landmarks) { const [x, y] = at(m); g.fillStyle = '#e8b45a'; g.beginPath(); g.moveTo(x, y - 4 * big); g.lineTo(x - 3 * big, y + 2 * big); g.lineTo(x + 3 * big, y + 2 * big); g.fill(); }
   const [sx, sy] = at(0), [ex, ey] = at(D.META.total);
