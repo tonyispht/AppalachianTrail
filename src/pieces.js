@@ -35,7 +35,7 @@ export function atPiece(e, X) {
       ]);
     } else {
       ask('⛈️ Above treeline, bad weather', `<p>${G.fog() > 0.5 ? 'Thick fog, the next cairn is hard to find.' : G.rain() > 0.4 ? 'Wind and cold rain across open rock.' : st.energy < 30 ? 'You are running on empty, and the ridge is miles of open rock.' : 'Dark or snow-covered, with miles of open rock ahead.'} Hikers get hypothermia here in summer.</p>`, [
-        ['⏳ Wait below the ridge for a window (3 h)', () => { G.passTime(3); if (hard) st.food = Math.max(0, st.food - 0.4); note('Waited out the weather below the Presidentials. Smart call.'); done(['You waited it out', 'the weather moved on']); }],
+        ['⏳ Wait below the ridge for a window (3 h)', () => { G.passTime(3); note('Waited out the weather below the Presidentials. Smart call.'); done(['You waited it out', 'the weather moved on']); }],
         ['🥾 Push on across the ridge', () => {
           if (hard && e.pick < 0.55) { cost(38); st.wet = 1; G.passTime(0.8); note('Pushed across the Presidentials in bad weather. Cold, wet and scared. Never again.'); done(['Cold and soaked', 'you got across, but it was dangerous']); }
           else { cost(hard ? 18 : 0); note('Crossed the Presidentials in rough weather and got away with it.'); done(['You got lucky', 'the worst stayed off the ridge']); }

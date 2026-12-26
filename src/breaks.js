@@ -73,7 +73,7 @@ export function makeBreaks(X) {
     table(`${say} ${pick(SIT[mood()])}`); X.save();
   }
   function feed() {
-    const s = S(), pet = X.pet(); if (!pet) return table(); if (real()) s.food = Math.max(0, s.food - 0.15); X.wag();
+    const s = S(), pet = X.pet(); if (!pet) return table(); if (real()) s.food = Math.max(0, s.food - 0.15); X.dogFed(0.15); X.wag();
     table(`${pet.name} takes it very gently, then checks your other hand, just in case.`);
   }
   async function packUp() {

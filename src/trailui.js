@@ -507,8 +507,8 @@ export function createTrail(G) {
   function crewStop(e, T) {
     const st = S(), name = T.name || e.name;
     ask('🚐 Crew at ' + esc(T.cross), `<p>Your crew is waiting by the van with food, water and dry socks. Every minute here counts on the clock.</p><p>🥪 ${st.food.toFixed(1)} lb · 💧 ${st.water.toFixed(1)} L · ⚡ ${Math.round(st.energy)}% · 🦶 ${Math.round(100 - st.blisters)}%</p>`, [
-      ['🍝 Quick refuel (6 minutes)', () => { st.food = FOOD_CAP[2]; U.fill(st, 99, false); st.energy = Math.min(100, st.energy + 18); st.fktStop = (st.fktStop || 0) + 0.1; note(`Crew stop at ${T.cross}: refuelled in six minutes.`); done(['Refuelled', 'six minutes at the van']); }],
-      ['🧦 Refuel and change socks (12 minutes)', () => { st.food = FOOD_CAP[2]; U.fill(st, 99, false); st.energy = Math.min(100, st.energy + 22); U.rest(st, 45); st.fktStop = (st.fktStop || 0) + 0.2; note(`Crew stop at ${T.cross}: new socks and a fast meal.`); done(['Fresh socks', 'twelve minutes']); }],
+      ['🍝 Quick refuel (6 minutes)', () => { st.food = FOOD_CAP[2]; st.hunger = 0; U.fill(st, 99, false); st.energy = Math.min(100, st.energy + 18); st.fktStop = (st.fktStop || 0) + 0.1; note(`Crew stop at ${T.cross}: refuelled in six minutes.`); done(['Refuelled', 'six minutes at the van']); }],
+      ['🧦 Refuel and change socks (12 minutes)', () => { st.food = FOOD_CAP[2]; st.hunger = 0; U.fill(st, 99, false); st.energy = Math.min(100, st.energy + 22); U.rest(st, 45); st.fktStop = (st.fktStop || 0) + 0.2; note(`Crew stop at ${T.cross}: new socks and a fast meal.`); done(['Fresh socks', 'twelve minutes']); }],
       ['🏃 Run through the aid station', () => { U.fill(st, 1, false); done(['Waved at the crew', 'no time lost']); }]
     ]);
   }
@@ -541,7 +541,7 @@ export function createTrail(G) {
     if (!met) note(`Met ${h.name}, ${h.about}.`);
     ask(`🥾 ${h.name}`, `<p><i>“${esc(line)}”</i></p>`, [
       ...(Gear.canShoot(st) ? [['📷 Photo together', () => { snapshot(`${you()} and ${h.name}`); done(); }]] : []),
-      ['Share a snack', () => { st.food = Math.max(0, st.food - 0.2); st.energy = Math.min(100, st.energy + 8); done([`${h.name} grins`, 'good company helps']); }],
+      ['Share a snack', () => { U.eat(st, 0.2, 8); done([`${h.name} grins`, 'good company helps']); }],
       ...(met && moments.canJoin(h) ? [[`🤝 Hike together for a while`, () => { moments.join(h); const o = objs.get(e); if (o) o.gone = 1; done([`${h.name} falls in beside you`, 'tap them, or open your pack 🎒, when you want to part ways']); }]] : []),
       ['See you up the trail', () => { leave(e); done(); }]
     ]);
@@ -702,7 +702,7 @@ export function createTrail(G) {
   function packRows() {
     const st = S(), a = ahead2();
     return `${row('Pack weight', `${U.weight(st).toFixed(1)} lb (${Gear.totals(st).lb.toFixed(1)} lb base)`)}${row('Water', `${st.water.toFixed(1)} of ${U.cap(st)} L`)}
-      ${row('Food', `${st.food.toFixed(1)} lb · about ${(st.food / U.FOOD_PER_MILE).toFixed(0)} miles`)}${row('Feet', st.blisters < 15 ? 'fine' : st.blisters < 45 ? `hot spots (${Math.round(st.blisters)}%)` : `blistered (${Math.round(st.blisters)}%)`)}
+      ${row('Food', `${st.food.toFixed(1)} lb · about ${(st.food / U.FOOD_PER_MILE).toFixed(0)} miles`)}${st.mode === 'peaceful' ? '' : row('Hunger', U.hunger(st) >= 2 ? 'very hungry: you tire faster until you eat' : U.hunger(st) >= 1 ? 'hungry' : U.hunger(st) >= 0.5 ? 'could eat' : 'well fed')}${row('Feet', st.blisters < 15 ? 'fine' : st.blisters < 45 ? `hot spots (${Math.round(st.blisters)}%)` : `blistered (${Math.round(st.blisters)}%)`)}
       ${st.bw ? row('Body weight', `${Math.round(st.bw)} lb (${st.bw >= st.bw0 ? '+' : '−'}${Math.abs(Math.round(st.bw - st.bw0))} since the start)`) : ''}${row('Moleskin', `${st.kits} patches`)}${moments.packRow(row)}${row('Energy', `${Math.round(st.energy)}%`)}${row('Temperature', `${Math.round(temp(G.rain()))}°F`)}${st.sick > 0 ? row('Stomach', `upset for ${st.sick.toFixed(0)} more miles`) : ''}
       ${a.water ? row('Next water', `${a.water.mi.toFixed(1)} mi · ${esc(a.water.name)}`) : ''}${a.town ? row('Next town', `${a.town.mi.toFixed(1)} mi · ${esc(a.town.name)} (${LEVEL[a.town.level]})`) : ''}
       <p>Walking speed ${Math.round(U.speedFactor(st) * 100)}% of normal. Extra pounds and blisters slow you.</p>`;

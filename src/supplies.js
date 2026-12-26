@@ -8,12 +8,12 @@ export const weight = (S) => (S.slack ? 5 + Math.min(S.food, 2) : G.totals(S).lb
 export const shoeWear = (S) => 1 + Math.max(0, (S.shoeMi || 0) - 400) / 250;                                      // worn-out shoes rub
 export const speedFactor = (S) => (1 - Math.max(0, weight(S) - 22) * 0.008) * (1 - S.blisters * 0.0038) * (S.water <= 0 ? 0.65 : 1) * (S.sick > 0 ? 0.75 : 1);
 export const lean = (S) => S.bw && S.bw0 ? Math.max(0, 1 - S.bw / S.bw0 - 0.06) : 0;   // underweight: past a 6% loss you tire faster
-export const drainFactor = (S) => (1 + lean(S) * 2.5) * (1 + Math.max(0, weight(S) - 22) * 0.015) * (S.food <= 0 ? 1.9 : 1) * (S.water <= 0 ? 2.2 : 1) * (S.sick > 0 ? 1.4 : 1) * (S.lyme ? 1.45 : 1) * (S.flies ? 1.15 : 1) * (S.tram?.length ? 0.93 : 1);       // Lyme, blackflies; good company helps
+export const drainFactor = (S) => (1 + lean(S) * 2.5) * (1 + Math.max(0, weight(S) - 22) * 0.015) * (1 + 0.9 * clamp((hunger(S) - 1) / 1.5, 0, 1)) * (S.water <= 0 ? 2.2 : 1) * (S.sick > 0 ? 1.4 : 1) * (S.lyme ? 1.45 : 1) * (S.flies ? 1.15 : 1) * (S.tram?.length ? 0.93 : 1);       // Lyme, blackflies; good company helps
 
 // miles just walked; grade is positive uphill in the direction of travel
 export function walk(S, miles, grade, tempF, wet) {
   S.water = clamp(S.water - miles * 0.22 * (tempF > 75 ? 1.5 : tempF < 45 ? 0.75 : 1) * (grade > 0.08 ? 1.3 : 1), 0, cap(S));
-  S.food = clamp(S.food - miles * FOOD_PER_MILE, 0, 40);
+  if (S.mode !== 'peaceful') hungrier(S, miles * FOOD_PER_MILE);
   S.moleskin = Math.max(0, (S.moleskin || 0) - miles);
   const rub = shoeWear(S) * 0.55 * (weight(S) / 25) ** 1.5 * (wet > 0.4 ? 1.8 : 1) * (grade < -0.12 ? 1.7 : 1) * (S.moleskin > 0 ? 0.3 : 1) * (grade < -0.12 && G.lacks(S, 'poles') ? 1.35 : 1);
   S.sick = Math.max(0, (S.sick || 0) - miles);
@@ -42,6 +42,11 @@ export function night(S, lowF) {
   if (G.has(S, 'camp')) S.blisters = Math.max(0, S.blisters - 10);
   return cold ? 'A cold night with nothing to crawl into.' : stiff ? 'The boards were hard. You wake a bit stiff.' : '';
 }
-export function eat(S, lb, energy) { const got = Math.min(lb, S.food); S.food -= got; S.energy = Math.min(100, S.energy + energy * (lb ? got / lb : 1)); return got > 0; }
+// The food bag changes only when you eat, buy, find, give away or lose food (owner's rule, 2026-12-26). What walking and waiting cost is hunger:
+// pounds of food your body is short of. About 2.4 lb build up on an ordinary day; 1 = hungry, 2 = very hungry (you tire up to 1.9 times as fast)
+export const hunger = (S) => S.hunger || 0;
+export const hungrier = (S, lb) => { S.hunger = clamp(hunger(S) + lb, 0, 2.5); };
+export const fed = (S, lb) => { S.hunger = Math.max(0, hunger(S) - lb * 1.5); };                                   // three meals and a snack make up a day
+export function eat(S, lb, energy) { const got = Math.min(lb, S.food); S.food -= got; S.ate = (S.ate || 0) + got; fed(S, got); S.energy = Math.min(100, S.energy + energy * (lb ? got / lb : 1)); return got > 0; }
 export function moleskin(S) { S.blisters = Math.max(0, S.blisters - 40); S.moleskin = 8; }
 export function rest(S, amount) { S.blisters = Math.max(0, S.blisters - amount); }

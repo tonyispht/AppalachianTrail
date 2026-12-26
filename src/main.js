@@ -409,6 +409,12 @@ function setWalking(v) {
 
 // Body weight (challenge mode): food eaten against energy burned. About 3,500 kcal to the pound.
 const KCAL_LB = 1900, STORE = 3500;
+// says so once when you get hungry, and once more when it starts to cost you
+function hungerTick() {
+  const h = U.hunger(S), k = h >= 2 ? 2 : h >= 1 ? 1 : 0, was = S.hungerSaid || 0;
+  if (k > was) { S.hungerSaid = k; const has = S.food >= 0.15; toast(k === 1 ? 'Your stomach growls' : 'You are very hungry', has ? k === 1 ? 'tap 🥪 to sit down and eat' : 'you tire much faster until you eat: tap 🥪' : 'and there is nothing in the food bag. Find a town', 6); }
+  else if (h < 0.7) S.hungerSaid = 0; else if (k < was) S.hungerSaid = k;
+}
 function settleBody(moved = 0, dy = 0) {
   if (S.mode === 'peaceful') return;
   const now = (S.day - 1) * 24 + S.hour;
@@ -416,8 +422,10 @@ function settleBody(moved = 0, dy = 0) {
   const dh = Math.max(0, Math.min(48, now - S.bwT)), hikeH = Math.max(0, (S.hikerSec - S.hs0) / 3600);
   S.bwT = now; S.hs0 = S.hikerSec;
   const idle = Math.max(0, dh - hikeH);
-  if (idle > 0 && S.food > 0) S.food = Math.max(0, S.food - idle * 0.02);              // camp and town days still eat out of the bag
-  let kin = Math.max(0, S.bwFood - S.food) * KCAL_LB + (S.bonusKcal || 0); S.bonusKcal = 0; S.bwFood = S.food;
+  U.hungrier(S, idle * 0.02); U.fed(S, (S.bonusKcal || 0) / KCAL_LB);              // a day in camp makes you hungry too; a town meal fills you up
+  const kin = (S.ate || 0) * KCAL_LB + (S.bonusKcal || 0); S.ate = S.bonusKcal = 0;
+  if (S.bwFood > 0 && S.food <= 0) toast('Food bag is empty', 'resupply in the next town', 6); S.bwFood = S.food;
+  hungerTick();
   const mass = (S.bw + U.weight(S)) / 200;
   const kout = Math.max(dh, hikeH) * 75 * (S.bw / 175) + (moved / D.MI) * 0.45 * (S.bw + U.weight(S)) + Math.max(0, dy) * 0.8 * mass + Math.max(0, -dy) * 0.15 * mass;
   S.bw = Math.max(80, Math.min(400, S.bw + (kin - kout) / STORE));
@@ -491,11 +499,11 @@ function advance(dt) {
   healthTick(hs0 / 3600);
   if (hs0 > 0) { const h = S.hour + hs0 / 3600; if (h >= 24) S.day += Math.floor(h / 24); S.hour = h % 24; }
   if (dy > 0) S.up += dy; else S.down -= dy;
-  const water = S.water, food = S.food, feet = S.blisters;
+  const water = S.water, feet = S.blisters;
   const e0 = S.energy;
   U.walk(S, miles, g, tempNow, S.wet || 0);
   settleBody(moved, dy);
-  if (S.dog && !S.dogOut && S.mode !== 'peaceful') { const df = Math.min(S.food, miles * (DOGS[S.dog.kind]?.cat ? 0.015 : 0.05)); S.food -= df; if (S.bwFood) S.bwFood = Math.max(0, S.bwFood - df); S.water = Math.max(0, S.water - miles * 0.03); }   // the dog eats and drinks too
+  if (S.dog && !S.dogOut && S.mode !== 'peaceful') { S.dogHunger = (S.dogHunger || 0) + miles * (DOGS[S.dog.kind]?.cat ? 0.015 : 0.05); S.water = Math.max(0, S.water - miles * 0.03); if (S.dogHunger > (S.dogAsk || 0.7)) { S.dogAsk = S.dogHunger + 0.7; toast(`${petWords(S.dog.kind).name} is hungry`, 'tap 🥪 and share a bite, or feed at camp', 6); } }   // the dog drinks with you, and asks when it is time to eat
   dogRules(); trail.moments.walk(miles); if (mode !== 'hike') return;
   if (running) {                                                   // running costs more: water, feet and energy
     S.water = Math.max(0, S.water - (water - S.water) * 0.4); S.blisters = Math.min(100, S.blisters + (S.blisters - feet) * 0.6);
@@ -511,7 +519,6 @@ function advance(dt) {
   for (let i = LEG_MSG.length - 1; i >= 0; i--) if (legs >= LEG_MSG[i][0] && S.legsMark < LEG_MSG[i][0]) { S.legsMark = LEG_MSG[i][0]; toast(LEG_MSG[i][1], LEG_MSG[i][2], 7); trail.note(`${LEG_MSG[i][1]}.`); break; }
   if (!peace) { const fc = U.foodCap(S); if (S.food > fc + 0.05) { if (t - (advance.fcT ?? -99) > 25) { toast('Pockets are full', `with no pack you can carry ${fc} lb of food`, 5); advance.fcT = t; } S.food = fc; } }
   if (water > 0 && S.water <= 0 && !peace) toast('Out of water', 'you slow right down until the next source', 6);
-  if (food > 0 && S.food <= 0) toast('Food bag is empty', 'resupply in the next town', 6);
   if (feet < 45 && S.blisters >= 45) toast('Blisters', 'treat your feet from the 🎒 pack, or rest', 6);
   phase += dt * Math.min(2.5, 1.25 + curSpeed * 0.28) * Math.PI;
   if (Math.floor((phase - 0.01) / Math.PI) !== Math.floor((phase - dt * 8) / Math.PI) && Math.floor(phase / Math.PI) !== advance.k) {
@@ -648,7 +655,7 @@ function collapse(kind) {
   const intro = wild ? wild.intro : cold ? 'You stop shivering, which is the bad sign. Your hands will not work and the snow looks like a good place to lie down. Another hiker finds you slumped against a tree, wraps you in a bivy and gets you down to the road for an ambulance.' : thirst ? 'Your vision greys out and your legs fold. You wake up on your back with strangers crouched over you. A day hiker found you and called 911; EMS carried you out to the road.'
     : 'You stop being able to think straight, then the trail tilts and goes dark. You come to with a section hiker shouting your name. They flag down the rescue squad and you are driven off the mountain.';
   trail.note(`${wild ? wild.log : cold ? 'Hypothermia in the storm' : thirst ? 'Collapsed from dehydration' : 'Passed out from exhaustion'} near mile ${m}. ${days} day${days > 1 ? 's' : ''} in hospital.`);
-  S.zeros += days; S.day += days; S.hour = 8; S.energy = 70; S.water = Math.min(1, U.cap(S)); S.parch = S.spent = S.chill = 0; S.wet = 0; S.smell = S.soil = S.dirty = S.damp = 0; S.buzz = 0; S.hang = 0; S.cash = Math.max(0, (S.cash || 0) - bill);
+  S.zeros += days; S.day += days; S.hour = 8; S.energy = 70; S.water = Math.min(1, U.cap(S)); S.parch = S.spent = S.chill = S.hunger = 0; S.wet = 0; S.smell = S.soil = S.dirty = S.damp = 0; S.buzz = 0; S.hang = 0; S.cash = Math.max(0, (S.cash || 0) - bill);
   let left = days;
   const draw = () => {
     $('event').innerHTML = `<h2>${wild ? wild.head : `🚑 ${cold ? 'Hypothermia' : 'You passed out'}`}</h2><p>${intro}</p><p>${why}</p><p>${bill ? `Hospital co-pay: $${bill}. ` : ''}${calm ? 'They keep you <b>one night</b> and send you back to the trail in the morning with a leaflet about wildlife.' : `The doctor says <b>${days} days</b> of rest and proper meals before you hike again.`}</p><p id="recov">Recovering: day <b>${days - left}</b> of ${days}</p>
@@ -740,7 +747,7 @@ function rescueDone() {
     };
   };
   mode = 'event'; draw();
-  S.zeros += days; S.day += days; S.hour = 7.5; S.energy = peace ? 100 : 75; S.cash = Math.max(0, (S.cash || 0) - bill); S.wet = 0; S.blisters = 0; S.buzz = 0; S.hang = 0;
+  S.zeros += days; S.day += days; S.hour = 7.5; S.hunger = 0; S.energy = peace ? 100 : 75; S.cash = Math.max(0, (S.cash || 0) - bill); S.wet = 0; S.blisters = 0; S.buzz = 0; S.hang = 0;
   trail.note(peace ? 'Airlifted out after a fall. Back on the trail the next morning.' : `Airlifted out after a fall. ${days} days in recovery before I could hike again.`);
   if (!peace) { const iv = setInterval(() => { left--; if (left <= 0) { clearInterval(iv); left = 0; } draw(); }, 700); }
   save();
@@ -1026,7 +1033,7 @@ const breaks = makeBreaks({
   start() { bathStart(); return true; }, end: () => bathEnd(null), panel: bathPanel, walk: bathWalk, wait: bathWait, here: here3, spot(v) { if (v !== undefined) bathSpot = v; return bathSpot; }, dark: (v) => { $('fade').style.opacity = v; },
   standing: (x, z, r) => world.standing(x, z, r), creekNear: () => !!creeks && creeks.nearest(P.x, P.z).dist < 13, splash(x, z) { waves?.splash(x, z, 0.12); wetSound(0.12, 0); },
   sky: () => ({ rain: rainA, snow: snowA, night: ATM.uNight.value, temp: tempNow }), clock: () => clockText(S.hour), hours: (h) => addHours(h), gut: (k) => eat(k), stove: () => Gear.has(S, 'stove'),
-  pet: () => (S.dog && !S.dogOut ? { name: petWords(S.dog.kind).name, icon: petWords(S.dog.kind).icon } : null), wag: () => dog?.wagTail(4), toast, note: (m) => trail.note(m), save
+  pet: () => (S.dog && !S.dogOut ? { name: petWords(S.dog.kind).name, icon: petWords(S.dog.kind).icon } : null), dogFed: (lb) => dogFed(lb), wag: () => dog?.wagTail(4), toast, note: (m) => trail.note(m), save
 });
 
 /* ---------- camp anywhere: a tent on a level spot, or a hammock between two trees (wildcamp.js) ---------- */
@@ -1131,7 +1138,7 @@ $('arrive').addEventListener('click', (ev) => {
   if (act === 'privy') { bathroom(() => arrivePanel()); return; }
   if (act === 'fill') { const sick = U.fill(S, 99, true); toast(sick ? 'Stomach bug' : 'Bottles full', sick ? 'that water wanted treating; the next miles will be slow' : '', sick ? 6 : 3); arrivePanel(); return; }
   if (act === 'hang') { active.hung = true; arrivePanel(); return; }
-  if (act === 'fnap' || act === 'fsleep') { const h = act === 'fnap' ? 1.5 : 3; S.fktStop = (S.fktStop || 0) + h; S.hour = (S.hour + h) % 24; S.energy = Math.min(100, S.energy + (act === 'fnap' ? 22 : 55)); U.eat(S, 0.3, 0); toast(act === 'fnap' ? 'Power nap' : 'Three hours of sleep', fktLine(), 5); arrivePanel(); return; }
+  if (act === 'fnap' || act === 'fsleep') { const h = act === 'fnap' ? 1.5 : 3; S.fktStop = (S.fktStop || 0) + h; S.hour = (S.hour + h) % 24; S.energy = Math.min(100, S.energy + (act === 'fnap' ? 22 : 55)); toast(act === 'fnap' ? 'Power nap' : 'Three hours of sleep', fktLine(), 5); arrivePanel(); return; }
   if (act === 'fire') { fireChat(); return; }
   if (act === 'cook') { kitchen(); return; }
   if (act === 'pizza') { orderPizza(); return; }
@@ -1176,10 +1183,11 @@ function kitchen(msg) {
   $('arrive').innerHTML = `<h2>Cooking at ${sh.n}</h2><p>${clockText(S.hour)} · ⚡${Math.round(S.energy)}% · 🥪 ${S.food.toFixed(1)} lb of food${hot ? ' · 🔥 stove' : ' · no stove'}</p>${msg ? `<p>${msg}</p>` : ''}
     <div class="choices">${order.map((k) => `<button data-act="k:${k}">${MEALS[k].name}</button>`).join('')}${S.dog && !S.dogOut ? `<button data-act="k:feeddog">${petWords(S.dog.kind).icon} Feed ${DOGS[S.dog.kind].name}</button><button data-act="k:petdog">🐾 Pet ${DOGS[S.dog.kind].name}</button>` : ''}<button data-act="back">⬅️ Back to ${active.wild ? 'camp' : 'the shelter'}</button></div>`;
 }
+const dogFed = (lb) => { S.dogHunger = Math.max(0, (S.dogHunger || 0) - lb * 1.6); S.dogAsk = S.dogHunger + 0.7; };
 function cookItem(k) {
   if (k === 'feeddog' || k === 'petdog') {
     const W = petWords(S.dog.kind), nm = W.name, lb = W.cat ? 0.15 : 0.4;
-    if (k === 'feeddog') { if (S.food < lb && S.mode !== 'peaceful') return kitchen(`Not enough food left to feed ${nm}.`); if (S.mode !== 'peaceful') S.food -= lb; if (S.bwFood) S.bwFood = Math.max(0, S.bwFood - lb); dog?.wagTail(4); addHours(0.1); return kitchen(W.cat ? `${nm} eats ${W.their} dinner, then sits and washes ${W.their} face.` : `${nm} wolfs down ${W.their} dinner and licks the bowl clean.`); }
+    if (k === 'feeddog') { if (S.food < lb && S.mode !== 'peaceful') return kitchen(`Not enough food left to feed ${nm}.`); if (S.mode !== 'peaceful') S.food -= lb; dogFed(lb); dog?.wagTail(4); addHours(0.1); return kitchen(W.cat ? `${nm} eats ${W.their} dinner, then sits and washes ${W.their} face.` : `${nm} wolfs down ${W.their} dinner and licks the bowl clean.`); }
     dog?.wagTail(5); return kitchen(W.cat ? `${nm} climbs into your lap and purrs. Best part of the day.` : `${nm} leans against your leg. Best part of the day.`);
   }
   const m = MEALS[k], hot = Gear.has(S, 'stove');
@@ -1280,11 +1288,11 @@ function miceTick(dt) {
 }
 function morning() {
   camp.sleeping = false; camp.type = 'done'; S.nights++;
-  const fed = U.eat(S, 0.8, 0); settleBody();
+  settleBody(); const fed = S.mode === 'peaceful' || U.hunger(S) < 1.5;          // nothing is eaten in your sleep: supper and breakfast are yours to choose
   if (S.bw && Math.abs(S.bw - S.bwShown) >= 8 && S.look) { S.look.size = Math.max(0.02, Math.min(1, (S.look.size ?? 0.5) + (S.bw - S.bwShown) / 160)); S.bwShown = S.bw; ensurePlayer(); } const rested = S.mode === 'peaceful' ? 1 : restOf(camp.hours); S.energy = lerp(S.energy, fed ? 100 : 70, rested); U.rest(S, 20 * rested);
   const rough = S.mode === 'peaceful' ? '' : U.night(S, J.temperature(trail.date(), D.latAt(S.s), D.eleAt(S.s), 4, 0) + airNow());
   const roof = active.wild ? bedNight(S, S.bed, active.kind, { rain: rainA > 0.2, lowF: J.temperature(trail.date(), D.latAt(S.s), D.eleAt(S.s), 4, 0) + airNow() }) : '';
-  let text = fed ? wakeSay(S.hour, sunNow.rise) || 'Morning. Mist in the hollows and birds in the canopy.' : 'You slept hungry. Find a town soon.';
+  let text = fed ? wakeSay(S.hour, sunNow.rise) || 'Morning. Mist in the hollows and birds in the canopy.' : S.food >= 0.5 ? 'You slept hungry, and woke up tired. Breakfast would help.' : 'You slept hungry. Find a town soon.';
   const can = Gear.has(S, 'bear') && S.gear.bear.v === 'can';
   if (S.mode !== 'peaceful' && bearCountry(active.data.m) && !can && !active.hung && Math.random() < 0.35 && S.food > 0) {
     const lost = S.food * 0.6; S.food -= lost; text = `A bear got your food in the night: ${lost.toFixed(1)} lb gone.`;
@@ -1813,7 +1821,7 @@ function hud() {
   const low = (on) => on ? ' class="low"' : '';
   const needV = Math.max(S.pee, S.poo), needChip = S.buzz >= 0.5 && !beastNow() ? `<span${needV >= 88 ? ' class="low"' : ''}>🚻 ${Math.round(S.pee)}% · 💩 ${Math.round(S.poo)}%</span>` : needV >= 60 && !beastNow() ? `<span${needV >= 88 ? ' class="low"' : ''}>${S.poo >= S.pee ? '💩' : '🚻'} ${Math.round(needV)}%</span>` : '';
   const boozeChip = needChip + (beastNow() ? '' : breaks.chip()) + (S.buzz >= 0.5 ? `<span${S.buzz >= 5 ? ' class="low"' : ''}>🍺 ${S.buzz >= 5 ? 'drunk' : S.buzz >= 2 ? 'buzzed' : 'relaxed'}</span>` : S.hang > 0 ? '<span class="low">🤕 hangover</span>' : '');
-  $('chips').innerHTML = S.mode === 'peaceful' ? boozeChip : `<span${low(S.energy < 30)}>⚡ ${Math.round(S.energy)}%</span><span${low(S.water < 0.7)}>💧 ${S.water.toFixed(1)} L</span><span${low(S.food < 1.5)}>🥪 ${S.food.toFixed(1)} lb</span><span>🎒 ${U.weight(S).toFixed(0)} lb</span><span${low(S.blisters >= 45)}>🦶 ${Math.round(100 - S.blisters)}%</span>` + boozeChip;
+  $('chips').innerHTML = S.mode === 'peaceful' ? boozeChip : `<span${low(S.energy < 30)}>⚡ ${Math.round(S.energy)}%</span><span${low(S.water < 0.7)}>💧 ${S.water.toFixed(1)} L</span><span${low(S.food < 1.5)}>🥪 ${S.food.toFixed(1)} lb</span><span>🎒 ${U.weight(S).toFixed(0)} lb</span><span${low(S.blisters >= 45)}>🦶 ${Math.round(100 - S.blisters)}%</span>${U.hunger(S) >= 1 ? `<span${low(U.hunger(S) >= 2)}>🍽️ ${U.hunger(S) >= 2 ? 'very hungry' : 'hungry'}</span>` : ''}` + boozeChip;
   drawProfile();
 }
 
