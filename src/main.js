@@ -243,7 +243,7 @@ const wxFree = () => TEST || TRAILER || S.mode === 'peaceful';
 // the clock (time of day, length of a day, time standing still) may be set on a Peaceful Walk only; a Real Hike that is visiting someone looks peaceful but is not
 let visitOf = null, visitFree = false;
 const clockFree = () => { if (!S.visit) return S.mode === 'peaceful'; if (visitOf !== S.visit) { visitOf = S.visit; visitFree = guideOk(); } return visitFree; };
-const DAY_LEN = 24, dayLen = () => (clockFree() ? cfg.dayLen : DAY_LEN);      // minutes for a day while you stand still
+const DAY_LEN = 1440, dayLen = () => (clockFree() ? cfg.dayLen : DAY_LEN);      // minutes for a day while you stand still; 1440 = real time, the same clock as hiking
 const wx = () => (!wxFree() ? 'auto' : S.visit && S.vwx && cfg.weather === 'auto' ? S.vwx : cfg.weather);      // while you visit a real hiker: the weather they really have
 const NOWX = { rain: 0, snow: 0, blizzard: 0, sky: 0, air: 0, wind: 0, thunder: 1, mist: 0, inCloud: 0 }, dryT = (h) => J.temperature(trail.date(), D.latAt(S.s), D.eleAt(S.s), (S.hour + h) % 24, 0);
 const skyAt = (h = 0) => WX.weatherAt(S.wseed, (S.day - 1) * 24 + S.hour + h, trail.date(), D.latAt(S.s), D.eleAt(S.s), dryT(h));
