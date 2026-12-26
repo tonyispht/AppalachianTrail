@@ -207,14 +207,17 @@ export function createTrail(G) {
   const TREAT = { squeeze: ['Filter', 'You squeeze it through the filter, clear and cold.'], drops: ['Treat', 'A few drops, a short wait, and it is good to drink.'], uv: ['Treat', 'A minute under the UV pen and it is good to drink.'], pump: ['Pump and filter', 'Pump, pump, pump. Clear and cold.'] };
   function atWater(e, asked, walking = true) {
     const st = S(), cap = U.cap(st), room = cap - st.water, peace = calm();
-    if (!asked && st.water > cap * (st.type === 'fkt' ? 0.55 : 0.85)) return;
+    if (!asked && st.water > cap * (st.type === 'fkt' ? 0.55 : 0.85) && !G.washDue(e)) return;
     const n = ahead2().water, on = Gear.has(st, 'filter'), [verb, how] = (on && TREAT[st.gear.filter.v]) || ['', 'Cold and clear.'], risky = !peace && Gear.lacks(st, 'filter'), spot = `${e.m}:${st.day}`, full = peace || room < 0.1;
     const sip = (litres, msg) => { G.passTime(0.05); st.parch = 0; done(U.fill(st, litres, !peace) ? ['Stomach bug', 'that water wanted treating; the next miles will be slow'] : msg); };
+    const wash = G.washRow(e), washRow = wash ? [[wash.label, () => { done(); G.wash(); }]] : [];
     const label = (t) => (verb ? `${verb} and ${t}` : t[0].toUpperCase() + t.slice(1));
     ask('💧 ' + esc(e.name), `<p>${peace ? 'Cold, clear water, right beside the trail.' : `You are carrying <b>${st.water.toFixed(1)} of ${cap} L</b>${full ? ': your bottles are full' : ''}.${n ? ` Next water in ${n.mi.toFixed(1)} mi.` : ''}`}</p>${risky && !full ? '<p class="bad">You have nothing to treat it with, so it could upset your stomach.</p>' : ''}${e.src === 'unmapped' ? '<p><small>The public water data has a gap here, so this source is made up for the game.</small></p>' : ''}`, [
+      ...(wash?.first ? washRow : []),
       ...(full ? [] : [[`💧 ${label('fill up')} (+${(room * 2.2).toFixed(1)} lb)`, () => sip(99, ['Bottles full', how])]]),
       ...(!full && room > 1.05 ? [[`${label('take one liter')}`, () => sip(1, ['One liter', how])]] : []),
       ...(peace || st.drank !== spot ? [['🥤 Drink some here', () => { st.drank = spot; G.passTime(0.05); st.parch = 0; if (!peace) { st.energy = Math.min(100, st.energy + 4); st.gutP = (st.gutP || 0) + 14; } if (risky && !(st.sick > 0) && Math.random() < 0.05) { st.sick = 25; return done(['Stomach bug', 'that water wanted treating; the next miles will be slow']); } done(['Ahh.', peace ? 'cold water never tasted so good' : 'a good long drink, and nothing extra to carry']); }]] : []),
+      ...(wash && !wash.first ? washRow : []),
       ['💦 Splash your face', () => { st.smell = Math.max(0, (st.smell || 0) - 4); done(['Refreshed', 'cold enough to make you gasp']); }],
       ['Walk on', () => done()]
     ]);
@@ -223,7 +226,7 @@ export function createTrail(G) {
   // the water you are standing at, if any: a crossing or spring within a few steps, or a creek you walked up to off the trail
   // the road to a town, when you are standing near it
   const townHere = () => points.find((e) => e.kind === 'town' && Math.abs(e.s - S().s) < 45) || null;
-  const waterHere = (reach = 13) => { let b = null; for (const e of points) if (e.kind === 'water') { const g = Math.abs(e.s - S().s); if (g < reach && (!b || g < b.g)) b = { e, g }; } return b?.e || null; };
+  const waterHere = (reach = 13, all) => { let b = null; for (const e of all ? [...points, ...(points.brooks || [])] : points) if (e.kind === 'water') { const g = Math.abs(e.s - S().s); if (g < reach && (!b || g < b.g)) b = { e, g }; } return b?.e.src === 'brook' ? { ...b.e, src: 'stream', name: b.e.name || 'Small creek' } : b?.e || null; };          // all: the little unnamed runs too
   function atTown(e, direct) {
     const st = S(), T = TOWNS[e.m];
     if (!T) return atTownBasic(e);
