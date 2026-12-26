@@ -5,6 +5,8 @@
 //                slowed down, and anyone can report a line. Talk is deleted after half an hour unless it was reported.
 //                The owner alone can be an animal, watch a player unseen (z) and put animals in the woods (zoo).
 //  /chat         the owner reads reported lines, and dismisses them or silences the speaker.
+//  /parcel       a hiker on the way from one device to another (src/backup.js, all four games). It arrives locked with a code this server never sees, and is
+//                deleted after two days.
 //  /log          the registers at the shelters, signed by players. Filtered, rate limited, reportable; the owner can delete.
 import { DurableObject } from 'cloudflare:workers';
 
@@ -80,6 +82,13 @@ export default {
     if (u.pathname === '/health') return json({ ok: true }, o);
     if (!ORIGINS.test(o)) return json({ error: 'origin' }, o, 403);
     if (u.pathname === '/track' && req.method === 'POST') return tooFast('t' + ip, 20, 60000) ? json({ error: 'slow' }, o, 429) : track(req, o);
+    if (u.pathname === '/parcel') {
+      const id = u.searchParams.get('id') || '', box = env.TRAIL.getByName('parcels'); if (!/^[0-9a-f]{32}$/.test(id)) return json({ error: 'bad request' }, o, 400);
+      if (req.method === 'GET') { if (tooFast('g' + ip, 20, 60000)) return json({ error: 'slow' }, o, 429); const b = await box.fetchParcel(id); return b ? new Response(b, { headers: { 'content-type': 'application/octet-stream', 'cache-control': 'no-store', ...cors(o) } }) : json({ error: 'none' }, o, 404); }
+      if (req.method !== 'POST') return json({ error: 'bad request' }, o, 400); if (tooFast('q' + ip, 12, 36e5)) return json({ error: 'slow' }, o, 429);
+      if (+req.headers.get('content-length') > PARCEL) return json({ error: 'big' }, o, 413); const b = await req.arrayBuffer(); if (b.byteLength > PARCEL) return json({ error: 'big' }, o, 413); if (b.byteLength < 40) return json({ error: 'bad request' }, o, 400);
+      const r = await box.keepParcel(id, b); return json(r, o, r.ok ? 200 : r.error === 'taken' ? 409 : 503);
+    }
     if (u.pathname === '/room') { if (req.headers.get('Upgrade') !== 'websocket') return json({ error: 'websocket' }, o, 426); if (tooFast('r' + ip, 20, 60000)) return json({ error: 'slow' }, o, 429); return env.TRAIL.getByName('trail').fetch(req); }
     if (u.pathname === '/chat') {
       if (tooFast('c' + ip, 30, 60000)) return json({ error: 'slow' }, o, 429); if (!(await isOwner(req, env))) return json({ error: 'owner only' }, o, 403); const room = env.TRAIL.getByName('trail');
@@ -100,13 +109,22 @@ export default {
   }
 };
 
+const PARCEL = 18e5, PARCEL_DAYS = 2 * 864e5, PARCELS = 4e8;      // bytes in one parcel (a row holds 2 MB), how long it waits, bytes in all of them
 const EAR = 200, KEEP = 18e5;                              // metres a voice carries; how long talk is kept so it can be reported
 const NEAR = 1600, MAX = 250;                             // metres of trail within which players see each other; players at once
 export class TrailRoom extends DurableObject {
   constructor(ctx, env) {
     super(ctx, env);
-    ctx.blockConcurrencyWhile(async () => { ctx.storage.sql.exec(`CREATE TABLE IF NOT EXISTS looks (id TEXT PRIMARY KEY, look TEXT NOT NULL); CREATE TABLE IF NOT EXISTS log (id INTEGER PRIMARY KEY AUTOINCREMENT, m REAL NOT NULL, name TEXT NOT NULL, text TEXT NOT NULL, who TEXT NOT NULL, at INTEGER NOT NULL, reports INTEGER NOT NULL DEFAULT 0); CREATE INDEX IF NOT EXISTS log_m ON log (m, id); CREATE TABLE IF NOT EXISTS reported (id INTEGER, who TEXT, PRIMARY KEY (id, who)); CREATE TABLE IF NOT EXISTS said (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, text TEXT NOT NULL, who TEXT NOT NULL, at INTEGER NOT NULL, flag INTEGER NOT NULL DEFAULT 0); CREATE TABLE IF NOT EXISTS tells (who TEXT, teller TEXT, at INTEGER NOT NULL, PRIMARY KEY (who, teller)); CREATE TABLE IF NOT EXISTS hush (who TEXT PRIMARY KEY, until INTEGER NOT NULL);`); });
+    ctx.blockConcurrencyWhile(async () => { ctx.storage.sql.exec(`CREATE TABLE IF NOT EXISTS looks (id TEXT PRIMARY KEY, look TEXT NOT NULL); CREATE TABLE IF NOT EXISTS log (id INTEGER PRIMARY KEY AUTOINCREMENT, m REAL NOT NULL, name TEXT NOT NULL, text TEXT NOT NULL, who TEXT NOT NULL, at INTEGER NOT NULL, reports INTEGER NOT NULL DEFAULT 0); CREATE INDEX IF NOT EXISTS log_m ON log (m, id); CREATE TABLE IF NOT EXISTS reported (id INTEGER, who TEXT, PRIMARY KEY (id, who)); CREATE TABLE IF NOT EXISTS said (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, text TEXT NOT NULL, who TEXT NOT NULL, at INTEGER NOT NULL, flag INTEGER NOT NULL DEFAULT 0); CREATE TABLE IF NOT EXISTS tells (who TEXT, teller TEXT, at INTEGER NOT NULL, PRIMARY KEY (who, teller)); CREATE TABLE IF NOT EXISTS hush (who TEXT PRIMARY KEY, until INTEGER NOT NULL); CREATE TABLE IF NOT EXISTS parcels (id TEXT PRIMARY KEY, body BLOB NOT NULL, size INTEGER NOT NULL, at INTEGER NOT NULL);`); });
   }
+
+  /* ---- parcels: only in the room called 'parcels' ---- */
+  async keepParcel(id, body) {
+    const q = this.ctx.storage.sql, now = Date.now(); q.exec('DELETE FROM parcels WHERE at < ?', now - PARCEL_DAYS); if (q.exec('SELECT 1 FROM parcels WHERE id = ?', id).toArray().length) return { error: 'taken' };
+    if (q.exec('SELECT COALESCE(SUM(size), 0) n FROM parcels').one().n + body.byteLength > PARCELS) return { error: 'full' };
+    q.exec('INSERT INTO parcels VALUES (?, ?, ?, ?)', id, body, body.byteLength, now); if (!(await this.ctx.storage.getAlarm())) await this.ctx.storage.setAlarm(now + PARCEL_DAYS + 5000); return { ok: true };
+  }
+  fetchParcel(id) { return this.ctx.storage.sql.exec('SELECT body FROM parcels WHERE id = ? AND at > ?', id, Date.now() - PARCEL_DAYS).toArray()[0]?.body || null; }
 
   /* ---- registers ---- */
   entries(m) { return this.ctx.storage.sql.exec('SELECT id, name, text, at FROM log WHERE m = ? AND reports < 2 ORDER BY id DESC LIMIT 30', Math.round(m * 10) / 10).toArray(); }
@@ -135,7 +153,10 @@ export class TrailRoom extends DurableObject {
     if (sql.exec('SELECT COUNT(*) n FROM tells WHERE who = ? AND at > ?', r.who, now - 864e5).one().n >= 3) sql.exec('INSERT INTO hush VALUES (?, ?) ON CONFLICT(who) DO UPDATE SET until = MAX(until, excluded.until)', r.who, now + 36e5);
   }
   tidy(now) { const sql = this.ctx.storage.sql; sql.exec('DELETE FROM said WHERE (flag = 0 AND at < ?) OR at < ?', now - KEEP, now - 2592e6); sql.exec('DELETE FROM tells WHERE at < ?', now - 864e5); sql.exec('DELETE FROM hush WHERE until < ?', now); this.ctx.waitUntil(this.ctx.storage.getAlarm().then((a) => a || this.ctx.storage.setAlarm(now + KEEP + 5000))); }
-  async alarm() { const now = Date.now(); this.ctx.storage.sql.exec('DELETE FROM said WHERE flag = 0 AND at < ?', now - KEEP); if (this.ctx.storage.sql.exec('SELECT COUNT(*) n FROM said WHERE flag = 0').one().n) await this.ctx.storage.setAlarm(now + KEEP); }
+  async alarm() {
+    const now = Date.now(); this.ctx.storage.sql.exec('DELETE FROM parcels WHERE at <= ?', now - PARCEL_DAYS); const next = this.ctx.storage.sql.exec('SELECT MIN(at) t FROM parcels').one().t; if (next) return this.ctx.storage.setAlarm(next + PARCEL_DAYS + 5000);
+    this.ctx.storage.sql.exec('DELETE FROM said WHERE flag = 0 AND at < ?', now - KEEP); if (this.ctx.storage.sql.exec('SELECT COUNT(*) n FROM said WHERE flag = 0').one().n) await this.ctx.storage.setAlarm(now + KEEP);
+  }
   reports() { return this.ctx.storage.sql.exec('SELECT id, name, text, at, flag FROM said WHERE flag > 0 ORDER BY id DESC LIMIT 100').toArray(); }
   judge(id, hush) { const sql = this.ctx.storage.sql, r = Number.isInteger(id) && sql.exec('SELECT who FROM said WHERE id = ?', id).toArray()[0]; if (!r) return { ok: true }; if (hush) sql.exec('INSERT OR REPLACE INTO hush VALUES (?, ?)', r.who, Date.now() + 6048e5); else sql.exec('DELETE FROM tells WHERE who = ?', r.who); sql.exec('DELETE FROM said WHERE id = ?', id); return { ok: true }; }
 

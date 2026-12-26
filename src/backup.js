@@ -1,5 +1,7 @@
 // "Back up or move your hiker", the same file in every trail game. One backup holds the shared hiker and the hike on every trail, as a code to copy or a
-// file to keep (the file also has the journal photos). It needs no server: everything is inside the code.
+// file to keep (the file also has the journal photos). Neither needs a server: everything is inside the code.
+// "Short code" (sendParcel / fetchParcel) is for a clipboard that cannot hold the long one: 8 characters to read off one screen and type on the other. The hiker
+// waits two days on the appalachian-trail worker (/parcel, one server for all four games), locked with a key made from the code, which never leaves the devices.
 // Code = HIKER1 + length (5, base 36) + checksum (7, base 36) + body (deflated JSON in base64 with - and . so that no chat app reads it as formatting).
 // A code can come from anyone, so read() trusts nothing: looks go through importBuild, text loses < > and ", photos must be real image data.
 // Never put adminKey in a backup. Loading keeps what it replaced in localStorage['trails-undo'].
@@ -67,6 +69,32 @@ export function read(input) {
   if (!out.hiker && !Object.keys(out.hikes).length) throw new Error('That backup is empty.'); return out;
 }
 
+/* ---------- by short code ---------- */
+const POST = (() => { try { const n = new URLSearchParams(location.search).get('net') || ''; return /^http:\/\/(127\.0\.0\.1|localhost):\d+$/.test(n) ? n : ''; } catch { return ''; } })() || 'https://appalachian-trail.tonyispht.workers.dev';
+const ABC = '23456789ABCDEFGHJKMNPQRSTVWXYZ', ROOM = 1.75e6;      // no 0 O, 1 I L or U. ROOM: bytes the server takes
+const shortCode = (s) => { const c = String(s || '').toUpperCase().replace(/[^A-Z0-9]/g, ''); return c.length === 8 && String(s).length < 24 && [...c].every((x) => ABC.includes(x)) ? c : ''; };
+async function lock(code) {          // the code gives the name on the parcel and the key to it
+  const k = await crypto.subtle.importKey('raw', strToU8(code), 'PBKDF2', false, ['deriveBits']), b = new Uint8Array(await crypto.subtle.deriveBits({ name: 'PBKDF2', hash: 'SHA-256', salt: strToU8('trail-games-parcel-1'), iterations: 200000 }, k, 384));
+  return { id: [...b.subarray(0, 16)].map((x) => x.toString(16).padStart(2, '0')).join(''), key: await crypto.subtle.importKey('raw', b.slice(16), 'AES-GCM', false, ['encrypt', 'decrypt']) };
+}
+const ask = async (id, o) => { try { return await fetch(`${POST}/parcel?id=${id}`, { cache: 'no-store', signal: AbortSignal.timeout(60000), ...o }); } catch { throw new Error('The game’s server could not be reached. Check your connection and try again.'); } };
+export async function sendParcel() {
+  if (!globalThis.crypto?.subtle) throw new Error('This browser cannot make a short code. Use the long code or the file.');
+  const pack = (photos) => deflateSync(strToU8(JSON.stringify(gather(photos))), { level: 6 }); let u = pack(true), photos = true; if (u.length > ROOM) { u = pack(false); photos = false; } if (u.length > ROOM) throw new Error('This hiker is too big for a short code. Use the file.');
+  for (let go = 0; go < 3; go++) {
+    let code = ''; while (code.length < 8) { const n = crypto.getRandomValues(new Uint8Array(1))[0]; if (n < 240) code += ABC[n % 30]; }
+    const { id, key } = await lock(code), iv = crypto.getRandomValues(new Uint8Array(12)), c = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, key, u)), body = new Uint8Array(12 + c.length); body.set(iv); body.set(c, 12);
+    const r = await ask(id, { method: 'POST', headers: { 'content-type': 'application/octet-stream' }, body }); if (r.ok) return { code, photos }; if (r.status === 409) continue;
+    throw new Error(r.status === 429 ? 'That is a lot of codes in one hour. Try again later, or use the long code or the file.' : 'The server could not take it just now. Try again later, or use the long code or the file.');
+  }
+  throw new Error('That did not work. Please try again.');
+}
+export async function fetchParcel(code) {
+  if (!globalThis.crypto?.subtle) throw new Error('This browser cannot open a short code. Use the long code or the file.');
+  const { id, key } = await lock(code), r = await ask(id); if (r.status === 404) throw new Error('No hiker is waiting under that code. Check each letter and number. A code stops working after 2 days.'); if (r.status === 429) throw new Error('Too many tries. Wait a minute, then try again.'); if (!r.ok) throw new Error('The server could not answer just now. Try again in a moment.');
+  try { const b = new Uint8Array(await r.arrayBuffer()); return strFromU8(inflateSync(new Uint8Array(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: b.subarray(0, 12) }, key, b.subarray(12))))); } catch { throw new Error('That hiker did not arrive in one piece. Try again, or make a new code.'); }
+}
+
 /* ---------- putting one back ---------- */
 // pick = { hiker: true, at: true, ... }. Returns '' or a note about something that did not fit
 export function load(b, pick) {
@@ -93,7 +121,7 @@ const CSS = `#backupBox{position:fixed;inset:0;z-index:17;overflow:auto;-webkit-
 #backupBox .in{max-width:620px;margin:0 auto}#backupBox header{display:flex;align-items:center;gap:12px}#backupBox h2{font:700 clamp(22px,6vw,32px)/1.1 Georgia,serif;margin:0;flex:1}#backupBox h3{font:700 18px/1.2 Georgia,serif;margin:0 0 6px}#backupBox p{margin:4px 0 10px;font-size:14px;line-height:1.45;opacity:.9}
 #backupBox section{margin:14px 0 0;padding:14px;border-radius:16px;background:rgba(240,232,200,.07);border:1px solid rgba(240,232,200,.16)}#backupBox button{min-height:48px;min-width:48px}#backupBox .row{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0}#backupBox .row button{flex:1 1 140px;font-size:15px}
 #backupBox textarea{width:100%;box-sizing:border-box;height:84px;resize:vertical;border-radius:12px;border:1px solid rgba(240,232,200,.35);background:#0c140f;color:#f4efdc;font:13px/1.4 ui-monospace,monospace;padding:10px;word-break:break-all;user-select:text;-webkit-user-select:text}
-#backupBox .pk{display:flex;align-items:center;gap:12px;min-height:52px;padding:6px 10px;margin:6px 0;border-radius:12px;background:rgba(0,0,0,.25);cursor:pointer}#backupBox .pk input{width:26px;height:26px;flex:none;accent-color:#a9cf7e}#backupBox .pk b{display:block;font-size:15px}#backupBox .pk small{display:block;font-size:13px;line-height:1.35;opacity:.85}#backupBox .pk small.w{color:#ffcf8a;opacity:1}
+#backupBox .short{font:700 clamp(30px,10vw,44px)/1.2 ui-monospace,Menlo,Consolas,monospace;letter-spacing:.06em;text-align:center;padding:12px 4px;margin:8px 0;border-radius:12px;background:#0c140f;color:#d8f0b4;white-space:nowrap;user-select:all;-webkit-user-select:all}#backupBox .short:empty{display:none}#backupBox .pk{display:flex;align-items:center;gap:12px;min-height:52px;padding:6px 10px;margin:6px 0;border-radius:12px;background:rgba(0,0,0,.25);cursor:pointer}#backupBox .pk input{width:26px;height:26px;flex:none;accent-color:#a9cf7e}#backupBox .pk b{display:block;font-size:15px}#backupBox .pk small{display:block;font-size:13px;line-height:1.35;opacity:.85}#backupBox .pk small.w{color:#ffcf8a;opacity:1}
 #backupBox .main{background:#a9cf7e;color:#10180f;font-weight:700}#backupBox .say{min-height:20px;font-size:14px;font-weight:600;margin:6px 0 0}#backupBox .say.bad{color:#ffb39c}#backupBox .say.ok{color:#bfe39a}#backupBox .fine{font-size:12.5px;opacity:.75;margin:6px 0 0}
 #backupNote{position:fixed;left:50%;top:max(12px,env(safe-area-inset-top));transform:translateX(-50%);z-index:18;width:max-content;max-width:88vw;box-sizing:border-box;padding:11px 18px;border-radius:22px;background:#a9cf7e;color:#10180f;font:600 14.5px/1.35 system-ui,sans-serif;text-align:center;pointer-events:none}`;
 const style = () => { if (!document.getElementById('backupCss')) { const s = document.createElement('style'); s.id = 'backupCss'; s.textContent = CSS; document.head.appendChild(s); } };
@@ -107,17 +135,23 @@ export function openBackup(X) {
   const el = document.createElement('div'), mine = gather(false), undo = get(UNDO); let got = null, code = ''; try { if (mine) code = toCode(mine); } catch { /* shown as nothing to copy */ }
   const who = mine?.hiker?.name || Object.values(mine?.hikes || {}).map((h) => h.S.name).find(Boolean) || 'Your hiker', hikes = mine ? TRAILS.filter((t) => mine.hikes[t.id]) : [];
   el.id = 'backupBox'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-label', 'Back up or move your hiker');
-  const saveIt = code ? `<section><h3>💾 Save ${esc(who)}</h3><p>Your hiker${hikes.length ? ` and ${hikes.length === 1 ? 'your hike' : 'your hikes'} on the ${hikes.map((t) => t.name).join(', ').replace(/, ([^,]*)$/, ' and the $1')}` : ''}. Paste the code, or open the file, in any of the four trail games on your other device.</p>
-    <div class="row"><button class="main" data-b="copy">📋 Copy code</button><button data-b="file">💾 Save file</button><button data-b="share" hidden>📤 Send file</button></div><textarea readonly aria-label="Your hiker code" data-code>${code}</textarea><div class="say" data-say="out" role="status"></div>
+  const saveIt = code ? `<section><h3>💾 Save ${esc(who)}</h3><p>Your hiker${hikes.length ? ` and ${hikes.length === 1 ? 'your hike' : 'your hikes'} on the ${hikes.map((t) => t.name).join(', ').replace(/, ([^,]*)$/, ' and the $1')}` : ''}. </p>
+    <div class="row"><button class="main" data-b="short">📱 Move to another device</button></div><div class="short" data-short data-raw></div><div class="say" data-say="short" role="status"></div><p class="fine">Gives you 8 letters and numbers to type on your phone or computer. Nothing to copy or send. It needs the internet and works for 2 days.</p>
+    <p>Or keep a backup yourself: paste the long code, or open the file, in any of the four trail games.</p><div class="row"><button data-b="copy">📋 Copy long code</button><button data-b="file">💾 Save file</button><button data-b="share" hidden>📤 Send file</button></div><textarea readonly aria-label="Your long hiker code" data-code>${code}</textarea><div class="say" data-say="out" role="status"></div>
     <p class="fine">The file also keeps your journal photos. A backup is a snapshot, so make a new one after you hike on. Keep it to yourself: anyone who has it can load your hiker.</p></section>` : '';
-  const loadIt = `<section><h3>📥 Load a hiker</h3><p>Paste your code here, or open your backup file. You will see what is in it before anything changes.</p><textarea aria-label="Paste a hiker code" placeholder="${HEAD}…" autocapitalize="off" autocomplete="off" spellcheck="false" data-in></textarea>
-    <div class="row"><button data-b="paste">📋 Paste</button><button data-b="open">📂 Open file</button></div><input type="file" hidden data-file><div class="say" data-say="in" role="status"></div><div data-pick></div>${undo?.was ? `<div class="row"><button data-b="undo">↩ Undo the last load (${esc(when(undo.at))})</button></div>` : ''}</section>`;
+  const loadIt = `<section><h3>📥 Load a hiker</h3><p>Type your 8-character code, paste a long one, or open your backup file. You will see what is in it before anything changes.</p><textarea aria-label="Your hiker code" placeholder="Code from your other device" autocapitalize="characters" autocomplete="off" spellcheck="false" data-in></textarea>
+    <div class="row"><button class="main" data-b="find">🔎 Find my hiker</button><button data-b="paste">📋 Paste</button><button data-b="open">📂 Open file</button></div><input type="file" hidden data-file><div class="say" data-say="in" role="status"></div><div data-pick></div>${undo?.was ? `<div class="row"><button data-b="undo">↩ Undo the last load (${esc(when(undo.at))})</button></div>` : ''}</section>`;
   el.innerHTML = `<div class="in"><header><h2>Back up or move your hiker</h2><button data-b="x" aria-label="Close">✕</button></header>${saveIt + loadIt}</div>`;
   const $ = (q) => el.querySelector(q), say = (w, m, bad) => { const s = $(`[data-say=${w}]`); s.textContent = m; s.className = 'say ' + (bad ? 'bad' : 'ok'); };
   const shut = () => { el.remove(); removeEventListener('keydown', key, true); X.close?.(); }, key = (e) => { e.stopPropagation(); if (e.key === 'Escape') { e.preventDefault(); shut(); } }; addEventListener('keydown', key, true);
   const file = () => new File([JSON.stringify(gather(true))], `hiker-backup-${(who.normalize('NFKD').replace(/[^A-Za-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'hiker')}-${new Date().toLocaleDateString('en-CA')}.txt`, { type: 'text/plain' });
   try { if (code && matchMedia('(pointer: coarse)').matches && navigator.canShare?.({ files: [new File(['x'], 'x.txt', { type: 'text/plain' })] })) $('[data-b=share]').hidden = false; } catch { /* no sharing here */ }
   const leave = (m) => { X.freeze(); try { sessionStorage.setItem(LOADED, m); localStorage.setItem(LOADED, String(Date.now())); } catch { /* no note then */ } location.reload(); };
+  let turn = 0;
+  async function find(txt) {          // a short code is fetched first, anything else is read as it is
+    const c = shortCode(txt), me = ++turn; if (!c) return show(txt); got = null; $('[data-pick]').innerHTML = ''; say('in', 'Looking for your hiker…');
+    try { const t = await fetchParcel(c); if (me === turn) show(t); } catch (e) { if (me === turn) say('in', e.message, true); }
+  }
   function show(txt) {
     got = null; $('[data-pick]').innerHTML = ''; try { got = read(txt); } catch (e) { return say('in', e.message, true); }
     say('in', `✓ Backup${got.hiker?.name ? ' of ' + got.hiker.name : ''}${got.at ? ', saved ' + when(got.at) : ''}`); let h = got.hiker ? `<label class="pk"><input type="checkbox" checked data-p="hiker"><span><b>🙂 The hiker${got.hiker.name ? ': ' + esc(got.hiker.name) : ''}</b><small>Looks and clothes, worn on every trail</small></span></label>` : '';
@@ -128,13 +162,15 @@ export function openBackup(X) {
   const copied = () => say('out', '✓ Code copied. Now paste it somewhere safe, like an email or a note to yourself.');
   const byHand = () => { const c = $('[data-code]'); c.focus(); c.select(); try { if (document.execCommand('copy')) return copied(); } catch { /* by hand then */ } say('out', 'The code is selected. Press and hold it, then choose Copy.', true); };
   const down = () => { const f = file(), a = document.createElement('a'); a.href = URL.createObjectURL(f); a.download = f.name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); say('out', `✓ Saved ${f.name}`); };
-  $('[data-in]').addEventListener('input', (e) => { const v = e.target.value; if (v.trim().length > 20) show(v); else { got = null; $('[data-pick]').innerHTML = ''; say('in', ''); } });
-  $('[data-file]').addEventListener('change', async (e) => { const f = e.target.files[0]; e.target.value = ''; if (!f) return; if (f.size > 60e6) return say('in', 'That file is too big to be a hiker backup.', true); $('[data-in]').value = ''; try { show(await f.text()); } catch { say('in', 'That file could not be opened.', true); } });
+  $('[data-in]').addEventListener('input', (e) => { const v = e.target.value; if (shortCode(v) || v.trim().length > 20) find(v); else { turn++; got = null; $('[data-pick]').innerHTML = ''; say('in', ''); } });
+  $('[data-file]').addEventListener('change', async (e) => { const f = e.target.files[0]; e.target.value = ''; if (!f) return; if (f.size > 60e6) return say('in', 'That file is too big to be a hiker backup.', true); $('[data-in]').value = ''; turn++; try { show(await f.text()); } catch { say('in', 'That file could not be opened.', true); } });
   el.addEventListener('click', (e) => {
     const b = e.target.closest('[data-b]')?.dataset.b; if (e.target.matches('[data-code]')) e.target.select(); if (!b) return;
     if (b === 'x') shut(); else if (b === 'copy') { if (navigator.clipboard?.writeText) navigator.clipboard.writeText(code).then(copied, byHand); else byHand(); } else if (b === 'file') down();
+    else if (b === 'find') { const v = $('[data-in]').value; if (!shortCode(v) && v.trim() && v.trim().length < 20) say('in', 'A short code has 8 letters and numbers, like K7MP-4RTX. It never has 0, O, 1, I, L or U.', true); else find(v); }
+    else if (b === 'short') { const k = $('[data-b=short]'); k.disabled = true; $('[data-short]').textContent = ''; say('short', 'Getting your hiker ready…'); sendParcel().then((r) => { $('[data-short]').textContent = r.code.slice(0, 4) + '-' + r.code.slice(4); say('short', `✓ On your other device open any of the trail games, choose 💾 Back up, and type this code under “Load a hiker”.${r.photos ? '' : ' Your journal photos were too big to come along: use the file to move those.'}`); }, (er) => say('short', er.message, true)).finally(() => { k.disabled = false; }); }
     else if (b === 'share') navigator.share({ files: [file()], title: 'Hiker backup' }).catch((er) => { if (er?.name !== 'AbortError') down(); });
-    else if (b === 'open') $('[data-file]').click(); else if (b === 'paste') { const no = () => { $('[data-in]').focus(); say('in', 'Press and hold in the box, then choose Paste.', true); }; if (navigator.clipboard?.readText) navigator.clipboard.readText().then((v) => { $('[data-in]').value = v.length < 4e5 ? v : ''; show(v); }, no); else no(); }
+    else if (b === 'open') $('[data-file]').click(); else if (b === 'paste') { const no = () => { $('[data-in]').focus(); say('in', 'Press and hold in the box, then choose Paste.', true); }; if (navigator.clipboard?.readText) navigator.clipboard.readText().then((v) => { $('[data-in]').value = v.length < 4e5 ? v : ''; find(v); }, no); else no(); }
     else if (b === 'load' && got) { const pick = {}; el.querySelectorAll('[data-p]').forEach((c) => { pick[c.dataset.p] = c.checked; }); if (!Object.values(pick).some(Boolean)) return say('in', 'Tick something to load first.', true); try { X.freeze(); const n = load(got, pick); leave(`✓ ${got.hiker?.name || 'Your hiker'} is ready to hike. ${n}`); } catch (er) { X.freeze(false); say('in', er.message, true); } }
     else if (b === 'undo') { try { X.freeze(); swap(undo.was); leave('↩ Back to how it was before'); } catch (er) { X.freeze(false); say('in', er.message, true); } }
   });
