@@ -5,6 +5,7 @@ import * as L from '../data/logistics.json';
 import * as J from './journey.js';
 import * as U from './supplies.js';
 import * as Gear from './gear.js';
+import { BED_TIMES } from './wake.js';
 import { shelterMenu } from './sheltershop.js';
 import { sharedHiker } from './myhiker.js';
 import { gearSheet } from './gearui.js';
@@ -117,6 +118,8 @@ export function createTrail(G) {
     $('event').innerHTML = `<h2>${title}</h2>${html}<div class="choices">${choices.map(([label, fn], i) => (acts[i] = fn, `<button data-a="${i}">${label}</button>`)).join('')}</div>`;
     $('event').classList.remove('hidden');
   }
+  // a bed is paid for: choose when to get up, then go on (st.hour already holds the usual time, in case this is closed)
+  const getUp = (st, next) => ask('⏰ When do you want to get up?', '<p>The bed is yours. Nobody is going to wake you.</p>', BED_TIMES.map(([label, h]) => [label, () => { st.hour = h; next(); }]));
   function done(msg) {
     $('event').classList.add('hidden'); $('bottom').style.visibility = '';
     G.setMode('hike'); if (resume) G.setWalking(true);
@@ -388,7 +391,7 @@ export function createTrail(G) {
       if (!pay(price)) return lodging('Not enough cash for a bed there.');
       st.nights++; st.energy = 100; st.sick = 0; U.rest(st, 45); st.zeros++; st.hour = 7.5; st.day++; st.wet = 0; st.smell = 0; st.tickOn = 0;
       note(`Stayed at ${hostel} in ${name}. Shower, laundry, a real bed.`);
-      hub('Showered, laundry done, slept like a log. You feel almost human.');
+      getUp(st, () => hub('Showered, laundry done, slept like a log. You feel almost human.'));
     }
     const shelterShop = (back) => shelterMenu({ st, ask, usd, pay, stats, shop: !!T.outfit, calm: calmMode, note, save: () => G.save?.(), back });
     function outfitter(msg) {
@@ -439,7 +442,7 @@ export function createTrail(G) {
         ['🛏️ Stay the night at her house', () => donate('A bed or a spot on the floor, a shower, laundry and a hot breakfast.', () => {
           J.nights++; J.visits++; st.nights++; st.energy = 100; st.sick = 0; U.rest(st, 50); st.zeros++; st.hour = 7.6; st.day++; st.wet = 0; st.bonusKcal = (st.bonusKcal || 0) + 1200;
           note('Stayed the night at Miss Janet’s house in Erwin. Shower, laundry, a real breakfast and a lot of laughing.');
-          janets('You wake up clean, rested and fed, with a house full of hikers cooking breakfast around you. This is why people say the people are the trail.');
+          getUp(st, () => janets('You wake up clean, rested and fed, with a house full of hikers cooking breakfast around you. This is why people say the people are the trail.'));
         })],
         ...(J.care === st.day ? [] : [['🎒 Take a trail care bag', () => {
           J.care = st.day; st.food = Math.min(cap, st.food + 1.2); st.energy = Math.min(100, st.energy + 4); G.save?.();
@@ -520,7 +523,7 @@ export function createTrail(G) {
         ['🩹 Buy moleskin', () => { st.kits = Math.min(6, st.kits + 3); redraw('Three patches in the hip belt.'); }],
         ['🛏️ Stay the night (zero the legs)', () => {
           st.nights++; st.energy = 100; st.sick = 0; U.rest(st, 45); st.zeros++; st.hour = 7.5; st.day++; st.wet = 0;
-          note(`Stayed in ${e.name}. Shower, laundry, a real bed.`); redraw('Clean socks. You feel almost human.');
+          note(`Stayed in ${e.name}. Shower, laundry, a real bed.`); getUp(st, () => redraw('Clean socks. You feel almost human.'));
         }],
         ['🥾 Back to the trail', () => { U.fill(st); done(['Back on the white blazes']); }]
       ]);
