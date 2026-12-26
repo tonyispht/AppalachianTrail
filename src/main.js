@@ -848,9 +848,9 @@ function needsTick() { if (beastNow() || watchNow()) return;
   if (dw > 0 && dw < 1.5) S.gutP += dw * 26;                                      // what you drink comes back out
   if (df > 0 && df < 2) S.gutB += df * 16;                                        // and so does what you eat
   if (!dh) return;
-  const sleep = camp?.sleeping ? 0.5 : 1, tp = Math.min(S.gutP, S.gutP * 0.8 * dh), tb = Math.min(S.gutB, S.gutB * 0.17 * dh);
+  const bz = Math.min(4, S.buzz || 0), sleep = camp?.sleeping ? 0.5 : 1, tp = Math.min(S.gutP, S.gutP * 0.8 * dh * (1 + 0.35 * bz)), tb = Math.min(S.gutB, S.gutB * 0.17 * dh * (1 + 0.3 * bz));          // bz: alcohol hurries both along, the bladder most
   S.gutP -= tp; S.gutB -= tb;
-  S.pee = Math.min(100, S.pee + tp + 3.2 * dh * sleep); S.poo = Math.min(100, S.poo + tb + 1.1 * dh);
+  S.pee = Math.min(100, S.pee + tp + (3.2 + 4 * bz) * dh * sleep); S.poo = Math.min(100, S.poo + tb + (1.1 + 0.8 * bz) * dh);
   const peace = S.mode === 'peaceful';
   for (const [k, lv, title, sub] of [['pee', 72, '🚻 You need to pee', 'step off the trail, or find a privy (🧻)'], ['pee', 92, '🚻 You REALLY need to pee', 'like, now'],
     ['poo', 66, '💩 Nature is calling', 'a privy, or a cat hole 200 ft off the trail (🧻)'], ['poo', 88, '💩 Nature is CALLING', 'you are doing the urgent shuffle']]) {
@@ -1793,7 +1793,7 @@ function hud() {
   $('next').innerHTML = (nx ? `⛺ ${nx.n} in <b>${Math.abs(nx.m - m).toFixed(1)} mi</b>` : d > 0 ? '🏔️ Katahdin ahead' : '🏁 Springer ahead') +
     `${a.water && S.mode !== 'peaceful' ? ` · 💧 ${a.water.mi.toFixed(1)} mi` : ''}${a.town ? ` · 🏘️ ${a.town.name} ${a.town.mi.toFixed(a.town.mi < 10 ? 1 : 0)} mi` : ''}`;
   const low = (on) => on ? ' class="low"' : '';
-  const needV = Math.max(S.pee, S.poo), needChip = needV >= 60 && !beastNow() ? `<span${needV >= 88 ? ' class="low"' : ''}>${S.poo >= S.pee ? '💩' : '🚻'} ${Math.round(needV)}%</span>` : '';
+  const needV = Math.max(S.pee, S.poo), needChip = S.buzz >= 0.5 && !beastNow() ? `<span${needV >= 88 ? ' class="low"' : ''}>🚻 ${Math.round(S.pee)}% · 💩 ${Math.round(S.poo)}%</span>` : needV >= 60 && !beastNow() ? `<span${needV >= 88 ? ' class="low"' : ''}>${S.poo >= S.pee ? '💩' : '🚻'} ${Math.round(needV)}%</span>` : '';
   const boozeChip = needChip + (beastNow() ? '' : breaks.chip()) + (S.buzz >= 0.5 ? `<span${S.buzz >= 5 ? ' class="low"' : ''}>🍺 ${S.buzz >= 5 ? 'drunk' : S.buzz >= 2 ? 'buzzed' : 'relaxed'}</span>` : S.hang > 0 ? '<span class="low">🤕 hangover</span>' : '');
   $('chips').innerHTML = S.mode === 'peaceful' ? boozeChip : `<span${low(S.energy < 30)}>⚡ ${Math.round(S.energy)}%</span><span${low(S.water < 0.7)}>💧 ${S.water.toFixed(1)} L</span><span${low(S.food < 1.5)}>🥪 ${S.food.toFixed(1)} lb</span><span>🎒 ${U.weight(S).toFixed(0)} lb</span><span${low(S.blisters >= 45)}>🦶 ${Math.round(100 - S.blisters)}%</span>` + boozeChip;
   drawProfile();
