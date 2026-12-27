@@ -6,9 +6,13 @@ export const cap = (S) => (G.packless(S) ? Math.min(S.waterCap, G.PACKLESS_WATER
 export const foodCap = (S) => (G.packless(S) ? G.PACKLESS_FOOD : 40);   // no pack: a few pounds in the pockets
 export const weight = (S) => (S.slack ? 5 + Math.min(S.food, 2) : G.totals(S).lb + S.food) + S.water * 2.2;      // slackpacking: the hostel van has the rest
 export const shoeWear = (S) => 1 + Math.max(0, (S.shoeMi || 0) - 400) / 250;                                      // worn-out shoes rub
-export const speedFactor = (S) => (1 - Math.max(0, weight(S) - 22) * 0.008) * (1 - S.blisters * 0.0038) * (S.water <= 0 ? 0.65 : 1) * (S.sick > 0 ? 0.75 : 1);
+// every pound counts (owner's rule, 2026-12-26): 22 lb is an ordinary pack = 100%; lighter is a little easier, heavier costs more and more
+const over = (S) => Math.max(8, weight(S)) - 22;
+export const packSpeed = (S) => { const o = over(S); return Math.max(0.3, 1 - o * (o < 0 ? 0.004 : 0.008)); };
+export const packDrain = (S) => { const o = over(S); return 1 + o * (o < 0 ? 0.01 : 0.015) + Math.max(0, o - 10) ** 2 * 0.0002; };
+export const speedFactor = (S) => packSpeed(S) * (1 - S.blisters * 0.0038) * (S.water <= 0 ? 0.65 : 1) * (S.sick > 0 ? 0.75 : 1);
 export const lean = (S) => S.bw && S.bw0 ? Math.max(0, 1 - S.bw / S.bw0 - 0.06) : 0;   // underweight: past a 6% loss you tire faster
-export const drainFactor = (S) => (1 + lean(S) * 2.5) * (1 + Math.max(0, weight(S) - 22) * 0.015) * (1 + 0.9 * clamp((hunger(S) - 1) / 1.5, 0, 1)) * (S.water <= 0 ? 2.2 : 1) * (S.sick > 0 ? 1.4 : 1) * (S.lyme ? 1.45 : 1) * (S.flies ? 1.15 : 1) * (S.tram?.length ? 0.93 : 1);       // Lyme, blackflies; good company helps
+export const drainFactor = (S) => (1 + lean(S) * 2.5) * packDrain(S) * (1 + 0.9 * clamp((hunger(S) - 1) / 1.5, 0, 1)) * (S.water <= 0 ? 2.2 : 1) * (S.sick > 0 ? 1.4 : 1) * (S.lyme ? 1.45 : 1) * (S.flies ? 1.15 : 1) * (S.tram?.length ? 0.93 : 1);       // Lyme, blackflies; good company helps
 
 // miles just walked; grade is positive uphill in the direction of travel
 export function walk(S, miles, grade, tempF, wet) {

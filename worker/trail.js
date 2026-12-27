@@ -7,11 +7,13 @@
 //  /chat         the owner reads reported lines, and dismisses them or silences the speaker.
 //  /parcel       a hiker on the way from one device to another (src/backup.js, all four games). It arrives locked with a code this server never sees, and is
 //                deleted after two days.
+//  /link         linked devices (src/link.js): the newest hikes of a player who asked for it, locked the same way, with a version number. A save is taken only
+//                when it builds on the newest version. Deleted by the player, or after a year without a visit.
 //  /log          the registers at the shelters, signed by players. Filtered, rate limited, reportable; the owner can delete.
 import { DurableObject } from 'cloudflare:workers';
 
 const ORIGINS = /^https:\/\/tonyispht\.github\.io$|^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/;
-const cors = (o) => ({ 'Access-Control-Allow-Origin': ORIGINS.test(o || '') ? o : 'https://tonyispht.github.io', 'Access-Control-Allow-Headers': 'content-type, authorization', 'Access-Control-Allow-Methods': 'GET, POST, DELETE, OPTIONS', Vary: 'Origin' });
+const cors = (o) => ({ 'Access-Control-Allow-Origin': ORIGINS.test(o || '') ? o : 'https://tonyispht.github.io', 'Access-Control-Allow-Headers': 'content-type, authorization', 'Access-Control-Allow-Methods': 'GET, POST, DELETE, OPTIONS', 'Access-Control-Expose-Headers': 'x-rev', Vary: 'Origin' });
 const json = (v, o, status = 200) => new Response(JSON.stringify(v), { status, headers: { 'content-type': 'application/json', 'cache-control': 'no-store', ...cors(o) } });
 
 /* ---------- names and entries ---------- */
@@ -85,9 +87,17 @@ export default {
     if (u.pathname === '/parcel') {
       const id = u.searchParams.get('id') || '', box = env.TRAIL.getByName('parcels'); if (!/^[0-9a-f]{32}$/.test(id)) return json({ error: 'bad request' }, o, 400);
       if (req.method === 'GET') { if (tooFast('g' + ip, 20, 60000)) return json({ error: 'slow' }, o, 429); const b = await box.fetchParcel(id); return b ? new Response(b, { headers: { 'content-type': 'application/octet-stream', 'cache-control': 'no-store', ...cors(o) } }) : json({ error: 'none' }, o, 404); }
+      if (req.method === 'DELETE') { if (tooFast('g' + ip, 20, 60000)) return json({ error: 'slow' }, o, 429); return json(await box.dropParcel(id), o); }
       if (req.method !== 'POST') return json({ error: 'bad request' }, o, 400); if (tooFast('q' + ip, 12, 36e5)) return json({ error: 'slow' }, o, 429);
       if (+req.headers.get('content-length') > PARCEL) return json({ error: 'big' }, o, 413); const b = await req.arrayBuffer(); if (b.byteLength > PARCEL) return json({ error: 'big' }, o, 413); if (b.byteLength < 40) return json({ error: 'bad request' }, o, 400);
       const r = await box.keepParcel(id, b); return json(r, o, r.ok ? 200 : r.error === 'taken' ? 409 : 503);
+    }
+    if (u.pathname === '/link') {
+      const id = u.searchParams.get('id') || '', rev = Math.floor(+u.searchParams.get('rev')) || 0, box = env.TRAIL.getByName('links'); if (!/^[0-9a-f]{32}$/.test(id) || rev < 0) return json({ error: 'bad request' }, o, 400);
+      if (req.method === 'GET') { if (tooFast('k' + ip, 30, 60000)) return json({ error: 'slow' }, o, 429); const r = await box.linkGet(id, rev); return !r ? json({ error: 'none' }, o, 404) : !r.body ? new Response(null, { status: 204, headers: cors(o) }) : new Response(r.body, { headers: { 'content-type': 'application/octet-stream', 'cache-control': 'no-store', 'x-rev': String(r.rev), ...cors(o) } }); }
+      if (tooFast('h' + ip, 120, 36e5)) return json({ error: 'slow' }, o, 429); if (req.method === 'DELETE') return json(await box.linkDrop(id), o); if (req.method !== 'POST') return json({ error: 'bad request' }, o, 400);
+      if (+req.headers.get('content-length') > LINK) return json({ error: 'big' }, o, 413); const b = await req.arrayBuffer(); if (b.byteLength > LINK) return json({ error: 'big' }, o, 413); if (b.byteLength < 40) return json({ error: 'bad request' }, o, 400);
+      const r = await box.linkPut(id, rev, b); return json(r, o, r.ok ? 200 : r.error === 'old' ? 409 : r.error === 'none' ? 404 : 503);
     }
     if (u.pathname === '/room') { if (req.headers.get('Upgrade') !== 'websocket') return json({ error: 'websocket' }, o, 426); if (tooFast('r' + ip, 20, 60000)) return json({ error: 'slow' }, o, 429); return env.TRAIL.getByName('trail').fetch(req); }
     if (u.pathname === '/chat') {
@@ -110,12 +120,13 @@ export default {
 };
 
 const PARCEL = 18e5, PARCEL_DAYS = 2 * 864e5, PARCELS = 4e8;      // bytes in one parcel (a row holds 2 MB), how long it waits, bytes in all of them
+const LINK = 12e5, LINKS = 1e9, LINK_DAY = 20000, LINK_YEAR = 365 * 864e5;      // bytes of one player's hikes, of all of them; saves a day for everybody together (the free plan allows 100,000 rows written)
 const EAR = 200, KEEP = 18e5;                              // metres a voice carries; how long talk is kept so it can be reported
 const NEAR = 1600, MAX = 250;                             // metres of trail within which players see each other; players at once
 export class TrailRoom extends DurableObject {
   constructor(ctx, env) {
     super(ctx, env);
-    ctx.blockConcurrencyWhile(async () => { ctx.storage.sql.exec(`CREATE TABLE IF NOT EXISTS looks (id TEXT PRIMARY KEY, look TEXT NOT NULL); CREATE TABLE IF NOT EXISTS log (id INTEGER PRIMARY KEY AUTOINCREMENT, m REAL NOT NULL, name TEXT NOT NULL, text TEXT NOT NULL, who TEXT NOT NULL, at INTEGER NOT NULL, reports INTEGER NOT NULL DEFAULT 0); CREATE INDEX IF NOT EXISTS log_m ON log (m, id); CREATE TABLE IF NOT EXISTS reported (id INTEGER, who TEXT, PRIMARY KEY (id, who)); CREATE TABLE IF NOT EXISTS said (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, text TEXT NOT NULL, who TEXT NOT NULL, at INTEGER NOT NULL, flag INTEGER NOT NULL DEFAULT 0); CREATE TABLE IF NOT EXISTS tells (who TEXT, teller TEXT, at INTEGER NOT NULL, PRIMARY KEY (who, teller)); CREATE TABLE IF NOT EXISTS hush (who TEXT PRIMARY KEY, until INTEGER NOT NULL); CREATE TABLE IF NOT EXISTS parcels (id TEXT PRIMARY KEY, body BLOB NOT NULL, size INTEGER NOT NULL, at INTEGER NOT NULL);`); });
+    ctx.blockConcurrencyWhile(async () => { ctx.storage.sql.exec(`CREATE TABLE IF NOT EXISTS looks (id TEXT PRIMARY KEY, look TEXT NOT NULL); CREATE TABLE IF NOT EXISTS log (id INTEGER PRIMARY KEY AUTOINCREMENT, m REAL NOT NULL, name TEXT NOT NULL, text TEXT NOT NULL, who TEXT NOT NULL, at INTEGER NOT NULL, reports INTEGER NOT NULL DEFAULT 0); CREATE INDEX IF NOT EXISTS log_m ON log (m, id); CREATE TABLE IF NOT EXISTS reported (id INTEGER, who TEXT, PRIMARY KEY (id, who)); CREATE TABLE IF NOT EXISTS said (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, text TEXT NOT NULL, who TEXT NOT NULL, at INTEGER NOT NULL, flag INTEGER NOT NULL DEFAULT 0); CREATE TABLE IF NOT EXISTS tells (who TEXT, teller TEXT, at INTEGER NOT NULL, PRIMARY KEY (who, teller)); CREATE TABLE IF NOT EXISTS hush (who TEXT PRIMARY KEY, until INTEGER NOT NULL); CREATE TABLE IF NOT EXISTS parcels (id TEXT PRIMARY KEY, body BLOB NOT NULL, size INTEGER NOT NULL, at INTEGER NOT NULL); CREATE TABLE IF NOT EXISTS links (id TEXT PRIMARY KEY, rev INTEGER NOT NULL, body BLOB NOT NULL, size INTEGER NOT NULL, at INTEGER NOT NULL); CREATE TABLE IF NOT EXISTS linkdays (day INTEGER PRIMARY KEY, n INTEGER NOT NULL);`); });
   }
 
   /* ---- parcels: only in the room called 'parcels' ---- */
@@ -125,6 +136,18 @@ export class TrailRoom extends DurableObject {
     q.exec('INSERT INTO parcels VALUES (?, ?, ?, ?)', id, body, body.byteLength, now); if (!(await this.ctx.storage.getAlarm())) await this.ctx.storage.setAlarm(now + PARCEL_DAYS + 5000); return { ok: true };
   }
   fetchParcel(id) { return this.ctx.storage.sql.exec('SELECT body FROM parcels WHERE id = ? AND at > ?', id, Date.now() - PARCEL_DAYS).toArray()[0]?.body || null; }
+
+  dropParcel(id) { this.ctx.storage.sql.exec('DELETE FROM parcels WHERE id = ?', id); return { ok: true }; }
+
+  /* ---- linked devices: only in the room called 'links' ---- */
+  linkGet(id, rev) { const q = this.ctx.storage.sql, r = q.exec('SELECT rev FROM links WHERE id = ?', id).toArray()[0]; if (!r) return null; return r.rev === rev ? { rev } : { rev: r.rev, body: q.exec('SELECT body FROM links WHERE id = ?', id).one().body }; }
+  linkPut(id, rev, body) {                               // no awaits in here: two devices can never both build on the same version
+    const q = this.ctx.storage.sql, now = Date.now(), day = Math.floor(now / 864e5), have = q.exec('SELECT rev FROM links WHERE id = ?', id).toArray()[0]; if (have ? have.rev !== rev : rev) return { error: have ? 'old' : 'none' };
+    if ((q.exec('SELECT n FROM linkdays WHERE day = ?', day).toArray()[0]?.n || 0) >= LINK_DAY) return { error: 'full' };
+    if (!have) { q.exec('DELETE FROM links WHERE at < ?', now - LINK_YEAR); q.exec('DELETE FROM linkdays WHERE day < ?', day - 7); if (q.exec('SELECT COALESCE(SUM(size), 0) n FROM links').one().n + body.byteLength > LINKS) return { error: 'full' }; }
+    q.exec('INSERT INTO linkdays VALUES (?, 1) ON CONFLICT(day) DO UPDATE SET n = n + 1', day); q.exec('INSERT OR REPLACE INTO links VALUES (?, ?, ?, ?, ?)', id, rev + 1, body, body.byteLength, now); return { ok: true, rev: rev + 1 };
+  }
+  linkDrop(id) { this.ctx.storage.sql.exec('DELETE FROM links WHERE id = ?', id); return { ok: true }; }
 
   /* ---- registers ---- */
   entries(m) { return this.ctx.storage.sql.exec('SELECT id, name, text, at FROM log WHERE m = ? AND reports < 2 ORDER BY id DESC LIMIT 30', Math.round(m * 10) / 10).toArray(); }
