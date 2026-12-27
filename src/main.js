@@ -28,6 +28,8 @@ import * as BEAST from './beast.js';
 const { loadTown } = BUILD; startOffline(/[?&#](test|trailer)/.test(location.href)); startNewver(/[?&#](test|trailer)/.test(location.href), () => save());
 import { buildShelter } from './shelter.js';
 import { openAnyMile, moveHike } from './anymile.js';
+import { countDays } from './days.js';
+import { onFoot, carInWay, besideCar, cars } from './traffic.js';
 import { wakeRow, wakeSay, restOf } from './wake.js';
 import { tentSpot, hammockSpot, buildWild } from './wildcamp.js';
 import { BEDS, bedOf, keepBed, bedName, bedNight, bedEditor, wideOf, useRenderer } from './bed.js';
@@ -486,6 +488,7 @@ function dogRules() {
 const legsOf = (x) => { const k = clamp(x.hiked / D.MI / 350, 0, 1); return k * k * (3 - 2 * k); };
 const LEG_MSG = [[0.25, 'Trail legs coming in', 'the climbs hurt a little less'], [0.5, 'Halfway to trail legs', 'your feet are toughening up'], [0.75, 'Nearly there', 'you wake up without aching'], [1, 'You have your trail legs', 'faster, steadier, and less tired']];
 function advance(dt) {
+  if (carNear(dt)) { curSpeed = 0; return; }
   if (roam) return roamWalk(dt);
   const legs = S.mode === 'peaceful' || S.type === 'fkt' ? 0 : legsOf(S);
   const d = dir(), g = clamp(D.gradeAt(S.s) * d, -0.45, 0.45);
@@ -1571,7 +1574,7 @@ const shotNow = () => { post.render(scene, camera, farScene, farCam, nightNow); 
 const wxWord = () => (blizA > 0.3 ? 'blizzard' : snowA > 0.3 ? 'snow' : rainA > 0.3 ? 'rain' : fogNow > 0.5 ? 'fog' : 'clear');
 const doingNow = () => [mode !== 'hike' && mode, ...['event', 'arrive', 'camp'].map((id) => { const e = $(id); return e && !e.classList.contains('hidden') && 'panel: ' + e.textContent.replace(/\s+/g, ' ').trim().slice(0, 80); }), beastNow() && `as an animal (${beastNow()})`, watchNow() && 'watching a player', S.visit && !beastNow() && !watchNow() && 'visiting', swimOn && 'swimming', roam && !birdNow() && `off the trail at ${roam.x.toFixed(0)}, ${roam.z.toFixed(0)}`, walking ? (running ? 'running' : 'walking') : 'standing'].filter(Boolean).join(', ').slice(0, 200);
 const report = startReport({ api: (TEST && new URLSearchParams(location.search).get('net')?.match(/^http:\/\/127\.0\.0\.1:\d+$/)?.[0]) || 'https://ai-showcase-api.tonyispht.workers.dev', site: 'appalachian', visitor: 'at-visitor', skip: (TEST && !/[?&]net=/.test(location.search)) || TRAILER, shot: shotNow, toast, owner: isOwner, close: () => { reportClosed?.(); reportClosed = null; },
-  info: () => ({ trail: 'Appalachian Trail', owner: isOwner(), q: `${cfg.quality}${cfg.autoQ ? ' (auto)' : ''}, picture ${Math.round(resK * 100)}%`, view: cfg.view, ...(started ? { name: S.name || '', cid: S.cid || '', mile: Math.round(mile() * 100) / 100, place: D.stateAt(mile()), clock: `day ${trail.day()}, ${clockText(S.hour)}`, hour: Math.round(S.hour * 100) / 100, hike: `${S.mode === 'peaceful' ? 'Peaceful Walk' : 'Real Hike'}, ${S.route}${S.type === 'fkt' ? ', record attempt' : ''}`, hiked: Math.round((S.hiked || 0) * 10) / 10, wx: wxWord(), doing: doingNow() } : { doing: 'title page' }) }),
+  info: () => ({ trail: 'Appalachian Trail', owner: isOwner(), q: `${cfg.quality}${cfg.autoQ ? ' (auto)' : ''}, picture ${Math.round(resK * 100)}%`, view: cfg.view, ...(started ? { name: S.name || '', cid: S.cid || '', mile: Math.round(mile() * 100) / 100, place: D.stateAt(mile()), clock: `day ${trail.day()}, ${clockText(S.hour)}`, hour: Math.round(S.hour * 100) / 100, hike: `${S.mode === 'peaceful' ? 'Peaceful Walk' : 'Real Hike'}, ${S.route}${S.type === 'fkt' ? ', record attempt' : ''}`, hiked: Math.round((S.hiked || 0) / D.MI * 10) / 10, wx: wxWord(), doing: doingNow() } : { doing: 'title page' }) }),
   ready: () => started && mode === 'hike' && !TRAILER, go: (mi, label, hour, w) => { if (!hikers.visit(mi * D.MI, label, null, true, true)) return; if (hour !== null) S.hour = hour; if (w) S.vwx = w; hud(); } });
 // donor rewards: the panel (anything with data-donor), the patch and the birds (hikers.js)
 let donorClosed = null; const donor = startDonor({ api: (TEST && new URLSearchParams(location.search).get('donor')?.match(/^http:\/\/127\.0\.0\.1:\d+$/)?.[0]) || 'https://ai-showcase-api.tonyispht.workers.dev', started: () => started, fly: () => hikers?.zoo(), changed: () => { sewPatch(player, patchOn()); hikers?.net.rejoin(); }, lost: () => hikers?.grounded(), close: () => { donorClosed?.(); donorClosed = null; } });
@@ -1884,7 +1887,16 @@ function frame(now) {
   watchPerf(raw);
   step(dt);
 }
+// everybody a driver has to look out for: you, your pet, passing hikers, partners and other players
+function lookOut(dt) {
+  const L = [], add = (g) => g && L.push({ k: g, x: g.position.x, y: g.position.y, z: g.position.z });
+  if (started && !watchNow() && !flight.air) { if (player?.group.visible) add(player.group); else L.push({ k: P, x: P.x, y: groundH(P.x, P.z), z: P.z }); }
+  if (dog?.root.visible) { const q = started && besideCar(dog.x, dog.z); if (q) { [dog.x, dog.z] = q; dog.root.position.x = q[0]; dog.root.position.z = q[1]; } add(dog.root); } for (const w of passers?.live || []) add(w.p.group); for (const g of trail.moments.folk()) add(g); for (const g of hikers?.spots?.() || []) add(g);
+  onFoot(dt, L);
+}
+const carNear = (dt) => { const a = roam ? roam.yaw : heading; return !flight.air && carInWay(dt, P.x, P.z, -Math.sin(a), -Math.cos(a)); };
 function step(dt) {
+  if (started && !S.visit && !S.fest && !TRAILER && (!TEST || window.__days)) countDays(S, J.milesDay(S, mile(), D.META.total), D.MI, mode === 'hike');
   cleanCheck(); if ((landT += dt) > 1) { landT = 0; fetchLand(); }
   drinkTick(); needsTick(); bathTick(dt);
   if ((privyT += dt) > 0.5) { privyT = 0; privyTick(); }
@@ -2154,7 +2166,7 @@ function step(dt) {
 
   if (active) { active.tick(t, night); active.social?.tick(dt, t, night, S.hour); }
   hikers?.tick(dt, night, mode === 'title' || mode === 'finish' || !!TRAILER); if (cheerT > 0) cheerT -= dt;
-  trail.tick(t, dt);
+  lookOut(dt); trail.tick(t, dt);
   for (const o of sites.values()) o.tick(t, night);
   // shadows follow the hiker
   const sun = lights.sun;
@@ -2250,7 +2262,7 @@ function warm() {
 
 const lp = async (pct, msg) => { $('loadBar').style.width = pct + '%'; $('loadMsg').textContent = msg; await new Promise((r) => setTimeout(r, 16)); };   // paint the bar between the heavy steps
 async function boot() {
-  if (!TEST && !TRAILER && !PREVIEW) { countVisit(); ownerChip(); startStats(() => ({ mile: started ? mile() : 0, mode: started ? S.mode : '', q: cfg.quality }), () => ({ name: S.name || '', cid: S.cid || '', day: started ? trail.day() : 0, hiked: S.hiked || 0, at: started ? mile() : 0 }));
+  if (!TEST && !TRAILER && !PREVIEW) { countVisit(); ownerChip(); startStats(() => ({ mile: started ? mile() : 0, mode: started ? S.mode : '', q: cfg.quality }), () => ({ name: S.name || '', cid: S.cid || '', day: started ? trail.day() : 0, hiked: Math.round((S.hiked || 0) / D.MI * 10) / 10, at: started ? mile() : 0 }));
     startBoard({ ensureCid: () => { if (!S.cid) { S.cid = (crypto.randomUUID ? crypto.randomUUID() : 'c' + Math.random().toString(36).slice(2) + Date.now().toString(36)); save(); } return S.cid; }, snapshot: boardSnapshot }); }
   await lp(4, 'Reading the trail…');
   await D.loadData(B); if (await link.early()) readHike();
@@ -2361,7 +2373,7 @@ async function boot() {
   $('goFest').onclick = () => { kickoff(); const title = !(S.hiked > 1); askName(() => { if (title) S.mode = 'peaceful'; begin(); trail.fest.visit(2, 12.7, title); }); };
   $('goPeace').onclick = () => fresh0('peaceful'); $('goReal').onclick = () => fresh0('challenge');
   if (TEST) {
-    window.__game = { B: BUILD, A: BEAST, scene, D, get hikers() { return hikers; },
+    window.__game = { B: BUILD, A: BEAST, scene, D, cars, get hikers() { return hikers; },
       get shelter() { return active; }, get sites() { return sites; },
       world, probe: { camp: () => active, makeCamp, bed: { bedOf, bedEditor }, spot: (k, r) => (k === 'hammock' ? hammockSpot(world, P.x, P.z, r) : tentSpot(world, P.x, P.z, r, k)), trees: (x, z, r) => world.standing(x, z, r), water: waterAt, swim: () => [swimOn, swimK, wade.depth, waves?.info], nearest: (x, z, r) => { const t = nearest(x, z, r); return t && { x: t.x, z: t.z, s: t.s }; }, path: (s) => D.pathPos(s, {}), ground: groundH, drawn: drawnH },
       landIn: () => fetchLand(true), LAND, force: FORCE, atm: ATM, fx, creeks, get lakes() { return lakes; }, wildlife, cine: { get k() { return cineK; }, input() { lastInput = t; }, idle() { lastInput = -99; } },

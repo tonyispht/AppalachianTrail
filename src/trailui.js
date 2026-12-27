@@ -382,7 +382,7 @@ export function createTrail(G) {
       ask('🛏️ Where to sleep', `<p>${T.hostels.length ? 'Real places hikers stay here. Check before a real hike: hostels change hands often.' : 'Nothing to rent here. You can camp behind the store.'}</p>${stats()}${msg ? `<p class="good">${msg}</p>` : ''}`, [
         ...T.hostels.map(([n, price]) => [`${esc(n)} · ${usd(price)}`, () => stay(n, price)]),
         ...(T.janet ? [['🚐 Miss Janet’s house · donation', () => janets()]] : []),
-        ...(T.hostels.length ? [] : [['⛺ Camp by the road (free, a light rest)', () => { st.nights++; st.energy = Math.min(100, st.energy + 55); G.passTime(8); st.day++; st.hour = 7.2; note(`Camped by the road near ${name}.`); hub('A quiet night. Not much rest, but it was free.'); }]]),
+        ...(T.hostels.length ? [] : [['⛺ Camp by the road (free, a light rest)', () => { st.nights++; st.energy = Math.min(100, st.energy + 55); if (st.hour > 7) st.day++; st.hour = 7.2; note(`Camped by the road near ${name}.`); hub('A quiet night. Not much rest, but it was free.'); }]]),
         ['📦 Hiker box (free)', () => hikerBox(() => lodging())],
         ['⬅️ Back', () => hub()]
       ]);

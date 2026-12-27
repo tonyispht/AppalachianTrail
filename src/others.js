@@ -22,6 +22,7 @@ export function makeOthers({ scene, D, groundH, drawnH = groundH, camera }) {
   // side: metres to the right of the way they face; at camp they are pitched well off the path
   function spot(o, side) { const s = Math.max(0, Math.min(D.TOTAL_M, o.s)), d = o.src.d; D.pathPos(s, P); D.pathPos(Math.max(0, s - 2), A); D.pathPos(Math.min(D.TOTAL_M, s + 2), B); const l = Math.hypot(B.x - A.x, B.z - A.z) || 1, fx = (B.x - A.x) / l * d, fz = (B.z - A.z) / l * d, x = P.x - fz * side, z = P.z + fx * side; return { x, z, y: groundH(x, z), yaw: Math.atan2(fx, fz) }; }
   return {
+    spots: () => [...live.values()].filter((o) => o.p?.group.parent && o.p.group.visible).map((o) => o.p.group),
     // list: [{ id, kind 'real'|'player', name, sub, s, d, v, look, pack, camp, mate }]; you: { s, x, z, hidden }
     tick(dt, list, you, night) {
       const beasts = list.filter((q) => q.kind === 'beast' && Math.abs(q.o) < 299.5 && Math.abs(q.s - you.s) < (live.has(q.id) ? DROP : SEE)).sort((a, b) => Math.abs(a.s - you.s) - Math.abs(b.s - you.s)).slice(0, 8), near = list.filter((q) => q.kind !== 'beast' && Math.abs(q.s - you.s) < (live.has(q.id) ? DROP : SEE)).sort((a, b) => Math.abs(a.s - you.s) - Math.abs(b.s - you.s)).slice(0, MAX), ids = new Set([...near, ...beasts].map((q) => q.id)); for (const id of [...live.keys()]) if (!ids.has(id) || you.hidden) free(id); if (you.hidden) return;

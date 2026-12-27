@@ -5,6 +5,7 @@ import { atmo, ATM } from './sky.js';
 import { pads, nearest } from './world.js';
 import { buildDepot, buildShop } from './depot.js';
 import { carMesh, CAR, Kit, mats, win, doorway } from './build.js';
+import { drive } from './traffic.js';
 import { roadsAt, buildingsAt, cached } from './osm.js';
 import { ambientAsphalt } from './textures.js';
 
@@ -264,7 +265,9 @@ export function makeRoads({ scene, D, groundH, world, getS, getDir, crossText, h
           o.next = 7 + Math.random() * 14;
         }
         for (let i = o.cars.length - 1; i >= 0; i--) {
-          const c = o.cars[i]; c.u += c.dirn * c.v * dt;
+          const c = o.cars[i], at = (d) => { const t = Math.max(0, Math.min(1, (c.u + c.dirn * d) / o.len)), P = o.curve.getPointAt(t), T = o.curve.getTangentAt(t); return [P.x - T.z * c.lane, P.z + T.x * c.lane]; };
+          let free = 1e9; for (const q of o.cars) if (q !== c && q.dirn === c.dirn && Math.abs(q.lane - c.lane) < 1) { const f = (q.u - c.u) * c.dirn; if (f > 0) free = Math.min(free, f); }
+          c.u += c.dirn * drive(c, dt, at, free) * dt;                      // brakes for hikers and pets
           if (c.u < 3 || c.u > o.len - 3) { scene.remove(c.g); o.cars.splice(i, 1); continue; }
           const t = c.u / o.len, P = o.curve.getPointAt(t), T = o.curve.getTangentAt(t), x = P.x - T.z * c.lane, z = P.z + T.x * c.lane;
           c.g.rotation.y = Math.atan2(T.x * c.dirn, T.z * c.dirn);

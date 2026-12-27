@@ -139,7 +139,7 @@ export function makeHikers(X) {
     onSay: (p, x, m, mine) => { watch.heard(p, x); chat.heard(p, x, m, mine); },
     onEmote: (p, k) => { if (chat.muted(p)) return; const [e, w] = N.EMOTES[k], shown = others.pop('p:' + p.id, e); if (shown || p.mate) X.toast(`${e} ${p.name}`, w, 3.5); } });
   paintBack();
-  return {
+  return { spots: () => others.spots(),
     goBird, grounded: () => { if (S().visit?.beast && !N.isOwner()) home(); }, net: N, chat, show, visit, home, others, tap: (ray) => { const q = others.tap(ray); if (!q) return false; if (q.kind === 'beast') { const w = KINDS[q.beast]; if (q.name) { X.toast(`${w.e} ${q.name}`, `another player, flying as a ${w.n.toLowerCase()}`, 5); return true; } X.toast(`${w.e} ${w.pet ? 'A ' + w.n.replace(/.*\((.*)\)/, '$1').toLowerCase() : 'A ' + w.n.toLowerCase()}`, /bear|cub|moose|rattler|copperhead/.test(q.beast) ? 'give it plenty of room' : 'it is looking right at you', 5); return true; } if (q.kind === 'player' && N.isOwner() && q.p.id !== watch.id()) { watch.ask(q.p); return true; } X.toast(q.name, q.kind === 'real' ? `a real hiker, right here on the real trail · ${q.sub}` : `another player${q.sub ? ' · ' + q.sub : ''}`, 5); return true; },
     beast: () => S().visit?.beast || '', pose: () => POSES[pose], watch, spawn, watching: () => watch.id(), seen: () => { const o = watch.id() && others.at('p:' + watch.id()); return o?.p ? o.p.group.position : null; }, stand: () => { if (pose) { pose = 0; paintBeast(); } }, zoo, quickBeast, paintQuick,
     marks: () => gather().filter((q) => q.kind !== 'beast').map((q) => ({ s: q.s, name: q.name, kind: q.kind, mate: q.mate })),

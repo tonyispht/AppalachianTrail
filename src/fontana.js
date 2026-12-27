@@ -1,6 +1,7 @@
 // Fontana Dam (miles 166.7-167.8) and the two lakes it separates.
 // Northbound: the lake is on the right, the 146 m downstream face and Cheoah Lake far below on the left. The trail is the lakeside
 // sidewalk; a two-lane road runs down the middle of the crest and carries on beside the trail to the trailhead at 167.8.
+import { drive } from './traffic.js';
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import * as D from './data.js';
@@ -341,6 +342,6 @@ export function buildFontana(c) {
     for (let k = 0; k < nb; k++) { const u = k / (nb - 1), bow = 62 + Math.sin(u * Math.PI) * 48; o3.position.set(lerp(pa[0], pb[0], u) + nr[0] * bow, yL + 0.12 + Math.sin(t * 1.1 + k * 0.6) * 0.09, lerp(pa[2], pb[2], u) + nr[1] * bow); o3.updateMatrix(); bu.setMatrixAt(k, o3.matrix); }
     bu.instanceMatrix.needsUpdate = true;
     for (const g of boats) { const q = g.userData, a = t * q.sp + q.ph; g.position.set(q.x + Math.cos(a) * q.r, yL + 0.05 + Math.sin(t * 0.9 + q.ph) * 0.06, q.z + Math.sin(a) * q.r); g.rotation.set(Math.sin(t * 0.8 + q.ph) * 0.02, -a + (q.sp < 0 ? Math.PI : 0), Math.sin(t * 1.1 + q.ph) * 0.03); }
-    for (const q of cars) { q.u = (q.u + q.v * dt / rl) % 1; const p = route.getPointAt(q.u), v = route.getTangentAt(q.u); q.g.position.copy(p); q.g.rotation.y = Math.atan2(v.x, v.z); q.g.visible = q.u > 0.012 && q.u < 0.988; }
+    for (const q of cars) { const free = Math.min(...cars.filter((o) => o !== q).map((o) => ((o.u - q.u + 1) % 1) * rl)); q.u = (q.u + drive(q, dt, (d) => { const p = route.getPointAt(Math.max(0, Math.min(1, q.u + d / rl))); return [p.x, p.z]; }, free) * dt / rl) % 1; const p = route.getPointAt(q.u), v = route.getTangentAt(q.u); q.g.position.copy(p); q.g.rotation.y = Math.atan2(v.x, v.z); q.g.visible = q.u > 0.012 && q.u < 0.988; }
   });
 }
