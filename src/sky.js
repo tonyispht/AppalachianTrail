@@ -106,9 +106,9 @@ export function atmo(mat, key, extra) {
   return mat;
 }
 
-export function makeSky() {
+export function makeSky(late = false) {
   const mat = new THREE.ShaderMaterial({
-    side: THREE.BackSide, depthWrite: false, depthTest: false, uniforms: ATM,
+    side: THREE.BackSide, depthWrite: false, depthTest: late, uniforms: ATM, ...(late ? { stencilWrite: true, stencilRef: 1, stencilFunc: THREE.NotEqualStencilFunc } : {}),       // late: painted last, and only where neither the woods (depth) nor the far hills (stencil) are
     vertexShader: 'varying vec3 d; void main(){ d=position; vec4 p=projectionMatrix*vec4(mat3(viewMatrix)*position,1.0); gl_Position=p.xyww; }',
     fragmentShader: `${SKY_GLSL}
     varying vec3 d;
@@ -169,7 +169,7 @@ export function makeSky() {
     }`
   });
   const m = new THREE.Mesh(new THREE.SphereGeometry(1000, 32, 20), mat);
-  m.frustumCulled = false; m.renderOrder = -10;
+  m.frustumCulled = false; m.renderOrder = late ? 900 : -10;
   return m;
 }
 

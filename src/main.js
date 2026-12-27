@@ -4,6 +4,9 @@ import { say, per, unit, pair, watchUnits, metric } from './units.js';
 import * as THREE from 'three';
 import * as D from './data.js';
 import { trailMenu, markDone } from './trails.js';
+import { FAST, ORDER, useDrawing } from './fast.js';
+import { SPEED, runSpeed, speedRows } from './speedtest.js';
+import { makeShade } from './shade.js';
 import { ATM, SEE, makeSky, makeLights, applyTime, tuneShadow } from './sky.js';
 import { World, buildPathIndex, groundH, waterAt, nearest, pads, clears, QUALITY, uOpen } from './world.js';
 import * as LAND from './land.js';
@@ -123,7 +126,7 @@ const saveNow = () => { if (started && mode !== 'title') save(); }; addEventList
 const link = startLink({ get here() { return HERE; }, save: saveNow, freeze: (v = true) => { frozen = v; }, pause: () => { closeAll(); setWalking(false); }, note: (m) => backupNote(m) }, TEST || TRAILER || !!PREVIEW);
 
 /* ---------- renderer and scenes ---------- */
-const renderer = new THREE.WebGLRenderer({ canvas: $('view'), antialias: false, powerPreference: 'high-performance', preserveDrawingBuffer: TEST });
+const renderer = new THREE.WebGLRenderer({ canvas: $('view'), antialias: false, powerPreference: 'high-performance', preserveDrawingBuffer: TEST, depth: !FAST.any });
 useRenderer(renderer);
 
 // First visit: pick graphics from what the device is (GPU name, cores, memory, touch). The frame loop then lowers it if play is choppy.
@@ -194,12 +197,12 @@ const scene = new THREE.Scene(), farScene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(68, 1, 0.12, 3200), farCam = new THREE.PerspectiveCamera(68, 1, 120, 200000);
 const lights = makeLights(scene), farLights = makeLights(farScene);
 farLights.sun.castShadow = false;
-farScene.add(makeSky());
+if (FAST.order) scene.add(makeSky(true)); else farScene.add(makeSky());
 const lampP = new THREE.Vector3(), lampD = new THREE.Vector3();
 const headlamp = new THREE.SpotLight(0xfff0d0, 0, 34, 0.55, 0.55, 1.2);
 headlamp.position.set(0.1, 0.12, 0); camera.add(headlamp, headlamp.target); headlamp.target.position.set(0, -0.35, -4);
 scene.add(camera);
-const post = new Post(renderer);
+const post = new Post(renderer), shade = FAST.slice ? makeShade(renderer, lights.sun, scene) : null;
 const audio = makeAudio();
 let tour = null, world, trail, fx, bridges, creeks, lakes, water, waves, swimOn = false, swimK = 0, swimSaid = 0, jumpY = 0, jumpV = 0, jumped = false, wade = { depth: 0, y: 0, sd: 99 }, fontanaLake, wildlife, smallWild, raptors, nightNow = 0, sunNow = { rise: 6.1, set: 20.4, high: 0.92 }, tempNow = 60, seasonNow = { bare: 0, fresh: 0, autumn: 0, snow: 0 };
 
@@ -268,6 +271,7 @@ let rainA = 0, snowA = 0, blizA = 0, snowCover = 0;     // snowing / blizzard st
 const skyWord = () => WX.nameOf({ rain: rainA, snow: snowA, blizzard: blizA, sky: cloudA, thunder: WXN.thunder && rainA > 0.3 ? 1 : 0, fogNow }, nightNow > 0.5);
 const snowNow = () => wx() === 'auto' ? Math.max(WXN.snow, WXN.blizzard) : wx() === 'snow' ? 0.8 : wx() === 'blizzard' ? 1 : 0, blizNow = () => (wx() === 'auto' ? WXN.blizzard : wx() === 'blizzard' ? 1 : 0);
 
+const shadeT = new THREE.Vector3(), shadeHim = new THREE.Vector3();
 function resize() {
   const q = QUALITY[cfg.quality], w = innerWidth, h = innerHeight;
   let pr = Math.min(window.devicePixelRatio || 1, q.pr) * resK;
@@ -284,7 +288,7 @@ addEventListener('resize', () => resize());
 function applyQuality() {
   const q = QUALITY[cfg.quality];
   lights.sun.shadow.mapSize.set(q.shadow, q.shadow);
-  lights.sun.shadow.map?.dispose(); lights.sun.shadow.map = null;
+  if (shade) { shade.reset(); shadowT = 0; } else { lights.sun.shadow.map?.dispose(); lights.sun.shadow.map = null; }
   tuneShadow(lights, q); ATM.uUltra.value = q.ultra ? 1 : 0; post.shadow = lights.sun.shadow;
   moteN = q.ultra ? MOTES : 220; moteGeo.setDrawRange(0, moteN);
   world.setQuality(cfg.quality);
@@ -317,6 +321,7 @@ function ensurePlayer(force) {
   const fine = cfg.quality === 'high' || cfg.quality === 'ultra';
   player = new Person(S.look, { pack: spec, lamp, res: low ? 256 : 512, skinRes: low ? 512 : 1024, div: low ? 2 : 1, skinDiv: low ? 4 : fine ? 1 : 2 });
   player.onbuild = () => { if (S.tag && player.pack) hangTag(player.pack, S.tag); if (patchOn()) sewPatch(player, true); breaks.hang(player); };
+  { const first = () => player.group.traverse((o) => { if (o.isMesh && o.material && !o.material.transparent) o.renderOrder = ORDER.hiker; }); if (FAST.order) { first(); const b = player.onbuild; player.onbuild = () => { b(); first(); }; } }     // he stands in front of nearly everything
   // a rebuilt model takes over the old one's place at once (it used to be hidden for a frame: a flash)
   if (old) { player.group.visible = old.group.visible; player.group.position.copy(old.group.position); player.group.rotation.copy(old.group.rotation); } else player.group.visible = false;
   scene.add(player.group);
@@ -1879,12 +1884,16 @@ let expoNow = -1;
 
 /* ---------- frame ---------- */
 let noRender = false;
+const PANELS = ['menu', 'statsBox', 'mapBox', 'boardBox', 'sheet', 'guide', 'anyBox', 'offBox'].map($).filter(Boolean);
+if (PREVIEW && !TEST) speedRows($('menu'), { now: FAST.any ? 'new' : 'old', use: (k) => { save(); useDrawing(k); location.href = './index.html'; }, level: () => cfg.quality, fps: cfg.fps || 0, setFps: (v) => { cfg.fps = v; save(); } });
 let t = 0, last = performance.now(), fogNow = 0;
 function frame(now) {
   if (!TEST) requestAnimationFrame(frame);
+  // a chosen frame rate, and a rest for the graphics chip while a big panel covers the woods
+  if (FAST.any) { const rest = PANELS.some((e) => !e.classList.contains('hidden')), gap = rest ? 50 : cfg.fps ? 1000 / cfg.fps : 0; if (gap && now - last < gap - 4) return; if (rest) perf.grace = Math.max(perf.grace, 0.5); }
   const raw = Math.min(0.5, Math.max(0, (now - last) / 1000)), dt = Math.min(0.1, raw); last = now; t += dt;
   trailer?.tick();
-  watchPerf(raw);
+  watchPerf(FAST.any && cfg.fps && raw < 1.3 / cfg.fps ? Math.min(raw, 1 / 60) : raw);      // a frame rate held down on purpose is not a slow device
   step(dt);
 }
 // everybody a driver has to look out for: you, your pet, passing hikers, partners and other players
@@ -2170,8 +2179,10 @@ function step(dt) {
   for (const o of sites.values()) o.tick(t, night);
   // shadows follow the hiker
   const sun = lights.sun;
-  shadowT -= dt;
-  if (shadowT <= 0) {
+  if (shade) {
+    const fx = -Math.sin(heading + yawOff), fz = -Math.cos(heading + yawOff), him = third && player?.group.visible && !flight.air ? shadeHim.set(player.group.position.x, player.group.position.y + 0.95, player.group.position.z) : null;
+    shade.tick(dt, shadeT.set(camera.position.x + fx * 16, camera.position.y - 1.5, camera.position.z + fz * 16), lights.dir, him, shadowT <= 0); shadowT = 1;
+  } else if ((shadowT -= dt) <= 0) {
     shadowT = 0.12;
     const fx = -Math.sin(heading + yawOff), fz = -Math.cos(heading + yawOff);
     sun.target.position.set(camera.position.x + fx * 16, camera.position.y - 1.5, camera.position.z + fz * 16);
@@ -2282,7 +2293,7 @@ async function boot() {
   const T = makeTextures(photo, amb, gen);
   await lp(60, 'Growing the forest…');
   world = new World(scene, farScene, T, renderer, cfg.quality);
-  post.before = (cam) => { world.cull(cam, TEST); const sh = renderer.shadowMap.needsUpdate; if (sh) world.cullShadow(lights.sun.target.position.x, lights.sun.target.position.z); world.shadowPass(sh); };
+  post.shade = shade; post.before = (cam) => { world.cull(cam, TEST && !SPEED); const sh = renderer.shadowMap.needsUpdate; if (sh && shade) { if (shade.job) world.cullShadowBox(shade.job); } else if (sh) world.cullShadow(lights.sun.target.position.x, lights.sun.target.position.z); world.shadowPass(sh); };
   world.dot = T.dot;
   moteMat.map = T.dot; moteMat.needsUpdate = true;
   flakeMat.map = T.dot; flakeMat.size = 0.075;
@@ -2377,7 +2388,7 @@ async function boot() {
       get shelter() { return active; }, get sites() { return sites; },
       world, probe: { camp: () => active, makeCamp, bed: { bedOf, bedEditor }, spot: (k, r) => (k === 'hammock' ? hammockSpot(world, P.x, P.z, r) : tentSpot(world, P.x, P.z, r, k)), trees: (x, z, r) => world.standing(x, z, r), water: waterAt, swim: () => [swimOn, swimK, wade.depth, waves?.info], nearest: (x, z, r) => { const t = nearest(x, z, r); return t && { x: t.x, z: t.z, s: t.s }; }, path: (s) => D.pathPos(s, {}), ground: groundH, drawn: drawnH },
       landIn: () => fetchLand(true), LAND, force: FORCE, atm: ATM, fx, creeks, get lakes() { return lakes; }, wildlife, cine: { get k() { return cineK; }, input() { lastInput = t; }, idle() { lastInput = -99; } },
-      get S() { return S; }, cfg, renderer, camera, trail, setup() { trail.setup(() => { rebase(); warm(); mode = 'hike'; show('title', false); show('hud'); }); }, mode: () => mode, start() { $('go').onclick(); },
+      get S() { return S; }, cfg, renderer, post, shade, resize, camera, farCam, look(v) { yawOff = v; }, FAST, trail, setup() { trail.setup(() => { rebase(); warm(); mode = 'hike'; show('title', false); show('hud'); }); }, mode: () => mode, start() { $('go').onclick(); },
       at(mi, o = {}) {
         jump(mi * D.MI); S.hour = o.hour ?? 10; cfg.weather = o.weather ?? 'clear'; yawOff = o.yaw ?? 0; pitchOff = o.pitch ?? 0; fogNow = o.weather === 'fog' ? 0.85 : o.weather === 'blizzard' ? 0.95 : 0; rainA = o.weather === 'rain' ? 1 : 0; snowA = snowNow(); blizA = o.weather === 'blizzard' ? 1 : 0; snowCover = o.weather === 'snow' || o.weather === 'blizzard' ? 0.9 : snowCover; S.wet = o.weather === 'rain' || o.weather === 'wet' ? 1 : 0; mode = 'hike';
         for (let i = 0; i < 4; i++) { t += 0.2; step(0.05); }
@@ -2394,7 +2405,7 @@ async function boot() {
       get flight() { return flight; }, stick, flyDo, takeOff, fly(u, d) { upK = u; dnK = d; }, get raptors() { return raptors; }, get farOut() { return farOut; }, steer(v) { steerL = v > 0; steerR = v < 0; }, get roam() { return roam; }, setRoam(x, z, yaw) { roam = null; mode = 'hike'; P.x = x; P.z = z; startRoam(yaw); }, get fall() { return fall; }, startFall, get rescue() { return rescue; }, get noRush() { return noRush; }, collapse, healthTick, arrive, setNoRush, noRushTick, drinkTick, yellowTo, bathroom, eat, get bath() { return bath; }, privyNear, needsTick
     };
     window.__booted = true;
-    window.__ready = true;
+    window.__ready = true; if (SPEED) runSpeed(window.__game);
     return;
   }
   window.__booted = true;

@@ -1,5 +1,6 @@
 import { zoneAt, zoneFade } from './places.js';
 // Terrain (three levels of detail), streamed vegetation and distant tree impostors.
+import { FAST, ORDER } from './fast.js';
 import * as THREE from 'three';
 import * as D from './data.js';
 import { ATM } from './sky.js';
@@ -221,6 +222,7 @@ const CC = new THREE.PerspectiveCamera(), FR = new THREE.Frustum(), SP = new THR
 const WILD = 4, thinAt = (rho) => 170 / Math.pow(Math.max(rho, 0.02), 0.55);                          // how far off a tree of that rank still stands
 const STRIP = 430;                                     // the mapped trees beside the trail stand this far ahead and behind
 const OUT = 3, clampN = (v, a, b) => Math.max(a, Math.min(b, v));      // rings of picture-only patches round the grown ones
+const TILE = 240;                                      // metres: the squares that pictures of trees are drawn in
 const WS = 7;                                          // numbers kept per plant: middle x y z, radius, width, height, place in the order
 function put(l, g, i) {
   const a0 = l.meshes[0]; if (!a0) return; let cap = a0.instanceMatrix.count;
@@ -240,6 +242,17 @@ function trunkR(v) { const a = []; const P = v.lods[0][0].geo.attributes.positio
 
 // the kind of woods at a place well away from the trail: by its own height (the trail's own rule only knows the path)
 const wildBiome = (x, z, mi) => { const n = nearest(x, z, 600); return n ? ownBiome(n.s / D.MI, D.trueY(n.y), D.latOf(z)) : biomeAt(mi, D.trueY(demXZ(x, z)), D.latOf(z)).replace('bald', 'hardwood'); };
+// a big sheet of land in blocks, so the ones behind you are not drawn (it used to be all of it, always). They share the sheet's own numbers; nothing is stored twice
+function blocks(sheet, nx, ny, bx, by, reach) {
+  const all = [], g0 = sheet.geometry; sheet.visible = false;
+  for (let j = 0; j < ny - 1; j += by) for (let i = 0; i < nx - 1; i += bx) {
+    const idx = [], i1 = Math.min(nx - 1, i + bx), j1 = Math.min(ny - 1, j + by), src = g0.index.array; for (let y = j; y < j1; y++) for (let x = i; x < i1; x++) { const o = (y * (nx - 1) + x) * 6; for (let q = 0; q < 6; q++) idx.push(src[o + q]); }
+    const g = new THREE.BufferGeometry(); for (const [k, v] of Object.entries(g0.attributes)) g.setAttribute(k, v); g.setIndex(idx); g.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1e9);
+    const m = new THREE.Mesh(g, sheet.material); m.renderOrder = sheet.renderOrder; m.receiveShadow = sheet.receiveShadow; sheet.parent.add(m); all.push([m, i, j, i1, j1]);
+  }
+  return () => { const P = g0.attributes.position.array; for (const [m, i, j, i1, j1] of all) { let a = 1e9, b = -1e9, c = 1e9, d = -1e9, e = 1e9, f = -1e9; for (let y = j; y <= j1; y++) for (let x = i; x <= i1; x++) { const o = (y * nx + x) * 3; a = Math.min(a, P[o]); b = Math.max(b, P[o]); c = Math.min(c, P[o + 1]); d = Math.max(d, P[o + 1]); e = Math.min(e, P[o + 2]); f = Math.max(f, P[o + 2]); }
+    m.geometry.boundingSphere.center.set((a + b) / 2, (c + d) / 2, (e + f) / 2); m.geometry.boundingSphere.radius = Math.hypot(b - a, d - c, f - e) / 2 + reach; } };
+}
 export class World {
   constructor(scene, farScene, T, renderer, quality) {
     this.scene = scene; this.farScene = farScene;
@@ -263,13 +276,14 @@ export class World {
     // one instanced mesh per variant, level and material, plus simpler stand-ins that only the sun sees (they cast the shadows)
     this.kinds = []; this.kindOf = {};
     for (const [name, sp] of Object.entries(this.species)) sp.v.forEach((v, vi) => {
-      const mk = (parts, shadow) => parts.map((p) => {
+      const mk = (parts, shadow, lod = 0) => parts.map((p) => {
         const m = new THREE.InstancedMesh(p.geo, this.M[p.mat], 1); m.instanceMatrix = new THREE.InstancedBufferAttribute(new Float32Array(16 * 32), 16); m.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(3 * 32).fill(1), 3);
         m.frustumCulled = false; m.count = 0; m.visible = false; m.castShadow = shadow; m.receiveShadow = !shadow;
         if (shadow) { m.onBeforeShadow = () => { m.count = m.userData.n; }; m.onBeforeRender = () => { m.count = 0; }; m.userData.broad = BROADLEAF.has(p.mat); }
+        if (FAST.order && !shadow) m.renderOrder = this.M[p.mat].userData?.bake === 'leaf' ? ORDER.leaf(lod) : ORDER.trunk(lod);
         scene.add(m); return m;
       });
-      const k = { name, v: vi, far: sp.far, h: v.h, reach: v.reach, cell: v.cell, cover: COVERS.has(name), lods: v.lods.map((l) => ({ meshes: mk(l, false), n: 0 })), sh: SHADOWLESS.has(name) ? null : { meshes: mk(v.lods[Math.min(v.lods.length - 1, sp.imp || !COVERS.has(name) ? 1 : v.lods.length - 1)], true), n: 0 } };
+      const k = { name, v: vi, far: sp.far, h: v.h, reach: v.reach, cell: v.cell, cover: COVERS.has(name), lods: v.lods.map((l, i) => ({ meshes: mk(l, false, i), n: 0 })), sh: SHADOWLESS.has(name) ? null : { meshes: mk(v.lods[Math.min(v.lods.length - 1, sp.imp || !COVERS.has(name) ? 1 : v.lods.length - 1)], true), n: 0 } };
       this.kinds.push(k); (this.kindOf[name] ||= []).push(k);
     });
     this.chunks = new Map(); this.outer = new Map(); this.queue = []; this.q = QUALITY.med; this.dirty = true; this.vistas = [];
@@ -283,9 +297,11 @@ export class World {
     this.nf = 201;
     const gf = gridGeo(this.nf); gf.setAttribute('aElev', new THREE.BufferAttribute(new Float32Array(this.nf * this.nf), 1)); gf.attributes.normal.array.fill(1);
     this.far = new THREE.Mesh(gf, this.M.far); this.far.frustumCulled = false; farScene.add(this.far);
+    if (FAST.order) for (const m of [this.M.far, this.M.hz]) Object.assign(m, { stencilWrite: true, stencilRef: 1, stencilZPass: THREE.ReplaceStencilOp });       // marks where the sky is hidden (makeSky)
     // the horizon: a ring from the edge of that out to 180 km, finest close in
     this.hr = 56; this.ha = 300; { const g = new THREE.BufferGeometry(), nv = (this.hr + 1) * (this.ha + 1), idx = []; g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(nv * 3), 3)); g.setAttribute('normal', new THREE.BufferAttribute(new Float32Array(nv * 3).fill(1), 3)); g.setAttribute('aElev', new THREE.BufferAttribute(new Float32Array(nv), 1));
       for (let r = 0; r < this.hr; r++) for (let a = 0; a < this.ha; a++) { const q = r * (this.ha + 1) + a; idx.push(q, q + 1, q + this.ha + 1, q + 1, q + this.ha + 2, q + this.ha + 1); } g.setIndex(idx); this.hz = new THREE.Mesh(g, this.M.hz); this.hz.frustumCulled = false; this.hz.renderOrder = 1; farScene.add(this.hz); }
+    if (FAST.order) this.fit = { mid: blocks(this.mid, nb, nb, 50, 50, 40), far: blocks(this.far, this.nf, this.nf, 50, 50, 120), hz: blocks(this.hz, this.ha + 1, this.hr + 1, 50, 56, 400) };
     this.vista = makeVista(); this.jobs = {};
     // distant trees: baked pictures of the trees above, lit live. near = the grown trees past their last level, wide = the woods beyond
     this.bake = bakeTrees(renderer, F.S, this.M, quality === 'high' || quality === 'ultra' ? 2048 : 1536);
@@ -296,6 +312,7 @@ export class World {
       g.setAttribute('iA', new THREE.InstancedBufferAttribute(new Float32Array(cap * 4), 4)); g.setAttribute('iB', new THREE.InstancedBufferAttribute(new Float32Array(cap * 4), 4)); g.setAttribute('iC', new THREE.InstancedBufferAttribute(new Float32Array(cap * 3), 3)); g.instanceCount = 0;
       const m = new THREE.Mesh(g, this.M.impostor); m.frustumCulled = false; m.receiveShadow = false; m.userData.cap = cap; scene.add(m); return m;
     };
+    if (FAST.order) { const q = card(1).geometry, base = this.impBase = Object.fromEntries(['position', 'normal', 'uv'].map((k) => [k, q.attributes[k]])); base.index = q.index; scene.remove(scene.children[scene.children.length - 1]); this.tiles = { wide: new Map(), out: new Map() }; }
     this.imp = card(22000); this.impNear = card(12000); this.impOut = card(26000); this.impOut.renderOrder = 4; this.impNear = card(3000); this.imp.renderOrder = 4; this.impNear.renderOrder = 3;
     this.midC = null; this.farC = null; this.hzC = null; this.camKey = null; this.shKey = null;
   }
@@ -456,7 +473,7 @@ export class World {
     }
     const mesh = new THREE.Mesh(g, this.M.ground);
     mesh.receiveShadow = true;
-    mesh.castShadow = false;
+    mesh.castShadow = false; if (FAST.order) mesh.renderOrder = ORDER.ground;
     g.computeBoundingSphere();
     this.scene.add(mesh);
     const c = { cx, cz, mesh, items: {} };
@@ -788,7 +805,24 @@ export class World {
     const k = g.k, D2 = this.bake.dims[k.cell], w = g.w, o = i * WS, m = g.m, e = i * 16, a = q * 4;
     A[a] = w[o]; A[a + 1] = m[e + 13]; A[a + 2] = w[o + 2]; A[a + 3] = Math.atan2(-m[e + 2], m[e]); B[a] = D2[0] * w[o + 4]; B[a + 1] = D2[1] * w[o + 5]; B[a + 2] = k.cell; B[a + 3] = k.far[k.lods.length - 1]; C[q * 3] = g.t[i * 3]; C[q * 3 + 1] = g.t[i * 3 + 1]; C[q * 3 + 2] = g.t[i * 3 + 2];
   }
+  // the pictures in squares of TILE metres, so three.js can leave out every square you are not looking at (it used to draw all of them, behind you too)
+  tile(set, key, parts, n, sign) {
+    this.untile(set, key); if (!n) return; const g = new THREE.InstancedBufferGeometry(), b = this.impBase; for (const k of ['position', 'normal', 'uv']) g.setAttribute(k, b[k]); g.setIndex(b.index);
+    const A = new Float32Array(n * 4), B = new Float32Array(n * 4), C = new Float32Array(n * 3); let q = 0; for (const p of parts) { A.set(p.A, q * 4); B.set(p.B, q * 4); C.set(p.C, q * 3); q += p.n; }
+    let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9, z0 = 1e9, z1 = -1e9; for (let i = 0; i < n; i++) { const x = A[i * 4], y = A[i * 4 + 1], z = A[i * 4 + 2], w = B[i * 4] * 0.7; x0 = Math.min(x0, x - w); x1 = Math.max(x1, x + w); z0 = Math.min(z0, z - w); z1 = Math.max(z1, z + w); y0 = Math.min(y0, y); y1 = Math.max(y1, y + B[i * 4 + 1]); }
+    g.setAttribute('iA', new THREE.InstancedBufferAttribute(A, 4)); g.setAttribute('iB', new THREE.InstancedBufferAttribute(B, 4)); g.setAttribute('iC', new THREE.InstancedBufferAttribute(C, 3)); g.instanceCount = n;
+    g.boundingSphere = new THREE.Sphere(new THREE.Vector3((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2), Math.hypot(x1 - x0, y1 - y0, z1 - z0) / 2 + 1);
+    const m = new THREE.Mesh(g, this.M.impostor); m.receiveShadow = false; m.renderOrder = 4; m.userData.sign = sign; this.scene.add(m); set.set(key, m);
+  }
+  untile(set, key) { const m = set.get(key); if (!m) return; this.scene.remove(m); for (const k of ['position', 'normal', 'uv']) m.geometry.deleteAttribute(k); m.geometry.setIndex(null); m.geometry.dispose(); set.delete(key); }
   setOuter() {
+    if (FAST.order) {                                             // only the squares whose patches changed are sent to the graphics chip again
+      this.outDirty = false; const by = new Map(), set = this.tiles.out; let id = 0;
+      for (const o of this.outer.values()) { if (!o.n) continue; o.id ||= (this.outId = (this.outId || 0) + 1); const k = Math.floor(o.cx * CH / TILE) + ',' + Math.floor(o.cz * CH / TILE); let l = by.get(k); if (!l) by.set(k, l = []); l.push(o); }
+      for (const k of [...set.keys()]) if (!by.has(k)) this.untile(set, k);
+      for (const [k, l] of by) { const sign = l.map((o) => o.id).join(); if (set.get(k)?.userData.sign !== sign) this.tile(set, k, l, l.reduce((a, o) => a + o.n, 0), sign); }
+      return;
+    }
     this.outDirty = false; const G = this.impOut.geometry, cap = this.impOut.userData.cap, [a, b, c] = ['iA', 'iB', 'iC'].map((k) => G.attributes[k]); let n = 0;
     for (const o of this.outer.values()) { const k = Math.min(o.n, cap - n); if (k <= 0) continue; a.array.set(k < o.n ? o.A.subarray(0, k * 4) : o.A, n * 4); b.array.set(k < o.n ? o.B.subarray(0, k * 4) : o.B, n * 4); c.array.set(k < o.n ? o.C.subarray(0, k * 3) : o.C, n * 3); n += k; }
     G.instanceCount = n; for (const x of [a, b, c]) { x.clearUpdateRanges(); x.addUpdateRange(0, n * x.itemSize); x.needsUpdate = true; }
@@ -831,6 +865,17 @@ export class World {
       for (const g of c.packed) { if (!g.k.sh) continue; const lim = g.k.cover ? near : R + 4; if (!lim) continue; for (let i = 0; i < g.n; i++) if (Math.hypot(g.w[i * WS] - x, g.w[i * WS + 2] - z) < lim + (g.k.cover ? 0 : g.w[i * WS + 3] * 0.5)) put(g.k.sh, g, i); } }
     for (const k of this.kinds) if (k.sh) { flush(k.sh); for (const m of k.sh.meshes) { m.userData.n = m.count; if (m.userData.broad && this.leafShade === false) m.visible = false; m.count = 0; } }
   }
+  // only the plants whose shadow falls in one patch of the shadow map (src/shade.js): box = [left, right, bottom, top] in metres from the middle of the map
+  cullShadowBox({ to: { pose: p }, box: [u0, u1, v0, v1] }) {
+    const R = (this.q.shadowExt || 32) + 5, near = this.q.det === 0 ? 0 : 14 * this.q.lod, { T, r, u } = p;
+    for (const k of this.kinds) if (k.sh) k.sh.n = 0;
+    for (const c of this.chunks.values()) { const X = (c.cx + 0.5) * CH, Z = (c.cz + 0.5) * CH; if (Math.abs(X - T.x) > R + CH || Math.abs(Z - T.z) > R + CH) continue;
+      const dx = X - T.x, dy = c.cy - T.y, dz = Z - T.z, a = dx * r[0] + dz * r[2], b = dx * u[0] + dy * u[1] + dz * u[2], q = c.rad + 1; if (a < u0 - q || a > u1 + q || b < v0 - q || b > v1 + q) continue;
+      for (const g of c.packed) { const k = g.k, w = g.w; if (!k.sh) continue; const lim = k.cover ? near : R + 4; if (!lim) continue;
+        for (let i = 0, o = 0; i < g.n; i++, o += WS) { const x = w[o] - T.x, y = w[o + 1] - T.y, z = w[o + 2] - T.z, s = w[o + 3] + 0.6, a = x * r[0] + z * r[2]; if (a < u0 - s || a > u1 + s) continue; const b = x * u[0] + y * u[1] + z * u[2]; if (b < v0 - s || b > v1 + s) continue;
+          if (Math.hypot(x, z) < lim + (k.cover ? 0 : w[o + 3] * 0.5)) put(k.sh, g, i); } } }
+    for (const k of this.kinds) if (k.sh) { flush(k.sh); for (const m of k.sh.meshes) { m.userData.n = m.count; m.count = 0; } }
+  }
   shadowPass(on) { for (const k of this.kinds) if (k.sh) for (const m of k.sh.meshes) m.visible = on && m.userData.n > 0 && !(m.userData.broad && this.leafShade === false); }
 
   // ---- the wider land is rebuilt a slice at a time in spare arrays and swapped in whole, so walking never stutters ----
@@ -846,9 +891,16 @@ export class World {
     }
     const imp = this.impostorList(cx, cz); let r; while (!(r = imp.next()).done) yield;
     const g = this.mid.geometry; g.attributes.position.array.set(P); g.attributes.color.array.set(C); g.attributes.aForest.array.set(F); gridNormals(g, n); for (const a of Object.values(g.attributes)) a.needsUpdate = true;
-    this.midC = [cx, cz]; uHoleB.value.set(cx - HALF_B, cz - HALF_B, cx + HALF_B, cz + HALF_B); this.setImpostors(r.value);
+    this.midC = [cx, cz]; this.fit?.mid(); uHoleB.value.set(cx - HALF_B, cz - HALF_B, cx + HALF_B, cz + HALF_B); this.setImpostors(r.value);
   }
-  setImpostors({ A, B, C, n }) { const G = this.imp.geometry; for (const [k, v, w] of [['iA', A, 4], ['iB', B, 4], ['iC', C, 3]]) { const a = G.attributes[k]; a.array.set(v.subarray(0, n * w)); a.clearUpdateRanges(); a.addUpdateRange(0, n * w); a.needsUpdate = true; } G.instanceCount = n; }
+  setImpostors({ A, B, C, n }) {
+    if (FAST.order) {
+      const set = this.tiles.wide, by = new Map(), S = TILE * 1.25; for (const k of [...set.keys()]) this.untile(set, k);
+      for (let i = 0; i < n; i++) { const k = Math.floor(A[i * 4] / S) + ',' + Math.floor(A[i * 4 + 2] / S); let l = by.get(k); if (!l) by.set(k, l = []); l.push(i); }
+      for (const [k, l] of by) { const a = new Float32Array(l.length * 4), b = new Float32Array(l.length * 4), c = new Float32Array(l.length * 3); l.forEach((i, j) => { for (let q = 0; q < 4; q++) { a[j * 4 + q] = A[i * 4 + q]; b[j * 4 + q] = B[i * 4 + q]; } for (let q = 0; q < 3; q++) c[j * 3 + q] = C[i * 3 + q]; }); this.tile(set, k, [{ A: a, B: b, C: c, n: l.length }], l.length); }
+      return;
+    }
+    const G = this.imp.geometry; for (const [k, v, w] of [['iA', A, 4], ['iB', B, 4], ['iC', C, 3]]) { const a = G.attributes[k]; a.array.set(v.subarray(0, n * w)); a.clearUpdateRanges(); a.addUpdateRange(0, n * w); a.needsUpdate = true; } G.instanceCount = n; }
   // run what is waiting: a few milliseconds a frame, or all of it when there is nothing to show yet
   work(ms) {
     const t = performance.now(); for (const k of ['mid', 'far', 'hz']) { const j = this.jobs[k]; if (!j) continue; do { if (j.next().done) { this.jobs[k] = null; break; } } while (ms === 0 || performance.now() - t < ms); if (ms && performance.now() - t >= ms) return; }
@@ -912,7 +964,7 @@ export class World {
       }
       if (j % 12 === 11) yield;
     }
-    const g = this.far.geometry; g.attributes.position.array.set(P); g.attributes.aElev.array.set(F); g.attributes.position.needsUpdate = g.attributes.aElev.needsUpdate = true; this.farC = [cx, cz]; VISTA.uRing.value.set(cx, cz, FAR_HALF - 250, 0);
+    const g = this.far.geometry; g.attributes.position.array.set(P); g.attributes.aElev.array.set(F); g.attributes.position.needsUpdate = g.attributes.aElev.needsUpdate = true; this.farC = [cx, cz]; this.fit?.far(); VISTA.uRing.value.set(cx, cz, FAR_HALF - 250, 0);
   }
   *hzJob(px, pz) {
     const cx = Math.round(px / 2000) * 2000, cz = Math.round(pz / 2000) * 2000, R = this.hr, A = this.ha, P = new Float32Array((R + 1) * (A + 1) * 3), F = new Float32Array((R + 1) * (A + 1)), r0 = FAR_HALF * 0.86, r1 = 178000;
@@ -921,7 +973,7 @@ export class World {
       for (let a = 0; a <= A; a++) { const t = a / A * Math.PI * 2, x = cx + Math.cos(t) * d, z = cz + Math.sin(t) * d; let h = LAND.hzH(D.latOf(z), D.lonOf(x)); if (!(h === h)) h = 0; const k = r * (A + 1) + a; P[k * 3] = x; P[k * 3 + 1] = h - d * d / CURVE - (r < 5 ? (5 - r) * 14 : 0); P[k * 3 + 2] = z; F[k] = h; }
       if (r % 10 === 9) yield;
     }
-    const g = this.hz.geometry; g.attributes.position.array.set(P); g.attributes.aElev.array.set(F); g.attributes.position.needsUpdate = g.attributes.aElev.needsUpdate = true; this.hzC = [cx, cz];
+    const g = this.hz.geometry; g.attributes.position.array.set(P); g.attributes.aElev.array.set(F); g.attributes.position.needsUpdate = g.attributes.aElev.needsUpdate = true; this.hzC = [cx, cz]; this.fit?.hz();
   }
   // stream around the player; budget = how many chunks to build this frame
   update(px, pz, s, budget = 1) {

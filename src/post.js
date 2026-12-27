@@ -6,10 +6,13 @@ import * as THREE from 'three';
 import { FullScreenQuad } from 'three/addons/postprocessing/Pass.js';
 import { ATM } from './sky.js';
 import { RIP, RIP_GLSL } from './waves.js';
+import { FAST } from './fast.js';
 
 const VS = 'varying vec2 vUv; void main(){ vUv=uv; gl_Position=vec4(position.xy,0.0,1.0); }';
 const DEPTH = `uniform sampler2D tDepth; uniform mat4 proj, invProj; varying vec2 vUv;
-  vec3 viewPos(vec2 uv){ float d = texture2D(tDepth,uv).x; vec4 p = invProj*vec4(uv*2.0-1.0, d*2.0-1.0, 1.0); return p.xyz/p.w; }
+  ${FAST.post ? `float viewZ(vec2 uv){ return -proj[3][2]/(texture2D(tDepth,uv).x*2.0-1.0 + proj[2][2]); }        // the same place as below, worked out directly instead of with a whole matrix
+  vec3 viewPos(vec2 uv){ float z = viewZ(uv); return vec3(-z*(uv*2.0-1.0 + vec2(proj[2][0],proj[2][1]))/vec2(proj[0][0],proj[1][1]), z); }` : `vec3 viewPos(vec2 uv){ float d = texture2D(tDepth,uv).x; vec4 p = invProj*vec4(uv*2.0-1.0, d*2.0-1.0, 1.0); return p.xyz/p.w; }
+  float viewZ(vec2 uv){ return viewPos(uv).z; }`}
   float ign(vec2 p){ return fract(52.9829189*fract(dot(p,vec2(0.06711056,0.00583715)))); }`;
 // one broken pixel (not a number) must never reach a blur: it would spread into a black square
 const SANE = 'vec3 sane(vec3 c){ return any(isnan(c)) || any(isinf(c)) ? vec3(0.0) : clamp(c, 0.0, 500.0); }';
@@ -72,7 +75,7 @@ export class Post {
           if(float(i) >= dofN) break;
           float k = (float(i)+0.5)/dofN, a = rot + float(i)*2.39996; float r = sqrt(k)*coc;
           vec2 o = vec2(cos(a)/aspect, sin(a))*r, u2 = clamp(uv+o, 0.002, 0.998);
-          float z2 = -viewPos(u2).z, c2 = clamp(abs(1.0/focus - 1.0/max(z2,0.2))*0.008*dof, 0.0, 0.008);
+          float z2 = -viewZ(u2), c2 = clamp(abs(1.0/focus - 1.0/max(z2,0.2))*0.008*dof, 0.0, 0.008);
           float w = smoothstep(r*0.6, r*1.1, max(c2, coc*0.35));
           acc += sane(texture2D(t, u2).rgb)*w; wsum += w;
         }
@@ -85,10 +88,10 @@ export class Post {
         for(int i=0;i<48;i++){
           vec3 q = P + R*s; vec4 c = proj*vec4(q,1.0); vec2 uv = c.xy/c.w*0.5+0.5;
           if(q.z > -0.15 || uv.x<0.0 || uv.x>1.0 || uv.y<0.0 || uv.y>1.0) break;
-          float z = -viewPos(uv).z, over = -q.z - z;
+          float z = -viewZ(uv), over = -q.z - z;
           if(over > 0.05 && over < 0.4 + s*0.3 && texture2D(tDepth,uv).x < 0.99999){
             float a = s/1.155, b = s;                  // home in on the hit so reflections stay crisp
-            for(int j=0;j<4;j++){ float m=(a+b)*0.5; vec3 h=P+R*m; vec4 hc=proj*vec4(h,1.0); vec2 huv=hc.xy/hc.w*0.5+0.5; if(-h.z > -viewPos(huv).z){ b=m; uv=huv; } else a=m; }
+            for(int j=0;j<4;j++){ float m=(a+b)*0.5; vec3 h=P+R*m; vec4 hc=proj*vec4(h,1.0); vec2 huv=hc.xy/hc.w*0.5+0.5; if(-h.z > -viewZ(huv)){ b=m; uv=huv; } else a=m; }
             return mix(base, texture2D(t,uv).rgb, k*smoothstep(0.0,0.07,uv.x)*smoothstep(1.0,0.93,uv.x)*smoothstep(1.0,0.95,uv.y));      // fades out toward the edges of the picture, where the mirror image runs out
           }
           last = uv; s *= 1.155;
@@ -129,10 +132,10 @@ export class Post {
         if(sharp > 0.0){                                 // crisp detail back after smoothing, held in check around bright edges
           vec3 a = sane(texture2D(t, uvL+vec2(px.x,0.0)).rgb), b = sane(texture2D(t, uvL-vec2(px.x,0.0)).rgb), e = sane(texture2D(t, uvL+vec2(0.0,px.y)).rgb), f = sane(texture2D(t, uvL-vec2(0.0,px.y)).rgb);
           vec3 mn = min(c,min(min(a,b),min(e,f))), mx = max(c,max(max(a,b),max(e,f))); c = clamp(c + (c - (a+b+e+f)*0.25)*sharp*1.6, mn*0.85, mx*1.08); }
-        if(dof > 0.01) c = dofGather(uvL, c, texture2D(tDepth,vUv).x < 0.99999 ? -viewPos(vUv).z : 400.0);
+        if(dof > 0.01) c = dofGather(uvL, c, texture2D(tDepth,vUv).x < 0.99999 ? -viewZ(vUv) : 400.0);
         if(s0.a > 1.95) c = reflection(c, clamp(s0.a-2.0, 0.0, 0.85));
         if(useAO > 0.5){                                // depth-aware blur of the half-size AO
-          float zc = -viewPos(vUv).z, sum = 0.0, wsum = 1e-4;
+          float zc = -viewZ(vUv), sum = 0.0, wsum = 1e-4;
           for(int y=-1;y<=2;y++) for(int x=-1;x<=2;x++){
             vec2 a = texture2D(tAO, vUv + (vec2(x,y)-0.5)*aoTexel).rg;
             float w = max(0.0, 1.0 - abs(a.g-zc)/(0.08*zc+0.15)); sum += a.r*w; wsum += w;
@@ -158,6 +161,7 @@ export class Post {
         c += (ign(gl_FragCoord.xy+17.0)-0.5)/160.0;
         gl_FragColor = vec4(c,1.0);
       }`);
+
     // volumetric fog, marched at half size through the sun's shadow map: each step asks "does the sun reach this point?"
     this.volMat = mat({
       ...cam, camWorld: { value: new THREE.Matrix4() }, shMat: { value: new THREE.Matrix4() }, tShadow: { value: null }, shOn: { value: 0 },
@@ -229,7 +233,7 @@ export class Post {
     this.vl = ultra ? new THREE.WebGLRenderTarget(Math.max(1, w >> 1), Math.max(1, h >> 1), { type: THREE.HalfFloatType, depthBuffer: false }) : null;
     const U = this.mat.uniforms; U.ultra.value = ultra ? 1 : 0; U.dofN.value = ultra ? 18 : 12; 
     this.aoMat.uniforms.aoN.value = ultra ? 20 : 12; this.aoMat.uniforms.aoR.value = ultra ? 1.0 : 0.85;
-    this.rt = new THREE.WebGLRenderTarget(w, h, { type: THREE.HalfFloatType, samples, depthTexture: new THREE.DepthTexture(w, h) });
+    this.rt = new THREE.WebGLRenderTarget(w, h, { type: THREE.HalfFloatType, samples, depthTexture: new THREE.DepthTexture(w, h), stencilBuffer: FAST.order, resolveStencilBuffer: false }); if (FAST.order) { this.rt.depthTexture.format = THREE.DepthStencilFormat; this.rt.depthTexture.type = THREE.UnsignedInt248Type; }
     const as = ultra ? 0.66 : 0.5, hw = Math.max(1, Math.round(w * as)), hh = Math.max(1, Math.round(h * as));   // Ultra: AO at two-thirds size
     this.ao = ao ? new THREE.WebGLRenderTarget(hw, hh, { type: THREE.HalfFloatType, depthBuffer: false }) : null;
     this.bl.forEach((x) => x.dispose()); this.sh.forEach((x) => x.dispose()); this.mat.uniforms.px.value.set(1 / w, 1 / h); this.shaftMat.uniforms.n.value = ultra ? 40 : ao ? 24 : 14;
@@ -241,13 +245,20 @@ export class Post {
   }
   render(scene, camera, farScene, farCam, night) {
     const r = this.r; this.before?.(camera);
-    r.setRenderTarget(this.rt); r.clear();
     r.info.autoReset = false; r.info.reset();
+    if (FAST.order) {
+      const rt = this.rt, n = rt.samples; scene.updateMatrixWorld(); this.shade?.draw(camera); const shadows = r.shadowMap.needsUpdate; r.shadowMap.needsUpdate = false;
+      r.setRenderTarget(rt); r.clear(); rt.samples = 0; r.render(farScene, farCam); rt.samples = n;      // samples 0: do not smooth the edges yet, the near things are still to come (three.js did it twice)
+      r.shadowMap.needsUpdate = shadows; r.clearDepth(); scene.matrixWorldAutoUpdate = false; r.render(scene, camera); scene.matrixWorldAutoUpdate = true;
+      if (n) { const gl = r.getContext(), fb = r.properties.get(rt).__webglMultisampledFramebuffer; if (fb) { r.state.bindFramebuffer(gl.READ_FRAMEBUFFER, fb); gl.invalidateFramebuffer(gl.READ_FRAMEBUFFER, [gl.COLOR_ATTACHMENT0, gl.DEPTH_STENCIL_ATTACHMENT]); } }      // the big edge-smoothing buffers are done with: tell the graphics chip not to save them
+    } else {
+    r.setRenderTarget(this.rt); r.clear();
     const shadows = r.shadowMap.needsUpdate; r.shadowMap.needsUpdate = false;
     r.render(farScene, farCam);
     r.shadowMap.needsUpdate = shadows;
     r.clearDepth();
     r.render(scene, camera);
+    }
     const u = this.mat.uniforms;
     this.cam.proj.value.copy(camera.projectionMatrix); this.cam.invProj.value.copy(camera.projectionMatrixInverse);
     this.cam.tDepth.value = this.rt.depthTexture;
