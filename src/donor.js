@@ -52,7 +52,8 @@ const asks = async (api, path, body) => { const r = await fetch(api + path, { me
 export function startDonor(X) {
   const shut = () => { document.getElementById('donorBox')?.remove(); X.close?.(); };
   // now and then: is the key still good (a donation can be paid back)? Only a clear no from the server counts
-  async function check(now) { if (!me || (!now && Date.now() - (me.t || 0) < 864e5)) return; const k = me.k; try { const { s, a } = await asks(X.api, '/api/donor/check', { key: k }); if (s !== 200 || me?.k !== k) return; if (a.ok === false) { me = null; write(); X.changed(); X.lost(); } else if (a.ok) { me.t = Date.now(); write(); } } catch { /* offline: keep it */ } }
+  // It also says which hiker is theirs, when that changed (me.w), so the owner can see on the dashboard who donated. The panel says so.
+  async function check(now) { if (!me) return; const w = X.who?.() || null, mark = w && `${w.cid} ${w.name}`, news = !!w && me.w?.[w.site] !== mark; if (!now && !news && Date.now() - (me.t || 0) < 864e5) return; const k = me.k; try { const { s, a } = await asks(X.api, '/api/donor/check', w ? { key: k, who: w } : { key: k }); if (s !== 200 || me?.k !== k) return; if (a.ok && w) me.w = { ...me.w, [w.site]: mark }; if (a.ok === false) { me = null; write(); X.changed(); X.lost(); } else if (a.ok) { me.t = Date.now(); write(); } } catch { /* offline: keep it */ } }
   function open() {
     document.getElementById('donorBox')?.remove(); if (!document.getElementById('donorCss')) { const s = document.createElement('style'); s.id = 'donorCss'; s.textContent = CSS; document.head.append(s); }
     const el = document.createElement('div'); el.id = 'donorBox'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-label', 'Donor rewards');
@@ -62,19 +63,19 @@ export function startDonor(X) {
       <div class="gift" id="dGift">${gift('A supporter patch', 'It goes on your pack, with a 💛 by your name. Other players see it too, and you can turn it off.')}</div>
       ${me ? `<label class="sw"><span>Show my patch</span><input type="checkbox" id="dOn" ${patchOn() ? 'checked' : ''}></label>` : ''}
       <div class="gift"><i aria-hidden="true">🦅</i>${gift('Be any of 11 birds', 'Fly anywhere and land in the trees. Other players nearby see you as the bird, with your trail name. Your own hike waits where you left it.')}</div>
-      ${me ? `<button class="main wide" data-d="fly" ${X.started() ? '' : 'disabled'}>${X.started() ? '🦅 Pick a bird' : 'Start or continue a hike to fly'}</button><p class="dim">On another phone or computer, unlock it there with the same email.</p>`
-      : `<a class="coffee" href="${COFFEE}" target="_blank" rel="noopener">☕ Donate on Buy Me a Coffee</a><form><label for="dIn">Already donated? Type the email you used, or a donor code</label><div class="row"><input id="dIn" type="text" inputmode="email" autocomplete="email" autocapitalize="off" autocorrect="off" spellcheck="false" maxlength="200"><button class="main">Unlock</button></div><p class="say" role="status"></p></form><p class="dim">Your email is only used to look up your donation.</p>`}</div>`;
+      ${me ? `<button class="main wide" data-d="fly" ${X.started() ? '' : 'disabled'}>${X.started() ? '🦅 Pick a bird' : 'Start or continue a hike to fly'}</button><p class="dim">On another phone or computer, unlock it there with the same email. The maker of these games can see which hiker is yours.</p>`
+      : `<a class="coffee" href="${COFFEE}" target="_blank" rel="noopener">☕ Donate on Buy Me a Coffee</a><form><label for="dIn">Already donated? Type the email you used, or a donor code</label><div class="row"><input id="dIn" type="text" inputmode="email" autocomplete="email" autocapitalize="off" autocorrect="off" spellcheck="false" maxlength="200"><button class="main">Unlock</button></div><p class="say" role="status"></p></form><p class="dim">Your email is only used to look up your donation. The maker of these games can then see which hiker is yours.</p>`}</div>`;
     document.body.append(el); el.querySelector('#dGift').prepend(Object.assign(document.createElement('canvas'), { width: 168, height: 168 })); el.querySelector('canvas').getContext('2d').drawImage(patchArt(), 0, 0, 168, 168);
     el.onclick = (e) => { const d = e.target.closest('[data-d]')?.dataset.d; if (d === 'x') shut(); else if (d === 'fly') { shut(); X.fly(); } };
     const on = el.querySelector('#dOn'); if (on) on.onchange = () => { me.b = on.checked ? 1 : 0; write(); X.changed(); };
     const f = el.querySelector('form'); if (f) f.onsubmit = async (e) => {
       e.preventDefault(); const v = f.querySelector('input').value.trim(), b = f.querySelector('button'), say = f.querySelector('.say'); if (!v) { say.textContent = 'Type the email you donated with, or a donor code.'; return; }
       b.disabled = true; b.textContent = 'Looking…'; say.textContent = ''; let no = '';
-      try { const { a } = await asks(X.api, '/api/donor', v.includes('@') ? { email: v } : { code: v }); if (/^[0-9a-f]{48}$/.test(a.key || '')) { me = { k: a.key, b: 1, t: Date.now() }; write(); X.changed(); if (el.isConnected) open(); return; } no = a.error || 'That did not work. Please try again in a minute.'; } catch { no = 'Could not reach the server. Check your signal and try again.'; }
+      try { const { a } = await asks(X.api, '/api/donor', v.includes('@') ? { email: v } : { code: v }); if (/^[0-9a-f]{48}$/.test(a.key || '')) { me = { k: a.key, b: 1, t: Date.now() }; write(); X.changed(); check(true); if (el.isConnected) open(); return; } no = a.error || 'That did not work. Please try again in a minute.'; } catch { no = 'Could not reach the server. Check your signal and try again.'; }
       b.disabled = false; b.textContent = 'Unlock'; say.textContent = no;
     };
   }
   addEventListener('storage', (e) => { if (e.key === KEY) { me = read(); X.changed(); if (!me) X.lost(); } });      // unlocked or changed in another tab
-  setTimeout(check, 15000);
+  setTimeout(check, 15000); setInterval(check, 60000);      // asks the server only when there is something to say
   return { open, check };
 }

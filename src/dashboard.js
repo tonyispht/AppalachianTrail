@@ -59,7 +59,10 @@ const STATES = { peaceful: 'Peaceful', challenge: 'Real Hike' };
 const join = (a) => a.filter(Boolean).join(' · ');
 const when = (t) => new Date(t).toLocaleString(undefined, { month: 'numeric', day: 'numeric', hour: 'numeric', minute: '2-digit' });
 // a trail name, or a short tag so the same unnamed browser can still be told apart
-const who = (name, row) => `<b>${esc(name || row.hiker?.name || `Unnamed #${row.tag || '?'}`)}</b>${!name && row.hiker?.guess ? ' <span class="muted">(likely)</span>' : ''}`;
+// donors: hiker ids and trail names of everybody who donated (from the AI Showcase server, the same admin key)
+const DONORS = { api: 'https://ai-showcase-api.tonyispht.workers.dev', at: 0, ids: new Set(), names: new Set() }, low = (n) => String(n || '').trim().toLowerCase();
+const gave = (name, cid) => (DONORS.ids.has(cid) || (!!low(name) && DONORS.names.has(low(name))) ? ' <span title="Donated" aria-label="donated">💛</span>' : '');
+const who = (name, row) => `<b>${esc(name || row.hiker?.name || `Unnamed #${row.tag || '?'}`)}</b>${!name && row.hiker?.guess ? ' <span class="muted">(likely)</span>' : ''}${gave(name || row.hiker?.name, row.hiker?.cid)}`;
 
 // everything the leaderboard knows about a hiker's progress
 function totals(h) {
@@ -99,7 +102,7 @@ export function openDashboard(ctx) {
   document.body.appendChild(root);
   let timer = 0, alive = true, last = null, boardRows = null;
   const parse = (t) => { try { return JSON.parse(t || '{}'); } catch { return {}; } };
-  const boardHTML = () => !boardRows ? '<p class="muted">Loading…</p>' : boardRows.length ? `<ul class="feed">${boardRows.map((r) => `<li><span><b>${esc(r.name)}</b>${r.hidden ? ' · hid themselves' : ''}${r.removed ? ' · REMOVED' : ''}<div class="muted">${esc(totals({ ...r, stats: parse(r.stats) }))}${r.first_at ? esc(` · first seen ${when(r.first_at)}`) : ''}</div></span><span><time>${ago(r.updated_at)}</time> <button data-rm="${esc(r.cid)}" data-undo="${r.removed ? 1 : 0}">${r.removed ? 'Restore' : 'Remove'}</button></span></li>`).join('')}</ul>` : '<p class="muted">Nobody is listed yet.</p>';
+  const boardHTML = () => !boardRows ? '<p class="muted">Loading…</p>' : boardRows.length ? `<ul class="feed">${boardRows.map((r) => `<li><span><b>${esc(r.name)}</b>${gave(r.name, r.cid)}${r.hidden ? ' · hid themselves' : ''}${r.removed ? ' · REMOVED' : ''}<div class="muted">${esc(totals({ ...r, stats: parse(r.stats) }))}${r.first_at ? esc(` · first seen ${when(r.first_at)}`) : ''}</div></span><span><time>${ago(r.updated_at)}</time> <button data-rm="${esc(r.cid)}" data-undo="${r.removed ? 1 : 0}">${r.removed ? 'Restore' : 'Remove'}</button></span></li>`).join('')}</ul>` : '<p class="muted">Nobody is listed yet.</p>';
   const paintBtns = () => {
     root.querySelector('[data-a=chime]').textContent = ctx.chime.on() ? '🔔 Chime on' : '🔕 Chime off';
     root.querySelector('[data-a=chip]').textContent = ctx.chip.hidden() ? '👁 Show corner counter' : '📸 Hide corner counter';
@@ -150,7 +153,7 @@ export function openDashboard(ctx) {
         <div class="tile"><b>${n0(k('finish', 'total'))}</b><span>finished the whole trail (ever)</span></div>
       </div>
       <h2>Playing right now</h2>
-      <div class="card">${live.length ? `<ul class="feed">${live.map((p) => `<li><div><div>${window.__watchName && p.hiker?.name ? `<button data-watch="${esc(p.hiker.name)}">👁 ${esc(p.hiker.name)}</button>` : who('', p)} · ${esc(p.mode ? nice(p.mode) : 'title screen')}${p.mile ? ` · mile ${p.mile.toFixed(1)}` : ''}</div><div class="muted">${esc(join([nice(p.device), `${nice(p.q)} graphics`]))}</div>${p.hiker ? `<div class="muted">${esc(totals(p.hiker))}</div>` : ''}</div><time>on ${p.mins} min</time></li>`).join('')}</ul>` : '<p class="muted">Nobody is playing at the moment. A player counts as online for 2 minutes after their last ping.</p>'}</div>
+      <div class="card">${live.length ? `<ul class="feed">${live.map((p) => `<li><div><div>${window.__watchName && p.hiker?.name ? `<button data-watch="${esc(p.hiker.name)}">👁 ${esc(p.hiker.name)}</button>${gave(p.hiker.name, p.hiker.cid)}` : who('', p)} · ${esc(p.mode ? nice(p.mode) : 'title screen')}${p.mile ? ` · mile ${p.mile.toFixed(1)}` : ''}</div><div class="muted">${esc(join([nice(p.device), `${nice(p.q)} graphics`]))}</div>${p.hiker ? `<div class="muted">${esc(totals(p.hiker))}</div>` : ''}</div><time>on ${p.mins} min</time></li>`).join('')}</ul>` : '<p class="muted">Nobody is playing at the moment. A player counts as online for 2 minutes after their last ping.</p>'}</div>
       <h2>Trends</h2>
       <div class="grid">
         <div class="card"><h3>People online today (10-minute steps)</h3>${barChart(d.series, d.series.map((x, i) => `${String(Math.floor(i / 6)).padStart(2, '0')}:${String((i % 6) * 10).padStart(2, '0')}`), { color: '#8fe388', ticks: false, h: 80 })}<div class="muted" style="display:flex;justify-content:space-between"><span>midnight</span><span>noon</span><span>now</span></div></div>
@@ -201,6 +204,7 @@ export function openDashboard(ctx) {
       if (!alive) return;
       if (!r.ok) throw new Error(d.error || `HTTP ${r.status}`);
       try { const br = await fetch(`${API}/api/admin/board`, { headers: { Authorization: `Bearer ${key}` } }); if (br.ok) boardRows = (await br.json()).rows; } catch {}
+      if (Date.now() - DONORS.at > 6e4) { DONORS.at = Date.now(); try { const q = await fetch(`${DONORS.api}/api/admin/donors`, { headers: { Authorization: `Bearer ${key}` } }); if (q.ok) { const h = (await q.json()).rows.filter((x) => x.state === 'on').flatMap((x) => x.hikes || []).filter((x) => x.site === SITE); DONORS.ids = new Set(h.map((x) => x.cid)); DONORS.names = new Set(h.map((x) => low(x.name)).filter((n) => n && n !== 'anonymous hiker')); } } catch { /* no hearts this time */ } }
       last = d; const keep = root.scrollTop; render(d); root.scrollTop = keep;
     } catch (e) {
       if (!alive) return;
