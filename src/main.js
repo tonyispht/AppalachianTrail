@@ -29,6 +29,7 @@ const { loadTown } = BUILD; startOffline(/[?&#](test|trailer)/.test(location.hre
 import { buildShelter } from './shelter.js';
 import { openAnyMile, moveHike } from './anymile.js';
 import { countDays } from './days.js';
+import { makeEase } from './ease.js';
 import { onFoot, carInWay, besideCar, cars } from './traffic.js';
 import { wakeRow, wakeSay, restOf } from './wake.js';
 import { tentSpot, hammockSpot, buildWild } from './wildcamp.js';
@@ -199,7 +200,7 @@ const lampP = new THREE.Vector3(), lampD = new THREE.Vector3();
 const headlamp = new THREE.SpotLight(0xfff0d0, 0, 34, 0.55, 0.55, 1.2);
 headlamp.position.set(0.1, 0.12, 0); camera.add(headlamp, headlamp.target); headlamp.target.position.set(0, -0.35, -4);
 scene.add(camera);
-const post = new Post(renderer);
+const post = new Post(renderer), ease = makeEase(renderer, scene, camera, { mine: (x) => x === player?.group || x === dog?.root || x === self?.group, target: () => post.rt });
 const audio = makeAudio();
 let tour = null, world, trail, fx, bridges, creeks, lakes, water, waves, swimOn = false, swimK = 0, swimSaid = 0, jumpY = 0, jumpV = 0, jumped = false, wade = { depth: 0, y: 0, sd: 99 }, fontanaLake, wildlife, smallWild, raptors, nightNow = 0, sunNow = { rise: 6.1, set: 20.4, high: 0.92 }, tempNow = 60, seasonNow = { bare: 0, fresh: 0, autumn: 0, snow: 0 };
 
@@ -1647,7 +1648,7 @@ $('guideList').onclick = (e) => {
   const h = SHELTERS[+b.dataset.i];
   hikers.visit(clamp(h.m * D.MI - 32 * dir(), 0, D.TOTAL_M), h.n, null, true);      // a scouting trip: never moves the real hike
 };
-function jump(s) { setWalking(false); noRoam(); S.s = s; yawOff = pitchOff = 0; advance.st = D.stateAt(mile()); rebase(); warm(); drawProfile.dirty = true; }
+function jump(s) { ease.skip(1); setWalking(false); noRoam(); S.s = s; yawOff = pitchOff = 0; advance.st = D.stateAt(mile()); rebase(); warm(); drawProfile.dirty = true; }
 
 // developer mode: move anywhere without hiking there
 function settle() {                                   // drop whatever stop we were in
@@ -2244,7 +2245,7 @@ function step(dt) {
     V.sunCol.value.set(lc.r, lc.g, lc.b).multiplyScalar(lights.sun.intensity * 0.24 * (1 - fogNow * 0.5));
     V.ambCol.value.set(hc.r, hc.g, hc.b).multiplyScalar(ak);
   }
-  if (!noRender) post.render(scene, camera, farScene, farCam, night);
+  if (!noRender) { ease.tick(dt); post.render(scene, camera, farScene, farCam, night); }
 
   if ((toastT -= dt) <= 0) $('toast').style.opacity = 0;
   if ((hudT -= dt) <= 0) { hudT = 0.25; hud(); }
@@ -2338,7 +2339,7 @@ async function boot() {
   await lp(92, 'Warming up the sun…');
   applyQuality(); warm();
   await lp(100, 'Ready');
-  $('loading').classList.add('out'); setTimeout(() => { $('loading').style.display = 'none'; }, 650);
+  ease.start(); $('loading').classList.add('out'); setTimeout(() => { $('loading').style.display = 'none'; }, 650);
   if (S.hiked > 1) { $('go').textContent = `Continue at mile ${mile().toFixed(1)} (${S.mode === 'peaceful' ? 'peaceful walk' : 'real hike'})`; $('go').classList.remove('hidden'); $('goPeace').querySelector('b').textContent = '🌿 New Peaceful Walk'; $('goReal').querySelector('b').textContent = '🥾 New Real Hike'; }
   show('title'); if (!TEST && !TRAILER) backupNote(); link.ready();
   tour = makeTutorial({ bird: birdNow, fly: { get on() { return flight.flying; }, get perched() { return flight.perched; }, get F() { return flight.F; }, turn: () => steerIn() + stick.turn, lift: () => (upK || keys.KeyW || keys.ArrowUp ? 1 : 0) - (dnK || keys.KeyS || keys.ArrowDown ? 1 : 0) + stick.lift }, mode: () => mode, walking: () => walking, yaw: () => yawOff, stop: () => setWalking(false), peaceful: () => S.mode === 'peaceful', awake: () => { lastInput = t; }, mini: (v) => { const was = !!cfg.mini; cfg.mini = v; $('hud').classList.toggle('mini', v); drawProfile.dirty = true; return was; } });

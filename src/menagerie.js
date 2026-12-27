@@ -3,7 +3,9 @@ import * as THREE from 'three';
 import * as B from './beast.js';
 import { DOGS } from './dog.js';
 import { small } from './small.js';
-import { Bird } from './birds.js';
+import { BIRDS, prepareBird, takeBird } from './birds.js';
+/** true when this animal can come without a hitch; ask again every frame until then */
+export const readyBeast = (kind) => !BIRDS.includes(kind) || prepareBird(kind);
 
 const wild = (o) => ({ snout: 1, size: 1, fluff: 1, ear: 'erect', nose: 0x1a1512, bare: true, ...o });
 const COYOTE = wild({ body: 0x9a8468, chest: 0xd9cbb0, legs: 0xa98a60, head: 0x94795a, muzzle: 0xc9b797, ears: 0x8c6a48, tail: 0x7d6a54, size: 0.86, snout: 1.05, fluff: 0.95 }), FOX = wild({ body: 0xc0602a, chest: 0xf0e6d8, legs: 0x2a1f1a, head: 0xc4652e, muzzle: 0xf0e6d8, ears: 0x2a1f1a, tail: 0xc96a34, size: 0.6, snout: 0.95, fluff: 1.5 }), BOBCAT = wild({ cat: true, body: 0xa9835a, stripe: 0x5a4028, soft: 0.55, chest: 0xe8dcc4, legs: 0xa9835a, paws: 0xb89468, muzzle: 0xeee3cf, nose: 0xb87a6a, eye: 0xc2a83a, size: 1.9, fluff: 1.0 });
@@ -23,7 +25,7 @@ cold('bullfrog', 'Bullfrog', '🐸', 'cold', 0.13, 0.36, ['abull', 1, 1], FR); c
 cold('fencelizard', 'Fence lizard', '🦎', 'cold', 0.09, 0.32, ['arustle', 1.1, 0.5], LZ); cold('skink', 'Blue-tailed skink', '🦎', 'cold', 0.08, 0.3, ['arustle', 1.25, 0.5], LZ); cold('redskink', 'Red-headed skink', '🦎', 'cold', 0.1, 0.34, ['arustle', 1, 0.55], LZ);
 for (const [k, D] of Object.entries(DOGS)) W[k] = { n: `${D.name} (${D.desc})`, e: D.cat ? '🐈' : '🐕', make: () => B.pet(k, D), h: (D.cat ? 0.35 : 0.8) * D.size, far: D.cat ? 0.7 : 0.95, poses: ['sit', 'lie', 'eat'], snd: D.cat ? ['acat', k === 'midnight' ? 1.12 : 1, 0.6] : D.size < 0.92 ? ['asmalldog', 1, 0.7] : ['adog', 1, 0.9], pet: true };
 // birds: they can fly (flight.js). h: where the camera looks; howl: how long the call lasts
-const bird = (kind, n, e, h, far, snd, howl, o = {}) => { W[kind] = { n, e, g: 'bird', make: () => new Bird(kind), h, far, poses: ['sit', 'eat', 'rear'], snd, howl, say: { rear: ['🪽', 'Spread your wings'], sit: ['😌', 'Rest'] }, ...o }; };
+const bird = (kind, n, e, h, far, snd, howl, o = {}) => { W[kind] = { n, e, g: 'bird', make: () => takeBird(kind), h, far, poses: ['sit', 'eat', 'rear'], snd, howl, say: { rear: ['🪽', 'Spread your wings'], sit: ['😌', 'Rest'] }, ...o }; };
 bird('eagle', 'Bald eagle', '🦅', 0.62, 0.95, ['aeagle', 1, 0.8], 2); bird('golden', 'Golden eagle', '🦅', 0.62, 0.95, ['aeagle', 0.82, 0.75], 2.2); bird('redtail', 'Red-tailed hawk', '🦅', 0.46, 0.72, ['aredtail', 1, 0.8], 2.2); bird('peregrine', 'Peregrine falcon', '🦅', 0.38, 0.62, ['aperegrine', 1, 0.7], 2); bird('vulture', 'Turkey vulture', '🦅', 0.45, 0.85, ['ahiss', 0.8, 0.7], 1.5);
 bird('barred', 'Barred owl', '🦉', 0.46, 0.7, ['barredowl', 1, 1], 4, { owl: 1 }); bird('greathorn', 'Great horned owl', '🦉', 0.5, 0.75, ['agreathorn', 1, 0.9], 3.4, { owl: 1 }); bird('barnowl', 'Barn owl', '🦉', 0.38, 0.62, ['abarnowl', 1, 0.6], 1.6, { owl: 1 });
 bird('raven', 'Raven', '🐦‍⬛', 0.36, 0.66, ['raven', 1, 0.9], 2.4); bird('bluejay', 'Blue jay', '🐦', 0.16, 0.4, ['bluejay', 1, 0.8], 1.6); bird('cardinal', 'Cardinal', '🐦', 0.14, 0.38, ['acardinal', 1, 0.6], 2);

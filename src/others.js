@@ -4,7 +4,7 @@ import { Person } from './people/person.js';
 import { randomHiker, modernise } from './people/looks.js';
 import { ready, prepare } from './people/wardrobe.js';
 import { Kit, tentAt, mats } from './build.js';
-import { Critter, KINDS, POSES } from './menagerie.js';
+import { readyBeast, Critter, KINDS, POSES } from './menagerie.js';
 import { wingsOf } from './flight.js';
 import { sewPatch } from './donor.js';
 
@@ -29,6 +29,7 @@ export function makeOthers({ scene, D, groundH, drawnH = groundH, camera }) {
       build -= dt;
       for (const q of beasts) {                                        // the owner's animals have no name and no label; a donor's bird has
         let o = live.get(q.id); const at = (o || { s: 0, src: q }); at.s = q.s; at.src = { d: 1 }; const T = spot(at, q.o);
+        if (!o && !readyBeast(q.beast)) continue;
         if (!o) { o = { id: q.id, src: q, c: new Critter(q.beast), x: T.x, z: T.z, yaw: T.yaw + q.y, v: 0 }; scene.add(o.c.group); live.set(q.id, o); }
         o.src = q; const dx = T.x - o.x, dz = T.z - o.z, gap = Math.hypot(dx, dz); if (gap > 40) { o.x = T.x; o.z = T.z; } else { const k = Math.min(1, dt * 2.6); o.x += dx * k; o.z += dz * k; }
         const now = gap > 40 || dt <= 0 ? 0 : gap * Math.min(1, dt * 2.6) / dt; o.v += ((now < 0.25 ? 0 : now) - o.v) * Math.min(1, dt * 5); const want = o.v > 0.5 && gap > 0.4 ? Math.atan2(dx, dz) : T.yaw + q.y; o.yaw += Math.atan2(Math.sin(want - o.yaw), Math.cos(want - o.yaw)) * Math.min(1, dt * 5);
