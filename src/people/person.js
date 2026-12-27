@@ -534,9 +534,9 @@ export class Person {
   // the eyes rest on something, then flick to something else
   gazeTick(dt) { const G = this.gaze; if (!G) return; const e = (this.eye ||= { x: 0, y: 0, tx: 0, ty: 0, t: 1 }); if ((e.t -= dt) < 0) { const far = Math.random() < 0.3; e.tx = (Math.random() - 0.5) * (far ? 0.55 : 0.18); e.ty = (Math.random() - 0.55) * (far ? 0.25 : 0.1); e.t = 0.5 + Math.random() * 2.6; } const k = Math.min(1, dt * 26); e.x += (e.tx - e.x) * k; e.y += (e.ty - e.y) * k; const K = this.look.sk || {}, gx = e.x + (K.gazeX || 0), gy = e.y + (K.gazeY || 0); G[0].set(gx - 0.015, gy, 1).normalize(); G[1].set(gx + 0.015, gy, 1).normalize(); }
   update(dt, st) { this.gait.update(dt, st); this.blinkTick(dt); this.gazeTick(dt); if (this.phys) this.phys.update(dt, st || {}); }
-  dispose() { this.gone = true; free(this.group); this.group.removeFromParent(); }
+  dispose(all) { this.gone = true; free(this.group, all); this.group.removeFromParent(); }
 }
-function free(root) { root.traverse((o) => { if (o.geometry) o.geometry.dispose(); const ms = o.material ? [].concat(o.material) : []; for (const m of ms) { if (m.map && !m.map.userData.shared) m.map.dispose(); for (const t of m.userData.own || []) t.dispose(); m.dispose(); } }); }
+function free(root, all) { root.traverse((o) => { if (o.geometry) o.geometry.dispose(); const ms = o.material ? [].concat(o.material) : []; for (const m of ms) { if (m.userData.shared) { if (all) m.dispose(); continue; } if (m.map && !m.map.userData.shared) m.map.dispose(); for (const t of m.userData.own || []) t.dispose(); m.dispose(); } }); }
 // people built before their clothes were downloaded change into them once they are here, one at a time so nothing stutters
 const later = []; let busy = false;
 function dressLater(p) {

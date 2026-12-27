@@ -1,5 +1,6 @@
 // Backpacks sized by what is in them, the straps that hold them on, and trekking poles.
 import * as THREE from 'three';
+import { still } from './still.js';
 import { people } from './body.js';
 import { canvasTex, detail } from './paint.js';
 import { atmo, clothFx } from '../sky.js';
@@ -155,10 +156,10 @@ function packMat(col, acc, kind, pat = '', c2 = '', gloss = 0) {
   // no ripstop normal map and a high roughness: a fine normal map under the hard sun sparkled and shimmered on the moving pack
   const tex = canvasTex(c); tex.wrapS = THREE.RepeatWrapping;
   const m = atmo(new THREE.MeshStandardMaterial({ map: tex, roughness: gloss ? 0.55 : 0.92, envMapIntensity: 0.5, side: THREE.DoubleSide }), 'pack', (sh) => clothFx(sh, { depth: 0.8, size: 0.85, grain: 1.6 }));
-  packMats.set(key, m); return m;
+  m.userData.shared = true; packMats.set(key, m); return m;
 }
 const plain = new Map();
-const flat = (color, rough = 0.8, metal = 0) => { const k = color + ':' + rough + ':' + metal; if (!plain.has(k)) plain.set(k, atmo(new THREE.MeshStandardMaterial({ color, roughness: rough, metalness: metal }), 'gear')); return plain.get(k); };
+const flat = (color, rough = 0.8, metal = 0) => { const k = color + ':' + rough + ':' + metal; if (!plain.has(k)) { const m = atmo(new THREE.MeshStandardMaterial({ color, roughness: rough, metalness: metal }), 'gear'); m.userData.shared = true; plain.set(k, m); } return plain.get(k); };
 let meshMat = null;
 function netMat(color, base = '#2a3033') {
   // opaque: a dark base with the mesh lines drawn on it. (It used to be see-through alpha-tested thin lines, which aliased and flickered light/dark on every step.)
@@ -234,7 +235,7 @@ export function buildPack(spec, lay, origin) {
   const top = bottom + h, cz = front - d / 2;
   if (!meshMat) meshMat = new Map();
   const nk = (spec.net || '') + kind; if (!meshMat.has(nk)) meshMat.set(nk, spec.net ? netMat('#101214', spec.net) : netMat(kind === 'frameless' ? '#3a3d40' : '#5a6068'));
-  const net = sack && !spec.net ? M : meshMat.get(nk);
+  meshMat.get(nk).userData.shared = true; const net = sack && !spec.net ? M : meshMat.get(nk);
   // the tough bottom
   add(surface(56, 8, (u, v, out) => shape(u * Math.PI * 2, v * 0.17, 0.0025, out)), side);
   add(trim((u) => at(-u * Math.PI, 0.17, 0.004), 0.003), piping);
@@ -329,7 +330,7 @@ export function buildPack(spec, lay, origin) {
   if (spec.chair) add(rollGeo(0.04 * k, 0.36 * k), flat('#2f5f8f', 0.8), w * 0.5 + 0.045, bottom + h * 0.5, cz - 0.02);
   // load lifters from the top of the pack towards the shoulders
   if (kind === 'hauler' || kind === 'frame') for (const s of [-1, 1]) add(trim((u) => new THREE.Vector3(s * 0.078 * k, top - 0.05 - (1 - u) * 0.05 + u * 0.015, front - 0.035 + u * 0.085), 0.005, 0.4), webbing);
-  g.traverse((o) => { if (o.isMesh) o.castShadow = true; });
+  g.traverse((o) => { if (o.isMesh) o.castShadow = true; }); still(g);
   g.rotation.x = lay.tilt || 0;                                                       // turned about the shoulder blades
   const hinge = new THREE.Vector3(0, bottom + 0.32 * k, front); g.position.copy(hinge).sub(hinge.clone().applyEuler(g.rotation)).sub(origin);
   return g;
@@ -345,7 +346,7 @@ export function buildHipKit(spec, piv) {
   const cap = new THREE.Mesh(cyl(0.018, 0.04, 10), flat('#1f2124', 0.5)); cap.position.y = 0.12; hold.add(cap);
   const sleeve = new THREE.Mesh(cyl(0.039, 0.09, 14), flat('#23262a', 0.85)); sleeve.position.y = -0.04; hold.add(sleeve);
   if (spec.pouch) { const p = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.1, 0.06), flat('#2f3338', 0.8)); p.position.set(0, y - 0.04, -0.125 - px * 0.2); g.add(p); const z = new THREE.Mesh(new THREE.BoxGeometry(0.15, 0.008, 0.062), flat('#c8462f', 0.6)); z.position.set(0, y - 0.0, -0.125 - px * 0.2); g.add(z); }
-  g.traverse((o) => { if (o.isMesh) o.castShadow = true; });
+  g.traverse((o) => { if (o.isMesh) o.castShadow = true; }); still(g);
   g.position.copy(piv.hips).negate();
   return g;
 }
@@ -373,7 +374,7 @@ export function buildPoles(kind, look) {
       add(cyl(0.0035, 0.035, 8, 0.0075), flat('#3a3c3f', 0.3, 0.9), -len + 0.005);
       const strap = new THREE.Mesh(new THREE.TorusGeometry(0.05, 0.005, 5, 16, Math.PI * 1.3), flat('#202225', 0.9)); strap.position.set(0, 0.02, 0.0); strap.rotation.set(0, Math.PI / 2, 2.4); g.add(strap);
     }
-    out.push(g);
+    out.push(still(g));
   }
   return { meshes: out, len };
 }

@@ -42,6 +42,7 @@ import { SITES, buildSite } from './landmarks.js';
 import { Post } from './post.js';
 import { drawQR, openQR } from './qr.js';
 import { menuTabs } from './menu.js';
+import { closeCrosses } from './closex.js';
 import { makeFx, dress } from './fx.js';
 import { makeCreeks } from './creeks.js';
 import { makeLakes } from './lakes.js';
@@ -204,6 +205,7 @@ const lampP = new THREE.Vector3(), lampD = new THREE.Vector3();
 const headlamp = new THREE.SpotLight(0xfff0d0, 0, 34, 0.55, 0.55, 1.2);
 headlamp.position.set(0.1, 0.12, 0); camera.add(headlamp, headlamp.target); headlamp.target.position.set(0, -0.35, -4);
 scene.add(camera);
+renderer.debug.checkShaderErrors = TEST && !/[?&]real/.test(location.search);      // asking for the error text makes the game wait for the graphics chip
 const post = new Post(renderer), ease = makeEase(renderer, scene, camera, { mine: (x) => x === player?.group || x === dog?.root || x === self?.group, target: () => post.rt });
 const audio = makeAudio();
 let tour = null, world, trail, fx, bridges, creeks, lakes, water, waves, swimOn = false, swimK = 0, swimSaid = 0, jumpY = 0, jumpV = 0, jumped = false, wade = { depth: 0, y: 0, sd: 99 }, fontanaLake, wildlife, smallWild, raptors, nightNow = 0, sunNow = { rise: 6.1, set: 20.4, high: 0.92 }, tempNow = 60, seasonNow = { bare: 0, fresh: 0, autumn: 0, snow: 0 };
@@ -1631,7 +1633,7 @@ let wantFly = false; $('flyHow').onclick = () => { closeAll(); if (mode !== 'hik
 const bornBird = () => { if (wantFly) { wantFly = false; setTimeout(() => { if (birdNow()) tour?.start('fly'); }, 700); } else if (!TEST || /[?&]names/.test(location.search)) tour?.offer('fly'); };
 document.addEventListener('click', (e) => { if (!e.target.closest?.('[data-report]')) return; const was = walking; closeAll(); setWalking(false); reportClosed = () => { if (was) setWalking(true); }; report.open(); });
 let reportClosed = null;
-menuTabs($('menu'));
+menuTabs($('menu')); closeCrosses();
 $('menuBtn').onclick = () => { report.snap(); closeAll(); paintWx(); show('beastBtn', isOwner() && started); show('birdBtn', isDonor() && !isOwner() && started); show('flyHow', (isDonor() || isOwner()) && started); show('spawnBtn', isOwner() && started); show('cleanBtn', mayClean() && started); show('guideBtn', guideOk()); show('anyBtn', guideOk() && started); show('festMenu', guideOk() || !!trail.fest.here()); $('time').value = S.hour; $('clockLabel').textContent = clockText(S.hour); show('menu'); };
 $('quality').onchange = (e) => { const v = e.target.value; cfg.autoQ = v === 'auto'; cfg.quality = cfg.autoQ ? guessQuality() : v; perf.n = perf.sum = perf.slow = 0; perf.grace = 3; perf.warned = false; applyQuality(); save(); if (cfg.quality === 'ultra') toast('Ultra graphics', 'volumetric fog, light shafts, 4K shadows, denser woods · needs a powerful device', 6); };
 function paintWx() {      // the menu's weather and clock: a choice in Peaceful Walk, only shown in a Real Hike
@@ -2330,7 +2332,7 @@ async function boot() {
   const T = makeTextures(photo, amb, gen);
   await lp(60, 'Growing the forest…');
   world = new World(scene, farScene, T, renderer, cfg.quality);
-  post.before = (cam) => { world.cull(cam, TEST); const sh = renderer.shadowMap.needsUpdate; if (sh) world.cullShadow(lights.sun.target.position.x, lights.sun.target.position.z); world.shadowPass(sh); };
+  post.before = (cam) => { world.cull(cam, TEST && !/[?&]real/.test(location.search)); const sh = renderer.shadowMap.needsUpdate; if (sh) world.cullShadow(lights.sun.target.position.x, lights.sun.target.position.z); world.shadowPass(sh); };
   world.dot = T.dot;
   moteMat.map = T.dot; moteMat.needsUpdate = true;
   flakeMat.map = T.dot; flakeMat.size = 0.075;

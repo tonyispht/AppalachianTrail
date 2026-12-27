@@ -449,7 +449,7 @@ export function openCreator({ look, pack, gear, Gear, onDone, tab: tab0, here, o
       box.innerHTML = '<p class="note">Made by members of the <a href="http://www.makehumancommunity.org/" target="_blank" rel="noopener">MakeHuman community</a> and shared under free licences (CC0, or <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC-BY</a>). Refitted, thinned and recoloured for this game.</p>' + Object.entries(by).sort((a, b) => b[1].length - a[1].length).map(([k, l]) => `<p><b>${esc(k.split('|')[0])}</b> (${esc(k.split('|')[1])}): ${l.map((r) => `<a href="${esc(r.url)}" target="_blank" rel="noopener">${esc(r.label)}</a>`).join(', ')}</p>`).join(''); box.dataset.done = 1; } catch { box.textContent = 'The list needs a connection. It is also in CREDITS-PEOPLE.md in the game’s repository.'; }
   }, true);
   root.querySelector('.io input').addEventListener('change', (e) => { const f = e.target.files[0]; e.target.value = ''; if (f) f.text().then(loadText); });
-  function close(result, dog, only) { cancelAnimationFrame(raf); removeEventListener('resize', resize); clearTimeout(timer); building++; person?.dispose(); picRT?.dispose(); renderer.dispose(); root.remove(); onDone(result, dog, only); }
+  function close(result, dog, only) { cancelAnimationFrame(raf); removeEventListener('resize', resize); clearTimeout(timer); building++; person?.dispose(true); picRT?.dispose(); renderer.dispose(); renderer.forceContextLoss(); root.remove(); onDone(result, dog, only); }
   root.addEventListener('click', (e) => {
     const a = e.target.closest('[data-act]')?.dataset.act;
     if (a === 'random') { L = K.randomHiker(Math.floor(Math.random() * 1e6)).look; L.pack ||= {}; draw(); rebuild(); }

@@ -240,6 +240,8 @@ function trunkR(v) { const a = []; const P = v.lods[0][0].geo.attributes.positio
 
 // the kind of woods at a place well away from the trail: by its own height (the trail's own rule only knows the path)
 const wildBiome = (x, z, mi) => { const n = nearest(x, z, 600); return n ? ownBiome(n.s / D.MI, D.trueY(n.y), D.latOf(z)) : biomeAt(mi, D.trueY(demXZ(x, z)), D.latOf(z)).replace('bald', 'hardwood'); };
+// something that never moves: three need not work out its place again every frame
+const fixed = (m) => { m.updateMatrix(); m.matrixAutoUpdate = false; m.matrixWorldNeedsUpdate = true; return m; };
 export class World {
   constructor(scene, farScene, T, renderer, quality) {
     this.scene = scene; this.farScene = farScene;
@@ -267,7 +269,7 @@ export class World {
         const m = new THREE.InstancedMesh(p.geo, this.M[p.mat], 1); m.instanceMatrix = new THREE.InstancedBufferAttribute(new Float32Array(16 * 32), 16); m.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(3 * 32).fill(1), 3);
         m.frustumCulled = false; m.count = 0; m.visible = false; m.castShadow = shadow; m.receiveShadow = !shadow;
         if (shadow) { m.onBeforeShadow = () => { m.count = m.userData.n; }; m.onBeforeRender = () => { m.count = 0; }; m.userData.broad = BROADLEAF.has(p.mat); }
-        scene.add(m); return m;
+        scene.add(fixed(m)); return m;
       });
       const k = { name, v: vi, far: sp.far, h: v.h, reach: v.reach, cell: v.cell, cover: COVERS.has(name), lods: v.lods.map((l) => ({ meshes: mk(l, false), n: 0 })), sh: SHADOWLESS.has(name) ? null : { meshes: mk(v.lods[Math.min(v.lods.length - 1, sp.imp || !COVERS.has(name) ? 1 : v.lods.length - 1)], true), n: 0 } };
       this.kinds.push(k); (this.kindOf[name] ||= []).push(k);
@@ -294,7 +296,7 @@ export class World {
     const card = (cap) => {
       const g = new THREE.InstancedBufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute([-0.5, 0, 0, 0.5, 0, 0, 0.5, 1, 0, -0.5, 1, 0], 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute([0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0], 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute([0, 0, 1, 0, 1, 1, 0, 1], 2)); g.setIndex([0, 1, 2, 0, 2, 3]);
       g.setAttribute('iA', new THREE.InstancedBufferAttribute(new Float32Array(cap * 4), 4)); g.setAttribute('iB', new THREE.InstancedBufferAttribute(new Float32Array(cap * 4), 4)); g.setAttribute('iC', new THREE.InstancedBufferAttribute(new Float32Array(cap * 3), 3)); g.instanceCount = 0;
-      const m = new THREE.Mesh(g, this.M.impostor); m.frustumCulled = false; m.receiveShadow = false; m.userData.cap = cap; scene.add(m); return m;
+      const m = new THREE.Mesh(g, this.M.impostor); m.frustumCulled = false; m.receiveShadow = false; m.userData.cap = cap; scene.add(fixed(m)); return m;
     };
     this.imp = card(22000); this.impNear = card(12000); this.impOut = card(26000); this.impOut.renderOrder = 4; this.impNear = card(3000); this.imp.renderOrder = 4; this.impNear.renderOrder = 3;
     this.midC = null; this.farC = null; this.hzC = null; this.camKey = null; this.shKey = null;
@@ -458,7 +460,7 @@ export class World {
     mesh.receiveShadow = true;
     mesh.castShadow = false;
     g.computeBoundingSphere();
-    this.scene.add(mesh);
+    this.scene.add(fixed(mesh));
     const c = { cx, cz, mesh, items: {} };
     this.plant(c, bio, rk, mid); this.pack(c);
     return c;
@@ -929,28 +931,32 @@ export class World {
     farmland = this.playerMile > 1224 && this.playerMile < 1236;
     if (needsPathIndex(s)) { buildPathIndex(s); this.setVistas(s); }
     const R = this.q.r, k = Math.ceil(R / CH), ko = k + OUT, pcx = Math.floor(px / CH), pcz = Math.floor(pz / CH), all = budget >= 25;
+    // nothing was missing last time and you are still on the same patch: look again only every 8th frame
+    const spot = pcx + ',' + pcz + ',' + D.frame.id + ',' + this.chunks.size + ',' + this.outer.size, idle = !all && this.still === spot && ++this.nap % 8 !== 0;
     const want = [], out = [];
-    for (let j = -ko; j <= ko; j++) for (let i = -ko; i <= ko; i++) {
+    if (!idle) for (let j = -ko; j <= ko; j++) for (let i = -ko; i <= ko; i++) {
       const cx = pcx + i, cz = pcz + j, id = cx + ',' + cz, r = Math.max(Math.abs(i), Math.abs(j));
       if (r <= k) { if (!this.chunks.has(id)) want.push([i * i + j * j, id, cx, cz]); continue; }
       const o = this.outer.get(id); if (!this.chunks.has(id) && (!o || o.stale || o.trees)) out.push([i * i + j * j, id, cx, cz]);
     }
     if (!this.strip || Math.hypot(px - this.strip.x, pz - this.strip.z) > 40 || this.strip.id !== D.frame.id) { const set = new Map(); for (let q = 0; q < pts.length; q += 3) { const p = pts[q]; if (Math.max(Math.abs(p.x - px), Math.abs(p.z - pz)) > STRIP) continue; for (const a of [-50, -25, 0, 25, 50]) for (const b of [-50, -25, 0, 25, 50]) { const cx = Math.floor((p.x + a) / CH), cz = Math.floor((p.z + b) / CH); set.set(cx + ',' + cz, [cx, cz]); } } this.strip = { x: px, z: pz, id: D.frame.id, set }; }
-    const more = []; for (const [id, [cx, cz]] of this.strip.set) { const o = this.outer.get(id); if (Math.max(Math.abs(cx - pcx), Math.abs(cz - pcz)) > ko && (!o || o.stale) && !this.chunks.has(id)) more.push([(cx - pcx) ** 2 + (cz - pcz) ** 2, id, cx, cz, 1]); }
+    const more = []; if (!idle) for (const [id, [cx, cz]] of this.strip.set) { const o = this.outer.get(id); if (Math.max(Math.abs(cx - pcx), Math.abs(cz - pcz)) > ko && (!o || o.stale) && !this.chunks.has(id)) more.push([(cx - pcx) ** 2 + (cz - pcz) ** 2, id, cx, cz, 1]); }
     want.sort((a, b) => a[0] - b[0]);
     const calm = !all && want.length && want[0][0] > 4;                    // only the outer edge is missing: one patch every other frame, the pictures of it are there already
     for (const [, id, cx, cz] of want.slice(0, calm ? ((this.beat = !this.beat) ? 1 : 0) : budget)) { this.chunks.set(id, this.buildChunk(cx, cz)); this.dirty = true; if (this.outer.delete(id)) this.outDirty = true; }
     // the wide ring fills in between, one patch every other frame: there is time, it starts long before anyone gets there
     if (more.length && !out.length && !want.length && (this.tick = !this.tick)) { more.sort((a, b) => a[0] - b[0]); const [, id, cx, cz] = more[0]; this.outer.set(id, this.buildOuter(cx, cz, true)); this.outDirty = true; }
     if (out.length && (all || (!want.length && (this.tick = !this.tick)))) { out.sort((a, b) => a[0] - b[0]); for (const [, id, cx, cz] of out.slice(0, all ? 1e9 : 1)) this.outer.set(id, this.buildOuter(cx, cz)); this.outDirty = true; }
-    for (const [id, c] of this.chunks) if (Math.abs(c.cx - pcx) > k + 1 || Math.abs(c.cz - pcz) > k + 1) { this.outer.set(id, this.cards(c)); this.outDirty = true; this.drop(c); this.chunks.delete(id); this.dirty = true; }
-    for (const [id, c] of this.outer) if ((Math.abs(c.cx - pcx) > ko + 1 || Math.abs(c.cz - pcz) > ko + 1) && !this.strip.set.has(id)) { this.outer.delete(id); this.outDirty = true; }
+    if (!idle) for (const [id, c] of this.chunks) if (Math.abs(c.cx - pcx) > k + 1 || Math.abs(c.cz - pcz) > k + 1) { this.outer.set(id, this.cards(c)); this.outDirty = true; this.drop(c); this.chunks.delete(id); this.dirty = true; }
+    if (!idle) for (const [id, c] of this.outer) if ((Math.abs(c.cx - pcx) > ko + 1 || Math.abs(c.cz - pcz) > ko + 1) && !this.strip.set.has(id)) { this.outer.delete(id); this.outDirty = true; }
     if (this.outDirty) this.setOuter();
     // the hole in the mid terrain = the block of detail chunks that is complete
+    if (!idle) {
     let r = 0;
     ring: for (; r <= k; r++) for (let j = -r; j <= r; j++) for (let i = -r; i <= r; i++) if (!this.chunks.has((pcx + i) + ',' + (pcz + j))) { break ring; }
     r--;
     if (r >= 1) uHole.value.set((pcx - r) * CH, (pcz - r) * CH, (pcx + r + 1) * CH, (pcz + r + 1) * CH); else uHole.value.set(0, 0, 0, 0);
+    }
     // how far the real plants reach: fixed numbers, so nothing at the edge ever moves in and out while patches are still being made
     uEdgeR.value = k * CH - 3; { let near = ko * CH; if (out.length) for (const [, , cx, cz] of out) near = Math.min(near, Math.max(Math.abs((cx + 0.5) * CH - px), Math.abs((cz + 0.5) * CH - pz)) - CH / 2); near = Math.max(k * CH, near) - 4; uImp.value = all || near < uImp.value - 60 ? near : uImp.value + clampN(near - uImp.value, -1.5, 0.5); }
     const J = this.jobs, fid = D.frame.id, first = !this.midC || !this.farC || !this.hzC; if (this.fid !== fid) { this.fid = fid; this.jobs = {}; }
@@ -961,6 +967,7 @@ export class World {
     uGndR.value = this.q.ground;
     uNorth.value = smooth(1150, 1600, this.playerMile);
     this.verify(px, pz, want.length > 0);
+    if (!idle) { this.nap = 0; this.still = want.length || out.length || more.length ? '' : pcx + ',' + pcz + ',' + D.frame.id + ',' + this.chunks.size + ',' + this.outer.size; }
     if (this.dirty) { this.compose(); this.dirty = false; }
     return Math.max(0, want.length - budget);
   }
