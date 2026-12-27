@@ -320,7 +320,9 @@ body:has(#title:not(.hidden)) :is(#beastBar,#visitBar,#flyTag,#stick,#steer,#wav
   <div class="opt"><span>Time of day <b id="clockLabel"></b></span><input id="time" type="range" min="0" max="23.9" step="0.1"></div>
   <div class="opt" id="dayLenRow"><span>Length of a day</span><select id="dayLen"><option value="12">12 minutes</option><option value="24">24 minutes</option><option value="60">1 hour</option><option value="0">Time stands still</option></select></div>
   <div class="opt"><span>Hiking hours per day (estimates)</span><select id="hpd"><option>6</option><option>8</option><option>10</option><option>12</option></select></div>
+  <div class="opt"><span>Sound volume <b id="volLabel"></b></span><input id="vol" type="range" min="0" max="100" step="5" aria-label="Sound volume"></div>
   <div class="choices">
+    <button id="sound">🔊 Sound: on</button>
     <button id="howBtn">❓ How to play</button>
     <button id="flyHow" class="hidden">🪽 How to fly</button>
     <button id="lookBtn">👤 Your hiker: looks and clothes</button>
@@ -337,7 +339,6 @@ body:has(#title:not(.hidden)) :is(#beastBar,#visitBar,#flyTag,#stick,#steer,#wav
     <button id="planBtn">🗓️ Itinerary planner</button>
     <button id="anyBtn">✨ Go to any mile</button>
     <button id="guideBtn">🗺️ Shelter guide and scouting</button>
-    <button id="sound">🔊 Sound: on</button>
     <button id="offBtn">📲 Install and play offline</button>
     <button data-report>🐞 Report a problem</button>
     <button id="full">⛶ Full screen</button>

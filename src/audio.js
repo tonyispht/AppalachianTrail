@@ -1,11 +1,18 @@
 // Sound: recorded nature from sounds.js, with synthesised stand-ins until a recording has loaded (and for the festival, helicopter and effects).
 import { makeSounds } from './sounds.js';
+import { keep } from './store.js';
+// on or off and how loud: one choice for all four trail games on this device, kept until the player changes it
+const KEY = 'trails-sound', LOUD = 0.7;
+const choice = () => { try { const v = JSON.parse(localStorage.getItem(KEY) || 'null') || {}; return { on: v.on !== false, vol: v.vol > 0 && v.vol <= 1 ? v.vol : 1 }; } catch { return { on: true, vol: 1 }; } };
 export function makeAudio() {
-  let ctx, master, wind, windF, noise, rainG, waterG, waterF, birdT = 1, cricketT = 0, fireT = 0, on = true, snd = null;
+  let ctx, master, wind, windF, noise, rainG, waterG, waterF, birdT = 1, cricketT = 0, fireT = 0, { on, vol } = choice(), snd = null;
+  const level = () => (on ? LOUD * vol * vol : 0);          // squared: that is how loudness is heard
+  const apply = (save) => { if (master) master.gain.setTargetAtTime(level(), ctx.currentTime, 0.03); if (save) keep(KEY, JSON.stringify({ on, vol })); };
+  addEventListener('storage', (e) => { if (e.key === KEY) { ({ on, vol } = choice()); apply(); } });      // changed in another tab
   function start() {
     if (ctx) { ctx.resume(); return; }
     const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return;
-    ctx = new AC(); master = ctx.createGain(); master.gain.value = on ? 0.7 : 0; master.connect(ctx.destination); try { snd = makeSounds(ctx, master); } catch { snd = null; }
+    ctx = new AC(); master = ctx.createGain(); master.gain.value = level(); master.connect(ctx.destination); try { snd = makeSounds(ctx, master); } catch { snd = null; }
     noise = ctx.createBuffer(1, ctx.sampleRate * 3, ctx.sampleRate);
     const d = noise.getChannelData(0); let b = 0;
     for (let i = 0; i < d.length; i++) { b = b * 0.96 + (Math.random() * 2 - 1) * 0.04; d[i] = b * 4; }
@@ -38,7 +45,10 @@ export function makeAudio() {
   }
   return {
     start, get snd() { return snd; }, animal(n, rate, vol, pan, far) { start(); snd?.animal(n, rate, vol, pan, far); },
-    toggle() { on = !on; if (master) master.gain.value = on ? 0.7 : 0; return on; },
+    toggle() { on = !on; apply(true); return on; },
+    // 0..1. All the way down = off, and the button brings the last volume back
+    volume(v) { if (v > 0) { on = true; vol = Math.min(1, v); } else on = false; apply(true); },
+    get vol() { return on ? vol : 0; },
     get on() { return on; },
     thunder(delay = 0) {                                       // a low roll that fades away
       if (!ctx || snd?.thunder(delay)) return;

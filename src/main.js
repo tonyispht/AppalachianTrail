@@ -1603,7 +1603,8 @@ if (PREVIEW) document.querySelectorAll('[data-backup]').forEach((b) => b.remove(
 $('festBtn').onclick = () => { closeAll(); trail.fest.open(); };
 $('festMenu').onclick = () => { closeAll(); if (mode !== 'hike') return toast('Finish what you are doing first', 'then open the menu again', 4); if (trail.fest.here()) trail.fest.open(); else if (guideOk()) { roam = null; document.body.classList.remove('roam'); trail.fest.visit(); } };
 $('planBtn').onclick = () => { closeAll(); trail.planner(); };
-$('sound').onclick = () => { audio.start(); $('sound').textContent = audio.toggle() ? '🔊 Sound: on' : '🔇 Sound: off'; };
+const paintSound = () => { const v = Math.round(audio.vol * 100); $('sound').textContent = audio.on ? '🔊 Sound: on' : '🔇 Sound: off'; $('vol').value = v; $('volLabel').textContent = audio.on ? v + '%' : 'off'; };
+$('sound').onclick = () => { audio.start(); audio.toggle(); paintSound(); }; $('vol').oninput = (e) => { audio.start(); audio.volume(e.target.value / 100); paintSound(); }; paintSound(); addEventListener('storage', (e) => { if (e.key === 'trails-sound') paintSound(); });
 function toggleFull() {
   const d = document, el = d.documentElement;
   if (d.fullscreenElement || d.webkitFullscreenElement) (d.exitFullscreen || d.webkitExitFullscreen).call(d);
