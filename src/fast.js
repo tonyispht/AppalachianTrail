@@ -7,7 +7,7 @@
 import * as THREE from 'three';
 import { PREVIEW, KEYX } from './util.js';
 const q = new URLSearchParams(location.search), ALL = ['order', 'shade', 'slice', 'post'], stored = (() => { try { return localStorage.getItem('at-drawing' + KEYX); } catch { return null; } })();
-const on = q.has('fast') ? (q.get('fast') ? q.get('fast').split(',') : ALL) : q.has('old') || !PREVIEW || (stored === 'old' && !q.has('new')) ? [] : ALL;
+const on = q.has('fast') ? (q.get('fast') ? q.get('fast').split(',') : ALL) : q.has('old') || !PREVIEW || (stored !== 'new' && !q.has('new')) ? [] : ALL;       // off by default: on the owner's phone it was 17% slower (2026-12-27), see findslow.js
 export const FAST = Object.fromEntries(ALL.map((k) => [k, on.includes(k)])); FAST.any = on.length > 0;
 export const useDrawing = (k) => { try { localStorage.setItem('at-drawing' + KEYX, k); } catch {} };
 

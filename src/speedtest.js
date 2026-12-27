@@ -1,6 +1,7 @@
 // The speed test of the preview: three places, drawn the old way and then the new way on this very device, and the two pictures to compare.
 // It opens the page twice as ?test (nothing is saved there, your hike stays as it is), so both ways start from nothing. Old goes first: a phone that gets warm helps the old way, never the new one.
 import { FAST } from './fast.js';
+import { findSlow, findUrl } from './findslow.js';
 const q = new URLSearchParams(location.search), KEY = 'at-speed';
 export const SPEED = q.get('speed');      // 'old' or 'new' while a test runs
 const PLACES = [[60, 10, 'Georgia woods, morning'], [200, 15, 'Smokies, afternoon'], [1850, 18, 'White Mountains, evening']];
@@ -9,6 +10,7 @@ export const startSpeed = (level) => { write({ level }); location.href = `./inde
 const nap = (ms) => new Promise((r) => setTimeout(r, ms)), fps = (ms) => Math.round(1000 / ms), CSS = `position:fixed;inset:0;z-index:99;background:rgba(12,18,12,.93);color:#f2efdf;font:15px/1.45 system-ui,sans-serif;overflow:auto;padding:18px 16px 30px;box-sizing:border-box`;
 
 export async function runSpeed(G) {
+  if (SPEED === 'find') return findSlow(G);
   const kind = SPEED === 'new' ? 'new' : 'old', all = { level: q.get('q') || 'high', ...read() }, R = G.renderer, gl = R.getContext(), px = new Uint8Array(4), done = () => gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px);       // reading a pixel waits until the graphics chip has really finished
   document.getElementById('title')?.classList.add('hidden'); document.getElementById('hud')?.classList.add('hidden');
   const bar = document.createElement('div'); bar.style.cssText = 'position:fixed;left:50%;top:14px;transform:translateX(-50%);z-index:99;background:rgba(12,18,12,.86);color:#f2efdf;font:600 15px system-ui,sans-serif;padding:10px 16px;border-radius:12px;text-align:center;width:min(330px,80vw)'; document.body.append(bar);
@@ -42,9 +44,9 @@ function show(all, pics) {
 
 // the rows in the ☰ menu (preview only)
 export function speedRows(menu, { now, use, level, fps, setFps }) {
-  const row = menu.querySelector('#quality').closest('.opt'), add = document.createElement('div'); add.innerHTML = `<div class="opt"><span>Drawing (preview)</span><select id="drawSel"><option value="new">New: faster</option><option value="old">Old: as in the live game</option></select></div>
+  const row = menu.querySelector('#quality').closest('.opt'), add = document.createElement('div'); add.innerHTML = `<div class="opt"><span>Drawing (preview)</span><select id="drawSel"><option value="old">As in the live game</option><option value="new">Experiment</option></select></div>
     <div class="opt"><span>Frame rate</span><select id="fpsSel"><option value="0">As smooth as it goes</option><option value="60">Up to 60, cooler phone</option><option value="30">30, longest battery</option></select></div>
-    <div class="choices"><button id="speedBtn">⚡ Speed test: old against new</button></div>`; row.after(add);
-  const d = add.querySelector('#drawSel'), f = add.querySelector('#fpsSel'); d.value = now; d.onchange = () => use(d.value); f.value = String(fps); f.onchange = () => setFps(+f.value); add.querySelector('#speedBtn').onclick = () => startSpeed(level());
+    <div class="choices"><button id="findBtn">🔎 Find the slow part</button><button id="speedBtn">⚡ Speed test: old against new</button></div>`; row.after(add);
+  const d = add.querySelector('#drawSel'), f = add.querySelector('#fpsSel'); d.value = now; d.onchange = () => use(d.value); f.value = String(fps); f.onchange = () => setFps(+f.value); add.querySelector('#findBtn').onclick = () => { location.href = findUrl(0, level()); }; add.querySelector('#speedBtn').onclick = () => startSpeed(level());
 }
 export const fastNow = () => FAST.any;
