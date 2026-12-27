@@ -37,14 +37,14 @@ const S = {
 export const BIRDS = Object.keys(S);
 
 /* ---------- plumage: one painted sheet for flight feathers, one for the body, one for the face ---------- */
-const canvas = (w, h) => { const c = document.createElement('canvas'); c.width = w; c.height = h; return [c, c.getContext('2d')]; };
+const canvas = (w, h) => { const c = document.createElement('canvas'); c.width = w; c.height = h; return [c, c.getContext('2d', { willReadFrequently: true })]; };
 const tex = (c, k = true) => { const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; if (k) { t.generateMipmaps = true; t.minFilter = THREE.LinearMipmapLinearFilter; } return t; };
 // cells (4 x 2), feather root at the bottom: 0 primary, 1 secondary, 2 tail, 3 covert; the row above: the same seen from below (3 = lining)
 // (the painters stop for breath now and then, so a wild bird can be got ready over many frames)
 function* paintFeathers(s) {
   const CW = 256, CH = 512, [c, g] = canvas(CW * 4, CH * 2), F = rgb(s.flight), U = rgb(s.under);
   for (let row = 0; row < 2; row++) for (let k = 0; k < 4; k++) {
-    yield; const top = row === 0, x0 = k * CW, y0 = row * CH; g.save(); g.beginPath(); g.rect(x0, y0, CW, CH); g.clip(); g.translate(x0, y0);
+    yield g; const top = row === 0, x0 = k * CW, y0 = row * CH; g.save(); g.beginPath(); g.rect(x0, y0, CW, CH); g.clip(); g.translate(x0, y0);
     let base = top ? [F, F, rgb(s.tail), rgb(s.back)][k] : [U, U, rgb(s.utail || s.tail), rgb(s.lining)][k]; if (!top && k === 2 && !s.utail) base = mix(base, [200, 195, 188], 0.12);
     g.fillStyle = css(base); g.fillRect(0, 0, CW, CH);
     const bar = (col, n, w, a, from = 0.05, to = 0.95) => { for (let i = 0; i < n; i++) { const v = lerp(from, to, (i + 0.5) / n), y = CH * (1 - v), h = CH * (to - from) / n * w; g.fillStyle = css(rgb(col), 1, a); g.beginPath(); g.moveTo(0, y - h * 0.2); g.quadraticCurveTo(CW / 2, y - h * 1.1, CW, y - h * 0.2); g.lineTo(CW, y + h * 0.8); g.quadraticCurveTo(CW / 2, y - h * 0.1, 0, y + h * 0.8); g.fill(); } }, tipBand = (col, a, b, al = 1) => { const G = g.createLinearGradient(0, CH * (1 - a), 0, CH * (1 - b)); G.addColorStop(0, css(rgb(col), 1, 0)); G.addColorStop(0.35, css(rgb(col), 1, al)); G.addColorStop(1, css(rgb(col), 1, al)); g.fillStyle = G; g.fillRect(0, CH * (1 - b), CW, CH * (b - a)); };
@@ -63,7 +63,7 @@ function* paintFeathers(s) {
 function* paintBody(s) {
   const W = 1024, H = 1024, [c, g] = canvas(W, H), B = rgb(s.back), Y = rgb(s.belly), HD = rgb(s.head), E = rgb(s.edge), nk = s.neck; g.fillStyle = css(B, 0.8); g.fillRect(0, 0, W, H);
   const rows = 54; for (let j = 0; j < rows; j++) {
-    yield;
+    yield g;
     const v = (j + 0.5) / rows, fine = v > nk - 0.12, n = fine ? 46 : 32, w = W / n * 1.5, h = H / rows * (fine ? 2.4 : 3.1);
     for (let i = -1; i <= n; i++) {
       const u = (i + (j & 1) * 0.5) / n, x = u * W, y = H * (1 - v), q = Math.abs(((u % 1) + 1) % 1 - 0.5) * 2, r = hash(i + 3, j), r2 = hash(i + 9, j + 40);          // q: 0 on the belly, 1 on the back
@@ -121,7 +121,8 @@ function* cook(kind) { const s = S[kind], o = { s, wing: wingFeathers(s), tF: yi
 const cooking = new Map(), start = (kind) => { if (!cooking.has(kind)) cooking.set(kind, cook(kind)); return cooking.get(kind); };
 function kit(kind) { if (!kits.has(kind)) { const g = start(kind); while (!g.next().done); cooking.delete(kind); } return kits.get(kind); }
 // a few milliseconds of painting; true when the bird can be made without a hitch
-export function prepareBird(kind, ms = 3) { if (kits.has(kind)) return true; const g = start(kind), t = performance.now(); while (performance.now() - t < ms) if (g.next().done) { cooking.delete(kind); return true; } return false; }
+// (a browser only notes down what is painted and does it all when the picture is first used: a freeze of a quarter of a second. Reading one dot makes it paint now)
+export function prepareBird(kind, ms = 3) { if (kits.has(kind)) return true; const g = start(kind), t = performance.now(); while (performance.now() - t < ms) { const r = g.next(); if (!r.done) r.value?.getImageData(0, 0, 1, 1); else { cooking.delete(kind); return true; } } return false; }
 const stdM = new Map(), std = (c, r = 0.5) => { const id = c + '|' + r; if (!stdM.has(id)) stdM.set(id, atmo(new THREE.MeshStandardMaterial({ color: new THREE.Color(c).multiplyScalar(0.7), roughness: r }), 'personbirdpart')); return stdM.get(id); };
 let ball = null; const sphere = () => (ball ||= new THREE.SphereGeometry(1, 18, 14));
 const RINGS = 30, SEG = 22, TAILN = 12, Q0 = new THREE.Quaternion(), E0 = new THREE.Euler(0, 0, 0, 'YXZ'), A = V(), B = V(), C = V(), UP = V(0, 1, 0);
