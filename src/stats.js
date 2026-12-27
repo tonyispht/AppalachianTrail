@@ -24,6 +24,7 @@ export function statsHTML(S, mile, hoursPerDay, sheltersTotal, done = mile) {
     row('Climbed', Math.round(S.up * 3.28084).toLocaleString() + ' ft') + row('Descended', Math.round(S.down * 3.28084).toLocaleString() + ' ft') +
     row('Walking time', fmtHours(S.walkSec / 3600)) + row('Breaks on trail', fmtHours(S.restSec / 3600)) +
     row('Nights · meals', `${S.nights} · ${S.meals}`) +
+    (S.zeroDays ? row('Zero days', S.zeroDays) : '') +
     (S.dares ? row('Bad ideas with wildlife', S.dares) : '') +
     (S.mode === 'peaceful' || S.type === 'fkt' ? '' : row('Trail legs', Math.round(Math.pow(Math.min(1, S.hiked / D.MI / 350), 2) * (3 - 2 * Math.min(1, S.hiked / D.MI / 350)) * 100) + '%')) + row('Shelters reached', `${S.visited.length} of ${sheltersTotal}`)
     + ((S.tpMi || 0) > 0.05 ? row('Jumped with Go to any mile', `${S.tpMi.toFixed(1)} mi`) : '') + ((S.yellow || 0) > 0.05 ? row('Yellow-blazed (rides, not hiked)', `${(S.yellow - (S.aqua || 0)).toFixed(1)} mi`) : '') + ((S.aqua || 0) > 0.05 ? row('Aqua-blazed (canoe)', `${S.aqua.toFixed(1)} mi`) : '')

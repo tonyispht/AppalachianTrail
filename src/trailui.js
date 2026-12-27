@@ -6,6 +6,7 @@ import * as J from './journey.js';
 import * as U from './supplies.js';
 import * as Gear from './gear.js';
 import { BED_TIMES } from './wake.js';
+import { morningHere, relieved } from './zero.js';
 import { shelterMenu } from './sheltershop.js';
 import { sharedHiker } from './myhiker.js';
 import { gearSheet } from './gearui.js';
@@ -239,7 +240,7 @@ export function createTrail(G) {
     const pay = (n) => { if (calmMode || n <= 0) return true; if ((st.cash ?? 0) < n) return false; st.cash -= n; return true; };
     const fmtMin = (m) => (m < 90 ? `${Math.round(m)} min` : `${(m / 60).toFixed(1)} hours`);
     const shuttleFee = Math.round(PRICE.shuttleBase + T.to * PRICE.shuttlePerMi);
-    const foodPrice = [18, 15, 12][e.level], cap = Math.min(FOOD_CAP[e.level], U.foodCap(S()));
+    const foodPrice = [18, 15, 12][e.level], cap = bagOf();
     let how = 'trail', ride0 = 0, scn = null, lk = 'hub';
     const rush = NO_RUSH_TOWNS.includes(e.m);
     const look = (k, label) => scn?.focus?.(k, label);
@@ -313,6 +314,7 @@ export function createTrail(G) {
         [`🍔 Eat at a restaurant (${usd(PRICE.meal)})`, () => { if (!pay(PRICE.meal)) return hub('Not enough cash for a meal.'); lk = 'meal'; st.energy = 100; st.meals++; st.bonusKcal = (st.bonusKcal || 0) + 1400; G.passTime(1); G.eat('burger'); hub(T.treat === 'half-gallon' ? 'A burger, fries and a slice of pie.' : 'A burger, fries and most of a pie.'); }],
         [`🌭 Chili cheese dogs (${usd(9)})`, () => { if (!pay(9)) return hub('Not enough cash.'); lk = 'meal'; st.energy = Math.min(100, st.energy + 25); st.bonusKcal = (st.bonusKcal || 0) + 900; G.passTime(0.4); G.eat('chili'); hub((st.eatN?.chili || 0) > 1 ? 'More chili dogs. Your stomach makes a sound you have never heard before.' : 'Two chili cheese dogs with onions. Glorious. Possibly a mistake.'); }],
         [`🍽️ All-you-can-eat buffet (${usd(18)})`, () => { if (!pay(18)) return hub('Not enough cash.'); lk = 'meal'; st.energy = 100; st.meals++; st.bonusKcal = (st.bonusKcal || 0) + 3000; G.passTime(1.3); G.eat('buffet'); note(`Hit the all-you-can-eat buffet in ${name}. The staff looked worried.`); hub('Four plates of fried chicken, mac and cheese, greens, cornbread and a pudding you could not identify. The staff look worried.'); }],
+        [toiletLabel(), () => { useToilet(); G.passTime(0.15); hub(st.soil ? 'Better. Now for those clothes: a hostel has laundry.' : TOILET[Math.floor(Math.random() * TOILET.length)]); }],
         ['🛏️ Hostel or motel', () => lodging()],
         ...moments.town(e, T, { hub, pay, usd, name, cap }),
         ...(T.janet ? [['🚐 Visit Miss Janet’s (trail angel)', () => janets()]] : []),
@@ -323,15 +325,21 @@ export function createTrail(G) {
         ['👕 Change clothes', () => G.creator(() => hub(), 'Clothes')],
         ...yellowRow(),
         ...(e.m === 471 && fest.info() ? [['🎪 Back to Trail Days', () => fest.open()]] : []),
-        ['🥾 Back to the trail', () => leaveTown()]
+        ['🥾 Back to the trail', () => (Math.max(st.pee || 0, st.poo || 0) >= 60 ? lastStop() : leaveTown())]
+      ]);
+    }
+    // a real bathroom, before the long walk back to where there is none
+    function lastStop() {
+      ask('🚽 One thing first', `<p>You really need ${(st.poo || 0) >= (st.pee || 0) ? 'to go' : 'to pee'}, and there are no bathrooms where you are headed.</p>`, [
+        ['🚽 Use the bathroom, then go', () => { useToilet(); G.passTime(0.15); leaveTown(); }], ['🥾 I will find a tree', () => leaveTown()], ['⬅️ Back', () => hub()]
       ]);
     }
     function grocery(msg) {
       look('grocery', T.groc[0]);
-      const room = cap - st.food, days = [2, 4, 6].filter((d) => d * 2 <= room + 0.01);
-      ask('🛒 ' + esc(T.groc[0]), `<p>${esc(T.groc.join(' · '))}</p>${e.level < 2 ? '<p><small>The shelves here are thin.</small></p>' : ''}${stats()}${msg ? `<p class="good">${msg}</p>` : ''}`, [
-        ...days.map((d) => [`Buy ${d} days of food (${d * 2} lb, ${usd(d * foodPrice)})`, () => { if (!pay(d * foodPrice)) return grocery('Not enough cash for that much.'); st.food = Math.min(cap, st.food + d * 2); grocery(`${d} days of food in the bag.`); }]),
-        ...(room < 1.9 ? [['Your food bag is full', () => grocery()]] : []),
+      const room = Math.min(cap - st.food, shelfLeft(e)), days = [2, 4, 6].filter((d) => d * 2 <= room + 0.01);
+      ask('🛒 ' + esc(T.groc[0]), `<p>${esc(T.groc.join(' · '))}</p>${e.level < 2 ? `<p><small>The shelves here are thin: they can sell you ${shelfLeft(e)} lb${shelfLeft(e) < FOOD_CAP[e.level] ? ' more' : ''} of food today.</small></p>` : ''}${stats()}${msg ? `<p class="good">${msg}</p>` : ''}`, [
+        ...days.map((d) => [`Buy ${d} days of food (${d * 2} lb, ${usd(d * foodPrice)})`, () => { if (!pay(d * foodPrice)) return grocery('Not enough cash for that much.'); st.food = Math.max(st.food, Math.min(cap, st.food + d * 2)); sold(e, d * 2); grocery(`${d} days of food in the bag.`); }]),
+        ...(room < 1.9 ? [[cap - st.food < 1.9 ? 'Your food bag is full' : 'The shelves are empty until tomorrow', () => grocery()]] : []),
         [`🩹 Moleskin and tape (${usd(PRICE.moleskin)})`, () => { if (!pay(PRICE.moleskin)) return grocery('Not enough cash.'); st.kits = Math.min(6, st.kits + 3); grocery('Three patches in the hip belt.'); }],
         ...(T.treat === 'half-gallon' ? [[`🍦 Half-gallon ice cream challenge (${usd(PRICE.ice * 3)})`, () => { if (!pay(PRICE.ice * 3)) return grocery('Not enough cash.'); st.bonusKcal = (st.bonusKcal || 0) + 4000; st.energy = Math.min(100, st.energy + 35); G.passTime(0.5); G.eat('icecream', 2); note('Finished the half-gallon ice cream challenge at Pine Grove Furnace.'); grocery('A half-gallon of ice cream, a wooden spoon and a long sit on the porch. Done.'); }]] : []),
         ...(T.depot ? [[`🍩 Big bag of powdered donuts (${usd(PRICE.ice)})`, () => { if (!pay(PRICE.ice)) return grocery('Not enough cash.'); st.bonusKcal = (st.bonusKcal || 0) + 1500; st.energy = Math.min(100, st.energy + 12); G.passTime(0.2); G.eat('donuts'); grocery('A big bag of powdered donuts, eaten on the Depot porch. Sugar on your beard, a grin on your face.'); }]] : []),
@@ -371,7 +379,7 @@ export function createTrail(G) {
         ...left.map((i) => [`Take: ${BOX[i][0]}`, () => {
           const [, lb, fx] = BOX[i];
           if (lb && st.food + lb > cap + 0.01) return hikerBox(back, 'Your food bag is too full to take that.');
-          st.food = Math.min(cap, st.food + lb); b[id].items = left.filter((x) => x !== i); G.save?.();
+          st.food = Math.max(st.food, Math.min(cap, st.food + lb)); b[id].items = left.filter((x) => x !== i); G.save?.();
           hikerBox(back, fx(st));
         }]),
         ['⬅️ Back', () => back()]
@@ -382,16 +390,27 @@ export function createTrail(G) {
       ask('🛏️ Where to sleep', `<p>${T.hostels.length ? 'Real places hikers stay here. Check before a real hike: hostels change hands often.' : 'Nothing to rent here. You can camp behind the store.'}</p>${stats()}${msg ? `<p class="good">${msg}</p>` : ''}`, [
         ...T.hostels.map(([n, price]) => [`${esc(n)} · ${usd(price)}`, () => stay(n, price)]),
         ...(T.janet ? [['🚐 Miss Janet’s house · donation', () => janets()]] : []),
-        ...(T.hostels.length ? [] : [['⛺ Camp by the road (free, a light rest)', () => { st.nights++; st.energy = Math.min(100, st.energy + 55); if (st.hour > 7) st.day++; st.hour = 7.2; note(`Camped by the road near ${name}.`); hub('A quiet night. Not much rest, but it was free.'); }]]),
+        ...(T.hostels.length ? [] : [['⛺ Camp by the road (free, a light rest)', () => howLong('Camp by the road', 0, (n, z) => { st.nights += n; st.energy = z ? 100 : Math.min(100, st.energy + 55); st.day += st.hour > 7 ? n : n - 1; st.hour = 7.2; daysOff(z); note(z ? `Camped by the road near ${name} and took ${z > 1 ? z + ' zeros' : 'a zero'}.` : `Camped by the road near ${name}.`); hub(z ? 'A day of doing nothing, for free. Your legs are back.' : 'A quiet night. Not much rest, but it was free.'); })]]),
         ['📦 Hiker box (free)', () => hikerBox(() => lodging())],
         ['⬅️ Back', () => hub()]
       ]);
     }
-    function stay(hostel, price) {
-      if (!pay(price)) return lodging('Not enough cash for a bed there.');
-      st.nights++; st.energy = 100; st.sick = 0; U.rest(st, 45); st.zeros++; st.hour = 7.5; st.day++; st.wet = 0; st.smell = 0; st.tickOn = 0;
-      note(`Stayed at ${hostel} in ${name}. Shower, laundry, a real bed.`);
-      getUp(st, () => hub('Showered, laundry done, slept like a log. You feel almost human.'));
+    // how many nights: more than one, or staying on in the morning, is a zero (zero.js)
+    function howLong(what, price, go) {
+      if (st.type === 'fkt') return go(1, 0);
+      const today = morningHere(st), cost = (n) => (price ? ` · ${usd(price * n)}` : '');
+      ask('🛏️ ' + esc(what), `<p>${today ? 'It is still morning. Stay here today and it is a zero: a whole day with no miles.' : 'Stay more than one night and the days between are zeros: no miles, feet up, laundry done.'}</p>${stats()}`, [
+        ...[1, 2, 3].map((n) => { const z = today ? n : n - 1; return [`${z ? '🛋️' : '🌙'} ${z ? (z === 1 ? 'Zero day' : z === 2 ? 'Double zero' : 'Triple zero') + `: ${n} night${n > 1 ? 's' : ''}` : 'One night, hike tomorrow'}${cost(n)}`, () => go(n, z)]; }),
+        ['⬅️ Back', () => lodging()]
+      ]);
+    }
+    const daysOff = (z) => { if (z) { st.zeroDays = (st.zeroDays || 0) + z; st.spent = st.parch = st.chill = 0; U.rest(st, 45 * z); } relieved(st); };
+    function stay(hostel, price) { howLong(hostel, price, (n, z) => bed(hostel, price, n, z)); }
+    function bed(hostel, price, n, z) {
+      if (!pay(price * n)) return lodging(n > 1 ? 'Not enough cash to stay that long.' : 'Not enough cash for a bed there.');
+      st.nights += n; st.energy = 100; st.sick = 0; U.rest(st, 45); st.zeros += n; st.hour = 7.5; st.day += n; daysOff(z); st.wet = 0; st.smell = 0; st.tickOn = 0;
+      note(`Stayed at ${hostel} in ${name}. Shower, laundry, a real bed.`); if (z) note(`${z > 1 ? z + ' zeros' : 'A zero'} in ${name}. No miles, no regrets.`);
+      getUp(st, () => { relieved(st); hub(z ? `${z > 1 ? z + ' whole days' : 'A whole day'} off. You slept, did laundry and sat on a real chair. Your feet have forgiven you.` : 'Showered, laundry done, slept like a log. You feel almost human.'); });
     }
     const shelterShop = (back) => shelterMenu({ st, ask, usd, pay, stats, shop: !!T.outfit, calm: calmMode, note, save: () => G.save?.(), back });
     function outfitter(msg) {
@@ -403,7 +422,7 @@ export function createTrail(G) {
       buy('👟 New trail runners', 140, () => { st.blisters = 0; st.shoeMi = 0; outfitter('Fresh shoes. The hot spots are gone.'); });
       buy('🥾 Trekking poles', 90, () => { st.gear.poles = { on: true, v: 'alu' }; outfitter('Poles tied to the pack.'); }, !Gear.has(st, 'poles'));
       buy('🧥 Rain jacket', 130, () => { st.gear.rain = { on: true, v: 'jacket' }; outfitter('A proper rain jacket.'); }, !Gear.has(st, 'rain'));
-      buy('🔥 Fuel canister and snacks', 12, () => { st.food = Math.min(cap, st.food + 0.6); outfitter('A bit more food in the bag.'); });
+      buy('🔥 Fuel canister and snacks', 12, () => { st.food = Math.max(st.food, Math.min(cap, st.food + 0.6)); outfitter('A bit more food in the bag.'); });
       ask('🏬 ' + esc(shop), `<p>${esc(blurb)}.</p>${stats()}${msg ? `<p class="good">${msg}</p>` : ''}`, [
         ...s,
         ...(e.m === 31 ? [['🎒 Free pack shakedown', () => { packSheet('The staff pulls out the things you will never use. Change what you carry.'); }]] : []),
@@ -444,8 +463,13 @@ export function createTrail(G) {
           note('Stayed the night at Miss Janet’s house in Erwin. Shower, laundry, a real breakfast and a lot of laughing.');
           getUp(st, () => janets('You wake up clean, rested and fed, with a house full of hikers cooking breakfast around you. This is why people say the people are the trail.'));
         })],
+        ...(st.type === 'fkt' ? [] : [['🛋️ Take a zero at her house', () => donate('A bed tonight, all of the next day off, and a place at the table.', () => {
+          const n = morningHere(st) ? 1 : 2; J.nights += n; J.visits++; st.nights += n; st.energy = 100; st.sick = 0; st.zeros += n; st.day += n; st.hour = 7.6; daysOff(1); U.rest(st, 50); st.wet = 0; st.bonusKcal = (st.bonusKcal || 0) + 1200;
+          note('Took a zero at Miss Janet’s house in Erwin. No miles, plenty of porch.');
+          getUp(st, () => { relieved(st); janets('A whole day on the porch with your shoes off, and nobody asked how many miles you did.'); });
+        })]]),
         ...(J.care === st.day ? [] : [['🎒 Take a trail care bag', () => {
-          J.care = st.day; st.food = Math.min(cap, st.food + 1.2); st.energy = Math.min(100, st.energy + 4); G.save?.();
+          J.care = st.day; st.food = Math.max(st.food, Math.min(cap, st.food + 1.2)); st.energy = Math.min(100, st.energy + 4); G.save?.();
           janets(st.food >= cap - 0.01 ? 'She pushes a bag of snacks and fruit into your hands. Your food bag is as full as it goes.' : 'She pushes a bag of snacks and fruit into your hands, about a day and a half of extra food.');
         }]]),
         ['📦 Hiker box (free)', () => hikerBox(() => janets())],
@@ -513,18 +537,31 @@ export function createTrail(G) {
     ]);
   }
 
+  // bathrooms in every town (a player's report, 2026-12-27: time passes over town meals, and there was nowhere to go). Most of what is still on its way comes along too
+  const TOILET = ['A door that locks, running water and a real roll of paper. Luxury.', 'You wash your hands twice, because you can.', 'There is a mirror. You wish there were not.', 'It flushes. You had forgotten that they do that.'];
+  function toiletLabel() { const s = S(), n = Math.max(s.pee || 0, s.poo || 0); return `🚽 Use the bathroom${n >= 88 ? ' (now!)' : n >= 60 ? ' (you should)' : ''}`; }
+  function useToilet() { const s = S(); s.pee = s.poo = 0; s.gutP = (s.gutP || 0) * 0.3; s.gutB = (s.gutB || 0) * 0.3; s.privies = (s.privies || 0) + 1; }
+  // Your food bag holds the same everywhere (a player's report, 2026-12-27: it seemed to shrink in small towns). What differs is how much a store has to sell in a day.
+  function bagOf() { return Math.min(FOOD_CAP[2], U.foodCap(S())); }
+  function shelfLeft(e) { const b = S().shelf, full = FOOD_CAP[e.level]; return b && b.m === e.m && b.day === S().day ? Math.max(0, full - b.lb) : full; }
+  function sold(e, lb) { const st = S(); st.shelf = { m: e.m, day: st.day, lb: FOOD_CAP[e.level] - shelfLeft(e) + lb }; }
   function atTownBasic(e) {
-    const st = S(), cap = Math.min(FOOD_CAP[e.level], U.foodCap(S()));
+    const st = S(), cap = bagOf();
     const redraw = (msg) => {
       ask('🏘️ ' + esc(e.name), `<p>Mile ${e.m} · ${LEVEL[e.level]} · off the trail, by shuttle or thumb.</p>
         <p>Food ${st.food.toFixed(1)} lb · pack ${U.weight(st).toFixed(0)} lb · feet ${Math.round(100 - st.blisters)}% · moleskin ${st.kits}</p>${msg ? `<p class="good">${msg}</p>` : ''}`, [
-        ...[2, 4, 6].filter((d) => st.food < cap && (d === 2 || d * 2 <= cap)).map((d) => [`Buy ${d} days of food (${d * 2} lb)`, () => { st.food = Math.min(cap, st.food + d * 2); redraw(`Resupplied. ${e.level < 2 ? 'The shelves here are thin.' : ''}`); }]),
+        ...[2, 4, 6].filter((d) => d * 2 <= Math.min(cap - st.food, shelfLeft(e)) + 0.01).map((d) => [`Buy ${d} days of food (${d * 2} lb)`, () => { st.food = Math.max(st.food, Math.min(cap, st.food + d * 2)); sold(e, d * 2); redraw(`Resupplied. ${e.level < 2 ? 'The shelves here are thin.' : ''}`); }]),
         ['🍔 Town meal', () => { st.energy = 100; st.meals++; st.bonusKcal = (st.bonusKcal || 0) + 1400; G.passTime(1); G.eat('burger'); redraw('A burger, fries and most of a pie.'); }],
+        [toiletLabel(), () => { useToilet(); G.passTime(0.15); redraw(TOILET[Math.floor(Math.random() * TOILET.length)]); }],
         ['🩹 Buy moleskin', () => { st.kits = Math.min(6, st.kits + 3); redraw('Three patches in the hip belt.'); }],
         ['🛏️ Stay the night (zero the legs)', () => {
           st.nights++; st.energy = 100; st.sick = 0; U.rest(st, 45); st.zeros++; st.hour = 7.5; st.day++; st.wet = 0;
           note(`Stayed in ${e.name}. Shower, laundry, a real bed.`); getUp(st, () => redraw('Clean socks. You feel almost human.'));
         }],
+        ...(st.type === 'fkt' ? [] : [['🛋️ Take a zero day (two nights, a whole day off)', () => {
+          st.nights += 2; st.energy = 100; st.sick = 0; U.rest(st, 90); st.zeros += 2; st.zeroDays = (st.zeroDays || 0) + 1; st.hour = 7.5; st.day += 2; st.wet = 0; st.spent = st.parch = st.chill = 0;
+          note(`Took a zero in ${e.name}. No miles, no regrets.`); getUp(st, () => { relieved(st); redraw('A whole day off. Your feet have forgiven you.'); });
+        }]]),
         ['🥾 Back to the trail', () => { U.fill(st); done(['Back on the white blazes']); }]
       ]);
     };
@@ -549,7 +586,7 @@ export function createTrail(G) {
   function atMagic() {
     const st = S();
     ask('✨ Trail magic', '<p>A cooler by the trail, left by a stranger. “For thru-hikers. Take what you need. Happy trails!”</p>', [
-      ['Take a soda and a snack', () => { st.energy = Math.min(100, st.energy + 30); U.fill(st, 0.5); st.food = Math.min(14, st.food + 0.5); note('Trail magic: a cold soda out of a stranger’s cooler.'); done(['Cold soda', 'the best thing you have ever tasted']); }],
+      ['Take a soda and a snack', () => { st.energy = Math.min(100, st.energy + 30); U.fill(st, 0.5); st.food = Math.max(st.food, Math.min(bagOf(), st.food + 0.5)); note('Trail magic: a cold soda out of a stranger’s cooler.'); done(['Cold soda', 'the best thing you have ever tasted']); }],
       ['Sign the lid', () => { note(`Signed a trail magic cooler: “Thank you! ${you()}”`); done(['Signed', `“Thank you! ${you()}”`]); }],
       ['Leave it for the next hiker', () => done()]
     ]);

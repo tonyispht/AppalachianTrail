@@ -65,7 +65,8 @@ export function drawTrailMap(cv, { s, dirN, shelters, towns, landmarks, states, 
   if (close) {
     const [ux, uy] = [X(D.lonAt(s)), Y(D.latAt(s))]; L.block(ux, uy, 11); L.keep(W - 52, H - 196, W, H);      // you, and the buttons
     L.put('You are here', ux, uy, { size: 12, bold: true, color: '#fff', gap: 16, any: true });
-    for (const q of marks) if (q.kind === 'real' || q.mate) { const x = X(D.lonAt(q.s)), y = Y(D.latAt(q.s)); L.put(q.name, x, y, { size: 12, bold: true, color: q.kind === 'real' ? '#4fc3ff' : '#ffd27a', gap: 11, any: true }); if (seen(x, y)) L.block(x, y, 7); }
+    for (const q of marks) if (q.kind === 'real' || q.mate) { const x = X(D.lonAt(q.s)), y = Y(D.latAt(q.s)), by = Math.hypot(x - ux, y - uy) < 26; L.put(q.name, x, by ? uy + 26 : y, { size: 12, bold: true, color: q.kind === 'real' ? '#4fc3ff' : '#ffd27a', gap: by ? 4 : 11, any: true });      // beside you: the name goes under your own dot, not behind it
+      if (seen(x, y)) L.block(x, y, 7); }
     for (const [m, name] of landmarks) L.put(name, ...at(m), { size: 12, bold: true, color: '#ffd793', gap: 5 + 3 * big });
     if (ppm > 2.5) for (const q of towns) L.put(q.name.replace(/ \(.*/, ''), ...at(q.m), { color: '#bfe0ff', gap: 5 + 2 * big });
     if (ppm > 7) for (const h of shelters) L.put(h.n, ...at(h.m), { size: 10.5, color: 'rgba(240,232,200,.92)' });
@@ -73,9 +74,9 @@ export function drawTrailMap(cv, { s, dirN, shelters, towns, landmarks, states, 
     const u = metric ? 1 / 1.609344 : 1, every = [1, 2, 5, 10, 25, 50, 100, 250, 500].find((q) => q * u * ppm > 62) || 500;
     for (let q = every; q * u < D.META.total; q += every) { const [x, y] = at(q * u); if (!seen(x, y)) continue; g.fillStyle = '#fff'; g.beginPath(); g.arc(x, y, 1.5, 0, 7); g.fill(); L.put(`${q.toLocaleString('en-US')} ${metric ? 'km' : 'mi'}`, x, y, { size: 10, color: 'rgba(255,255,255,.72)' }); }
   }
-  // real hikers you follow (blue) and players (green, gold for your group)
+  // real hikers you follow (blue) and players (green, gold for your group; a gold ring = where a friend who is not on now stopped)
   marks.filter((q) => q.kind === 'player' && !q.mate).forEach((q) => { const [x, y] = [X(D.lonAt(q.s)), Y(D.latAt(q.s))]; g.fillStyle = 'rgba(160,240,170,.9)'; g.beginPath(); g.arc(x, y, 3, 0, 7); g.fill(); });
-  marks.filter((q) => q.kind === 'real' || q.mate).forEach((q) => { const [x, y] = [X(D.lonAt(q.s)), Y(D.latAt(q.s))], c = q.kind === 'real' ? '#4fc3ff' : '#ffd27a'; g.fillStyle = c; g.strokeStyle = '#0c1a22'; g.lineWidth = 2; g.beginPath(); g.arc(x, y, 5.5, 0, 7); g.fill(); g.stroke(); if (close) return; g.textAlign = x > W * 0.6 ? 'right' : 'left'; g.font = 'bold 12px sans-serif'; g.lineWidth = 3; g.strokeText(q.name, x + (x > W * 0.6 ? -10 : 10), y + 4); g.fillText(q.name, x + (x > W * 0.6 ? -10 : 10), y + 4); });
+  marks.filter((q) => q.kind === 'real' || q.mate).forEach((q) => { const [x, y] = [X(D.lonAt(q.s)), Y(D.latAt(q.s))], c = q.kind === 'real' ? '#4fc3ff' : '#ffd27a'; g.fillStyle = q.away ? '#0c1a22' : c; g.strokeStyle = q.away ? c : '#0c1a22'; g.lineWidth = 2; g.beginPath(); g.arc(x, y, q.away ? 4.5 : 5.5, 0, 7); g.fill(); g.stroke(); g.fillStyle = c; g.strokeStyle = '#0c1a22'; if (close) return; g.textAlign = x > W * 0.6 ? 'right' : 'left'; g.font = 'bold 12px sans-serif'; g.lineWidth = 3; g.strokeText(q.name, x + (x > W * 0.6 ? -10 : 10), y + 4); g.fillText(q.name, x + (x > W * 0.6 ? -10 : 10), y + 4); });
   // you are here
   const [px, py] = [X(D.lonAt(s)), Y(D.latAt(s))];
   g.fillStyle = 'rgba(255,90,60,.28)'; g.beginPath(); g.arc(px, py, 12, 0, 7); g.fill();

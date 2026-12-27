@@ -151,7 +151,7 @@ body:has(#devBar:not(.hidden)) #newVer{top:calc(env(safe-area-inset-top) + 172px
 #event .pair button,#arrive .pair button,#camp .pair button{padding:4px 3px!important;font-size:11.5px!important;min-height:30px!important;line-height:1.1;margin:0!important;overflow-wrap:anywhere}
 #event,#arrive,#camp{max-height:44vh!important}
 #arrive .choices .pair,#camp .choices .pair,#event .choices .pair{grid-column:1/-1;grid-template-columns:repeat(auto-fit,minmax(70px,1fr))}
-#arrive .choices>button[data-act=fire],#arrive .choices>button[data-act=pizza],#arrive .choices>button[data-act=pass]{grid-column:1/-1}
+#arrive .choices>button[data-act=fire]:not(:has(+[data-act=zero])),#arrive .choices>button[data-act=pizza],#arrive .choices>button[data-act=pass]{grid-column:1/-1}
 #arrive .row,#camp .row,#event .row{font-size:11.5px;padding:1px 0}
 #finCard{width:100%;max-width:340px;border-radius:12px;display:block;margin:8px auto;box-shadow:0 6px 24px #0008}
 #steer{position:fixed;left:0;right:0;bottom:calc(max(8px,env(safe-area-inset-bottom)) + 150px);pointer-events:none;display:flex;justify-content:space-between;padding:0 max(10px,env(safe-area-inset-left))}
@@ -268,6 +268,7 @@ body:has(#title:not(.hidden)) :is(#beastBar,#visitBar,#flyTag,#stick,#steer,#wav
 #anySlide{width:100%;max-width:none;height:38px;margin:0;padding:0;border:0;background:none;accent-color:#8fab48;touch-action:none;box-sizing:border-box}.anyEnds{display:flex;justify-content:space-between;font-size:11px;opacity:.7}#anyWhere{min-height:2.6em}.anyGo{font-weight:700;outline:2px solid #c9dd8a;outline-offset:-2px}
 @media(max-width:350px){.anyNum{gap:3px}.anyNum button{min-width:38px;padding:0 3px;font-size:13px}#anyIn{font-size:19px}}
 @media(max-height:420px){#anyBox{width:min(560px,92vw);max-height:94vh;padding:9px 16px}#anyBox p{margin:3px 0;font-size:12px}.anyNum{margin:5px 0}.anyNum button{min-height:38px}#anySlide{height:28px}#anyWhere{min-height:0}#anyBox .choices{flex-direction:row;margin-top:5px}#anyBox .choices button{flex:1;margin:0;min-height:38px;padding:4px 6px}}
+#fps{position:fixed;left:max(8px,env(safe-area-inset-left));top:calc(max(8px,env(safe-area-inset-top)) + 122px);z-index:3;padding:2px 8px;border-radius:9px;background:rgba(8,16,10,.62);color:#d8f0c8;font:700 12px/1.5 system-ui,sans-serif;font-variant-numeric:tabular-nums;pointer-events:none}#fps[hidden],body.clean #fps{display:none}
 </style></head><body>
 <canvas id="view" aria-label="Hiking the Appalachian Trail"></canvas>
 <div id="whiteout"></div>
@@ -313,6 +314,7 @@ body:has(#title:not(.hidden)) :is(#beastBar,#visitBar,#flyTag,#stick,#steer,#wav
   <div class="opt"><span>Distance, height, temperature</span><select data-units="dist"><option value="mi">Miles, feet, °F</option><option value="km">Kilometres, metres, °C</option></select></div>
   <div class="opt"><span>Weight</span><select data-units="wt"><option value="lb">Pounds, ounces</option><option value="kg">Kilograms, grams</option></select></div>
   <div class="opt"><span>Graphics</span><select id="quality"><option value="auto">Auto (recommended)</option><option value="low">Low</option><option value="med">Medium</option><option value="high">High</option><option value="ultra">Ultra (powerful phones &amp; PCs)</option></select></div>
+  <div class="opt"><span>Show FPS</span><select id="fpsSel"><option value="0">Off</option><option value="1">On: frames per second, on the left</option></select></div>
   <div class="opt"><span>Hiking speed</span><select id="hsSel"></select></div>
   <div class="opt"><span>Camera</span><select id="viewSel"><option value="third">Behind your hiker</option><option value="first">Your own eyes</option></select></div>
   <div class="opt"><span>Cinematic camera</span><select id="cineSel"><option value="0">Off</option><option value="1">On: drifting film shots when idle</option></select></div>

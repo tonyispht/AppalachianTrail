@@ -126,7 +126,7 @@ const NEAR = 1600, MAX = 250;                             // metres of trail wit
 export class TrailRoom extends DurableObject {
   constructor(ctx, env) {
     super(ctx, env);
-    ctx.blockConcurrencyWhile(async () => { ctx.storage.sql.exec(`CREATE TABLE IF NOT EXISTS looks (id TEXT PRIMARY KEY, look TEXT NOT NULL); CREATE TABLE IF NOT EXISTS log (id INTEGER PRIMARY KEY AUTOINCREMENT, m REAL NOT NULL, name TEXT NOT NULL, text TEXT NOT NULL, who TEXT NOT NULL, at INTEGER NOT NULL, reports INTEGER NOT NULL DEFAULT 0); CREATE INDEX IF NOT EXISTS log_m ON log (m, id); CREATE TABLE IF NOT EXISTS reported (id INTEGER, who TEXT, PRIMARY KEY (id, who)); CREATE TABLE IF NOT EXISTS said (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, text TEXT NOT NULL, who TEXT NOT NULL, at INTEGER NOT NULL, flag INTEGER NOT NULL DEFAULT 0); CREATE TABLE IF NOT EXISTS tells (who TEXT, teller TEXT, at INTEGER NOT NULL, PRIMARY KEY (who, teller)); CREATE TABLE IF NOT EXISTS hush (who TEXT PRIMARY KEY, until INTEGER NOT NULL); CREATE TABLE IF NOT EXISTS parcels (id TEXT PRIMARY KEY, body BLOB NOT NULL, size INTEGER NOT NULL, at INTEGER NOT NULL); CREATE TABLE IF NOT EXISTS links (id TEXT PRIMARY KEY, rev INTEGER NOT NULL, body BLOB NOT NULL, size INTEGER NOT NULL, at INTEGER NOT NULL); CREATE TABLE IF NOT EXISTS linkdays (day INTEGER PRIMARY KEY, n INTEGER NOT NULL);`); });
+    ctx.blockConcurrencyWhile(async () => { ctx.storage.sql.exec(`CREATE TABLE IF NOT EXISTS looks (id TEXT PRIMARY KEY, look TEXT NOT NULL); CREATE TABLE IF NOT EXISTS log (id INTEGER PRIMARY KEY AUTOINCREMENT, m REAL NOT NULL, name TEXT NOT NULL, text TEXT NOT NULL, who TEXT NOT NULL, at INTEGER NOT NULL, reports INTEGER NOT NULL DEFAULT 0); CREATE INDEX IF NOT EXISTS log_m ON log (m, id); CREATE TABLE IF NOT EXISTS reported (id INTEGER, who TEXT, PRIMARY KEY (id, who)); CREATE TABLE IF NOT EXISTS said (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, text TEXT NOT NULL, who TEXT NOT NULL, at INTEGER NOT NULL, flag INTEGER NOT NULL DEFAULT 0); CREATE TABLE IF NOT EXISTS tells (who TEXT, teller TEXT, at INTEGER NOT NULL, PRIMARY KEY (who, teller)); CREATE TABLE IF NOT EXISTS hush (who TEXT PRIMARY KEY, until INTEGER NOT NULL); CREATE TABLE IF NOT EXISTS parcels (id TEXT PRIMARY KEY, body BLOB NOT NULL, size INTEGER NOT NULL, at INTEGER NOT NULL); CREATE TABLE IF NOT EXISTS links (id TEXT PRIMARY KEY, rev INTEGER NOT NULL, body BLOB NOT NULL, size INTEGER NOT NULL, at INTEGER NOT NULL); CREATE TABLE IF NOT EXISTS linkdays (day INTEGER PRIMARY KEY, n INTEGER NOT NULL); CREATE TABLE IF NOT EXISTS mates (g TEXT NOT NULL, k TEXT NOT NULL, name TEXT NOT NULL, s INTEGER NOT NULL, d INTEGER NOT NULL, at INTEGER NOT NULL, PRIMARY KEY (g, k)) WITHOUT ROWID; CREATE INDEX IF NOT EXISTS mates_at ON mates (at);`); });
   }
 
   /* ---- parcels: only in the room called 'parcels' ---- */
@@ -183,6 +183,13 @@ export class TrailRoom extends DurableObject {
   reports() { return this.ctx.storage.sql.exec('SELECT id, name, text, at, flag FROM said WHERE flag > 0 ORDER BY id DESC LIMIT 100').toArray(); }
   judge(id, hush) { const sql = this.ctx.storage.sql, r = Number.isInteger(id) && sql.exec('SELECT who FROM said WHERE id = ?', id).toArray()[0]; if (!r) return { ok: true }; if (hush) sql.exec('INSERT OR REPLACE INTO hush VALUES (?, ?)', r.who, Date.now() + 6048e5); else sql.exec('DELETE FROM tells WHERE who = ?', r.who); sql.exec('DELETE FROM said WHERE id = ?', id); return { ok: true }; }
 
+  /* ---- a group's last places: friends are rarely on at the same moment, so each sees where the others stopped ---- */
+  // only people with the same code are ever sent these; a place is forgotten after 30 days, or at once when somebody leaves the group
+  stay(me, now) { if (!me.g || !me.n || me.z || me.b) return; const q = this.ctx.storage.sql; me.gw = now; q.exec('INSERT OR REPLACE INTO mates VALUES (?, ?, ?, ?, ?, ?)', me.g, me.n.toLowerCase(), me.n, Math.round(me.s), me.d, now); q.exec('DELETE FROM mates WHERE at < ?', now - 2592e6); }
+  unstay(g, n) { if (g && n) this.ctx.storage.sql.exec('DELETE FROM mates WHERE g = ? AND k = ?', g, n.toLowerCase()); }
+  crew(ws, me) { return me.g ? this.ctx.getWebSockets().filter((w) => w !== ws).map((w) => [w, this.at(w)]).filter(([, a]) => a?.n && a.g === me.g) : []; }
+  away(ws, me, now, gone) { if (!me.g || me.z || me.b) return; const on = new Set([me, ...this.crew(ws, me).filter((q) => q[0] !== gone).map((q) => q[1])].map((a) => a.n.toLowerCase())); this.send(ws, { t: 'm', p: this.ctx.storage.sql.exec('SELECT k, name, s, d, at FROM mates WHERE g = ? ORDER BY at DESC LIMIT 40', me.g).toArray().filter((r) => !on.has(r.k)).map((r) => [r.name, r.s, r.d, Math.max(0, Math.round((now - r.at) / 1000))]) }); }
+
   /* ---- players ---- */
   async fetch(req) {
     const all = this.ctx.getWebSockets(), ip = req.headers.get('CF-Connecting-IP') || ''; if (all.length >= MAX) return new Response('full', { status: 503 });
@@ -216,7 +223,7 @@ export class TrailRoom extends DurableObject {
         if (own) { me.n = '~'; me.own = 1; } else { me.n = cleanName(m.name); me.dn = 1; } me.b = kind; me.s = num(m.s, 0, 4e6); me.d = 1; me.g = ''; me.o = num(m.o, -300, 300); me.y = num(m.y, -7, 7); me.r = Date.now(); this.keep(ws, me); this.send(ws, { t: 'w', id: me.id, name: '' }); this.roster(ws, me); for (const [w, a] of this.others(ws, me)) this.send(w, { t: 'p', p: [this.pub(me, a)] }); return;
       }
       if (me.b) return; me.n = cleanName(m.name); me.s = num(m.s, 0, 4e6); me.d = +m.d < 0 ? -1 : 1; me.g = code(m.g); me.r = now; const look = JSON.stringify(m.look || {}); me.dn = m.dk && (await donorKey(String(m.dk), this.env)) ? 1 : 0; if (look.length < 8000) this.ctx.storage.sql.exec('INSERT OR REPLACE INTO looks VALUES (?, ?)', me.id, look);
-      this.keep(ws, me); this.send(ws, { t: 'w', id: me.id, name: me.n }); this.roster(ws, me); for (const [w, a] of this.others(ws, me)) this.send(w, { t: 'p', p: [this.pub(me, a)] }); return;
+      this.stay(me, now); this.keep(ws, me); this.send(ws, { t: 'w', id: me.id, name: me.n }); this.roster(ws, me); this.away(ws, me, now); for (const [w, a] of this.others(ws, me)) this.send(w, { t: 'p', p: [this.pub(me, a)] }); return;
     }
     if (!me.n) return;
     if (m.t === 'zoo' && Array.isArray(m.l)) {            // the owner's animals: at most 6, checked once per connection
@@ -227,18 +234,21 @@ export class TrailRoom extends DurableObject {
     if (m.t === 'za') { const q = (me.l || []).find((x) => x[0] === +m.n); this.keep(ws, me); if (q) for (const w of this.ctx.getWebSockets()) { const a = w !== ws && this.at(w); if (a?.n && a.vv >= 2 && Math.abs(a.s - q[2]) < NEAR) this.send(w, { t: 'a', id: me.pz + q[0], k: Math.round(num(m.k, 0, 9)) }); } return; }
     if (me.z && m.t !== 'p' && m.t !== 'need') return;      // watching is silent: no talk, waves or groups
     if (m.t === 'p') {
-      me.s = num(m.s, 0, 4e6); me.d = +m.d < 0 ? -1 : 1; me.v = Math.round(num(m.v, 0, 40) * 100) / 100; me.st = Math.round(num(m.st, 0, 9)); if (m.q) me.hm = Math.round(num(m.q, 0, 3)); if (me.z && m.f && String(m.f) !== me.f) { me.f = String(m.f).slice(0, 8); me.r = 0; } if (me.b) { me.o = Math.round(num(m.o, -300, 300) * 10) / 10; me.y = Math.round(num(m.y, -7, 7) * 100) / 100; } const due = now - me.r > 20000; if (due) me.r = now; this.keep(ws, me);
+      me.s = num(m.s, 0, 4e6); me.d = +m.d < 0 ? -1 : 1; me.v = Math.round(num(m.v, 0, 40) * 100) / 100; me.st = Math.round(num(m.st, 0, 9)); if (m.q) me.hm = Math.round(num(m.q, 0, 3)); if (me.z && m.f && String(m.f) !== me.f) { me.f = String(m.f).slice(0, 8); me.r = 0; } if (me.b) { me.o = Math.round(num(m.o, -300, 300) * 10) / 10; me.y = Math.round(num(m.y, -7, 7) * 100) / 100; } const due = now - me.r > 20000; if (due) me.r = now; if (due && now - (me.gw || 0) > 3e5) this.stay(me, now); this.keep(ws, me);
       for (const [w, a] of this.others(ws, me)) this.send(w, { t: 'p', p: [this.pub(me, a)] }); if (due) this.roster(ws, me); return;
     }
     if (me.b) { if (m.t === 'a') { const k = Math.round(num(m.k, 0, 9)); for (const [w] of this.others(ws, me)) this.send(w, { t: 'a', id: me.id, k }); this.keep(ws, me); } else if (m.t !== 'need') return; }      // an animal has no looks, groups or waves
     if (m.t === 's') { this.keep(ws, me); return this.say(ws, me, m.x, now); } if (m.t === 'rep') { this.keep(ws, me); if (Number.isInteger(m.m)) this.tell(ws, me, m.m, now); return; }
-    if (m.t === 'g') { me.g = code(m.g); this.keep(ws, me); this.roster(ws, me); return; }
-    if (m.t === 'look') { const look = JSON.stringify(m.look || {}); if (look.length < 8000) this.ctx.storage.sql.exec('INSERT OR REPLACE INTO looks VALUES (?, ?)', me.id, look); me.n = cleanName(m.name || me.n); this.keep(ws, me); for (const [w] of this.others(ws, me)) this.send(w, { t: 'l', id: me.id, look: JSON.parse(look) }); return; }
+    if (m.t === 'g') {
+      const g = code(m.g); if (g !== me.g) this.unstay(me.g, me.n); me.g = g; this.stay(me, now); this.keep(ws, me); this.roster(ws, me); this.away(ws, me, now);
+      for (const [w, a] of this.crew(ws, me)) this.send(w, { t: 'p', p: [this.pub(me, a)] }); return;      // friends see you at once, not at your next step
+    }
+    if (m.t === 'look') { const look = JSON.stringify(m.look || {}); if (look.length < 8000) this.ctx.storage.sql.exec('INSERT OR REPLACE INTO looks VALUES (?, ?)', me.id, look); const n = cleanName(m.name || me.n); if (n !== me.n) { this.unstay(me.g, me.n); me.n = n; this.stay(me, now); } this.keep(ws, me); for (const [w] of this.others(ws, me)) this.send(w, { t: 'l', id: me.id, look: JSON.parse(look) }); return; }
     if (m.t === 'need' && typeof m.id === 'string') { const r = this.ctx.storage.sql.exec('SELECT look FROM looks WHERE id = ?', m.id.slice(0, 8)).toArray()[0]; if (r) this.send(ws, { t: 'l', id: m.id.slice(0, 8), look: JSON.parse(r.look) }); return; }
     if (m.t === 'e') { const k = Math.round(num(m.k, 0, 11)); for (const [w] of this.others(ws, me)) this.send(w, { t: 'e', id: me.id, k }); this.keep(ws, me); }
   }
   roster(ws, me) { const r = this.others(ws, me, true); this.send(ws, { t: 'r', p: [...r.map(([, a]) => this.pub(a, me)), ...(me.vv >= 2 ? this.ctx.getWebSockets().filter((w) => w !== ws).flatMap((w) => { const a = this.at(w); return a?.l?.length ? this.pets(a).filter((q) => Math.abs(q[2] - me.s) < NEAR) : []; }) : [])] }); }
-  bye(ws) { const me = this.at(ws); if (!me) return; this.ctx.storage.sql.exec('DELETE FROM looks WHERE id = ?', me.id); if (me.n) for (const w of this.ctx.getWebSockets()) if (w !== ws) { if (!me.z) this.send(w, { t: 'x', id: me.id }); for (const q of me.l || []) this.send(w, { t: 'x', id: me.pz + q[0] }); } }
+  bye(ws) { const me = this.at(ws); if (!me) return; this.ctx.storage.sql.exec('DELETE FROM looks WHERE id = ?', me.id); const now = Date.now(), crew = this.crew(ws, me); if (!crew.some(([, a]) => a.n === me.n)) this.stay(me, now); for (const [w, a] of crew) this.away(w, a, now, ws); if (me.n) for (const w of this.ctx.getWebSockets()) if (w !== ws) { if (!me.z) this.send(w, { t: 'x', id: me.id }); for (const q of me.l || []) this.send(w, { t: 'x', id: me.pz + q[0] }); } }
   webSocketClose(ws, code) { this.bye(ws); try { ws.close(code === 1005 || code === 1006 ? 1000 : code, 'bye'); } catch { /* already closed */ } }
   webSocketError(ws) { this.bye(ws); }
 }

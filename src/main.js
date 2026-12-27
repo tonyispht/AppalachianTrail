@@ -29,6 +29,8 @@ const { loadTown } = BUILD; startOffline(/[?&#](test|trailer)/.test(location.hre
 import { buildShelter } from './shelter.js';
 import { openAnyMile, moveHike } from './anymile.js';
 import { countDays } from './days.js';
+import { makeFps } from './fps.js';
+import { zeroPlan, restDay, zeroLine, MEALS_LB, DRINK } from './zero.js';
 import { makeEase } from './ease.js';
 import { onFoot, carInWay, besideCar, cars } from './traffic.js';
 import { wakeRow, wakeSay, restOf } from './wake.js';
@@ -94,7 +96,7 @@ const SHELTERS = D.META.shelters;
 
 /* ---------- saved hike ---------- */
 const fresh = () => ({ said: [], s: 0, hiked: 0, walkSec: 0, hikerSec: 0, restSec: 0, up: 0, down: 0, nights: 0, meals: 0, visited: [], done: {}, energy: 100, hour: 7.6, day: 1, wet: 0, wseed: 1 + Math.floor(Math.random() * 1e9),
-  name: '', route: 'nobo', leg: 1, back: false, retraced: 0, start: J.DEFAULT_START.nobo, mpd: 16, gear: null, custom: [], waterCap: 3, gearFx: true, sick: 0, water: 3, food: 8, blisters: 0, moleskin: 0, kits: 2, zeros: 0, met: {}, past: {}, journal: [], logs: {}, look: null, mode: 'challenge', type: 'hiker', cash: 1500, cash0: 1500, fktStop: 0, fkt: null, bw: 0, bw0: 0, bwT: null, bwFood: 0, bonusKcal: 0, bwShown: 0, bwMark: 0, dog: null, dogOut: false, boxes: {}, legsMark: 0,
+  name: '', route: 'nobo', leg: 1, back: false, retraced: 0, start: J.DEFAULT_START.nobo, mpd: 16, gear: null, custom: [], waterCap: 3, gearFx: true, sick: 0, water: 3, food: 8, blisters: 0, moleskin: 0, kits: 2, zeros: 0, zeroDays: 0, met: {}, past: {}, journal: [], logs: {}, look: null, mode: 'challenge', type: 'hiker', cash: 1500, cash0: 1500, fktStop: 0, fkt: null, bw: 0, bw0: 0, bwT: null, bwFood: 0, bonusKcal: 0, bwShown: 0, bwMark: 0, dog: null, dogOut: false, boxes: {}, legsMark: 0,
   pee: 15, poo: 10, gutP: 0, gutB: 0, needT: null, wLast: 3, fLast: 8, needMark: {}, eatDay: 0, eatN: {}, privies: 0, catholes: 0, lnt: 0, soil: 0, dirty: 0, damp: 0, washes: 0, picnics: 0,
   mice: 0, buzz: 0, buzzT: null, buzzPeak: 0, hang: 0, stumbleMi: 0, yellow: 0, aqua: 0, skips: [], offMi: 0, falls: 0, noRush: 0, parch: 0, spent: 0, chill: 0, collapses: 0, dares: 0, cid: '' });
 let S = fresh(), started = false, townScene = null, townWalk = null;
@@ -1093,11 +1095,12 @@ function strikeCamp() {          // pack up: whatever stood here before comes ba
   if (!active?.wild) return; yawOff = pitchOff = 0; delete S.done[active.data.m]; active.dispose(); active = kept; kept = null; if (S.mode !== 'peaceful') addHours(0.15); world.update(P.x, P.z, S.s, 1); world.update(P.x, P.z, S.s, 25); world.compose(P.x, P.z);
   toast('All packed up', roam ? '↩ Trail leads you back' : '', 4);
 }
+const wildWet = () => [[0, 0], [9, 0], [-9, 0], [0, 9], [0, -9], [18, 0], [-18, 0], [0, 18], [0, -18]].some(([x, z]) => waterAt(P.x + x, P.z + z).depth > 0.05);
 function wildPanel() {
-  const a = active, n = nearest(P.x, P.z, 400), wet = [[0, 0], [9, 0], [-9, 0], [0, 9], [0, -9], [18, 0], [-18, 0], [0, 18], [0, -18]].some(([x, z]) => waterAt(P.x + x, P.z + z).depth > 0.05), fkt = S.type === 'fkt';
+  const a = active, n = nearest(P.x, P.z, 400), wet = wildWet(), fkt = S.type === 'fkt';
   $('arrive').innerHTML = `<h2>${BEDS[a.kind][0]} Your ${bedName(S.bed, a.kind)}</h2><p>Mile ${a.data.m.toFixed(1)} · ${a.data.e.toLocaleString()} ft · ${n ? Math.round(n.d * 3.28) : 0} ft off the trail</p>
     <p>⚡${Math.round(S.energy)}% · 💧${S.water.toFixed(1)} L · 🥪${S.food.toFixed(1)} lb · ${clockText(S.hour)} · ${Math.round(tempNow)}°F</p>
-    <div class="choices">${fkt ? '<button data-act="fnap">😴 Power nap (90 min)</button><button data-act="fsleep">🛌 Sleep 3 hours</button>' : `<button data-act="sleep">😴 ${a.kind === 'cowboy' ? 'Lie down under the stars' : a.kind === 'hammock' ? 'Climb in for the night' : 'Crawl in for the night'}</button><button data-act="cook">🍳 Eat, cook or make coffee</button><button data-act="fire">${a.fireOk ? '🔥 Sit by your fire' : '🌄 Sit outside a while'}</button>`}
+    <div class="choices">${fkt ? '<button data-act="fnap">😴 Power nap (90 min)</button><button data-act="fsleep">🛌 Sleep 3 hours</button>' : `<button data-act="sleep">😴 ${a.kind === 'cowboy' ? 'Lie down under the stars' : a.kind === 'hammock' ? 'Climb in for the night' : 'Crawl in for the night'}</button><button data-act="cook">🍳 Eat, cook or make coffee</button><button data-act="fire">${a.fireOk ? '🔥 Sit by your fire' : '🌄 Sit outside a while'}</button><button data-act="zero">🛋️ Take a zero day</button>`}
     <div class="pair">${wet ? '<button data-act="fill">💧 Fill water</button>' : ''}<button data-act="wear">👕 Clothes</button><button data-wc="restyle">🎨 Style</button>${bearCountry(a.data.m) && S.mode !== 'peaceful' && Gear.has(S, 'bear') && S.gear.bear.v === 'hang' ? `<button data-act="hang">${a.hung ? '✅ Food hung' : '🐻 Hang food'}</button>` : ''}</div>
     <button data-act="pass">🎒 Pack up</button></div>`;
 }
@@ -1136,7 +1139,7 @@ function arrivePanel() {
   $('arrive').innerHTML = `<h2>${sh.n}</h2><p>Mile ${sh.m.toFixed(1)} · ${sh.e.toLocaleString()} ft · ${D.stateAt(sh.m)}${sh.off ? ' · off the A.T. on a side trail' : ''}</p>
     <p>${nx ? `Next: <b>${nx.n}</b>, ${gap.toFixed(1)} miles on${e ? ` (about ${fmtHours(gap / e.mph)} of hiking)` : ''}.` : 'The last shelter on your hike.'}</p>
     <p>⚡${Math.round(S.energy)}% · 💧${S.water.toFixed(1)} L · 🥪${S.food.toFixed(1)} lb · ${clockText(S.hour)} · ${Math.round(tempNow)}°F</p>
-    <div class="choices">${S.type === 'fkt' ? '<button data-act="fnap">😴 Power nap (90 min)</button><button data-act="fsleep">🛌 Sleep 3 hours</button><button data-act="eat">🥪 Eat and continue</button>' : '<button data-act="sleep">🏕️ Stay the night</button><button data-act="cook">🍳 Eat, cook or make coffee</button>'}${S.type !== 'fkt' ? '<button data-act="fire">🔥 Hang out by the fire</button>' : ''}${pizzaBtn()}
+    <div class="choices">${S.type === 'fkt' ? '<button data-act="fnap">😴 Power nap (90 min)</button><button data-act="fsleep">🛌 Sleep 3 hours</button><button data-act="eat">🥪 Eat and continue</button>' : '<button data-act="sleep">🏕️ Stay the night</button><button data-act="cook">🍳 Eat, cook or make coffee</button>'}${S.type !== 'fkt' ? '<button data-act="fire">🔥 Hang out by the fire</button><button data-act="zero">🛋️ Take a zero day</button>' : ''}${pizzaBtn()}
     ${trail.moments.buttons(sh)}<div class="pair"><button data-act="book">📖 Logbook</button><button data-act="fill">💧 Fill water</button><button data-act="wear">👕 Clothes</button>${active?.privy ? '<button data-act="privy">🚽 Privy</button>' : ''}${bearCountry(sh.m) && (S.gearFx === false || (Gear.has(S, 'bear') && S.gear.bear.v === 'hang')) ? `<button data-act="hang">${active.hung ? '✅ Food hung' : '🐻 Hang food'}</button>` : ''}</div>
     <button data-act="pass">🥾 ${S.water >= U.cap(S) - 0.05 ? 'Pass it by' : 'Walk on'}</button></div>`;
 }
@@ -1151,6 +1154,8 @@ $('arrive').addEventListener('click', (ev) => {
   if (act === 'fnap' || act === 'fsleep') { const h = act === 'fnap' ? 1.5 : 3; S.fktStop = (S.fktStop || 0) + h; S.hour = (S.hour + h) % 24; S.energy = Math.min(100, S.energy + (act === 'fnap' ? 22 : 55)); toast(act === 'fnap' ? 'Power nap' : 'Three hours of sleep', fktLine(), 5); arrivePanel(); return; }
   if (act === 'fire') { fireChat(); return; }
   if (act === 'cook') { kitchen(); return; }
+  if (act === 'zero') { zeroAsk(); return; }
+  if (act === 'z:eat' || act === 'z:rest') { zeroGo(act === 'z:eat'); return; }
   if (act === 'pizza') { orderPizza(); return; }
   if (act.startsWith('k:')) { cookItem(act.slice(2)); return; }
   if (act === 'back') { active.lit = false; arrivePanel(); return; }
@@ -1170,6 +1175,26 @@ $('arrive').addEventListener('click', (ev) => {
     $('fade').style.opacity = 0;
   }, 900);
   save();
+});
+// a zero: a whole day off right here (zero.js). It runs on the camp's own night, only longer, and ends in the same morning
+const zeroWater = () => !active.wild || wildWet();      // every shelter here has water; a camp of your own only if it is beside some
+function zeroAsk() {
+  const q = zeroPlan(S, cfg, sunNow.rise), real = S.mode !== 'peaceful', wet = zeroWater(), lb = Math.min(MEALS_LB, S.food), dry = real && !wet && S.water < DRINK;
+  $('arrive').innerHTML = `<h2>🛋️ A zero day at ${active.data.n}</h2><p>${q.today ? 'No miles today. Rest here all day, sleep, and head out <b>tomorrow</b>' : 'Sleep here tonight, take <b>all of tomorrow off</b>, sleep again, and head out the morning after'} at ${clockText((S.hour + q.hours) % 24 + 1e-6)}.</p>
+    <p>Sore feet heal much more than in one night.${real ? wet ? ' There is water here, so you leave with full bottles.' : dry ? ` <b>There is no water here, and a day in camp takes ${DRINK} L. You have ${S.water.toFixed(1)} L: you would head out thirsty and tired, with empty bottles.</b>` : ` There is no water here: the day takes ${DRINK} L of your ${S.water.toFixed(1)} L.` : ''}</p>
+    <div class="choices">${real ? `${lb >= 0.3 ? `<button data-act="z:eat">🥘 Rest and eat ${lb < MEALS_LB ? 'what is left' : 'three good meals'} (${lb.toFixed(1)} lb)</button>` : ''}<button data-act="z:rest">😴 Rest, ${lb >= 0.3 ? 'and save the food' : 'on an empty stomach'}</button>` : '<button data-act="z:rest">🛋️ Take the day off</button>'}<button data-act="back">⬅️ Not today</button></div>`;
+}
+function zeroGo(eats) {
+  const q = zeroPlan(S, cfg, sunNow.rise), wet = zeroWater(); S.done[active.data.m] = 1; show('arrive', false); $('bottom').style.visibility = ''; $('fade').style.opacity = 1;
+  setTimeout(() => {
+    mode = 'camp'; camp = { type: 'sleep', t: 0, from: S.hour, hours: q.hours, sleeping: true, zero: { ...q, eats, wet, seed: Math.floor(Math.random() * 6) }, night: rollNight() }; yawOff = pitchOff = 0; active.lit = true; if (active.mine) active.mine.visible = true; show('hud', false); show('camp');
+    $('camp').innerHTML = `<h2>🛋️ Zero day at ${active.data.n}</h2><p id="campText"></p><div class="choices"><button id="campGo" disabled>Zero miles today</button></div>`; $('fade').style.opacity = 0;
+  }, 900);
+  save();
+}
+$('camp').addEventListener('click', (ev) => {               // the morning after: stay another day
+  if (ev.target.id !== 'campZero' || !camp || camp.type !== 'done' || camp.leaving) return;
+  camp = null; mode = 'arrive'; $('bottom').style.visibility = 'hidden'; show('camp', false); show('hud'); show('arrive'); zeroAsk(); save();
 });
 // staying the night is not the same as going to bed: everything the shelter (or your camp) offers stays on the card until you sleep, and there is a way back
 function beforeBed() {
@@ -1310,8 +1335,12 @@ function miceTick(dt) {
 }
 function morning() {
   camp.sleeping = false; camp.type = 'done'; S.nights++;
-  settleBody(); const fed = S.mode === 'peaceful' || U.hunger(S) < 1.5;          // nothing is eaten in your sleep: supper and breakfast are yours to choose
-  if (S.bw && Math.abs(S.bw - S.bwShown) >= 8 && S.look) { S.look.size = Math.max(0.02, Math.min(1, (S.look.size ?? 0.5) + (S.bw - S.bwShown) / 160)); S.bwShown = S.bw; ensurePlayer(); } const rested = S.mode === 'peaceful' ? 1 : restOf(camp.hours); S.energy = lerp(S.energy, fed ? 100 : 70, rested); U.rest(S, 20 * rested);
+  settleBody(); let off = ''; if (camp.zero) {
+    const z = camp.zero, sick = z.wet && U.fill(S, 99, true), ate = restDay(S, { eat: z.eats, wet: z.wet }); z.thirsty = S.mode !== 'peaceful' && !z.wet && S.water <= 0; if (sick) S.sick = Math.max(S.sick, 10); S.nights += z.nights - 1; settleBody(); trail.note(`Took a zero at ${active.data.n}. No miles, no regrets.`);
+    off = `A whole day off. ${S.blisters < 5 ? 'Your feet feel new' : 'Your feet are much better'}${ate > 0.05 ? `, and you ate ${ate.toFixed(1)} lb of good food` : ''}.${sick ? ' That water wanted treating, though: your stomach is not happy.' : ''}${z.thirsty ? ' But the bottles are empty and your mouth is dry: find water first.' : ''} `;
+  }
+  const fed = S.mode === 'peaceful' || U.hunger(S) < 1.5;          // nothing is eaten in your sleep: supper and breakfast are yours to choose
+  if (S.bw && Math.abs(S.bw - S.bwShown) >= 8 && S.look) { S.look.size = Math.max(0.02, Math.min(1, (S.look.size ?? 0.5) + (S.bw - S.bwShown) / 160)); S.bwShown = S.bw; ensurePlayer(); } const rested = S.mode === 'peaceful' ? 1 : restOf(camp.hours); S.energy = lerp(S.energy, fed ? 100 : 70, rested); U.rest(S, 20 * rested); if (camp.zero?.thirsty) S.energy = Math.min(S.energy, 60);
   const rough = S.mode === 'peaceful' ? '' : U.night(S, J.temperature(trail.date(), D.latAt(S.s), D.eleAt(S.s), 4, 0) + airNow());
   const roof = active.wild ? bedNight(S, S.bed, active.kind, { rain: rainA > 0.2, lowF: J.temperature(trail.date(), D.latAt(S.s), D.eleAt(S.s), 4, 0) + airNow() }) : '';
   let text = fed ? wakeSay(S.hour, sunNow.rise) || 'Morning. Mist in the hollows and birds in the canopy.' : S.food >= 0.5 ? 'You slept hungry, and woke up tired. Breakfast would help.' : 'You slept hungry. Find a town soon.';
@@ -1324,10 +1353,10 @@ function morning() {
   stopMice();
   if (rough) text += ' ' + rough;
   if (roof) text += ' ' + roof;
-  text += trail.moments.morning();
+  text = off + text + trail.moments.morning();
   $('campText').textContent = text; const b = $('campGo'); b.disabled = false; b.textContent = 'Hit the trail'; save();
   const hot = Gear.has(S, 'stove'), row = document.createElement('div'); row.className = 'choices'; row.id = 'campMorning';
-  row.innerHTML = `<button data-mk="coffee">☕ Make coffee (15 min)</button><button data-mk="breakfast">🥣 Make breakfast (30 min)</button><button id="campWear">👕 Change clothes</button>`;
+  row.innerHTML = `<button data-mk="coffee">☕ Make coffee (15 min)</button><button data-mk="breakfast">🥣 Make breakfast (30 min)</button><button id="campWear">👕 Change clothes</button>${S.type === 'fkt' ? '' : `<button id="campZero">🛋️ ${camp.zero ? 'Another zero day' : 'Take a zero day'}</button>`}`;
   b.parentNode.insertBefore(row, b);
 }
 function leaveCamp() {
@@ -1485,6 +1514,7 @@ $('viewBtn').onclick = () => setView(cfg.view === 'third' ? 'first' : 'third');
 watchUnits(() => { drawProfile.dirty = true; if (started || $('mile').textContent) hud(); });
 $('hsSel').onchange = (e) => { cfg.hs = +e.target.value; toast('Hiking speed', HSPEEDS.find((p) => p[0] === cfg.hs)?.[1] || '', 3); save(); };
 $('viewSel').onchange = (e) => setView(e.target.value);
+makeFps($('fpsSel'));
 $('cineSel').onchange = (e) => { cfg.cine = +e.target.value; lastInput = t; save(); toast('Cinematic camera', cfg.cine ? 'drifting shots start after a quiet spell' : 'off', 3); };
 // one hiker for all four trails (src/myhiker.js): put on the newest one, or keep this one for the others
 const HERE = 'at', sharing = !TEST && !TRAILER && !PREVIEW;
@@ -1560,7 +1590,7 @@ const openStats = () => { $('statsBox').innerHTML = '<h2>Trail stats</h2>' + sta
 const openMap = () => {
   closeAll();
   const km = (D.META.total * D.MI - S.s) / D.MI, pct = (S.s / D.MI) / D.META.total * 100;
-  $('mapBox').innerHTML = `<h2>Trail map</h2><canvas id="mapCv"></canvas><p class="note">Tap the map to zoom in · pinch or scroll to zoom · drag to move</p><p>${metric() ? 'Km' : 'Mile'} <b>${(mile() * per('mi')).toFixed(1)}</b> of ${(D.META.total * per('mi')).toFixed(1)} · ${D.stateAt(mile())} · ${pct.toFixed(1)}% of the way${S.route === 'sobo' ? '' : ''}</p><p class="note">🟢 your walked route · 🔵 towns · 🔶 famous summits${hikers?.marks().length ? ' · 🔹 real hikers you follow · players in green' : ''}</p><div class="choices"><button data-trails>🧭 Change trail</button>${guideOk() ? '<button id="mapAny">✨ Go to any mile</button>' : ''}<button id="mapHik">👥 Hikers</button><button id="mapStats">📊 Trail stats</button><button data-close>Close</button></div>`;
+  $('mapBox').innerHTML = `<h2>Trail map</h2><canvas id="mapCv"></canvas><p class="note">Tap the map to zoom in · pinch or scroll to zoom · drag to move</p><p>${metric() ? 'Km' : 'Mile'} <b>${(mile() * per('mi')).toFixed(1)}</b> of ${(D.META.total * per('mi')).toFixed(1)} · ${D.stateAt(mile())} · ${pct.toFixed(1)}% of the way${S.route === 'sobo' ? '' : ''}</p><p class="note">🟢 your walked route · 🔵 towns · 🔶 famous summits${hikers?.marks().length ? ' · 🔹 real hikers you follow · players in green · your group in gold (a ring = not on now)' : ''}</p><div class="choices"><button data-trails>🧭 Change trail</button>${guideOk() ? '<button id="mapAny">✨ Go to any mile</button>' : ''}<button id="mapHik">👥 Hikers</button><button id="mapStats">📊 Trail stats</button><button data-close>Close</button></div>`;
   show('mapBox');
   openTrailMap($('mapCv'), { s: S.s, metric: metric(), startS: (S.tpAt ?? J.startMile(S.route, D.META.total)) * D.MI, walked: S.tpLegs, shelters: SHELTERS, towns: trail.points.filter((p) => p.kind === 'town').map((p) => ({ m: p.m, name: p.name })), landmarks: D.META.landmarks, states: D.META.states, marks: hikers?.marks() });
   if ($('mapAny')) $('mapAny').onclick = anyMile;
@@ -1918,7 +1948,7 @@ function step(dt) {
   } else if (mode === 'camp') {
     camp.t += dt;
     if (camp.sleeping) {
-      const k = Math.min(1, camp.t / 11), before = S.hour;
+      const k = Math.min(1, camp.t / (camp.zero ? 18 : 11)), before = S.hour; if (camp.zero) { const say = zeroLine(before, camp.zero.seed); if ($('campText').textContent !== say) $('campText').textContent = say; }
       S.hour = (camp.from + camp.hours * smooth(0, 1, k)) % 24;
       if (S.hour < before) S.day++;
       active.lit = k < 0.6;
