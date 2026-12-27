@@ -87,7 +87,7 @@ export function openBoard(ctx, state = {}) {
       if (data.mine && !data.list.some((r) => r.id)) h += `<div class="bdList"><div class="bdGap">…</div>${rowHTML(data.mine, ' pinned')}</div>`;
       h += `<p class="bdCount">${data.total.toLocaleString()} hiker${data.total === 1 ? '' : 's'} listed</p>`;
     }
-    h += `<div class="choices"><button id="bdCard">📸 Make my stats card</button><button id="bdHide">${hidden() ? '👁 Show me on the leaderboard again' : '🙈 Hide me from the leaderboard'}</button><button data-close>Close</button></div>`;
+    h += `<div class="choices"><button id="bdCard">📸 My hiker card</button><button id="bdHide">${hidden() ? '👁 Show me on the leaderboard again' : '🙈 Hide me from the leaderboard'}</button><button data-close>Close</button></div>`;
     h += '<p style="opacity:.6;font-size:11.5px">Your trail name and trail stats are public here. Rude names are replaced automatically. Hiding removes all of your hikers from the list.</p>';
     box.innerHTML = h; ctx.show('boardBox');
     box.querySelectorAll('[data-tab]').forEach((b) => { b.onclick = () => { st.tab = b.dataset.tab; load(); }; });

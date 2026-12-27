@@ -40,6 +40,8 @@ import { makeSocial, isEvening, CHAT, fireTalk } from './social.js';
 import { Dog, DOGS, bannedAt, petWords, dogName, isCat } from './dog.js';
 import { SITES, buildSite } from './landmarks.js';
 import { Post } from './post.js';
+import { drawQR, openQR } from './qr.js';
+import { menuTabs } from './menu.js';
 import { makeFx, dress } from './fx.js';
 import { makeCreeks } from './creeks.js';
 import { makeLakes } from './lakes.js';
@@ -1399,7 +1401,7 @@ async function finishCard(where) {
   const name = S.name || 'A hiker', route = S.route === 'sobo' ? 'Southbound' : S.route === 'flip' ? 'Flip-flop' : 'Northbound';
   g.fillStyle = '#f4efdc'; g.font = '700 70px Georgia, serif'; g.fillText('I hiked the Appalachian Trail', W / 2, HERO - 120);
   g.fillStyle = '#e0a560'; g.font = '600 38px Georgia, serif'; g.fillText(`${name} · ${route} · finished at ${where}`, W / 2, HERO - 56);
-  g.shadowBlur = 0;
+  drawQR(g, W - 270, 24, 246, GAME_URL); g.fillStyle = '#fff'; g.font = '600 26px Georgia, serif'; g.fillText('Scan to play', W - 147, 304); g.shadowBlur = 0;
   const fkt = S.type === 'fkt', miles = S.hiked / D.MI;
   const pet = S.dog ? petWords(S.dog.kind) : null;
   const cells = [
@@ -1467,14 +1469,28 @@ function boardSnapshot() {
 const boardCtx = { box: null, show, total: D.META.total, me: () => S.cid || '', onCard: () => openStatsCard() };
 function openLeaderboard() { closeAll(); boardCtx.box = $('boardBox'); openBoard(boardCtx); }
 let statCardCanvas = null;
+// a picture of the hiker from the front for the card. The whole screen is used for the wide strip (drawn squeezed, stretched again), so it stays sharp on an upright phone
+function portrait() {
+  const c = document.createElement('canvas'); c.width = 1080; c.height = 470; const U = post.mat.uniforms, was = [camera.position.clone(), camera.quaternion.clone(), camera.aspect, camera.fov, player?.group.visible, U.expo.value, U.shaft.value, U.dof.value, SEE.uSee.value];
+  try {
+    if (player) {
+      player.group.visible = true; const p = player.group.position, a = player.group.rotation.y + 0.42, d = 4.9, x = p.x + Math.sin(a) * d, z = p.z + Math.cos(a) * d; camera.position.set(x, Math.max(p.y + 1.15, groundH(x, z) + 0.6), z); camera.lookAt(p.x, p.y + 0.74, p.z); SEE.uSee.value = 3.4; SEE.uSeeP.value.set(p.x, p.y + 1.1, p.z);      // (no leaf in front of the hiker)
+      camera.aspect = farCam.aspect = 1080 / 470; camera.fov = farCam.fov = 33; if (nightNow > 0.5) U.expo.value *= 3.4; U.shaft.value = U.dof.value = 0;
+      camera.updateProjectionMatrix(); camera.updateMatrixWorld(); farCam.updateProjectionMatrix(); farCam.position.copy(camera.position); farCam.quaternion.copy(camera.quaternion); farCam.updateMatrixWorld();
+    }
+    post.render(scene, camera, farScene, farCam, nightNow); c.getContext('2d').drawImage(renderer.domElement, 0, 0, 1080, 470);
+  } catch (e) { console.warn('portrait', e); }
+  camera.position.copy(was[0]); camera.quaternion.copy(was[1]); camera.aspect = farCam.aspect = was[2]; camera.fov = farCam.fov = was[3]; if (player) player.group.visible = was[4]; U.expo.value = was[5]; U.shaft.value = was[6]; U.dof.value = was[7]; SEE.uSee.value = was[8];
+  camera.updateProjectionMatrix(); farCam.updateProjectionMatrix(); camera.updateMatrixWorld(); return c;
+}
+function openQRBox() { closeAll(); show('boardBox'); openQR({ box: $('boardBox'), url: GAME_URL, toast }); }
 async function openStatsCard() {
   if (S.visit) return toast('This is not your own hike', 'tap ↩ My hike first, then make your card', 5);
-  closeAll(); const box = $('boardBox'); box.innerHTML = '<h2>📸 Your stats card</h2><p>Drawing your card…</p>'; show('boardBox');
+  closeAll(); const box = $('boardBox'); box.innerHTML = '<h2>📸 Your hiker card</h2><p>Drawing your card…</p>'; show('boardBox');
   let rank = null;
   if (S.cid && boardPosting()) { try { boardPost(true); await new Promise((r) => setTimeout(r, 900)); const d = await fetchBoard({ me: S.cid, limit: 1 }); if (d.mine) rank = { n: d.mine.rank, of: d.total }; } catch {} }
   const t = tracked(), p = trail.prog(), fkt = S.type === 'fkt', done = p >= D.META.total - 0.3;
-  let hero = null; try { post.render(scene, camera, farScene, farCam, nightNow); hero = renderer.domElement; } catch {}
-  const heroCopy = hero ? (() => { const c = document.createElement('canvas'); c.width = hero.width; c.height = hero.height; c.getContext('2d').drawImage(hero, 0, 0); return c; })() : null;
+  const heroCopy = portrait();
   const route = S.route === 'sobo' ? 'Southbound' : S.route === 'flip' ? 'Flip-flop' : 'Northbound', pet = S.dog ? petWords(S.dog.kind) : null;
   const n0 = (v) => Math.round(v).toLocaleString();
   const cells = [
@@ -1487,7 +1503,7 @@ async function openStatsCard() {
   cells.push([String(t.privies + t.catholes), 'privies + cat holes']);
   const extras = [t.yellow > 0.05 ? `${(t.yellow - t.aqua).toFixed(0)} mi yellow-blazed` : '', t.aqua > 0.05 ? `${t.aqua.toFixed(0)} mi canoe` : '', t.drinks && t.noRush ? `${t.noRush} coffees with No Rush` : '', pet ? `hiking with ${DOGS[S.dog.kind].name}` : ''].filter(Boolean);
   statCardCanvas = drawStatsCard({ hero: heroCopy, name: S.name || 'A hiker', line: `${route} · ${S.mode === 'peaceful' ? 'Peaceful Walk' : 'Real Hike'}${done ? ' · finished!' : ''}`, mile: p, total: D.META.total, stateName: D.stateAt(mile()), badge: done ? '🏔️ Finished the trail' : `Mile ${p.toFixed(1)}`, cells, extras, rank, url: GAME_URL });
-  box.innerHTML = `<h2>📸 Your stats card</h2><img id="cardPrev" alt="Your Appalachian Trail stats card" src="${statCardCanvas.toDataURL('image/jpeg', 0.88)}"><div class="choices"><button data-scard="share">📤 Share my stats card</button><button data-scard="save">⬇️ Save the image</button><button data-board>🏆 Leaderboard</button><button data-close>Close</button></div>`;
+  box.innerHTML = `<h2>📸 Your hiker card</h2><img id="cardPrev" alt="Your Appalachian Trail stats card" src="${statCardCanvas.toDataURL('image/jpeg', 0.88)}"><div class="choices two"><button data-scard="share">📤 Share</button><button data-scard="save">⬇️ Save</button><button data-qr>📱 Big QR code</button><button data-board>🏆 Leaderboard</button><button data-close>Close</button></div>`;
 }
 async function shareStatsCard(how) {
   if (!statCardCanvas) return;
@@ -1499,8 +1515,8 @@ async function shareStatsCard(how) {
   if (how === 'share') toast('Saved to your downloads', 'this device cannot open the share sheet, so post the image yourself', 5);
 }
 document.addEventListener('click', (e) => {
-  const t = e.target.closest?.('[data-board],[data-scard]'); if (!t) return;
-  if (t.hasAttribute('data-board')) openLeaderboard(); else if (t.dataset.scard) shareStatsCard(t.dataset.scard); else openStatsCard();
+  const t = e.target.closest?.('[data-board],[data-scard],[data-qr]'); if (!t) return;
+  if (t.hasAttribute('data-qr')) openQRBox(); else if (t.hasAttribute('data-board')) openLeaderboard(); else if (t.dataset.scard) shareStatsCard(t.dataset.scard); else openStatsCard();
 });
 
 /* ---------- interface ---------- */
@@ -1586,7 +1602,7 @@ $('stBack').onclick = () => { if (!roam || mode !== 'hike') return; if (flight.a
 $('mile').onclick = () => { cfg.mini = !cfg.mini; $('hud').classList.toggle('mini', cfg.mini); drawProfile.dirty = true; save(); };
 const paceLabel = () => { $('pace').textContent = (PACES.find((p) => p[0] === cfg.pace) || PACES[1])[0] + '×'; };
 $('pace').onclick = () => { const i = PACES.findIndex((p) => p[0] === cfg.pace); cfg.pace = PACES[(i + 1) % PACES.length][0]; paceLabel(); toast(PACES.find((p) => p[0] === cfg.pace)[1], 'walking speed', 2); save(); };
-const openStats = () => { $('statsBox').innerHTML = '<h2>Trail stats</h2>' + statsHTML(S, mile(), cfg.hpd, SHELTERS.length, trail.prog()) + '<div class="choices"><button data-board>🏆 Leaderboard</button><button data-scard>📸 Make my stats card</button><button data-close>Close</button></div>'; show('statsBox'); };
+const openStats = () => { $('statsBox').innerHTML = '<h2>Trail stats</h2>' + statsHTML(S, mile(), cfg.hpd, SHELTERS.length, trail.prog()) + '<div class="choices"><button data-board>🏆 Leaderboard</button><button data-scard>📸 My hiker card</button><button data-close>Close</button></div>'; show('statsBox'); };
 const openMap = () => {
   closeAll();
   const km = (D.META.total * D.MI - S.s) / D.MI, pct = (S.s / D.MI) / D.META.total * 100;
@@ -1615,6 +1631,7 @@ let wantFly = false; $('flyHow').onclick = () => { closeAll(); if (mode !== 'hik
 const bornBird = () => { if (wantFly) { wantFly = false; setTimeout(() => { if (birdNow()) tour?.start('fly'); }, 700); } else if (!TEST || /[?&]names/.test(location.search)) tour?.offer('fly'); };
 document.addEventListener('click', (e) => { if (!e.target.closest?.('[data-report]')) return; const was = walking; closeAll(); setWalking(false); reportClosed = () => { if (was) setWalking(true); }; report.open(); });
 let reportClosed = null;
+menuTabs($('menu'));
 $('menuBtn').onclick = () => { report.snap(); closeAll(); paintWx(); show('beastBtn', isOwner() && started); show('birdBtn', isDonor() && !isOwner() && started); show('flyHow', (isDonor() || isOwner()) && started); show('spawnBtn', isOwner() && started); show('cleanBtn', mayClean() && started); show('guideBtn', guideOk()); show('anyBtn', guideOk() && started); show('festMenu', guideOk() || !!trail.fest.here()); $('time').value = S.hour; $('clockLabel').textContent = clockText(S.hour); show('menu'); };
 $('quality').onchange = (e) => { const v = e.target.value; cfg.autoQ = v === 'auto'; cfg.quality = cfg.autoQ ? guessQuality() : v; perf.n = perf.sum = perf.slow = 0; perf.grace = 3; perf.warned = false; applyQuality(); save(); if (cfg.quality === 'ultra') toast('Ultra graphics', 'volumetric fog, light shafts, 4K shadows, denser woods · needs a powerful device', 6); };
 function paintWx() {      // the menu's weather and clock: a choice in Peaceful Walk, only shown in a Real Hike
@@ -1647,9 +1664,9 @@ function toggleFull() {
 $('full').onclick = toggleFull;
 let restartArm = 0;
 $('restart').onclick = () => {
-  if (performance.now() - restartArm > 4000) { restartArm = performance.now(); $('restart').textContent = 'Tap again to erase this hike'; return; }
+  if (performance.now() - restartArm > 4000) { restartArm = performance.now(); $('restart').innerHTML = '<i>⚠️</i>Tap again to erase this hike'; return; }
   const kept = { gear: S.gear, custom: S.custom, waterCap: S.waterCap, gearFx: S.gearFx, look: S.look, lookT: S.lookT, ownHiker: S.ownHiker };
-  forgetHome(); S = Object.assign(fresh(), kept); setWalking(false); $('restart').textContent = '↺ Start a new thru-hike'; closeAll(); camp = null; mode = 'hike'; noRoam(); $('fade').style.opacity = 0; show('camp', false); show('arrive', false); $('bottom').style.visibility = ''; rebase(); warm();
+  forgetHome(); S = Object.assign(fresh(), kept); setWalking(false); $('restart').innerHTML = '<i>↺</i>Start a new hike'; closeAll(); camp = null; mode = 'hike'; noRoam(); $('fade').style.opacity = 0; show('camp', false); show('arrive', false); $('bottom').style.visibility = ''; rebase(); warm();
   trail.setup(() => { noRoam(); advance.st = D.stateAt(mile()); heading = dirAt(S.s); rebase(); warm(); drawProfile.dirty = true; save(); }, { lockMode: null });
 };
 // Go to any mile: a Peaceful Walk moves for good (anymile.js keeps the books); on a scouting trip or as an animal only the visit moves

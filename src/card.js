@@ -1,5 +1,6 @@
 // The shareable stats card: a 1080x1350 picture with a hiker's name, how far they got and everything the game tracks.
 import { say, per } from './units.js';
+import { drawQR } from './qr.js';
 export function drawStatsCard({ hero, name, line, mile, total, stateName, cells, extras, rank, url, badge }) {
   const W = 1080, H = 1350, c = document.createElement('canvas'); c.width = W; c.height = H; const g = c.getContext('2d');
   const rr = (x, y, w, h, r) => { g.beginPath(); g.roundRect ? g.roundRect(x, y, w, h, r) : g.rect(x, y, w, h); };
@@ -15,6 +16,7 @@ export function drawStatsCard({ hero, name, line, mile, total, stateName, cells,
   g.fillStyle = '#f4efdc'; g.fillText(name, W / 2, HERO - 70);
   g.fillStyle = '#e0a560'; g.font = '600 34px Georgia, serif'; g.fillText(line, W / 2, HERO - 22);
   g.shadowBlur = 0;
+  { const q = 246; if (drawQR(g, W - q - 24, 24, q, url)) { g.fillStyle = '#fff'; g.font = '600 26px Georgia, serif'; g.shadowBlur = 10; g.fillText('Scan to play', W - q / 2 - 24, 24 + q + 34); g.shadowBlur = 0; } }
   // progress along the trail
   const bx = 60, bw = W - 120, by = HERO + 54, f = Math.max(0, Math.min(1, mile / total));
   g.fillStyle = 'rgba(240,232,200,.14)'; rr(bx, by, bw, 26, 13); g.fill();

@@ -250,7 +250,7 @@ body:has(#title:not(.hidden)) :is(#beastBar,#visitBar,#flyTag,#stick,#steer,#wav
 #title .modes{display:grid;grid-template-columns:1fr 1fr;gap:9px;width:min(560px,100%);margin:0 0 10px}#title .modes .modecard.fest{grid-column:1/-1;width:auto;max-width:none}#title #goFest{margin:0;align-self:stretch}
 #title .modecard{min-height:0;gap:3px;padding:11px 14px}#title .modecard span{font-size:13px;line-height:1.35}
 #title #go{width:min(560px,100%);min-height:52px;margin:4px 0 10px;border-radius:26px;background:#6c8434;color:#fff;font-weight:700;font-size:16px;line-height:1.2;padding:8px 14px}
-#title .choices{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;width:min(560px,100%);margin:0 0 auto}#title .choices button{width:auto;min-width:0;margin:0;min-height:48px;padding:6px 4px;font-size:14px;line-height:1.15}
+#title .choices{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;width:min(560px,100%);margin:0 0 auto}#title .choices button{width:auto;min-width:0;margin:0;min-height:48px;padding:6px 4px;font-size:14px;line-height:1.15}
 @media (max-width:420px){#title .modes{grid-template-columns:1fr}#title .modes .modecard.fest{grid-column:auto}}
 @media (max-height:860px){#trailsBtn{margin-bottom:8px}#title .modes{gap:8px}}
 @media (max-height:760px){#title>p{display:none}#title h1{margin:0 0 8px}}
@@ -269,6 +269,20 @@ body:has(#title:not(.hidden)) :is(#beastBar,#visitBar,#flyTag,#stick,#steer,#wav
 @media(max-width:350px){.anyNum{gap:3px}.anyNum button{min-width:38px;padding:0 3px;font-size:13px}#anyIn{font-size:19px}}
 @media(max-height:420px){#anyBox{width:min(560px,92vw);max-height:94vh;padding:9px 16px}#anyBox p{margin:3px 0;font-size:12px}.anyNum{margin:5px 0}.anyNum button{min-height:38px}#anySlide{height:28px}#anyWhere{min-height:0}#anyBox .choices{flex-direction:row;margin-top:5px}#anyBox .choices button{flex:1;margin:0;min-height:38px;padding:4px 6px}}
 #fps{position:fixed;left:max(8px,env(safe-area-inset-left));top:calc(max(8px,env(safe-area-inset-top)) + 122px);z-index:3;padding:2px 8px;border-radius:9px;background:rgba(8,16,10,.62);color:#d8f0c8;font:700 12px/1.5 system-ui,sans-serif;font-variant-numeric:tabular-nums;pointer-events:none}#fps[hidden],body.clean #fps{display:none}
+/* the ☰ menu: five tabs, every tab fits without scrolling (2026-12-27, owner's wish). All tabs share one grid cell, so the panel keeps its size. A new entry = one more tile (<i>icon</i>label) or .opt; check 320x480, 360x640, 412x690 and 844x340 */
+.modal#menu{width:min(460px,96vw);max-height:96vh;max-height:96dvh;padding:10px 12px 12px;border-radius:20px}#menu .hidden{display:none!important}
+#menu .mTop{display:flex;gap:8px;align-items:stretch}#menu .mTop .swap{flex:1;min-width:0;margin:0;min-height:42px;padding:5px 12px;font-size:14px}#menu .mTop .mX{flex:none;width:44px;min-height:42px;margin:0;padding:0;border-radius:50%;font-size:17px;line-height:1}
+#menu .mTabs{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:4px;margin:9px 0;padding:4px;border-radius:15px;background:rgba(0,0,0,.28)}#menu .mTabs button{margin:0;min-width:0;min-height:46px;padding:4px 1px;border:0;border-radius:11px;background:none;color:inherit;font:600 11.5px/1.2 system-ui,sans-serif;opacity:.72}#menu .mTabs i{display:block;font-style:normal;font-size:18px;line-height:1.25}#menu .mTabs button.on{background:#6c8434;color:#fff;opacity:1}
+#menu .mBody{display:grid}#menu .mTab{grid-area:1/1;visibility:hidden;min-width:0;align-content:start}#menu .mTab.on{visibility:visible}
+#menu .tiles{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px}#menu .tiles>*{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;box-sizing:border-box;width:auto;min-width:0;min-height:66px;margin:0;padding:6px 3px;border-radius:14px;border:1px solid rgba(240,232,200,.13);background:rgba(240,232,200,.07);color:#f3efe2;font:600 12.5px/1.2 system-ui,sans-serif;text-align:center;text-decoration:none;overflow-wrap:anywhere}#menu .tiles i{font-style:normal;font-size:22px;line-height:1.15}#menu .tiles>*:active{background:rgba(143,171,72,.4)}#menu .tiles .mOwn{border-style:dashed;border-color:rgba(241,217,140,.5)}#menu .tiles .mBad{color:#f0b9a4}
+#menu .sets{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}#menu .opt{flex-direction:column;align-items:stretch;justify-content:center;gap:3px;margin:0;padding:6px 9px;border-radius:13px;background:rgba(240,232,200,.06);min-width:0;box-sizing:border-box}#menu .opt>span{font-size:12px;opacity:.85}#menu .opt select{width:100%;max-width:none;min-height:34px;padding:3px 6px;font-size:13.5px;text-overflow:ellipsis}#menu .opt input[type=range]{width:100%;max-width:none;height:34px;margin:0;padding:0;border:0;background:none;accent-color:#8fab48;box-sizing:border-box}#menu .opt #wxSay{font-size:13.5px;opacity:1}#menu .opt #wxSay small{display:block;opacity:.75;font-size:11.5px}#menu .sets .tile1{margin:0;min-height:44px;border-radius:13px;padding:4px 6px;font-size:13.5px}
+#menu details{margin-top:8px;font-size:12.5px}#menu summary{padding:7px 4px;cursor:pointer;opacity:.85}#menu details p{font-size:12px;line-height:1.4}
+@media (max-height:560px) and (orientation:portrait){#menu .tiles>*{min-height:54px;font-size:11.5px}#menu .tiles i{font-size:18px}#menu .tiles,#menu .sets{gap:5px}#menu .opt{padding:3px 7px}#menu .opt select,#menu .opt input[type=range]{min-height:30px;height:30px}#menu .mTabs{margin:6px 0}#menu .mTabs button{min-height:40px}#menu details{margin-top:3px}}
+@media (orientation:landscape) and (max-height:520px){.modal#menu{width:min(780px,94vw);padding:7px 11px 8px}#menu .mTabs{margin:6px 0;padding:3px}#menu .mTabs button{min-height:34px;font-size:13px}#menu .mTabs i{display:inline;font-size:15px;margin-right:5px}#menu .mTop .swap,#menu .mTop .mX{min-height:36px}#menu .tiles{grid-template-columns:repeat(5,minmax(0,1fr))}#menu .tiles>*{min-height:56px;font-size:12px}#menu .tiles i{font-size:18px}#menu .sets{grid-template-columns:repeat(4,minmax(0,1fr))}#menu .opt{padding:4px 8px}#menu details{margin-top:2px}}
+body:has(#menu:not(.hidden)) #toast{top:calc(env(safe-area-inset-top) + 34px)}@media (max-height:600px){body:has(#menu:not(.hidden)) #toast{top:auto;bottom:4px;font-size:16px}}
+/* the QR code and the hiker card; the code can be opened over the title page */
+#qrPic{display:block;width:100%;max-width:min(100%,44vh);margin:6px auto;border-radius:12px;image-rendering:pixelated}.modal#boardBox:has(#qrPic){z-index:9;max-height:96dvh}#boardBox .choices.two{display:grid;grid-template-columns:1fr 1fr;gap:7px}#boardBox .choices.two button{margin:0;min-width:0;padding:8px 6px;font-size:14px}
+@media (orientation:landscape) and (max-height:520px){.modal#boardBox:has(#qrPic){display:grid;grid-template-columns:auto 1fr;column-gap:14px;align-content:center;width:min(720px,95vw)}.modal#boardBox:has(#qrPic)>*{grid-column:2}.modal#boardBox #qrPic{grid-area:1/1/6/2;width:78vh;max-width:none;margin:0}}
 </style></head><body>
 <canvas id="view" aria-label="Hiking the Appalachian Trail"></canvas>
 <div id="whiteout"></div>
@@ -308,49 +322,62 @@ body:has(#title:not(.hidden)) :is(#beastBar,#visitBar,#flyTag,#stick,#steer,#wav
 <div id="sayBox" class="panel hidden" role="dialog" aria-label="Say something"></div>
 <div id="event" class="panel hidden"></div>
 <div id="sheet" class="modal panel hidden"></div>
-<div id="menu" class="modal panel hidden">
-  <h2>Menu</h2>
-  <button id="trailsMenu" class="swap" data-trails aria-label="Change trail">🧭 <b>Appalachian Trail</b> <span>Change trail ▾</span></button>
-  <div class="opt"><span>Distance, height, temperature</span><select data-units="dist"><option value="mi">Miles, feet, °F</option><option value="km">Kilometres, metres, °C</option></select></div>
-  <div class="opt"><span>Weight</span><select data-units="wt"><option value="lb">Pounds, ounces</option><option value="kg">Kilograms, grams</option></select></div>
-  <div class="opt"><span>Graphics</span><select id="quality"><option value="auto">Auto (recommended)</option><option value="low">Low</option><option value="med">Medium</option><option value="high">High</option><option value="ultra">Ultra (powerful phones &amp; PCs)</option></select></div>
-  <div class="opt"><span>Show FPS</span><select id="fpsSel"><option value="0">Off</option><option value="1">On: frames per second, on the left</option></select></div>
-  <div class="opt"><span>Hiking speed</span><select id="hsSel"></select></div>
-  <div class="opt"><span>Camera</span><select id="viewSel"><option value="third">Behind your hiker</option><option value="first">Your own eyes</option></select></div>
-  <div class="opt"><span>Cinematic camera</span><select id="cineSel"><option value="0">Off</option><option value="1">On: drifting film shots when idle</option></select></div>
-  <div class="opt"><span>Weather</span><select id="weather"><option value="auto">Changing</option><option value="clear">Clear</option><option value="fog">Misty</option><option value="rain">Rain</option><option value="snow">Snowing</option><option value="blizzard">Blizzard (extreme)</option><option value="wet">After rain (puddles)</option></select><span id="wxSay" class="hidden"></span></div>
-  <div class="opt"><span>Time of day <b id="clockLabel"></b></span><input id="time" type="range" min="0" max="23.9" step="0.1"></div>
-  <div class="opt" id="dayLenRow"><span>Length of a day</span><select id="dayLen"><option value="12">12 minutes</option><option value="24">24 minutes</option><option value="60">1 hour</option><option value="0">Time stands still</option></select></div>
-  <div class="opt"><span>Hiking hours per day (estimates)</span><select id="hpd"><option>6</option><option>8</option><option>10</option><option>12</option></select></div>
-  <div class="opt"><span>Sound volume <b id="volLabel"></b></span><input id="vol" type="range" min="0" max="100" step="5" aria-label="Sound volume"></div>
-  <div class="choices">
-    <button id="sound">🔊 Sound: on</button>
-    <button id="howBtn">❓ How to play</button>
-    <button id="flyHow" class="hidden">🪽 How to fly</button>
-    <button id="lookBtn">👤 Your hiker: looks and clothes</button>
-    <button id="hikersBtn">👥 Hikers: see who is on the trail</button>
-    <button id="birdBtn" class="hidden">🦅 Fly as a bird</button>
-    <button id="beastBtn" class="hidden">🐾 Become an animal (only you see this)</button>
-    <button id="spawnBtn" class="hidden">🐻 Spawn animals nearby (only you see this)</button>
-    <button id="cleanBtn" class="hidden">🎬 Clean screen for filming (only you see this)</button>
-    <button id="boardBtn">🏆 Leaderboard</button>
-    <button id="lunchMenu">🥪 Eat something here</button><button id="campMenu">⛺ Camp right here</button>
-    <button id="festMenu">🎪 Trail Days festival, Damascus</button>
-    <button data-backup>💾 Back up or move your hiker</button>
-    <button id="journalBtn">📓 Journal and photos</button>
-    <button id="planBtn">🗓️ Itinerary planner</button>
-    <button id="anyBtn">✨ Go to any mile</button>
-    <button id="guideBtn">🗺️ Shelter guide and scouting</button>
-    <button id="offBtn">📲 Install and play offline</button>
-    <button data-report>🐞 Report a problem</button>
-    <button id="full">⛶ Full screen</button>
-    <button id="restart">↺ Start a new thru-hike</button>
-    <a class="coffee" href="https://buymeacoffee.com/Tonyispht" target="_blank" rel="noopener">☕ Buy me a coffee</a>
-    <button data-donor>💛 Donor rewards: a patch and wings</button>
-    <button data-close>Close</button>
+<div id="menu" class="modal panel hidden" role="dialog" aria-label="Menu">
+  <div class="mTop"><button id="trailsMenu" class="swap" data-trails aria-label="Change trail">🧭 <b>Appalachian Trail</b> <span>Change trail ▾</span></button><button class="mX" data-close aria-label="Close the menu">✕</button></div>
+  <div class="mTabs" role="tablist"><button role="tab" data-mt="hike" class="on"><i>🥾</i>Hike</button><button role="tab" data-mt="you"><i>👤</i>Hiker</button><button role="tab" data-mt="world"><i>🌤️</i>World</button><button role="tab" data-mt="game"><i>⚙️</i>Game</button><button role="tab" data-mt="help"><i>❓</i>Help</button></div>
+  <div class="mBody">
+    <div class="mTab tiles on" data-tab="hike">
+      <button id="lunchMenu"><i>🥪</i>Eat here</button>
+      <button id="campMenu"><i>⛺</i>Camp here</button>
+      <button id="hikersBtn"><i>👥</i>Other hikers</button>
+      <button id="journalBtn"><i>📓</i>Journal</button>
+      <button id="planBtn"><i>🗓️</i>Planner</button>
+      <button id="guideBtn"><i>🗺️</i>Shelter guide</button>
+      <button id="anyBtn"><i>✨</i>Any mile</button>
+      <button id="festMenu"><i>🎪</i>Trail Days</button>
+      <button id="birdBtn" class="hidden"><i>🦅</i>Be a bird</button>
+      <button id="beastBtn" class="hidden mOwn"><i>🐾</i>Be an animal</button>
+      <button id="spawnBtn" class="hidden mOwn"><i>🐻</i>Spawn animals</button>
+      <button id="cleanBtn" class="hidden mOwn"><i>🎬</i>Clean screen</button>
+    </div>
+    <div class="mTab tiles" data-tab="you">
+      <button id="lookBtn"><i>👕</i>Looks and clothes</button>
+      <button data-scard><i>📸</i>My hiker card</button>
+      <button id="boardBtn"><i>🏆</i>Leaderboard</button>
+      <button data-qr><i>📱</i>QR code to share</button>
+      <button data-backup><i>💾</i>Back up or move</button>
+      <button data-donor><i>💛</i>Donor rewards</button>
+      <button id="restart" class="mBad"><i>↺</i>Start a new hike</button>
+    </div>
+    <div class="mTab sets" data-tab="world">
+      <div class="opt"><span>Weather</span><select id="weather"><option value="auto">Changing</option><option value="clear">Clear</option><option value="fog">Misty</option><option value="rain">Rain</option><option value="snow">Snowing</option><option value="blizzard">Blizzard (extreme)</option><option value="wet">After rain (puddles)</option></select><span id="wxSay" class="hidden"></span></div>
+      <div class="opt"><span>Time of day <b id="clockLabel"></b></span><input id="time" type="range" min="0" max="23.9" step="0.1"></div>
+      <div class="opt" id="dayLenRow"><span>Length of a day</span><select id="dayLen"><option value="12">12 minutes</option><option value="24">24 minutes</option><option value="60">1 hour</option><option value="0">Time stands still</option></select></div>
+      <div class="opt"><span>Hiking speed</span><select id="hsSel"></select></div>
+      <div class="opt"><span>Hours a day (estimates)</span><select id="hpd"><option>6</option><option>8</option><option>10</option><option>12</option></select></div>
+      <div class="opt"><span>Camera</span><select id="viewSel"><option value="third">Behind your hiker</option><option value="first">Your own eyes</option></select></div>
+      <div class="opt"><span>Film shots when idle</span><select id="cineSel"><option value="0">Off</option><option value="1">On: drifting film shots when idle</option></select></div>
+    </div>
+    <div class="mTab sets" data-tab="game">
+      <div class="opt"><span>Graphics</span><select id="quality"><option value="auto">Auto (recommended)</option><option value="low">Low</option><option value="med">Medium</option><option value="high">High</option><option value="ultra">Ultra (powerful phones &amp; PCs)</option></select></div>
+      <div class="opt"><span>Show FPS</span><select id="fpsSel"><option value="0">Off</option><option value="1">On: frames per second, on the left</option></select></div>
+      <div class="opt"><span>Volume <b id="volLabel"></b></span><input id="vol" type="range" min="0" max="100" step="5" aria-label="Sound volume"></div>
+      <button id="sound" class="tile1">🔊 Sound: on</button>
+      <div class="opt"><span>Distance, temperature</span><select data-units="dist"><option value="mi">Miles, feet, °F</option><option value="km">Kilometres, metres, °C</option></select></div>
+      <div class="opt"><span>Weight</span><select data-units="wt"><option value="lb">Pounds, ounces</option><option value="kg">Kilograms, grams</option></select></div>
+      <button id="full" class="tile1">⛶ Full screen</button><button id="offBtn" class="tile1">📲 Play offline</button>
+    </div>
+    <div class="mTab" data-tab="help">
+      <div class="tiles">
+      <button id="howBtn"><i>❓</i>How to play</button>
+      <button id="flyHow" class="hidden"><i>🪽</i>How to fly</button>
+      <button data-report><i>🐞</i>Report a problem</button>
+      <a class="coffee" href="https://buymeacoffee.com/Tonyispht" target="_blank" rel="noopener"><i>☕</i>Buy me a coffee</a>
+      </div>
+      <details><summary>Keys and touch controls</summary><p>Tap the mile number to hide or show the details. Drag to look around; scroll or pinch to move the camera in and out. Keys: W or Space walk, R or Shift run, S or ↓ turn around, A D steer off the trail, ← → look, V camera, F full screen. Hold ◀ ▶ to leave the trail and explore the woods; watch out for cliffs.</p></details>
+      <details><summary>Version %VERSION% and credits</summary><p style="opacity:.65">Version %VERSION%. Trail line: National Park Service / ATC. Shelter miles: 2026 A.T. Thru-Hikers' Companion, via tnlandforms.us. Ground: USGS 1 m lidar, true to scale. Trees: aerial photos (USDA NAIP), canopy heights (Meta and World Resources Institute, CC BY 4.0) and species maps (US Forest Service). Streams: USGS 3D Hydrography. Roads: Overture Maps, © OpenStreetMap contributors. Land cover: ESA WorldCover (CC BY 4.0). Resupply towns: The Trek. Water: Georgia ATC, National Park Service and shelter sites, with made-up trickles in gaps. Hikers and logbook entries are fictional. A game, not a navigation aid.</p></details>
+    </div>
   </div>
-  <p>Tap the mile number to hide or show the details. Drag to look around; scroll or pinch to move the camera in and out. Keys: W or Space walk, R or Shift run, S or ↓ turn around, A D steer off the trail, ← → look, V camera, F full screen. Hold ◀ ▶ to leave the trail and explore the woods; watch out for cliffs.</p>
-  <p style="opacity:.65">Version %VERSION%. Trail line: National Park Service / ATC. Shelter miles: 2026 A.T. Thru-Hikers' Companion, via tnlandforms.us. Ground: USGS 1 m lidar, true to scale. Trees: aerial photos (USDA NAIP), canopy heights (Meta and World Resources Institute, CC BY 4.0) and species maps (US Forest Service). Streams: USGS 3D Hydrography. Roads: Overture Maps, © OpenStreetMap contributors. Land cover: ESA WorldCover (CC BY 4.0). Resupply towns: The Trek. Water: Georgia ATC, National Park Service and shelter sites, with made-up trickles in gaps. Hikers and logbook entries are fictional. A game, not a navigation aid.</p>
 </div>
 <div id="dev" class="modal panel hidden">
   <h2>Developer mode</h2>
@@ -375,7 +402,7 @@ body:has(#title:not(.hidden)) :is(#beastBar,#visitBar,#flyTag,#stick,#steer,#wav
     <button id="goReal" class="modecard real"><b>🥾 Real Hike</b><span>A true thru-hike. Carry food and water, budget your cash, and deal with weather, wildlife and tired feet.</span></button>
     <button id="goFest" class="modecard fest"><b>🎪 Trail Days</b><span>Go straight to the Damascus festival: the parade, Tent City and live music.</span></button>
   </div>
-  <div class="choices"><button id="backupBtn" data-backup title="Back up or load a hiker">💾 Back up</button><button data-report title="Report a problem">🐞 Report</button><button data-donor title="Donor rewards">💛 Donors</button></div>
+  <div class="choices"><button id="backupBtn" data-backup title="Back up or load a hiker">💾 Back up</button><button data-report title="Report a problem">🐞 Report</button><button data-donor title="Donor rewards">💛 Donors</button><button data-qr title="QR code for a friend">📱 QR</button></div>
   <small class="ver">%VERSION%</small>
 </div>
 <div id="devTag">In development · %VERSION%</div>
