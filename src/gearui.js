@@ -11,7 +11,7 @@ const fields = (key, oz, cost, label) => `<label><input type="number" inputmode=
 
 const shelterRow = (S, locked) => {
   const g = S.gear.shelter, more = (g.more || []).filter((m) => m.v !== g.v), rest = G.SHELTERS.filter((v) => v[0] !== g.v);
-  return `${locked ? `${more.length ? `<small>Also in the pack: ${more.map((m) => G.shelterName(m.v)).join(', ')}.</small>` : ''}<small>🔒 On a Real Hike you change shelters in town: swap it, carry a second one or send one home.</small>`
+  return `${locked ? `${more.length ? `<small>Also in the pack: ${more.map((m) => G.shelterName(m.v)).join(', ')}.</small>` : ''}<small>🔒 On a Real Hike you trade shelters 🤝 with hikers at camps, shelters and on the trail. In a town you can also buy one, carry a second or send one home.</small>`
     : g.on ? `<small>Carry a second one too? It weighs what it weighs:</small><div class="more">${rest.map(([v, n, oz]) => `<label><input type="checkbox" data-more="${v}"${more.some((m) => m.v === v) ? ' checked' : ''}> ${n} (${shown(oz)} ${unit('oz')})</label>`).join('')}</div>` : ''}<button data-s="bedstyle">🎨 ${locked ? 'Change its style and colors' : 'Choose the style and colors'}</button>`;
 };
 

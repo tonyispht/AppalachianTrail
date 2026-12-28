@@ -8,6 +8,7 @@ import * as Gear from './gear.js';
 import { BED_TIMES } from './wake.js';
 import { morningHere, relieved } from './zero.js';
 import { shelterMenu } from './sheltershop.js';
+import { canSwap, traders, quote, deals, trade } from './swap.js';
 import { sharedHiker } from './myhiker.js';
 import { gearSheet } from './gearui.js';
 import * as C from './culture.js';
@@ -580,7 +581,16 @@ export function createTrail(G) {
       ...(Gear.canShoot(st) ? [['📷 Photo together', () => { snapshot(`${you()} and ${h.name}`); done(); }]] : []),
       ['Share a snack', () => { U.eat(st, 0.2, 8); done([`${h.name} grins`, 'good company helps']); }],
       ...(met && moments.canJoin(h) ? [[`🤝 Hike together for a while`, () => { moments.join(h); const o = objs.get(e); if (o) o.gone = 1; done([`${h.name} falls in beside you`, 'tap them, or open your pack 🎒, when you want to part ways']); }]] : []),
+      ...(canSwap(st) ? [['⛺ Trade shelters', () => swapWith(e, h)]] : []),
       ['See you up the trail', () => { leave(e); done(); }]
+    ]);
+  }
+  function swapWith(e, h) {                                    // one for one, like at the shelters (swap.js)
+    const st = S(), q = traders(st, `${e.id}|${Math.floor(st.day)}`, 1, h.name)[0], bye = ['See you up the trail', () => { leave(e); done(); }];
+    if (!q) return ask(`🥾 ${h.name}`, '<p>“Ha, we carry the same thing. Good taste.”</p>', [bye]);
+    ask(`🤝 ${h.name}`, `<p>${h.name} has a <b>${Gear.shelterName(q.v).toLowerCase()}</b>. <i>“${quote(q)}”</i></p><p>A trade is one for one, no money.</p>`, [
+      ...deals(st, q).map((d) => [d.label, () => { const r = trade(st, q, d.give); if (r) { note(r.note); G.save(); } leave(e); done([`${Gear.shelterName(q.v)} in your pack`, `${h.name} walks off with your ${Gear.shelterName(d.give).toLowerCase()}`]); }]),
+      ['No, I will keep mine', () => { leave(e); done(); }]
     ]);
   }
   function atMagic() {
