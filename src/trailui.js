@@ -13,6 +13,7 @@ import { sharedHiker } from './myhiker.js';
 import { gearSheet } from './gearui.js';
 import * as C from './culture.js';
 import { itinerary, toCSV } from './planner.js';
+import { planOf } from './myplan.js';
 import { bear, moose, cooler, post, snake, patch, blowdown } from './critters.js';
 import { makeMoments, MOMENTS, wild } from './moments.js';
 import { hiker } from './people/crowd.js';
@@ -798,8 +799,8 @@ export function createTrail(G) {
     const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([text], { type })); a.download = name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 4000);
   }
   const planData = { total: TOTAL, shelters: D.META.shelters, towns: L.towns, water, eleFt: (m) => D.eleAt(clamp(m, 0, TOTAL) * MI) * 3.28084, latAt: (m) => D.latAt(clamp(m, 0, TOTAL) * MI) };
-  function planner(opts) {
-    const st = S(), o = opts || { route: st.route, start: st.start, mpd: st.mpd, zeroEvery: 7 };
+  function planner() {
+    const st = S(), o = planOf(st, 30);
     const days = itinerary(o, planData), warn = J.warnings(o.route, o.start, o.mpd, TOTAL, days.length, days.findIndex((x) => x.sleep.startsWith('Summit')) + 1);
     sheet(`<h2>🗓️ Itinerary planner</h2>
       <label class="opt"><span>Direction</span><select id="pl_route">${Object.entries(J.ROUTES).map(([k, v]) => `<option value="${k}"${k === o.route ? ' selected' : ''}>${v}</option>`).join('')}</select></label>
@@ -808,12 +809,13 @@ export function createTrail(G) {
       <label class="opt"><span>Zero days</span><select id="pl_zero">${[[0, 'None'], [7, 'One a week'], [10, 'One in ten days'], [14, 'One in two weeks']].map(([v, t]) => `<option value="${v}"${v === o.zeroEvery ? ' selected' : ''}>${t}</option>`).join('')}</select></label>
       <p><b>${days.length} days</b>, finishing about ${J.fmtDate(days.at(-1).date)} ${days.at(-1).date.getUTCFullYear()} · ${(TOTAL / days.filter((d) => d.miles).length).toFixed(1)} mi per walking day</p>
       ${warn.length ? `<p class="warn">${warn.join(' ')}</p>` : ''}
-      <div class="choices"><button data-s="csv">⬇️ Download as a spreadsheet (CSV)</button><button data-s="close">Close</button></div>
+      <div class="choices"><button data-s="csv">⬇️ Download as a spreadsheet (CSV)</button>${st.plan ? '<button data-s="same">↺ Back to my hike’s own settings</button>' : ''}<button data-s="close">Close</button></div>
+      <p><small>Your settings here are kept with your hike. They are a plan on paper: the hike itself does not change.</small></p>
       <div class="plan">${days.map((d) => `<div class="day"><b>Day ${d.day} · ${J.fmtDate(d.date)}</b> ${d.miles ? `${d.miles.toFixed(1)} mi (mile ${d.from.toFixed(0)} → ${d.to.toFixed(0)}), ${Math.round(d.up).toLocaleString()} ft up` : ''}<br><small>${d.miles ? '⛺ ' : ''}${esc(d.sleep)}${d.towns.length ? ' · 🏘️ ' + esc(d.towns.join(', ')) : ''}${d.miles ? ` · 💧 ${d.water} · ${d.season}` : ''}</small></div>`).join('')}</div>`);
-    const again = () => planner({ route: $('pl_route').value, start: $('pl_date').value || o.start, mpd: clamp(+$('pl_mpd').value / per('mi') || 14, 6, 30), zeroEvery: +$('pl_zero').value });
+    const again = () => { S().plan = { route: $('pl_route').value, start: $('pl_date').value || o.start, mpd: clamp(+$('pl_mpd').value / per('mi') || 14, 6, 30), zeroEvery: +$('pl_zero').value }; G.save(); planner(); };
     $('pl_route').onchange = () => { $('pl_date').value = J.DEFAULT_START[$('pl_route').value]; again(); };
     $('pl_date').onchange = $('pl_mpd').onchange = $('pl_zero').onchange = again;
-    sacts = { csv: () => download('AT itinerary.csv', 'text/csv', toCSV(days)), close: closeSheet };
+    sacts = { csv: () => download('AT itinerary.csv', 'text/csv', toCSV(days)), same: () => { S().plan = null; G.save(); planner(); }, close: closeSheet };
   }
 
   return { tapWild, meet, townHere, waterHere, openWater: (e, walking) => atWater(e, true, walking), depotOf: (e) => roads.depotOf(e), fest, moments, tapTown, openTown, next, fire, tick, refresh, reset, turn, focus, setup, packSheet, logbook, journal, planner, snapshot, note, ahead: ahead2, day, date, temp, season, sun, prog, dir, points, water, ask, done };
