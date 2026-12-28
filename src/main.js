@@ -504,14 +504,15 @@ function advance(dt) {
   const peace = S.mode === 'peaceful', fk = S.type === 'fkt';
   const base = tobler(g) * (birdNow() ? 0.35 : beastNow() ? 1.35 : 1) * tired * (peace ? 1 : U.speedFactor(S)) * (fk ? 1.9 : 1) * (cfg.hs || 1) * (0.94 + 0.12 * legs) * (peace ? 1 : 1 - 0.1 * snowA - 0.3 * blizA) * (peace ? 1 : boozeK() * needK()) * waterPace();    // wading through new snow; a buzz or a hangover slows you
   const runK = running ? clamp(2.5 - Math.max(0, g) * 4 - Math.max(0, -g - 0.15) * 4, 1.35, 2.5) : 1;   // a jog: slower up steep ground and down very steep ground
-  curSpeed = base * cfg.pace * runK;
+  const full = base * cfg.pace * runK, pal = hikers?.pair.partner(); curSpeed = pal ? hikers.pair.pace(full, peace, dt) : full;      // hiking together: whoever is ahead slows down (pair.js)
+  const eased = !!pal && curSpeed < full * 0.98; if (eased && !curSpeed) { S.restSec += dt; if (dayLen()) { const h = S.hour + dt * cfg.pace * 24 / (dayLen() * 60); if (h >= 24) S.day++; S.hour = h % 24; } return; }      // waiting: the clock runs as it does when you stand
   const go = curSpeed * dt / D.stretchAt(S.s);       // evenly over the real ground (see stretchAt)
   const before = S.s, p0 = J.progress(S, mile(), D.META.total), y0 = D.eleAt(S.s), ev = trailerOn || clean || beastNow() ? null : trail.next(go);
   S.s = clamp(S.s + d * (ev ? ev.go : go), 0, D.TOTAL_M);
   const moved = Math.abs(S.s - before), dy = D.eleAt(S.s) - y0, miles = moved / D.MI;
   // ground walked twice still takes days: the calendar never runs backwards
   S.retraced = (S.retraced || 0) + Math.max(0, miles - (J.progress(S, mile(), D.META.total) - p0));
-  S.hiked += moved; S.walkSec += dt; const hs0 = base > 0 ? moved / (base * runK) : 0; S.hikerSec += hs0;
+  S.hiked += moved; S.walkSec += dt; const hs0 = eased ? dt * (go > 0 ? moved / go : 0) * (PACES.find((q) => base * runK * q[0] >= curSpeed)?.[0] || cfg.pace) : base > 0 ? moved / (base * runK) : 0;      // a slower walk takes its full time S.hikerSec += hs0;
   // the clock follows the hiking, so 2×/4×/10× only make the same hike quicker to watch
   healthTick(hs0 / 3600);
   if (hs0 > 0) { const h = S.hour + hs0 / 3600; if (h >= 24) S.day += Math.floor(h / 24); S.hour = h % 24; }
