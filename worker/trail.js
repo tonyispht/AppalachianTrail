@@ -154,8 +154,8 @@ export class TrailRoom extends DurableObject {
   recent() { return this.ctx.storage.sql.exec('SELECT id, m, name, text, at, reports FROM log ORDER BY id DESC LIMIT 200').toArray(); }
   async sign(m, name, text, who, ip) {
     if (who.length < 16) return { error: 'bad request' }; const h = [...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode('at-log|' + who)))].slice(0, 10).map((x) => x.toString(16).padStart(2, '0')).join(''), day = Date.now() - 864e5, q = this.ctx.storage.sql;
-    if (q.exec('SELECT COUNT(*) n FROM log WHERE who = ? AND at > ?', h, day).one().n >= 15) return { error: 'That is a lot of ink for one day. Try again tomorrow.' };
-    if (q.exec('SELECT COUNT(*) n FROM log WHERE who = ? AND m = ? AND at > ?', h, m, day).one().n >= 2) return { error: 'You already signed this one today.' };
+    if (q.exec('SELECT COUNT(*) n FROM log WHERE who = ? AND at > ?', h, day).one().n >= 60) return { error: 'That is a lot of ink for one day. Try again tomorrow.', own: 1 };
+    if (q.exec('SELECT COUNT(*) n FROM log WHERE who = ? AND m = ? AND at > ?', h, m, day).one().n >= 2) return { error: 'You already signed this one today.', own: 1 };
     q.exec('INSERT INTO log (m, name, text, who, at) VALUES (?, ?, ?, ?, ?)', m, name, text, h, Date.now()); q.exec('DELETE FROM log WHERE m = ? AND id NOT IN (SELECT id FROM log WHERE m = ? ORDER BY id DESC LIMIT 200)', m, m); return { ok: true };
   }
   report(id, who) { if (!Number.isInteger(id) || who.length < 16) return { error: 'bad request' }; const q = this.ctx.storage.sql; if (q.exec('SELECT 1 FROM reported WHERE id = ? AND who = ?', id, who).toArray().length) return { ok: true }; q.exec('INSERT INTO reported VALUES (?, ?)', id, who); q.exec('UPDATE log SET reports = reports + 1 WHERE id = ?', id); return { ok: true }; }
