@@ -45,7 +45,7 @@ function hike(h) {
   if (!isObj(h) || !isObj(h.S) || !Number.isFinite(h.S.s) || h.S.s < 0 || h.S.s > 6e6) return null; const S = clean(h.S);
   for (const k of ['visit', 'fest']) if (S[k]?.visit !== false && isObj(S[k]) && k === 'visit' && !S[k].back) delete S[k];
   for (const k of ['s', 'hiked', 'hour', 'water', 'food', 'energy', 'cash']) if (k in S && typeof S[k] !== 'number') delete S[k];
-  for (const k of ['journal', 'custom', 'visited', 'skips']) if (k in S && !Array.isArray(S[k])) delete S[k]; for (const k of ['done', 'met', 'past', 'logs', 'boxes']) if (k in S && !isObj(S[k])) delete S[k];
+  for (const k of ['journal', 'custom', 'visited', 'skips', 'secs']) if (k in S && !Array.isArray(S[k])) delete S[k]; for (const k of ['done', 'met', 'past', 'logs', 'boxes', 'sec']) if (k in S && !isObj(S[k])) delete S[k];
   if (S.look) { S.look = look(h.S.look); if (!S.look) delete S.look; }
   const cfg = clean(isObj(h.cfg) ? h.cfg : {}); for (const k of DEVICE) delete cfg[k];
   const o = { S, cfg }; if (/^[A-Za-z0-9-]{16,64}$/.test(h.id || '')) o.id = h.id; if (h.hide) o.hide = 1;

@@ -285,6 +285,10 @@ body:has(#menu:not(.hidden)) #toast{top:calc(env(safe-area-inset-top) + 34px)}@m
 /* the QR code and the hiker card; the code can be opened over the title page */
 #qrPic{display:block;width:100%;max-width:min(100%,44vh);margin:6px auto;border-radius:12px;image-rendering:pixelated}.modal#boardBox:has(#qrPic){z-index:9;max-height:96dvh}#boardBox .choices.two{display:grid;grid-template-columns:1fr 1fr;gap:7px}#boardBox .choices.two button{margin:0;min-width:0;padding:8px 6px;font-size:14px}
 @media (orientation:landscape) and (max-height:520px){.modal#boardBox:has(#qrPic){display:grid;grid-template-columns:auto 1fr;column-gap:14px;align-content:center;width:min(720px,95vw)}.modal#boardBox:has(#qrPic)>*{grid-column:2}.modal#boardBox #qrPic{grid-area:1/1/6/2;width:78vh;max-width:none;margin:0}}
+/* section hikes */
+#title .modecard.sec{border-color:#7fc4ea}#title .modes .modecard.sec:last-child{grid-column:1/-1}@media (max-width:420px){#title .modes .modecard.sec:last-child{grid-column:auto}}
+@media (max-height:500px) and (orientation:portrait){#title .modecard span{display:none}}@media (max-height:685px) and (orientation:portrait){#title .modes:has(.fest) .sec span,#title .modes:has(.fest) .fest span{display:none}}
+#sheet button.secPick{display:block;width:100%;text-align:left;margin:0 0 8px;padding:11px 13px;border-radius:13px;min-height:56px}#sheet button.secPick b{display:block;font-size:15px}#sheet button.secPick small{display:block;margin:3px 0;opacity:.78;font-size:12px;line-height:1.4}#sheet button.secPick span{display:block;font-size:12.5px;line-height:1.35;opacity:.9}#sheet button.secPick.on{border-color:#7fc4ea}#sheet #sc_a,#sheet #sc_b{max-width:68%}
 </style></head><body>
 <canvas id="view" aria-label="Hiking the Appalachian Trail"></canvas>
 <div id="whiteout"></div>
@@ -402,6 +406,7 @@ body:has(#menu:not(.hidden)) #toast{top:calc(env(safe-area-inset-top) + 34px)}@m
   <div class="modes">
     <button id="goPeace" class="modecard peace"><b>🌿 Peaceful Walk</b><span>Nothing to manage. Just walk, and stop at shelters, towns and campfires whenever you like.</span></button>
     <button id="goReal" class="modecard real"><b>🥾 Real Hike</b><span>A true thru-hike. Carry food and water, budget your cash, and deal with weather, wildlife and tired feet.</span></button>
+    <button id="goSec" class="modecard sec"><b>🧩 Section Hike</b><span>All the challenge of a Real Hike on one stretch of the trail, from a weekend to a few weeks.</span></button>
     <button id="goFest" class="modecard fest"><b>🎪 Trail Days</b><span>Go straight to the Damascus festival: the parade, Tent City and live music.</span></button>
   </div>
   <div class="choices"><button id="backupBtn" data-backup title="Back up or load a hiker">💾 Back up</button><button data-report title="Report a problem">🐞 Report</button><button data-donor title="Donor rewards">💛 Donors</button><button data-qr title="QR code for a friend">📱 QR</button></div>

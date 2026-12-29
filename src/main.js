@@ -54,6 +54,8 @@ import { makeWildlife } from './wildlife.js';
 import { makeSmallWild } from './smallwild.js';
 import { makeAudio } from './audio.js';
 import { statsHTML, estimates, fmtHours } from './stats.js';
+import { secOf, goalOf, boundsOf, coveredMiles } from './section.js';
+import { makeSections } from './sectionrun.js';
 import * as J from './journey.js';
 import * as WX from './weather.js';
 import * as U from './supplies.js';
@@ -100,7 +102,7 @@ const SHELTERS = D.META.shelters;
 
 /* ---------- saved hike ---------- */
 const fresh = () => ({ said: [], s: 0, hiked: 0, walkSec: 0, hikerSec: 0, restSec: 0, up: 0, down: 0, nights: 0, meals: 0, visited: [], done: {}, energy: 100, hour: 7.6, day: 1, wet: 0, wseed: 1 + Math.floor(Math.random() * 1e9),
-  name: '', route: 'nobo', leg: 1, back: false, retraced: 0, start: J.DEFAULT_START.nobo, mpd: 16, gear: null, custom: [], waterCap: 3, gearFx: true, sick: 0, water: 3, food: 8, blisters: 0, moleskin: 0, kits: 2, zeros: 0, zeroDays: 0, met: {}, past: {}, journal: [], logs: {}, look: null, mode: 'challenge', type: 'hiker', cash: 1500, cash0: 1500, fktStop: 0, fkt: null, bw: 0, bw0: 0, bwT: null, bwFood: 0, bonusKcal: 0, bwShown: 0, bwMark: 0, dog: null, dogOut: false, boxes: {}, swap: null, plan: null, legsMark: 0,
+  name: '', route: 'nobo', leg: 1, back: false, retraced: 0, start: J.DEFAULT_START.nobo, mpd: 16, gear: null, custom: [], waterCap: 3, gearFx: true, sick: 0, water: 3, food: 8, blisters: 0, moleskin: 0, kits: 2, zeros: 0, zeroDays: 0, met: {}, past: {}, journal: [], logs: {}, look: null, mode: 'challenge', type: 'hiker', cash: 1500, cash0: 1500, fktStop: 0, fkt: null, bw: 0, bw0: 0, bwT: null, bwFood: 0, bonusKcal: 0, bwShown: 0, bwMark: 0, dog: null, dogOut: false, boxes: {}, swap: null, plan: null, sec: null, secs: [], legsMark: 0,
   pee: 15, poo: 10, gutP: 0, gutB: 0, needT: null, wLast: 3, fLast: 8, needMark: {}, eatDay: 0, eatN: {}, privies: 0, catholes: 0, lnt: 0, soil: 0, dirty: 0, damp: 0, washes: 0, picnics: 0,
   mice: 0, buzz: 0, buzzT: null, buzzPeak: 0, hang: 0, stumbleMi: 0, yellow: 0, aqua: 0, skips: [], offMi: 0, falls: 0, noRush: 0, parch: 0, spent: 0, chill: 0, collapses: 0, dares: 0, cid: '' });
 let S = fresh(), started = false, townScene = null, townWalk = null;
@@ -512,7 +514,8 @@ function advance(dt) {
   const moved = Math.abs(S.s - before), dy = D.eleAt(S.s) - y0, miles = moved / D.MI;
   // ground walked twice still takes days: the calendar never runs backwards
   S.retraced = (S.retraced || 0) + Math.max(0, miles - (J.progress(S, mile(), D.META.total) - p0));
-  S.hiked += moved; S.walkSec += dt; const hs0 = eased ? dt * (go > 0 ? moved / go : 0) * (PACES.find((q) => base * runK * q[0] >= curSpeed)?.[0] || cfg.pace) : base > 0 ? moved / (base * runK) : 0;      // a slower walk takes its full time S.hikerSec += hs0;
+  S.hiked += moved; S.walkSec += dt; const hs0 = eased ? dt * (go > 0 ? moved / go : 0) * (PACES.find((q) => base * runK * q[0] >= curSpeed)?.[0] || cfg.pace) : base > 0 ? moved / (base * runK) : 0;      // a slower walk takes its full time
+  S.hikerSec += hs0;
   // the clock follows the hiking, so 2×/4×/10× only make the same hike quicker to watch
   healthTick(hs0 / 3600);
   if (hs0 > 0) { const h = S.hour + hs0 / 3600; if (h >= 24) S.day += Math.floor(h / 24); S.hour = h % 24; }
@@ -549,6 +552,7 @@ function advance(dt) {
   const at = active ? (S.s - (active.s - 2 * d)) * d : -1;      // metres past the stopping point; a shelter well behind you doesn't stop you
   if (!trailerOn && !clean && !beastNow() && active && !S.done[active.data.m] && at >= 0 && at < 30) return arrive();
   if (S.route === 'flip' && S.leg === 1 && !S.back && S.s >= D.TOTAL_M) return flipOver();
+  if (!trailerOn && !beastNow() && sect.atEnd(d)) return;
   if (!trailerOn && (d > 0 ? S.s >= D.TOTAL_M : S.s <= 0)) {
     if (!S.back) return finish();
     setWalking(false); toast(d > 0 ? 'Katahdin, the end of the trail' : 'Springer Mountain, the end of the trail', 'turn around to keep hiking', 6);
@@ -1401,6 +1405,9 @@ function finish() {
 }
 /* ---------- finish card: a picture of the summit plus the numbers, to share ---------- */
 let finCardCanvas = null;
+let sect = { atEnd: () => false, left: () => null };      // section hikes (sectionrun.js), made in boot() once the trail is there
+const makeSect = () => makeSections({ S: () => S, MI: D.MI, total: D.META.total, $, show, toast, trail, jump, settle, save, hud, post: () => boardPost(true), walk: setWalking, clock: fktHours, fmt: fmtDH, close: closeAll, whole: () => markDone('at', S.name || 'A hiker'), trailName: 'Appalachian Trail',
+  card: () => finishCard('').then((c) => (finCardCanvas = c)) });
 const GAME_URL = 'https://tonyispht.github.io/AppalachianTrail/';
 function loadImg(src) { return new Promise((res) => { const i = new Image(); i.onload = () => res(i); i.onerror = () => res(null); i.src = src; }); }
 async function finishCard(where) {
@@ -1416,12 +1423,15 @@ async function finishCard(where) {
   const sh = g.createLinearGradient(0, HERO - 340, 0, HERO); sh.addColorStop(0, 'rgba(8,14,10,0)'); sh.addColorStop(1, 'rgba(8,14,10,.92)'); g.fillStyle = sh; g.fillRect(0, HERO - 340, W, 340);
   g.textAlign = 'center'; g.shadowColor = 'rgba(0,0,0,.7)'; g.shadowBlur = 18;
   const name = S.name || 'A hiker', route = S.route === 'sobo' ? 'Southbound' : S.route === 'flip' ? 'Flip-flop' : 'Northbound';
-  g.fillStyle = '#f4efdc'; g.font = '700 70px Georgia, serif'; g.fillText('I hiked the Appalachian Trail', W / 2, HERO - 120);
-  g.fillStyle = '#e0a560'; g.font = '600 38px Georgia, serif'; g.fillText(`${name} · ${route} · finished at ${where}`, W / 2, HERO - 56);
+  g.fillStyle = '#f4efdc'; g.font = '700 70px Georgia, serif'; const sc = secOf(S), T = sc && sect.tally(); g.fillText(sc ? sc.n : 'I hiked the Appalachian Trail', W / 2, HERO - 120, W - 80);
+  g.fillStyle = '#e0a560'; g.font = '600 38px Georgia, serif'; g.fillText(sc ? `${name} · ${route} section hike · Appalachian Trail` : `${name} · ${route} · finished at ${where}`, W / 2, HERO - 56, W - 80);
   drawQR(g, W - 270, 24, 246, GAME_URL); g.fillStyle = '#fff'; g.font = '600 26px Georgia, serif'; g.fillText('Scan to play', W - 147, 304); g.shadowBlur = 0;
-  const fkt = S.type === 'fkt', miles = S.hiked / D.MI;
+  const fkt = S.type === 'fkt', miles = sc ? T.miles : S.hiked / D.MI;
   const pet = S.dog ? petWords(S.dog.kind) : null;
-  const cells = [
+  const cells = sc ? [
+    [fkt ? fmtDH(T.fkt) : String(T.days), fkt ? 'time' : T.days === 1 ? 'day' : 'days'], pair(miles.toFixed(1), 'miles walked'), pair(Math.round(T.up * 3.28084).toLocaleString(), 'feet climbed'),
+    [String(T.nights), 'nights out'], [String(T.shelters), 'shelters reached'], [fmtHours(T.walkSec / 3600).replace(' min', 'm').replace(' h ', 'h '), 'time walking']
+  ] : [
     [fkt ? fmtDH(fktHours()) : String(trail.day()), fkt ? 'FKT time' : 'days on trail'],
     pair(miles.toFixed(0), 'miles walked'),
     pair(Math.round(S.up * 3.28084).toLocaleString(), 'feet climbed'),
@@ -1452,7 +1462,7 @@ async function finishCard(where) {
     });
   } else {
     g.fillStyle = 'rgba(240,232,200,.8)'; g.font = 'italic 34px Georgia, serif';
-    g.fillText('Springer Mountain to Katahdin', W / 2, py + 90); g.fillText(say('2,197.9 miles on foot'), W / 2, py + 140);
+    g.fillText(sc ? `${S.route === 'sobo' ? sc.t : sc.f} to ${S.route === 'sobo' ? sc.f : sc.t}` : 'Springer Mountain to Katahdin', W / 2, py + 90, W - 80); g.fillText(say(sc ? `mile ${sc.a.toFixed(1)} to mile ${sc.b.toFixed(1)}` : '2,197.9 miles on foot'), W / 2, py + 140);
   }
   g.fillStyle = 'rgba(240,232,200,.8)'; g.font = '27px Georgia, serif';
   g.fillText(say(`${S.mode === 'peaceful' ? 'Peaceful Walk' : 'Real Hike'}${pet ? ` · with ${DOGS[S.dog.kind].name}` : ''}${(S.yellow || 0) > 0.5 ? ` · ${S.yellow.toFixed(0)} mi yellow-blazed` : ''}${(S.tpMi || 0) > 0.5 ? ` · ${(S.hiked / D.MI).toFixed(0)} mi on foot` : ''}`), W / 2, H - 76);
@@ -1464,7 +1474,7 @@ async function shareCard(how) {
   const blob = await new Promise((r) => finCardCanvas.toBlob(r, 'image/png')); if (!blob) return;
   const fname = `${(S.name || 'Hiker').replace(/[^\p{L}\p{N} ._-]/gu, '').trim() || 'Hiker'} AT finish.png`, file = new File([blob], fname, { type: 'image/png' });
   if (how === 'share' && navigator.canShare?.({ files: [file] })) {
-    try { await navigator.share({ files: [file], title: 'I hiked the Appalachian Trail', text: `I walked the whole Appalachian Trail in this game. Play it free: ${GAME_URL}`, url: GAME_URL }); return; }
+    try { await navigator.share({ files: [file], title: secOf(S) ? `Section hike: ${S.sec.n}` : 'I hiked the Appalachian Trail', text: `${secOf(S) ? `I finished a section hike on the Appalachian Trail: ${S.sec.n}.` : `I walked the whole Appalachian Trail in this game.`} Play it free: ${GAME_URL}`, url: GAME_URL }); return; }
     catch (e) { if (e.name === 'AbortError') return; }
   }
   const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = fname; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 4000);
@@ -1480,8 +1490,8 @@ const tracked = () => {
 function boardSnapshot() {
   if (!started || (TEST && !window.__boardTest) || TRAILER || !S.name || S.hiked < 30 || S.fest || S.visit) return null;     // (a visit to Trail Days is not progress)
   if (!S.cid) { S.cid = crypto.randomUUID ? crypto.randomUUID() : 'c' + Math.random().toString(36).slice(2) + Date.now().toString(36); save(); }
-  const days = trail.day(), fkt = S.type === 'fkt', at = trail.prog(), foot = S.hiked / D.MI, onFoot = foot >= at - 0.5 ? at : foot;      // only miles walked count: rides and old jumps do not
-  return { cid: S.cid, name: S.name, mile: Math.round(onFoot * 10) / 10, days, hrs: Math.round((fkt ? fktHours() : days * 24) * 10) / 10, mode: S.mode, route: S.route, type: S.type || 'hiker', finished: (mode === 'finish' || at >= D.META.total - 0.3) && onFoot >= 2190, stats: tracked() };
+  const days = trail.day(), fkt = S.type === 'fkt', foot = S.hiked / D.MI, at = S.sec ? Math.min(foot, coveredMiles(S) + (S.sec.done ? 0 : trail.prog())) : trail.prog(), onFoot = foot >= at - 0.5 ? at : foot;      // only miles walked count: rides and old jumps do not
+  return { cid: S.cid, name: S.name, mile: Math.round(onFoot * 10) / 10, days, hrs: Math.round((fkt ? fktHours() : days * 24) * 10) / 10, mode: S.mode, route: S.route, type: S.type || 'hiker', finished: !S.sec && (mode === 'finish' || at >= D.META.total - 0.3) && onFoot >= 2190, stats: tracked() };
 }
 const boardCtx = { box: null, show, total: D.META.total, me: () => S.cid || '', onCard: () => openStatsCard() };
 function openLeaderboard() { closeAll(); boardCtx.box = $('boardBox'); openBoard(boardCtx); }
@@ -1506,7 +1516,7 @@ async function openStatsCard() {
   closeAll(); const box = $('boardBox'); box.innerHTML = '<h2>📸 Your hiker card</h2><p>Drawing your card…</p>'; show('boardBox');
   let rank = null;
   if (S.cid && boardPosting()) { try { boardPost(true); await new Promise((r) => setTimeout(r, 900)); const d = await fetchBoard({ me: S.cid, limit: 1 }); if (d.mine) rank = { n: d.mine.rank, of: d.total }; } catch {} }
-  const t = tracked(), p = trail.prog(), fkt = S.type === 'fkt', done = p >= D.META.total - 0.3;
+  const t = tracked(), p = trail.prog(), fkt = S.type === 'fkt', sc = secOf(S), done = sc ? !!sc.done : p >= D.META.total - 0.3;
   const heroCopy = portrait();
   const route = S.route === 'sobo' ? 'Southbound' : S.route === 'flip' ? 'Flip-flop' : 'Northbound', pet = S.dog ? petWords(S.dog.kind) : null;
   const n0 = (v) => Math.round(v).toLocaleString();
@@ -1519,14 +1529,14 @@ async function openStatsCard() {
   if (t.offMi >= 0.1) cells.push(pair(t.offMi.toFixed(1), 'miles off trail')); else cells.push([String(t.noRush), 'No Rush coffees']);
   cells.push([String(t.privies + t.catholes), 'privies + cat holes']);
   const extras = [t.yellow > 0.05 ? `${(t.yellow - t.aqua).toFixed(0)} mi yellow-blazed` : '', t.aqua > 0.05 ? `${t.aqua.toFixed(0)} mi canoe` : '', t.drinks && t.noRush ? `${t.noRush} coffees with No Rush` : '', pet ? `hiking with ${DOGS[S.dog.kind].name}` : ''].filter(Boolean);
-  statCardCanvas = drawStatsCard({ hero: heroCopy, name: S.name || 'A hiker', line: `${route} · ${S.mode === 'peaceful' ? 'Peaceful Walk' : 'Real Hike'}${done ? ' · finished!' : ''}`, mile: p, total: D.META.total, stateName: D.stateAt(mile()), badge: done ? '🏔️ Finished the trail' : `Mile ${p.toFixed(1)}`, cells, extras, rank, url: GAME_URL });
+  statCardCanvas = drawStatsCard({ hero: heroCopy, name: S.name || 'A hiker', line: `${route} · ${sc ? `Section hike: ${sc.n}` : S.mode === 'peaceful' ? 'Peaceful Walk' : 'Real Hike'}${done ? ' · finished!' : ''}`, mile: p, total: goalOf(S, D.META.total), stateName: D.stateAt(mile()), badge: sc ? (done ? '🧩 Section finished' : `${p.toFixed(1)} mi done`) : done ? '🏔️ Finished the trail' : `Mile ${p.toFixed(1)}`, cells, extras, rank, url: GAME_URL });
   box.innerHTML = `<h2>📸 Your hiker card</h2><img id="cardPrev" alt="Your Appalachian Trail stats card" src="${statCardCanvas.toDataURL('image/jpeg', 0.88)}"><div class="choices two"><button data-scard="share">📤 Share</button><button data-scard="save">⬇️ Save</button><button data-qr>📱 Big QR code</button><button data-board>🏆 Leaderboard</button><button data-close>Close</button></div>`;
 }
 async function shareStatsCard(how) {
   if (!statCardCanvas) return;
   const blob = await new Promise((r) => statCardCanvas.toBlob(r, 'image/png')); if (!blob) return;
   const fname = `${(S.name || 'Hiker').replace(/[^\p{L}\p{N} ._-]/gu, '').trim() || 'Hiker'} AT stats.png`, file = new File([blob], fname, { type: 'image/png' });
-  const text = say(`Here is how far I got on the Appalachian Trail: mile ${trail.prog().toFixed(0)} of 2,197. Play it free: ${GAME_URL}`);
+  const text = say(secOf(S) ? `I am section hiking the Appalachian Trail: ${S.sec.n}. Play it free: ${GAME_URL}` : `Here is how far I got on the Appalachian Trail: mile ${trail.prog().toFixed(0)} of 2,197. Play it free: ${GAME_URL}`);
   if (how === 'share' && navigator.canShare?.({ files: [file] })) { try { await navigator.share({ files: [file], title: 'My Appalachian Trail stats', text, url: GAME_URL }); return; } catch (e) { if (e.name === 'AbortError') return; } }
   const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = fname; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 4000);
   if (how === 'share') toast('Saved to your downloads', 'this device cannot open the share sheet, so post the image yourself', 5);
@@ -1623,9 +1633,9 @@ const openStats = () => { $('statsBox').innerHTML = '<h2>Trail stats</h2>' + sta
 const openMap = () => {
   closeAll();
   const km = (D.META.total * D.MI - S.s) / D.MI, pct = (S.s / D.MI) / D.META.total * 100;
-  $('mapBox').innerHTML = `<h2>Trail map</h2><canvas id="mapCv"></canvas><p class="note">Tap the map to zoom in · pinch or scroll to zoom · drag to move</p><p>${metric() ? 'Km' : 'Mile'} <b>${(mile() * per('mi')).toFixed(1)}</b> of ${(D.META.total * per('mi')).toFixed(1)} · ${D.stateAt(mile())} · ${pct.toFixed(1)}% of the way${S.route === 'sobo' ? '' : ''}</p><p class="note">🟢 your walked route · 🔵 towns · 🔶 famous summits${hikers?.marks().length ? ' · 🔹 real hikers you follow · players in green · your group in gold (a ring = not on now)' : ''}</p><div class="choices"><button data-trails>🧭 Change trail</button>${guideOk() ? '<button id="mapAny">✨ Go to any mile</button>' : ''}<button id="mapHik">👥 Hikers</button><button id="mapStats">📊 Trail stats</button><button data-close>Close</button></div>`;
+  $('mapBox').innerHTML = `<h2>Trail map</h2><canvas id="mapCv"></canvas><p class="note">Tap the map to zoom in · pinch or scroll to zoom · drag to move</p><p>${metric() ? 'Km' : 'Mile'} <b>${(mile() * per('mi')).toFixed(1)}</b> of ${(D.META.total * per('mi')).toFixed(1)} · ${D.stateAt(mile())} · ${pct.toFixed(1)}% of the way${S.route === 'sobo' ? '' : ''}</p>${secOf(S) ? `<p>🧩 ${esc(S.sec.n)}: <b>${Math.max(0, S.sec.b - S.sec.a - trail.prog()).toFixed(1)} mi</b> to go (in gold)</p>` : ''}<p class="note">🟢 your walked route · 🔵 towns · 🔶 famous summits${hikers?.marks().length ? ' · 🔹 real hikers you follow · players in green · your group in gold (a ring = not on now)' : ''}</p><div class="choices"><button data-trails>🧭 Change trail</button>${guideOk() ? '<button id="mapAny">✨ Go to any mile</button>' : ''}<button id="mapHik">👥 Hikers</button><button id="mapStats">📊 Trail stats</button><button data-close>Close</button></div>`;
   show('mapBox');
-  openTrailMap($('mapCv'), { s: S.s, metric: metric(), startS: (S.tpAt ?? J.startMile(S.route, D.META.total)) * D.MI, walked: S.tpLegs, shelters: SHELTERS, towns: trail.points.filter((p) => p.kind === 'town').map((p) => ({ m: p.m, name: p.name })), landmarks: D.META.landmarks, states: D.META.states, marks: hikers?.marks() });
+  openTrailMap($('mapCv'), { s: S.s, metric: metric(), startS: (S.tpAt ?? J.startMile(S.route, D.META.total, secOf(S))) * D.MI, walked: [...(S.tpLegs || []), ...(S.visit || S.fest ? [] : (S.secs || []).filter((x) => x.foot).map((x) => [x.a, x.b]))], section: secOf(S) && [S.sec.a, S.sec.b], shelters: SHELTERS, towns: trail.points.filter((p) => p.kind === 'town').map((p) => ({ m: p.m, name: p.name })), landmarks: D.META.landmarks, states: D.META.states, marks: hikers?.marks() });
   if ($('mapAny')) $('mapAny').onclick = anyMile;
   if ($('mapHik')) $('mapHik').onclick = () => hikers?.show();
   $('mapStats').onclick = () => { closeAll(); openStats(); };
@@ -1682,7 +1692,7 @@ $('full').onclick = toggleFull;
 let restartArm = 0;
 $('restart').onclick = () => {
   if (performance.now() - restartArm > 4000) { restartArm = performance.now(); $('restart').innerHTML = '<i>⚠️</i>Tap again to erase this hike'; return; }
-  const kept = { gear: S.gear, custom: S.custom, waterCap: S.waterCap, gearFx: S.gearFx, look: S.look, lookT: S.lookT, ownHiker: S.ownHiker };
+  const kept = { gear: S.gear, custom: S.custom, waterCap: S.waterCap, gearFx: S.gearFx, look: S.look, lookT: S.lookT, ownHiker: S.ownHiker, secs: S.secs };
   forgetHome(); S = Object.assign(fresh(), kept); setWalking(false); $('restart').innerHTML = '<i>↺</i>Start a new hike'; closeAll(); camp = null; mode = 'hike'; noRoam(); $('fade').style.opacity = 0; show('camp', false); show('arrive', false); $('bottom').style.visibility = ''; rebase(); warm();
   trail.setup(() => { noRoam(); advance.st = D.stateAt(mile()); heading = dirAt(S.s); rebase(); warm(); drawProfile.dirty = true; save(); }, { lockMode: null });
 };
@@ -1884,7 +1894,8 @@ const REC_SUP = 40 + 18 / 24 + 5 / 1440, REC_UNS = 54 + 7 / 24 + 48 / 1440;
 const fmtDH = (h) => `${Math.floor(h / 24)}d ${Math.floor(h % 24)}h ${String(Math.floor((h % 1) * 60)).padStart(2, '0')}m`;
 const fktHours = () => S.hikerSec / 3600 + (S.fktStop || 0);
 function fktLine() {
-  const h = fktHours(), prog = trail.prog() / D.META.total, pace = prog > 0.002 ? h / prog : 0;
+  const h = fktHours(), sc = secOf(S), c0 = sc?.base?.fkt || 0, prog = trail.prog() / goalOf(S, D.META.total), pace = prog > 0.002 ? (h - c0) / prog : 0;
+  if (sc) return `⏱ ${fmtDH(h - c0)}${pace ? ` · on pace for ${fmtDH(pace)}` : ''}`;
   return `⏱ ${fmtDH(h)}${pace ? ` · on pace for ${(pace / 24).toFixed(1)} d (record ${REC_SUP.toFixed(1)} d)` : ''}`;
 }
 function hud() {
@@ -1893,17 +1904,17 @@ function hud() {
   $('steer').style.visibility = mode === 'hike' && started ? '' : 'hidden'; $('waterBtn').classList.toggle('hidden', !breaks.passing(waterNow())); $('lunchBtn').classList.toggle('hidden', !(mode === 'hike' && started && !beastNow() && !watchNow() && !swimOn && wade.depth <= 0.12)); $('jumpBtn').classList.toggle('hidden', !(mode === 'hike' && started && wade.depth > 0.06 && !beastNow())); $('tentBtn').classList.toggle('hidden', !(mode === 'hike' && started && !beastNow() && !watchNow() && !swimOn)); $('birdGo').classList.toggle('hidden', !(mode === 'hike' && started && !beastNow() && !watchNow() && (isDonor() || isOwner()))); hikers?.paintQuick($('lastBeast'), mode === 'hike' && started); $('bathBtn').style.visibility = beastNow() || watchNow() ? 'hidden' : ''; $('townBtn').classList.toggle('hidden', !(mode === 'hike' && started && !roam && !beastNow() && trail.townHere()));
   trail.refresh();
   const m = mile(), d = dir(), ft = Math.round(D.eleAt(S.s) * 3.28084), g = D.gradeAt(S.s) * d * 100;
-  const prog = trail.prog(), total = D.META.total;
+  const total = goalOf(S, D.META.total), prog = Math.min(total, trail.prog()), [lo0] = boundsOf(S, total), toEnd = sect.left(mile(), dir());
   $('mile').innerHTML = `${(m * per('mi')).toFixed(2)} <small>${unit('mi')} ${d > 0 ? '▲N' : '▼S'}</small>`;
   const e = estimates(S, prog, cfg.hpd);
   $('right').innerHTML = `${ft.toLocaleString()} ft · ${g >= 0.5 ? '↗' : g <= -0.5 ? '↘' : '→'} ${Math.abs(g).toFixed(0)}%<br>Day ${trail.day()} · ${J.fmtDate(trail.date())} · ${clockText(S.hour)}<br>${skyWord()[0]} ${Math.round(tempNow)}°F · ${J.seasonName(seasonNow)} · ${D.stateAt(m)}<br>${inDamascus(m) ? 'Trail Town USA' : BIOME_NAME[lastBio] || ''}${S.type === 'fkt' ? '<br>' + fktLine() : ''}`;
   const [from, to] = J.doneSpan(S, m, total);
-  $('fill').style.left = (from / total * 100).toFixed(3) + '%';
+  $('fill').style.left = ((from - lo0) / total * 100).toFixed(3) + '%';
   $('fill').style.width = ((to - from) / total * 100).toFixed(3) + '%';
   $('pct').textContent = (prog / total * 100).toFixed(2) + '%';
   const nx = shelterAhead(-4), a = trail.ahead();
   if (roam) { const n = nearest(roam.x, roam.z, 400); $('next').innerHTML = `🌲 Off the trail · ${n ? Math.round(n.d) + ' m' : farOut ? (farOut / D.MI).toFixed(1) + ' mi' : '? m'} from the white blazes${S.buzz >= 2 ? ' · 🍺 ' + (S.buzz >= 5 ? 'drunk' : 'buzzed') : ''}`; } else
-  $('next').innerHTML = (nx ? `⛺ ${nx.n} in <b>${Math.abs(nx.m - m).toFixed(1)} mi</b>` : d > 0 ? '🏔️ Katahdin ahead' : '🏁 Springer ahead') +
+  $('next').innerHTML = (toEnd && (!nx || Math.abs(nx.m - m) > toEnd.mi) ? `${toEnd.text} in <b>${toEnd.mi.toFixed(1)} mi</b>` : nx ? `⛺ ${nx.n} in <b>${Math.abs(nx.m - m).toFixed(1)} mi</b>` : d > 0 ? '🏔️ Katahdin ahead' : '🏁 Springer ahead') +
     `${a.water && S.mode !== 'peaceful' ? ` · 💧 ${a.water.mi.toFixed(1)} mi` : ''}${a.town ? ` · 🏘️ ${a.town.name} ${a.town.mi.toFixed(a.town.mi < 10 ? 1 : 0)} mi` : ''}`;
   const low = (on) => on ? ' class="low"' : '';
   const needV = Math.max(S.pee, S.poo), needChip = S.buzz >= 0.5 && !beastNow() ? `<span${needV >= 88 ? ' class="low"' : ''}>🚻 ${Math.round(S.pee)}% · 💩 ${Math.round(S.poo)}%</span>` : needV >= 60 && !beastNow() ? `<span${needV >= 88 ? ' class="low"' : ''}>${S.poo >= S.pee ? '💩' : '🚻'} ${Math.round(needV)}%</span>` : '';
@@ -2404,14 +2415,15 @@ async function boot() {
   applyQuality(); warm();
   await lp(100, 'Ready');
   ease.start(); $('loading').classList.add('out'); setTimeout(() => { $('loading').style.display = 'none'; }, 650);
-  if (S.hiked > 1) { $('go').textContent = `Continue at mile ${mile().toFixed(1)} (${S.mode === 'peaceful' ? 'peaceful walk' : 'real hike'})`; $('go').classList.remove('hidden'); $('goPeace').querySelector('b').textContent = '🌿 New Peaceful Walk'; $('goReal').querySelector('b').textContent = '🥾 New Real Hike'; }
+  if (S.hiked > 1) { $('go').textContent = `Continue at mile ${mile().toFixed(1)} (${S.sec ? 'section hike' : S.mode === 'peaceful' ? 'peaceful walk' : 'real hike'})`; $('go').classList.remove('hidden'); $('goPeace').querySelector('b').textContent = '🌿 New Peaceful Walk'; $('goReal').querySelector('b').textContent = '🥾 New Real Hike'; $('goSec').querySelector('b').textContent = '🧩 New Section Hike'; }
   show('title'); if (!TEST && !TRAILER) backupNote(); link.ready();
   tour = makeTutorial({ bird: birdNow, fly: { get on() { return flight.flying; }, get perched() { return flight.perched; }, get F() { return flight.F; }, turn: () => steerIn() + stick.turn, lift: () => (upK || keys.KeyW || keys.ArrowUp ? 1 : 0) - (dnK || keys.KeyS || keys.ArrowDown ? 1 : 0) + stick.lift }, mode: () => mode, walking: () => walking, yaw: () => yawOff, stop: () => setWalking(false), peaceful: () => S.mode === 'peaceful', awake: () => { lastInput = t; }, mini: (v) => { const was = !!cfg.mini; cfg.mini = v; $('hud').classList.toggle('mini', v); drawProfile.dirty = true; return was; } });
   $('howBtn').onclick = () => { closeAll(); if (mode !== 'hike') return toast('Finish what you are doing first', 'then open the menu again', 4); tour.start(); };
+  sect = makeSect();
   const begin = (isNew) => {
     if (!started) { if (S.hiked > 1) track('resume', { mile: Math.round(mile()), mode: S.mode }); else track('start', { mode: S.mode, type: S.type || 'hiker', route: S.route, preset: S.preset || '', dog: S.dog?.kind || 'none', ...lookSummary(S.look) }); }
     goFull(); started = true; mode = 'hike'; show('title', false); show('hud'); advance.st = D.stateAt(mile()); heading = dirAt(S.s); warm(); drawProfile.dirty = true; hudT = 0; save();
-    toast(S.hiked > 1 ? 'Back on the trail' : S.route === 'sobo' ? 'Mount Katahdin, Maine' : S.route === 'flip' ? 'Harpers Ferry, West Virginia' : 'Springer Mountain, Georgia', 'Tap Walk. Drag to look around, pinch or scroll to zoom.', 6);
+    toast(S.hiked > 1 ? 'Back on the trail' : S.sec ? S.sec.n : S.route === 'sobo' ? 'Mount Katahdin, Maine' : S.route === 'flip' ? 'Harpers Ferry, West Virginia' : 'Springer Mountain, Georgia', 'Tap Walk. Drag to look around, pinch or scroll to zoom.', 6);
     if (isNew === true && !TEST && !TRAILER) tour.offer();
   };
   const tapi = {
@@ -2428,17 +2440,17 @@ async function boot() {
   if (TRAILER) { window.__trl = trailer; trailer.init(); begin(); }     // after goFull/kickoff exist (begin uses them)
   const askName = (then) => (TEST && !/[?&]names\b/.test(location.search) ? then() : named(S, then, save));      // no hiker without a trail name (trailname.js)
   $('go').onclick = () => { kickoff(); if (!TEST && !S.name && S.hiked < 1) trail.setup(() => { rebase(); begin(true); }, { lockMode: null }); else askName(() => begin()); };
-  const fresh0 = (m) => {
+  const fresh0 = (m, askSec) => {
     kickoff();
-    if (S.hiked > 1) { const kept = { gear: S.gear, custom: S.custom, waterCap: S.waterCap, gearFx: S.gearFx, look: S.look, lookT: S.lookT, ownHiker: S.ownHiker }; forgetHome(); S = Object.assign(fresh(), kept); }
+    if (S.hiked > 1) { const kept = { gear: S.gear, custom: S.custom, waterCap: S.waterCap, gearFx: S.gearFx, look: S.look, lookT: S.lookT, ownHiker: S.ownHiker, secs: S.secs }; forgetHome(); S = Object.assign(fresh(), kept); }
     S.mode = m; $('go').classList.add('hidden');       // one tap: the plan sheet opens; the saved hike is only replaced when you press Start there
     if (TEST) { begin(); return; }
-    trail.setup(() => { rebase(); begin(true); }, { lockMode: m, mode: m });
+    trail.setup(() => { rebase(); begin(true); }, { lockMode: m, mode: m, askSec });
   };
   $('goFest').onclick = () => { kickoff(); const title = !(S.hiked > 1); askName(() => { if (title) S.mode = 'peaceful'; begin(); trail.fest.visit(2, 12.7, title); }); };
-  $('goPeace').onclick = () => fresh0('peaceful'); $('goReal').onclick = () => fresh0('challenge');
+  $('goPeace').onclick = () => fresh0('peaceful'); $('goReal').onclick = () => fresh0('challenge'); $('goSec').onclick = () => fresh0('challenge', true);
   if (TEST) {
-    window.__game = { B: BUILD, A: BEAST, scene, D, cars, get hikers() { return hikers; },
+    window.__game = { get sect() { return sect; }, B: BUILD, A: BEAST, scene, D, cars, get hikers() { return hikers; },
       get shelter() { return active; }, get sites() { return sites; },
       world, probe: { camp: () => active, makeCamp, bed: { bedOf, bedEditor }, spot: (k, r) => (k === 'hammock' ? hammockSpot(world, P.x, P.z, r) : tentSpot(world, P.x, P.z, r, k)), trees: (x, z, r) => world.standing(x, z, r), water: waterAt, swim: () => [swimOn, swimK, wade.depth, waves?.info], nearest: (x, z, r) => { const t = nearest(x, z, r); return t && { x: t.x, z: t.z, s: t.s }; }, path: (s) => D.pathPos(s, {}), ground: groundH, drawn: drawnH },
       landIn: () => fetchLand(true), LAND, force: FORCE, atm: ATM, fx, creeks, get lakes() { return lakes; }, wildlife, cine: { get k() { return cineK; }, input() { lastInput = t; }, idle() { lastInput = -99; } },

@@ -20,16 +20,17 @@ const byId = (id) => TRAILS.find((t) => t.id === id);
 export function hikeOn(id) { try { return progress(id, JSON.parse(get(id + '-hike-v1') || 'null')?.S); } catch { return null; } }
 export function progress(id, S) {
   const t = byId(id); if (!t || !S || !(S.hiked > 1)) return null;
+  if (S.sec && !S.visit && !S.fest) { const c = S.sec, m = Math.max(0, Math.min(t.miles, S.s / 1609.344)), len = Math.max(1, c.b - c.a), done = Math.max(0, Math.min(len, c.done ? len : S.route === 'sobo' ? c.b - m : m - c.a)); return { name: S.name || 'Your hiker', mile: m, done, k: done / len, sec: c.n || 'a section', route: S.route, mode: S.mode, type: S.type, look: S.look, gear: S.gear, day: S.day }; }      // a section hike (section.js)
   const m = Math.max(0, Math.min(t.miles, S.s / 1609.344)), done = S.route === 'sobo' ? t.miles - m : S.route === 'flip' && t.hf ? (S.leg === 2 ? t.miles - t.hf + Math.max(0, t.hf - m) : Math.max(0, m - t.hf)) : m;
   return { name: S.name || 'Your hiker', mile: m, done, k: done / t.miles, route: S.route, mode: S.mode, type: S.type, look: S.look, gear: S.gear, day: S.day };
 }
 const finished = () => { try { return JSON.parse(get('trails-done') || '{}') || {}; } catch { return {}; } };
 export function markDone(id, name) { const d = finished(); d[id] ||= { name, at: Date.now() }; put('trails-done', JSON.stringify(d)); }
-const isDone = (id) => !!finished()[id] || (hikeOn(id)?.k || 0) > 0.9998;
+const isDone = (id) => { if (finished()[id]) return true; const h = hikeOn(id); return !!h && !h.sec && h.k > 0.9998; };
 const ROUTE = { nobo: 'northbound', sobo: 'southbound', flip: 'flip-flop' };
 function card(t, here) {
   const h = hikeOn(t.id), on = t.id === here, fin = isDone(t.id), pct = h ? Math.max(1, Math.round(h.k * 100)) : 0;
-  const prog = h ? `<div class="pg"><i style="width:${pct}%"></i></div><div class="hk">${fin ? '🏁 Finished' : `<b>${esc(h.name)}</b> is at mile ${h.mile.toFixed(1)}, ${ROUTE[h.route] || 'northbound'} · ${pct}%`}</div>` : `<div class="hk" style="opacity:.65">${fin ? '🏁 Finished' : 'No hike yet'}</div>`;
+  const prog = h ? `<div class="pg"><i style="width:${pct}%"></i></div><div class="hk">${fin ? '🏁 Finished' : `<b>${esc(h.name)}</b> is at mile ${h.mile.toFixed(1)}, ${ROUTE[h.route] || 'northbound'} · ${pct}%${h.sec ? ` of a section: ${esc(h.sec)}` : ''}`}</div>` : `<div class="hk" style="opacity:.65">${fin ? '🏁 Finished' : 'No hike yet'}</div>`;
   return `<button class="t${on ? ' on' : ''}" data-t="${t.id}" style="--c:${t.c}" aria-label="${esc(t.name)}${on ? ', the trail you are on' : ''}"><div class="art" style="background:url('${file(`assets/trails/${t.id}.jpg`)}') center/cover,linear-gradient(#5f7f96,#31483a)"><b>${esc(t.name)}</b></div>
     <div class="bd"><p>${t.say}</p><div class="fx">${t.fx.map((f) => `<i>${f}</i>`).join('')}</div>${prog}<span class="go">${on ? 'You are here · keep going' : h ? '▶ Continue this hike' : '▶ Hike this trail'}</span></div></button>`;
 }

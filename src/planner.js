@@ -2,7 +2,12 @@
 import { per, metric } from './units.js';
 import { dateFor, fmtDate, mileAtProgress, season, seasonName } from './journey.js';
 
-export function itinerary({ route, start, mpd, zeroEvery = 0 }, data) {
+// sec: a section hike { a, b, f, t }. It is planned as a trail of its own that starts at 0
+export function itinerary({ route, start, mpd, zeroEvery = 0, sec = null }, data) {
+  if (sec) {
+    const { a, b } = sec, cut = (L, at, put) => L.filter((x) => at(x) > a && at(x) < b).map(put), days = itinerary({ route, start, mpd, zeroEvery }, { total: b - a, shelters: cut(data.shelters, (x) => x.m, (x) => ({ ...x, m: x.m - a })), towns: cut(data.towns, (x) => x[0], (x) => [x[0] - a, ...x.slice(1)]), water: cut(data.water, (x) => x[0], (x) => [x[0] - a, ...x.slice(1)]), eleFt: (m) => data.eleFt(m + a), latAt: (m) => data.latAt(m + a) });
+    for (const d of days) { d.from += a; d.to += a; } days.at(-1).sleep = `Finish at ${route === 'sobo' ? sec.f : sec.t}`; return days;
+  }
   const { total, shelters, towns, water, eleFt, latAt } = data, days = [];
   let p = 0, day = 0;
   while (p < total - 0.05 && day < 700) {

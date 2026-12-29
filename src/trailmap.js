@@ -18,7 +18,7 @@ function route() {
 // Puts the map in the page with zooming (mapzoom.js): tap, pinch, wheel, drag and the buttons beside it.
 export const openTrailMap = (cv, data) => mapZoom(cv, (v) => drawTrailMap(cv, data, v));
 
-export function drawTrailMap(cv, { s, dirN, shelters, towns, landmarks, states, startS, walked = [], metric, marks = [] }, v = { z: 1, x: 0, y: 0 }) {
+export function drawTrailMap(cv, { s, dirN, shelters, towns, landmarks, states, startS, walked = [], section, metric, marks = [] }, v = { z: 1, x: 0, y: 0 }) {
   const R = route(), dpr = Math.min(2, window.devicePixelRatio || 1);
   const kx = Math.cos(((R.minLat + R.maxLat) / 2) * Math.PI / 180);
   const wUnits = (R.maxLon - R.minLon) * kx, hUnits = R.maxLat - R.minLat;
@@ -46,6 +46,7 @@ export function drawTrailMap(cv, { s, dirN, shelters, towns, landmarks, states, 
     g.strokeStyle = col; g.lineWidth = w; g.stroke();
   };
   line(0, D.TOTAL_M, 'rgba(240,232,200,.35)', 4);
+  if (section) line(section[0] * D.MI, section[1] * D.MI, 'rgba(255,210,122,.8)', 6);      // a section hike: the stretch you are out to walk
   const lo = Math.min(startS, s), hi = Math.max(startS, s);
   // one label per state, at the middle of its longest stretch
   g.font = '10px sans-serif'; g.textAlign = 'center'; g.fillStyle = 'rgba(240,232,200,.6)';

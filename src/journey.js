@@ -1,21 +1,24 @@
 // Which way you're hiking, what day it is on the trail, and what that does to sun, weather and leaves.
 // Pure functions: no rendering, no DOM.
 import { dayNow } from './days.js';
+import { secOf } from './section.js';
 export const HF = 1026.7;                         // Harpers Ferry: the usual flip-flop start
 export const ROUTES = { nobo: 'Northbound: Springer to Katahdin', sobo: 'Southbound: Katahdin to Springer', flip: 'Flip-flop: Harpers Ferry north, then south' };
 const clamp = (v, a = 0, b = 1) => Math.max(a, Math.min(b, v));
 
 // the way you are walking: the route's direction, reversed if you have turned around (S.back)
 export const dirOf = (S) => (S.route === 'sobo' || (S.route === 'flip' && S.leg === 2) ? -1 : 1) * (S.back ? -1 : 1);
-export const startMile = (route, total) => (route === 'sobo' ? total : route === 'flip' ? HF : 0);
+export const startMile = (route, total, sec) => (sec ? (route === 'sobo' ? sec.b : sec.a) : route === 'sobo' ? total : route === 'flip' ? HF : 0);
 // miles of trail completed
 export function progress(S, mile, total) {
+  if (S.sec) return Math.max(0, S.route === 'sobo' ? S.sec.b - mile : mile - S.sec.a);      // a section hike counts from its own start
   if (S.route === 'sobo') return total - mile;
   if (S.route === 'flip') return S.leg === 2 ? total - HF + Math.max(0, HF - mile) : Math.max(0, mile - HF);
   return mile;
 }
 // the completed stretch of the whole trail, for the progress bar [from mile, to mile]
 export function doneSpan(S, mile, total) {
+  const c = secOf(S); if (c) return S.route === 'sobo' ? [Math.min(mile, c.b), c.b] : [c.a, Math.max(mile, c.a)];
   if (S.route === 'sobo') return [mile, total];
   if (S.route === 'flip') return S.leg === 2 ? [Math.min(mile, HF), total] : [HF, Math.max(mile, HF)];
   return [0, mile];

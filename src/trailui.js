@@ -13,6 +13,10 @@ import { sharedHiker } from './myhiker.js';
 import { gearSheet } from './gearui.js';
 import * as C from './culture.js';
 import { itinerary, toCSV } from './planner.js';
+import { secOf, inSec, startSection, secMile } from './section.js';
+import { openSections, secWarnings, factsOf, readTable } from './sectionui.js';
+import { TILES, FAMOUS } from './stretches.js';
+import { hikeOn } from './trails.js';
 import { planOf } from './myplan.js';
 import { bear, moose, cooler, post, snake, patch, blowdown } from './critters.js';
 import { makeMoments, MOMENTS, wild } from './moments.js';
@@ -142,17 +146,21 @@ export function createTrail(G) {
     if ('lockMode' in form) lockMode = form.lockMode; if (lockMode) form = { ...form, mode: lockMode };
     const st = S(), name = form.name ?? suggest(st);
     Gear.ensure(st);
-    const f = { route: 'nobo', mpd: 16, days: 4, mode: st.mode || 'challenge', kind: st.type || 'hiker', cash: st.cash0 ?? 1500, ...form };
-    sheet(`<h2>${lockMode === 'peaceful' ? 'Plan your peaceful walk' : lockMode === 'challenge' ? 'Plan your real hike' : 'Plan your thru-hike'}</h2>
+    const f = { route: 'nobo', sec: null, mpd: 16, days: 4, mode: st.mode || 'challenge', kind: st.type || 'hiker', cash: st.cash0 ?? 1500, ...form };
+    const sec = f.mode === 'peaceful' ? null : f.sec, old = hikeOn('at'); if (sec && f.route === 'flip') f.route = 'nobo';
+    sheet(`<h2>${lockMode === 'peaceful' ? 'Plan your peaceful walk' : sec ? 'Plan your section hike' : lockMode === 'challenge' ? 'Plan your real hike' : 'Plan your thru-hike'}</h2>
       <button class="swap" data-trails aria-label="Change trail">🧭 <b>Appalachian Trail</b> <span>Change trail ▾</span></button>
       <label class="opt"><span>Trail name</span><span><input id="su_name" maxlength="18" value="${esc(name)}" placeholder="Make one up" aria-label="Trail name" autocomplete="off" autocapitalize="words" spellcheck="false"></span></label>
       <p id="su_nameNo" class="warn" role="alert"></p>
       <p style="font-size:11.5px;opacity:.65;margin:-2px 0 6px">Your trail name and stats show on the public leaderboard (you can hide yourself from the menu).</p>
       <label class="opt"><span>Quick start hiker</span><select id="su_pre"><option value="">Choose a ready-made hiker (or build your own below)</option>${HIKER_PRESETS.map((p) => `<option value="${p.id}">${esc(p.name)}</option>`).join('')}</select></label>
       <p id="su_preNote" class="note hidden"></p>
-      <label class="opt"><span>Direction</span><select id="su_route">${Object.entries(J.ROUTES).map(([k, v]) => `<option value="${k}">${v}</option>`).join('')}</select></label>
+      <div id="su_farrow"><label class="opt"><span>How far</span><select id="su_far"><option value="">Thru-hike: the whole trail</option><option value="sec"${sec ? ' selected' : ''}>Section hike: one stretch of it</option></select></label>
+      ${sec ? `<button data-s="sec" class="secPick on"><b>🧩 ${esc(sec.n)}</b><small>${factsOf(sections.X(), sec, f.route, f.mpd)}</small><span>Tap to choose another section</span></button>` : ''}</div>
+      ${sec && old ? `<p class="warn">Starting this replaces the hike you have saved here (${esc(old.name)}, mile ${old.mile.toFixed(1)}). To keep it, close the game now, or copy it first with 💾 Back up on the title page.</p>` : ''}
+      <label class="opt"><span>Direction</span><select id="su_route">${Object.entries(sec ? { nobo: `Northbound: ${sec.f} to ${sec.t}`, sobo: `Southbound: ${sec.t} to ${sec.f}` } : J.ROUTES).map(([k, v]) => `<option value="${k}">${esc(v)}</option>`).join('')}</select></label>
       <label class="opt"><span>Start date</span><input id="su_date" type="date" value="${J.DEFAULT_START.nobo}"></label>
-      <label class="opt"><span>Hiker type</span><select id="su_kind"><option value="hiker">Thru-hiker: the whole trail at your own pace</option><option value="fkt">FKT runner: Fastest Known Time, the whole trail as fast as you can</option></select></label>
+      <label class="opt"><span>Hiker type</span><select id="su_kind">${sec ? '<option value="hiker">Section hiker: at your own pace</option><option value="fkt">FKT runner: as fast as you can, against the clock</option>' : '<option value="hiker">Thru-hiker: the whole trail at your own pace</option><option value="fkt">FKT runner: Fastest Known Time, the whole trail as fast as you can</option>'}</select></label>
       <label class="opt"><span>Trail companion</span><select id="su_dog"><option value="none">None</option>${Object.entries(DOGS).map(([k, d]) => `<option value="${k}">${d.name}, ${/^[aeiou]/i.test(d.desc) ? 'an' : 'a'} ${d.desc.toLowerCase()}</option>`).join('')}</select></label>
       <label class="opt${lockMode ? ' hidden' : ''}"><span>Style of hike</span><select id="su_mode"><option value="peaceful">Peaceful: no eating, drinking, blisters or bears. Just walk.</option><option value="challenge">Challenge: food, water, feet, weather and wildlife all matter</option></select></label>
       <label class="opt" id="su_cashrow"><span>Spending money</span><select id="su_cash">${[0, 100, 250, 500, 750, 1000, 1500, 2000, 2500, 3000, 4000, 5000, 7500, 10000, 15000, 20000, 25000, 30000, 40000, 50000].map((n) => `<option value="${n}">$${n.toLocaleString()}</option>`).join('')}</select></label>
@@ -164,10 +172,10 @@ export function createTrail(G) {
       <p id="su_warn" class="warn"></p>
       <p>The season, daylight and weather follow your start date and calendar pace. Carry as much or as little as you like.</p>
       <div class="gobar"><button data-s="go" class="primary">🥾 Start hiking</button></div>`);
-    const val = () => ({ route: $('su_route').value, start: $('su_date').value || J.DEFAULT_START[$('su_route').value], mpd: $('su_kind').value === 'fkt' ? 54 : +$('su_mpd').value, mode: lockMode || $('su_mode').value, dog: $('su_dog').value, kind: $('su_kind').value, cash: +$('su_cash').value, preset: $('su_pre').value });
-    const kindUi = () => { const k = $('su_kind').value === 'fkt'; $('su_fkt').classList.toggle('hidden', !k); $('su_mpdrow').classList.toggle('hidden', k); $('su_cashrow').classList.toggle('hidden', $('su_mode').value === 'peaceful' || k); };
-    const check = () => { const v = val(); $('su_warn').textContent = J.warnings(v.route, v.start, v.mpd, TOTAL).join(' '); };
-    $('su_route').onchange = () => { $('su_date').value = J.DEFAULT_START[$('su_route').value]; check(); };
+    const val = () => ({ route: $('su_route').value, start: $('su_date').value || J.DEFAULT_START[$('su_route').value], mpd: $('su_kind').value === 'fkt' ? 54 : +$('su_mpd').value, mode: lockMode || $('su_mode').value, dog: $('su_dog').value, kind: $('su_kind').value, cash: +$('su_cash').value, preset: $('su_pre').value, sec: (lockMode || $('su_mode').value) === 'peaceful' ? null : sec });
+    const kindUi = () => { const k = $('su_kind').value === 'fkt'; $('su_fkt').classList.toggle('hidden', !k || !!sec); $('su_farrow').classList.toggle('hidden', (lockMode || $('su_mode').value) === 'peaceful'); $('su_mpdrow').classList.toggle('hidden', k); $('su_cashrow').classList.toggle('hidden', $('su_mode').value === 'peaceful' || k); };
+    const check = () => { const v = val(); if (v.sec) { $('su_warn').textContent = secWarnings(sections.X(), v.sec, v.route, v.start, v.mpd).join(' '); return; } $('su_warn').textContent = J.warnings(v.route, v.start, v.mpd, TOTAL).join(' '); };
+    $('su_route').onchange = () => { if (!sec) $('su_date').value = J.DEFAULT_START[$('su_route').value]; else if (val().sec) return setup(begin, { ...val(), name: $('su_name').value, days: f.days }); check(); };
     $('su_date').onchange = $('su_mpd').onchange = check;
     $('su_kind').onchange = $('su_mode').onchange = () => { kindUi(); check(); };
     $('su_dog').value = f.dog || 'none'; $('su_pre').value = f.preset || ''; { const pp = presetById(f.preset); if (pp) { $('su_preNote').textContent = pp.blurb; $('su_preNote').classList.remove('hidden'); } }
@@ -181,6 +189,9 @@ export function createTrail(G) {
     };
     $('su_route').value = f.route; $('su_mpd').value = f.mpd >= 20 && f.kind === 'fkt' ? 16 : f.mpd; $('su_mode').value = f.mode; $('su_kind').value = f.kind; $('su_cash').value = f.cash; kindUi(); if (f.start) $('su_date').value = f.start;
     check();
+    const pickSec = () => { const keep = { ...val(), name: $('su_name').value, days: f.days }; sections.open({ route: keep.route, mpd: keep.mpd, pick: (c, route) => setup(begin, { ...keep, sec: c, route, start: c.w ? `${J.DEFAULT_START.nobo.slice(0, 4)}-${c.w}` : keep.start }), back: () => setup(begin, keep) }); };
+    sacts.sec = pickSec; $('su_far').onchange = () => { if ($('su_far').value) pickSec(); else setup(begin, { ...val(), sec: null, start: J.DEFAULT_START[$('su_route').value], name: $('su_name').value, days: f.days }); };
+    if (form.askSec) { pickSec(); return; }
     sacts.gear = () => {
       const keep = { ...val(), name: $('su_name').value, days: f.days };
       if (!st.hiked) st.water = st.waterCap;
@@ -193,11 +204,12 @@ export function createTrail(G) {
       const v = val(), t = S();
       const { kind, cash, dog, preset, ...rest } = v;
       Object.assign(t, rest, { bedPack: 1, preset: preset || '', name: tidy($('su_name').value) || 'Tester', type: kind, cash: v.mode === 'peaceful' ? 0 : kind === 'fkt' ? 0 : cash, cash0: cash, fktStop: 0, leg: 1, back: false, retraced: 0, s: J.startMile(v.route, TOTAL) * MI });
+      t.sec = null; if (v.sec) { startSection(t, v.sec, v.route); t.s = secMile(v.sec, v.route) * MI; }
       if (kind === 'fkt') { Gear.preset(t, 'fkt'); t.look = fktLook(t.look); t.fkt = { t0: 0 }; t.hikerSec = 0; t.fktStop = 0; t.food = 4; }
       t.water = t.waterCap; if (kind !== 'fkt') t.food = f.days * 2;
       t.dog = dog && dog !== 'none' ? { kind: dog } : null; t.dogOut = false;
       G.shareName?.(); closeSheet();
-      note(`${t.name}${kind === 'fkt' ? ', a fastest-known-time runner,' : ''} set out ${v.route === 'sobo' ? 'from Katahdin, heading south' : v.route === 'flip' ? 'north from Harpers Ferry' : 'north from Springer Mountain'}.`);
+      note(`${t.name}${kind === 'fkt' ? ', a fastest-known-time runner,' : ''} set out ${v.sec ? `on a section hike: ${v.sec.n}` : v.route === 'sobo' ? 'from Katahdin, heading south' : v.route === 'flip' ? 'north from Harpers Ferry' : 'north from Springer Mountain'}.`);
       begin();
     };
   }
@@ -265,11 +277,11 @@ export function createTrail(G) {
       ]);
     }
     /* yellow blazing: a ride up the trail. The miles you ride are not miles you hiked. */
-    const ahead = () => points.filter((p) => p.kind === 'town' && p !== e && (p.s - st.s) * dir() > 3 * MI && (p.s - st.s) * dir() < 240 * MI).sort((a, b) => (a.s - b.s) * dir()).slice(0, 4);
+    const ahead = () => points.filter((p) => p.kind === 'town' && inSec(st, p.s / MI) && p !== e && (p.s - st.s) * dir() > 3 * MI && (p.s - st.s) * dir() < 240 * MI).sort((a, b) => (a.s - b.s) * dir()).slice(0, 4);
     const aquaTo = () => { const nobo = dir() > 0, here = e.m; if (nobo && here >= SHENANDOAH[0] && here < SHENANDOAH[1] - 10) return points.find((p) => p.kind === 'town' && p.m === SHENANDOAH[1]); if (!nobo && here <= SHENANDOAH[1] && here > SHENANDOAH[0] + 10) return points.find((p) => p.kind === 'town' && p.m === SHENANDOAH[0]); return null; };
     const yellowRow = () => st.type === 'fkt' ? [] : [['🚗 Yellow blaze: ride up the trail', () => yellow()]];
     function yellow(msg) {
-      const list = ahead(), aq = aquaTo(), rideCost = (mi) => Math.round(15 + mi * 0.45);
+      const list = ahead(), aq = ((q) => (q && inSec(st, q.s / MI) ? q : null))(aquaTo()), rideCost = (mi) => Math.round(15 + mi * 0.45);
       ask('🚗 Yellow blazing', `<p>Skip ahead by car: a hitch, a shuttle or a friend with a pickup. Lots of hikers do it now and then. The miles you ride <b>do not count</b> as miles hiked, your trail stats will show them as yellow-blazed, and the purists will have opinions.</p>${(st.yellow || 0) > 0.5 ? `<p><small>Yellow-blazed so far: ${st.yellow.toFixed(1)} mi${st.aqua ? ` (${st.aqua.toFixed(0)} by canoe)` : ''}.</small></p>` : ''}${msg ? `<p class="good">${msg}</p>` : ''}`, [
         ...list.map((p) => { const mi = Math.abs(p.s - st.s) / MI, c = rideCost(mi); return [`${esc(TOWNS[p.m]?.name || p.name)} · ${mi.toFixed(0)} mi · ${usd(c)}`, () => ride(p, mi, c, 'car')]; }),
         ...(aq ? [[`🛶 Aqua blaze: canoe the Shenandoah to ${esc(TOWNS[aq.m]?.name || aq.name)} (3 days, ${usd(95)})`, () => ride(aq, Math.abs(aq.s - st.s) / MI, 95, 'aqua')]] : []),
@@ -738,7 +750,7 @@ export function createTrail(G) {
     return false;
   }
   const meet = (kind, K, gone) => meetWild(kind, K, S(), { ask, done, note, dare, gone, hurt: G.hurt, shoot: () => Gear.canShoot(S()), snapshot, passTime: G.passTime, hard: () => !calm() });
-  const reset = () => { for (const o of objs.values()) drop(o); objs.clear(); roads.reset(); $('event').classList.add('hidden'); closeSheet(); };
+  const reset = () => { for (const o of objs.values()) drop(o); objs.clear(); roads.reset(); $('event').classList.add('hidden'); if ($('title').classList.contains('hidden')) closeSheet(); };      // (not the plan page of a new hike: the land under it changes while you fill it in)
   // after an about-face the people and animals beside the trail are set out again facing the new way
   const turn = () => { for (const o of objs.values()) drop(o); objs.clear(); };
   // where to look while stopped in front of something
@@ -799,15 +811,25 @@ export function createTrail(G) {
     const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([text], { type })); a.download = name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 4000);
   }
   const planData = { total: TOTAL, shelters: D.META.shelters, towns: L.towns, water, eleFt: (m) => D.eleAt(clamp(m, 0, TOTAL) * MI) * 3.28084, latAt: (m) => D.latAt(clamp(m, 0, TOTAL) * MI) };
+  /* ---------- section hikes (section.js, sectionui.js, stretches.js) ---------- */
+  const sections = (() => {
+    const near = (m) => { const t = townList.find((q, i) => Math.abs(L.towns[i][0] - m) < 0.06); return t ? t[0] : Math.min(m, TOTAL); };
+    const spots = [...townList.map((q) => [q[0], q[1].replace(/ \(.*/, '')]), ...D.META.landmarks.map((q) => [q[0], q[1].split(':')[0]])].filter((q) => q[0] > 0.5 && q[0] < TOTAL - 0.5), ends = [[0, D.META.landmarks.find((q) => q[0] < 0.5)?.[1] || 'Southern end'], [TOTAL, D.META.landmarks.find((q) => q[0] > TOTAL - 0.5)?.[1] || 'Northern end']];
+    const places = [ends[0], ...spots.sort((a, b) => a[0] - b[0]).filter((q, i, A) => !i || q[0] - A[i - 1][0] > 0.3), ends[1]];
+    const name = (m) => { let b = null; for (const q of places) if (!b || Math.abs(q[0] - m) < Math.abs(b[0] - m)) b = q; return Math.abs(b[0] - m) < 1.6 ? b[1] : D.stateAt(m) + ', mile ' + m.toFixed(1); };
+    const tiles = readTable(TILES, 't', near, name), famous = readTable(FAMOUS, 'f', near, name);
+    const X = () => ({ S: S(), J, eleFt: planData.eleFt, latAt: planData.latAt, total: TOTAL, places, tiles, famous, sheet, acts: (o) => { sacts = o; } });
+    return { tiles, famous, places, name, X, open: (o) => openSections(X(), o) };
+  })();
   function planner() {
-    const st = S(), o = planOf(st, 30);
-    const days = itinerary(o, planData), warn = J.warnings(o.route, o.start, o.mpd, TOTAL, days.length, days.findIndex((x) => x.sleep.startsWith('Summit')) + 1);
-    sheet(`<h2>🗓️ Itinerary planner</h2>
-      <label class="opt"><span>Direction</span><select id="pl_route">${Object.entries(J.ROUTES).map(([k, v]) => `<option value="${k}"${k === o.route ? ' selected' : ''}>${v}</option>`).join('')}</select></label>
+    const st = S(), o = planOf(st, 30), sec = o.route === 'flip' ? null : secOf(st); o.sec = sec; if (sec && !st.plan) o.start = J.dateFor(st.start, sec.base?.day || 1).toISOString().slice(0, 10);
+    const days = itinerary(o, planData), warn = sec ? secWarnings(sections.X(), sec, o.route, o.start, o.mpd) : J.warnings(o.route, o.start, o.mpd, TOTAL, days.length, days.findIndex((x) => x.sleep.startsWith('Summit')) + 1);
+    sheet(`<h2>🗓️ Itinerary planner</h2>${sec ? `<p>🧩 For your section: <b>${esc(sec.n)}</b></p>` : ''}
+      <label class="opt"><span>Direction</span><select id="pl_route">${Object.entries(sec ? { nobo: 'Northbound', sobo: 'Southbound' } : J.ROUTES).map(([k, v]) => `<option value="${k}"${k === o.route ? ' selected' : ''}>${v}</option>`).join('')}</select></label>
       <label class="opt"><span>Start date</span><input id="pl_date" type="date" value="${o.start}"></label>
       <label class="opt"><span>${metric() ? 'Kilometres' : 'Miles'} per hiking day</span><input id="pl_mpd" type="number" min="${Math.round(6 * per('mi'))}" max="${Math.round(30 * per('mi'))}" value="${Math.round(o.mpd * per('mi'))}"></label>
       <label class="opt"><span>Zero days</span><select id="pl_zero">${[[0, 'None'], [7, 'One a week'], [10, 'One in ten days'], [14, 'One in two weeks']].map(([v, t]) => `<option value="${v}"${v === o.zeroEvery ? ' selected' : ''}>${t}</option>`).join('')}</select></label>
-      <p><b>${days.length} days</b>, finishing about ${J.fmtDate(days.at(-1).date)} ${days.at(-1).date.getUTCFullYear()} · ${(TOTAL / days.filter((d) => d.miles).length).toFixed(1)} mi per walking day</p>
+      <p><b>${days.length} days</b>, finishing about ${J.fmtDate(days.at(-1).date)} ${days.at(-1).date.getUTCFullYear()} · ${((sec ? sec.b - sec.a : TOTAL) / days.filter((d) => d.miles).length).toFixed(1)} mi per walking day</p>
       ${warn.length ? `<p class="warn">${warn.join(' ')}</p>` : ''}
       <div class="choices"><button data-s="csv">⬇️ Download as a spreadsheet (CSV)</button>${st.plan ? '<button data-s="same">↺ Back to my hike’s own settings</button>' : ''}<button data-s="close">Close</button></div>
       <p><small>Your settings here are kept with your hike. They are a plan on paper: the hike itself does not change.</small></p>
@@ -818,5 +840,5 @@ export function createTrail(G) {
     sacts = { csv: () => download('AT itinerary.csv', 'text/csv', toCSV(days)), same: () => { S().plan = null; G.save(); planner(); }, close: closeSheet };
   }
 
-  return { tapWild, meet, townHere, waterHere, openWater: (e, walking) => atWater(e, true, walking), depotOf: (e) => roads.depotOf(e), fest, moments, tapTown, openTown, next, fire, tick, refresh, reset, turn, focus, setup, packSheet, logbook, journal, planner, snapshot, note, ahead: ahead2, day, date, temp, season, sun, prog, dir, points, water, ask, done };
+  return { sections, tapWild, meet, townHere, waterHere, openWater: (e, walking) => atWater(e, true, walking), depotOf: (e) => roads.depotOf(e), fest, moments, tapTown, openTown, next, fire, tick, refresh, reset, turn, focus, setup, packSheet, logbook, journal, planner, snapshot, note, ahead: ahead2, day, date, temp, season, sun, prog, dir, points, water, ask, done };
 }
