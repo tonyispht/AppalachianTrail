@@ -1,4 +1,5 @@
 // Ready-made hikers, the palette the creator offers, and random hikers for the trail.
+import { DIXIE } from '../dixie.js';
 import { seeded } from './noise.js';
 import BORN from './bornlooks.json';
 import { PATTERNS as PAT0 } from './patterns.js';
@@ -128,6 +129,8 @@ export const NAMED_PACKS = {
   juniper: { kind: 'frameless', liters: 36, pad: null, poles: 'carbon', bottles: 1, color: '#35596b', accent: '#1d2a33' },
   biscuit: { kind: 'frame', liters: 62, pad: 'foam', poles: 'alu', bottles: 2, color: '#55422f', accent: '#2f2a24', uke: true }
 };
+
+for (const k in DIXIE) { NAMED[k] = L(DIXIE[k].look); NAMED_PACKS[k] = DIXIE[k].pack; }
 
 // a random stranger on the trail. Each list: what hikers wear, and how often
 const NATURAL = CLOTH.slice(0, 18), HIP = ['#55583f', '#4f5540', '#3a3c3e', '#2f3133', '#8a7d5a', '#b9a27c', '#2b3a52', '#5a5f66', '#6b5a40'];

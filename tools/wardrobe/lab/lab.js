@@ -8,6 +8,7 @@ import { HIKER_PRESETS } from '@src/presets.js';
 import { SK } from '@people/fineskin.js';
 import * as Extra from '@extra';
 import * as Wd from '@people/wardrobe.js';
+import { overBraid } from '@people/frontbraid.js';
 const W = 1400, H = 1000;
 const canvas = document.createElement('canvas'); document.body.appendChild(canvas);
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true, preserveDrawingBuffer: true });
@@ -38,6 +39,7 @@ window.lab = {
       const it = list[i], t0 = performance.now();
       it.look = K.modernise(JSON.parse(JSON.stringify(it.look))); if (!it.old) await Wd.prepare(it.look);
       const p = new Person(JSON.parse(JSON.stringify(it.look)), { pack: it.pack === undefined ? { ...PACK, ...(it.look.pack?.color ? { color: it.look.pack.color } : {}) } : it.pack, res: it.res || 512, skinRes: it.skinRes || 1024, skinDiv: it.skinDiv, lamp: it.lamp });
+      if (it.look.overBraid) overBraid(p, it.look.overBraid);
       times.push(Math.round(performance.now() - t0));
       p.group.position.x = (i - (n - 1) / 2) * G; p.group.rotation.y = it.yaw ?? 0.35; scene.add(p.group); shown.push(p);
       const st = { speed: it.speed ?? speed, run: it.run, load: 0.3, ...(it.st || {}) }; if (it.phase !== undefined) p.gait.phase = it.phase;

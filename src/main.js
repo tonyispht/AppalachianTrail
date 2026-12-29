@@ -81,6 +81,7 @@ import { packFromGear } from './people/pack.js';
 import { modernise, defaultLook } from './people/looks.js';
 import { makePassers } from './people/crowd.js';
 import { passerLine } from './passerby.js';
+import { dixieNext, seen as dixieSeen } from './dixie.js';
 import { makeTutorial } from './tutorial.js';
 import { openCreator } from './people/creator.js';
 import B from '../data/blobs.js';
@@ -1517,14 +1518,17 @@ function portrait() {
 }
 // a selfie: the lens at the end of your own arm, with whatever you were looking at (or the sign) behind you. Returns a small picture, or null
 function selfieShot(sign) {
+  const friend = sign?.pal, pal = friend?.group, palWas = pal && [pal.position.clone(), pal.rotation.y]; if (pal) sign = null;                       // pal: somebody who stands beside you in the picture
   if (!player) return null; const G = player.group, U = post.mat.uniforms, was = [camera.position.clone(), camera.quaternion.clone(), camera.aspect, camera.fov, G.visible, U.expo.value, U.shaft.value, U.dof.value, SEE.uSee.value, G.position.clone(), G.rotation.y, player.gait.sit]; let out = null;
   try {
     let f, x = G.position.x, z = G.position.z; if (sign) { f = sign.yaw; x = sign.x + Math.sin(f) * 0.7 - Math.cos(f) * 1.16; z = sign.z + Math.cos(f) * 0.7 + Math.sin(f) * 1.16; } else { const v = camera.getWorldDirection(new THREE.Vector3()); f = Math.atan2(-v.x, -v.z); }
     const y = groundH(x, z), h = player.height || 1.75, fx = Math.sin(f), fz = Math.cos(f); G.visible = true; G.position.set(x, y, z); G.rotation.y = f; player.gait.sit = 0; for (let i = 0; i < 3; i++) player.update(0.02, { speed: 0, selfie: 1, gaze: [0, 0] }); G.updateMatrixWorld(true);
-    camera.position.set(x + fx * 1.12 - fz * 0.2, Math.max(y + h * 0.99, groundH(x + fx * 1.12, z + fz * 1.12) + 0.5), z + fz * 1.12 + fx * 0.2); { const side = sign ? 0.54 : 0.14; camera.lookAt(x + fz * side, y + h * (sign ? 0.8 : 0.86), z - fx * side); } camera.aspect = farCam.aspect = 4 / 3; camera.fov = farCam.fov = 62; if (nightNow > 0.5) U.expo.value *= 3; U.shaft.value = U.dof.value = 0; SEE.uSee.value = 3.4; SEE.uSeeP.value.set(x, y + 1.3, z);
+    if (pal) { const a = x + fz * 0.62 - fx * 0.12, b = z - fx * 0.62 - fz * 0.12; pal.position.set(a, groundH(a, b), b); pal.rotation.y = f - 0.5; for (let i = 0; i < 3; i++) friend.update(0.02, { speed: 0 }); pal.updateMatrixWorld(true); }
+    camera.position.set(x + fx * 1.12 - fz * 0.2, Math.max(y + h * 0.99, groundH(x + fx * 1.12, z + fz * 1.12) + 0.5), z + fz * 1.12 + fx * 0.2); { const side = sign ? 0.54 : pal ? 0.36 : 0.14; camera.lookAt(x + fz * side, y + h * (sign ? 0.8 : 0.86), z - fx * side); } camera.aspect = farCam.aspect = 4 / 3; camera.fov = farCam.fov = 62; if (nightNow > 0.5) U.expo.value *= 3; U.shaft.value = U.dof.value = 0; SEE.uSee.value = 3.4; SEE.uSeeP.value.set(x, y + 1.3, z);
     camera.updateProjectionMatrix(); camera.updateMatrixWorld(); farCam.updateProjectionMatrix(); farCam.position.copy(camera.position); farCam.quaternion.copy(camera.quaternion); farCam.updateMatrixWorld(); post.render(scene, camera, farScene, farCam, nightNow);
     const c = document.createElement('canvas'); c.width = 480; c.height = 360; c.getContext('2d').drawImage(renderer.domElement, 0, 0, 480, 360); out = c.toDataURL('image/jpeg', 0.78);
   } catch (e) { console.warn('selfie', e); }
+  if (pal) { pal.position.copy(palWas[0]); pal.rotation.y = palWas[1]; }
   camera.position.copy(was[0]); camera.quaternion.copy(was[1]); camera.aspect = farCam.aspect = was[2]; camera.fov = farCam.fov = was[3]; G.visible = was[4]; U.expo.value = was[5]; U.shaft.value = was[6]; U.dof.value = was[7]; SEE.uSee.value = was[8]; G.position.copy(was[9]); G.rotation.y = was[10]; player.gait.sit = was[11]; player.update(0.0001, { speed: 0 });
   camera.updateProjectionMatrix(); farCam.updateProjectionMatrix(); camera.updateMatrixWorld(); return out;
 }
@@ -1839,7 +1843,7 @@ $('view').addEventListener('pointerup', (e) => {
   if (flight.air) return tapBranch(e.clientX, e.clientY);
   {                                                              // an animal under the finger (generous: they are small on a phone)
     const v = new THREE.Vector3(), near = (p, up, far) => { if (Math.hypot(p.x - P.x, p.z - P.z) > far) return false; v.set(p.x, p.y + up, p.z).project(camera); return Math.abs(v.z) < 1 && Math.hypot(e.clientX - (v.x + 1) / 2 * r.width - r.left, e.clientY - (1 - v.y) / 2 * r.height - r.top) < Math.max(38, r.height * 0.055); };
-    if (!beastNow() && !watchNow() && !roam) { if (trail.moments.tapFriend(near)) return; if (trail.tapWild(near)) return; const a = smallWild?.live.find((q) => q.mode !== 'climb' && near(q.c.group.position, 0.08, 15)); if (a) { setWalking(false); return trail.meet(a.kind, KINDS[a.kind], () => { a.mode = 'go'; }); } }
+    if (!beastNow() && !watchNow() && !roam) { { const w = passers?.live.find((q) => q.star && near(q.p.group.position, 1, 30)); if (w) return trail.dixie(w); } if (trail.moments.tapFriend(near)) return; if (trail.tapWild(near)) return; const a = smallWild?.live.find((q) => q.mode !== 'climb' && near(q.c.group.position, 0.08, 15)); if (a) { setWalking(false); return trail.meet(a.kind, KINDS[a.kind], () => { a.mode = 'go'; }); } }
   }
   { const te = trail.tapTown(ray); if (te) return trail.openTown(te); }          // tap a shop or the depot to open its menus
   if (!active?.post) return;
@@ -2258,7 +2262,7 @@ function step(dt) {
   if (active?.social && (active.social.count || 0) > 1 && mode === 'arrive' && S.hour >= 16 && toastT <= 0) {      // hikers at the shelter talk among themselves
     ambT -= dt; if (ambT <= 0) { if (!ambTalk.length) ambTalk = fireTalk(); const [w, l] = ambTalk.shift(); toast(`“${l}”`, w, 5); ambT = ambTalk.length ? 5.5 : 16 + Math.random() * 12; }
   }
-  if (passers && mode !== 'title' && mode !== 'camp') passers.tick(dt, { s: S.s, d: dir(), pace: cfg.pace, busy: mode !== 'hike' }, (behind) => { if (toastT <= 0 && !watchNow() && !farOut) { const l = beastNow() ? beastSeen() : passerSays(behind); if (l) toast(l, behind ? 'a hiker passes you' : 'a hiker passes', Math.min(7, 3 + l.length / 28)); } });
+  if (passers && mode !== 'title' && mode !== 'camp') passers.tick(dt, { s: S.s, d: dir(), pace: cfg.pace, busy: mode !== 'hike' }, (behind, star) => { if (star) { dixieSeen(S); if (!beastNow() && !watchNow() && !farOut) toast('📹 Is that Dixie from Homemade Wanderlust?', 'tap her to say hello', 7); return; } if (toastT <= 0 && !watchNow() && !farOut) { const l = beastNow() ? beastSeen() : passerSays(behind); if (l) toast(l, behind ? 'a hiker passes you' : 'a hiker passes', Math.min(7, 3 + l.length / 28)); } });
   trail.moments.people(dt, started && !watchNow() && (mode === 'hike' || mode === 'event') && !roam && !fall && !townWalk && !townScene, mode === 'hike' && walking ? curSpeed : 0, !!active && Math.abs(active.s - S.s) < 45);
   if (window.__shot && (active || window.__shot.site)) { const sv = window.__shot, Gb = sv.site ? [...sites.values()].find((o) => o.site.kind === sv.site)?.G : active.G; if (Gb) { const e = Gb.localToWorld(new THREE.Vector3(sv.eye[0], 0, sv.eye[2])), a = Gb.localToWorld(new THREE.Vector3(sv.at[0], 0, sv.at[2])); if (sv.site) { e.y = groundH(e.x, e.z) + sv.eye[1]; a.y = groundH(a.x, a.z) + sv.at[1]; } else { e.y = Gb.localToWorld(new THREE.Vector3(0, sv.eye[1], 0)).y; a.y = Gb.localToWorld(new THREE.Vector3(0, sv.at[1], 0)).y; } camera.position.copy(e); camera.lookAt(a); } }   // test-only camera
   miceTick(dt);
@@ -2393,7 +2397,7 @@ async function boot() {
   moteMat.map = T.dot; moteMat.needsUpdate = true;
   flakeMat.map = T.dot; flakeMat.size = 0.075;
   trail = createTrail({
-    D, scene, world, toast, setWalking, save, washRow: (e) => breaks.row(e), washDue: (e) => breaks.due(e), field, selfie: (sign) => selfieShot(sign), walkingNow: () => walking, wash: () => breaks.wash(), passTime(h) { const x = S.hour + h; if (x >= 24) S.day++; S.hour = x % 24; },
+    D, scene, world, toast, setWalking, save, washRow: (e) => breaks.row(e), washDue: (e) => breaks.due(e), field, wave: () => { cheerT = 1.8; }, selfie: (sign) => selfieShot(sign), walkingNow: () => walking, wash: () => breaks.wash(), passTime(h) { const x = S.hour + h; if (x >= 24) S.day++; S.hour = x % 24; },
     get S() { return S; }, townScene(t) {
       townScene = t; yawOff = pitchOff = 0; tcam.zoom = 1; tcam.px = tcam.pz = 0; document.body.classList.toggle('town', !!t);
       let b = $('peekBtn'); if (!b) { b = document.createElement('button'); b.id = 'peekBtn'; document.body.appendChild(b); const ev = $('event'), place = () => { const peek = ev.classList.contains('peek') || !ev.offsetHeight; b.style.bottom = peek ? '' : `calc(${ev.offsetHeight}px + max(8px, env(safe-area-inset-bottom)) + 8px)`; }; b.onclick = () => { const p = ev.classList.toggle('peek'); b.textContent = p ? '🗨️ Menu' : '👀 Look around'; place(); }; b._place = place; if (window.ResizeObserver) new ResizeObserver(place).observe(ev); }
@@ -2435,7 +2439,7 @@ async function boot() {
   town.env = { renderer, scene, camera, lights, audio, quality: () => cfg.quality, fest: () => trail.fest.info(), hour: () => S.hour, setHour: (h) => { S.hour = h; }, onParadeEnd: () => { if (mode === 'hike' || mode === 'event') toast('🎉 The parade rolls into the park', 'music, food trucks and a talent show until dark', 6); } };
   D.setFrame(S.s); buildPathIndex(S.s); world.setVistas(S.s);
   if (TRAILER) { S = Object.assign(fresh(), { mode: 'peaceful', name: 'Hypno', look: JSON.parse(JSON.stringify(presetById('hypno').look)) }); Gear.preset(S, 'hypno'); cfg.cine = 0; cfg.view = 'third'; cfg.weather = 'clear'; }
-  ensurePlayer(); passers = makePassers({ D, scene, groundH });
+  ensurePlayer(); passers = makePassers({ D, scene, groundH, guest: () => (beastNow() || watchNow() || TRAILER ? null : dixieNext(S, tempNow)) });
   hikers = makeHikers({ bornBird, donorCheck: () => donor.check(true), audio: { ready: (n) => { audio.start(); audio.snd?.ready(n); }, animal: audio.animal }, act: (n) => self?.act(n), flight: () => flight, flyDo, airborne: (pose) => { if (!birdNow()) return {}; const F = flight.F; return { air: 1, v: flight.air ? Math.min(40, Math.max(0, F.alt) / 10) : 0, st: !flight.air ? pose : flight.perched ? 7 : F.air.soar ? 6 : 5 }; }, stop: () => setWalking(false), place: () => { const q = D.pathPos(S.s, {}), a = D.pathPos(Math.max(0, S.s - 2), {}), b = D.pathPos(Math.min(D.TOTAL_M, S.s + 2), {}), l = Math.hypot(b.x - a.x, b.z - a.z) || 1, fx = (b.x - a.x) / l, fz = (b.z - a.z) / l, yw = (self?.group.rotation.y ?? 0) - Math.atan2(fx, fz); return { o: roam ? (P.x - q.x) * -fz + (P.z - q.z) * fx : dir() * 0.9, y: Math.atan2(Math.sin(yw), Math.cos(yw)) }; }, S: () => S, scene, groundH, drawnH, camera, toast, save, closeAll, show, jump: (s) => { settle(); jump(s); hud(); }, mode: () => mode, pos: () => P, dir, clock: () => clockText(S.hour), canGo: () => !camp && !S.fest && (!roam || birdNow()) && (mode === 'hike' || mode === 'arrive'),
     ready: () => started && mode !== 'title' && !TRAILER && !!S.name, nearShelter: (m) => { let b = null; for (const h of SHELTERS) if (Math.abs(h.m - m) < 3 && (!b || Math.abs(h.m - m) < Math.abs(b.m - m))) b = h; return b?.n; }, wave: () => { cheerT = 1.8; }, self: () => (player?.group.visible ? player.group.position : null) }); $('hud').classList.toggle('mini', !!cfg.mini); setView(cfg.view === 'first' ? 'first' : 'third');
   $('quality').value = cfg.autoQ ? 'auto' : cfg.quality; $('cineSel').value = String(cfg.cine ? 1 : 0); $('weather').value = cfg.weather; $('dayLen').value = cfg.dayLen; $('hpd').value = cfg.hpd;

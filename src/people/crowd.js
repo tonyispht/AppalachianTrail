@@ -2,6 +2,7 @@
 import { Person } from './person.js';
 import { NAMED, NAMED_PACKS, randomHiker, modernise } from './looks.js';
 import { prepare } from './wardrobe.js';
+import { overBraid } from './frontbraid.js';
 
 const cache = new Map();
 const NPC = { res: 256, skinRes: 512 }, specOf = (id) => { const s = typeof id === 'string' ? { look: NAMED[id], pack: NAMED_PACKS[id] } : randomHiker(id); modernise(s.look); return s; };
@@ -10,6 +11,7 @@ export function hiker(id) {
   if (cache.has(id)) { const p = cache.get(id); p.group.removeFromParent(); return p; }
   const spec = specOf(id);
   const p = new Person(spec.look, { ...NPC, pack: spec.pack });
+  if (spec.look.overBraid) { overBraid(p, spec.look.overBraid); p.onbuild = () => overBraid(p, spec.look.overBraid); }
   p.id = id; cache.set(id, p);
   return p;
 }
@@ -24,9 +26,9 @@ export function warm(ids) {
 }
 
 // strangers walking the other way (and now and then someone faster from behind)
-export function makePassers({ D, scene, groundH }) {
+export function makePassers({ D, scene, groundH, guest = () => null }) {
   const live = [], P = {}, A = {}, B = {};
-  let nextAt = null, seed = 1, greetT = 0;
+  let nextAt = null, seed = 1, greetT = 0, star = null;                 // star: somebody famous who comes next
   const STRANGERS = 7;
   warm([...Array(STRANGERS)].map((_, i) => i + 1).concat(['moss', 'tinman', 'juniper', 'biscuit']));
   const free = () => { for (let i = 1; i <= STRANGERS; i++) { const id = ((seed + i) % STRANGERS) + 1; if (built(id) && !cache.get(id).group.parent && !live.some((w) => w.p.id === id)) return id; } return null; };
@@ -48,27 +50,28 @@ export function makePassers({ D, scene, groundH }) {
       if (nextAt === null) nextAt = you.s + you.d * (120 + Math.random() * 220);
       const crowd = 1;
       if (!you.busy && (nextAt - you.s) * you.d <= 0 && live.length < 2) {
-        const id = free();
+        const known = star && built(star) && !hiker(star).group.parent, id = known ? star : free();
         if (id !== null) {
           seed++;
-          const behind = Math.random() < 0.25, p = hiker(id), speed = behind ? 1.6 + Math.random() * 0.3 : 1.15 + Math.random() * 0.35;
-          const w = { p, s: you.s + you.d * (behind ? -45 : 95), dir: behind ? you.d : -you.d, speed, side: 0.85, greeted: false };
+          if (known) star = null; const behind = !known && Math.random() < 0.25, p = hiker(id), speed = behind ? 1.6 + Math.random() * 0.3 : 1.15 + Math.random() * 0.35;
+          const w = { p, s: you.s + you.d * (behind ? -45 : 95), dir: behind ? you.d : -you.d, speed, side: 0.85, greeted: false, star: known ? id : null };
           scene.add(p.group); place(w); live.push(w);
         }
-        nextAt = you.s + you.d * (300 + Math.random() * 700) / crowd;
+        nextAt = you.s + you.d * (300 + Math.random() * 700) / crowd; if (!star && (star = guest())) warm([star]);
       }
       greetT -= dt;
       for (let i = live.length - 1; i >= 0; i--) {
-        const w = live[i], v = w.speed * (you.pace || 1);
+        const w = live[i]; if (w.hold && !you.busy) w.hold = false; const v = w.hold ? 0 : w.speed * (you.pace || 1);       // hold: stands and talks with you
         w.s += w.dir * v * dt / D.stretchAt(w.s);
         place(w);
         w.p.update(dt, { speed: v, grade: w.grade, load: 0.3 });
         const ahead = (w.s - you.s) * you.d;
-        if (!w.greeted && Math.abs(ahead) < 4) { w.greeted = true; if (greetT <= 0) { say(w.dir === you.d); greetT = 20; } }
+        if (!w.greeted && Math.abs(ahead) < (w.star ? 24 : 4)) { w.greeted = true; if (w.star || greetT <= 0) { say(w.dir === you.d, w.star); greetT = 20; } }
         if (ahead < -70 || ahead > 160) { w.p.group.removeFromParent(); live.splice(i, 1); }
       }
     },
     reset() { for (const w of live) w.p.group.removeFromParent(); live.length = 0; nextAt = null; },
+    expect(id) { star = id; warm([id]); },
     live, get count() { return live.length; },
     debug() { return live.map((w) => ({ s: w.s, dir: w.dir, pos: w.p.group.position.toArray().map((v) => +v.toFixed(2)), inScene: !!w.p.group.parent, vis: w.p.group.visible })); },
     gap(s) { return live.reduce((m, w) => Math.min(m, Math.abs(w.s - s)), 1e9); }

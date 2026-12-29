@@ -23,6 +23,7 @@ import { makeMoments, MOMENTS, wild } from './moments.js';
 import { STATE_LINES, STATES, stateSign } from './statelines.js';
 import * as Food from './food.js';
 import { hiker } from './people/crowd.js';
+import { meetDixie } from './dixie.js';
 import { groundH } from './world.js';
 import { clamp, PREVIEW, KEYX } from './util.js';
 import { TOWNS, PRICE } from './towns.js';
@@ -126,6 +127,8 @@ export function createTrail(G) {
       ['📓 Keep it in the journal', () => { snapshot(say, img); S().selfies = (S().selfies || 0) + 1; back ? back() : done(); }], ['⬇️ Save the picture', () => { const a = document.createElement('a'); a.href = img; a.download = `${you()} mile ${mile().toFixed(0)}.jpg`; document.body.append(a); a.click(); a.remove(); }], ['🗑️ No, not that one', () => (back ? back() : done())]
     ]); if (!back && !text) resume = !!was;
   }
+
+  const dixie = (w) => { G.setWalking(false); w.hold = true; meetDixie({ G, st: S(), ask, done, note, selfie, you, esc }, w); };
 
   /* ---------- panels ---------- */
   let acts = {}, resume = false;
@@ -877,5 +880,5 @@ export function createTrail(G) {
     sacts = { csv: () => download('AT itinerary.csv', 'text/csv', toCSV(days)), same: () => { S().plan = null; G.save(); planner(); }, close: closeSheet };
   }
 
-  return { sections, tapWild, meet, townHere, waterHere, openWater: (e, walking) => atWater(e, true, walking), depotOf: (e) => roads.depotOf(e), fest, moments, tapTown, openTown, next, fire, tick, refresh, reset, turn, focus, setup, packSheet, logbook, journal, planner, snapshot, selfie: (t) => selfie(t), note, ahead: ahead2, day, date, temp, season, sun, prog, dir, points, water, ask, done };
+  return { sections, dixie, tapWild, meet, townHere, waterHere, openWater: (e, walking) => atWater(e, true, walking), depotOf: (e) => roads.depotOf(e), fest, moments, tapTown, openTown, next, fire, tick, refresh, reset, turn, focus, setup, packSheet, logbook, journal, planner, snapshot, selfie: (t) => selfie(t), note, ahead: ahead2, day, date, temp, season, sun, prog, dir, points, water, ask, done };
 }
