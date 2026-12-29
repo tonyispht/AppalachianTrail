@@ -45,6 +45,13 @@ Bodies come from the [MakeHuman](http://www.makehumancommunity.org/) base mesh, 
 - **People:** many more clothes and patterns, long beards, and hair, beards and clothing that move.
 - **Famous places with decisions:** the Lemon Squeezer, the Presidentials in bad weather, Mahoosuc Notch, the Kennebec River canoe ferry and the start of the Hundred Mile Wilderness.
 - **Trail legs:** in a Real Hike you get faster and less tired over your first ~350 miles.
+- **Real gear:** choose the packs, tents and hammocks A.T. thru-hikers carry most, with their real weights.
+- **State lines and selfies:** stop at 13 state line signs, count your states, and take a selfie there or anywhere else.
+- **Phone and power bank:** photos, maps and cold drain the battery. Charge it from a power bank or in town.
+- **Real food and fuel:** ramen bombs, tuna wraps, cheesy rice sides and more, a stove that runs out of fuel, and hiker hunger that grows with the miles.
+- **Bear country evenings:** throw your own bear hang, hide a canister, or use the real bear boxes, cables and poles (from the official A.T. inventory).
+- **Wet tents, frozen filters and norovirus:** dry your tent, sleep with your filter on cold nights, and wash your hands.
+- **Ukulele:** carry one and play it anywhere, or find somebody playing at the shelter fire.
 - **No backpack:** untick Backpack in your gear (or pick the No pack preset) to hike with a hip belt, one bottle and a few pounds of food.
 - **Finish:** reaching Katahdin (or Springer on a southbound hike) shows a shareable finish card with your summit view, trail name, days, miles, climb and journal photos. Share it from your phone or save the image.
 - **Ultra graphics** (Menu › Graphics › Ultra, for flagship phones and gaming PCs): volumetric fog with real light shafts between the trees, 4K sun shadows, denser lusher woods, finer terrain, sharper ambient occlusion and soft focus, a sun flare and warm light glowing through the leaves.

@@ -4,6 +4,7 @@ import * as D from './data.js';
 import { atmo } from './sky.js';
 import { groundH, pads } from './world.js';
 import { rng, smooth } from './util.js';
+import { bearStore } from './bearstore.js';
 import { Kit, mats, win, privy, sleepingBag, backpack, foodBag, poles, makeFire } from './build.js';
 import { SHELTER_PRIVY } from './privies.js';
 import * as LOG from '../data/logistics.json';
@@ -304,6 +305,14 @@ export function buildShelter(scene, W, sh, dir = 1) {   // dir: -1 when hiking s
   if (hut) { K.prop('bench', W2 / 2 - 1.3, 0, Dp / 2 + 0.9, 0, 1.1); K.prop('planter', -1.5, 0, Dp / 2 + 0.6, 0, 0.9); K.prop('barrel', -W2 / 2 + 0.6, 0, Dp / 2 + 0.75, 1, 0.9, 0, 0, 0, 0x7a8a94); }
   const hasPrivy = SHELTER_PRIVY.has(sh.m);                    // only where the ATC inventory lists one
   if (hasPrivy) { const f = K.frame.clone(); K.frame.multiply(mtx(W2 / 2 + 1.6, -0.05, -2.6, 0, 0.3)); privy(K); K.frame.copy(f); }
+  // where the food goes: a steel locker, cables between two tall posts, or a pole with hooks (bearstore.js)
+  const store = bearStore(sh.m), bx = -W2 / 2 - 1.9, bz = -1.7;
+  if (store === 'box') { const c = 0x4b5a45; for (const q of [-0.5, 0.5]) for (const r of [-0.2, 0.2]) K.box('metal', 0x2c322c, 0.05, 0.2, 0.05, bx + q, 0.1, bz + r); K.box('metal', c, 1.2, 0.72, 0.58, bx, 0.55, bz); K.box('metal', 0x5b6b54, 1.26, 0.04, 0.66, bx, 0.93, bz); for (const q of [-1, 1]) K.box('metal', 0x566650, 0.56, 0.64, 0.02, bx + q * 0.29, 0.55, bz + 0.3); K.box('metal', 0xb9bdb8, 0.16, 0.035, 0.03, bx, 0.6, bz + 0.325); K.box('metal', 0xd9b53a, 0.26, 0.14, 0.006, bx + 0.29, 0.72, bz + 0.313); }
+  else if (store) {
+    const cab = store === 'cables', tall = cab ? 4.6 : 3.7, L2 = cab ? 1.5 : 0; for (const q of cab ? [-1, 1] : [0]) { K.cyl('metal', 0x6d7470, 0.045, 0.055, tall, bx, tall / 2, bz + q * L2, 10); }
+    if (cab) { K.cyl('metal', 0x9aa09c, 0.012, 0.012, 3, bx, tall - 0.12, bz, 5, Math.PI / 2); for (const q of [-0.7, 0.1, 0.8]) { K.cyl('metal', 0x9aa09c, 0.006, 0.006, tall - 1.1, bx + 0.05, tall / 2 + 0.4, bz + q, 4); } foodBag(K, 0xb5522e, bx, tall - 0.35, bz - 0.35, 0.5); foodBag(K, 0x3f6f96, bx, tall - 0.35, bz + 0.45, 0.6); }
+    else { for (let i = 0; i < 4; i++) K.box('metal', 0x8b918d, i % 2 ? 0.04 : 0.62, 0.03, i % 2 ? 0.62 : 0.04, bx + (i === 0 ? 0.3 : i === 2 ? -0.3 : 0), tall - 0.1, bz + (i === 1 ? 0.3 : i === 3 ? -0.3 : 0)); foodBag(K, 0xb5522e, bx + 0.55, tall - 0.15, bz, 0.4); foodBag(K, 0x7f8444, bx, tall - 0.15, bz + 0.55, 0.45); }
+  }
   K.build(mats(), G);
   const F = makeFire(), fire = F.group; fire.position.set(0.3, 0.02, Dp / 2 + 2.6); G.add(fire); const { flames, light } = F;
   scene.add(G);

@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import { hiker, built, spare } from './people/crowd.js';
 import { Kit, tentAt, mats } from './build.js';
 import { seatLog } from './sitting.js';
+import { holdUke } from './ukulele.js';
 
 const rng = (seed) => { let s = (seed * 9301 + 49297) >>> 0; return () => ((s = (s * 1664525 + 1013904223) >>> 0) / 4294967296); };
 const TENT_COLORS = [0x3d6b4f, 0xc8742a, 0x3b5f8a, 0x8a3b3b, 0x6b6b3b, 0x7a4f8a, 0xd9b53a, 0x4a4a52];
@@ -56,7 +57,7 @@ function tent(color, R) {
 }
 
 // shelter: the object buildShelter returned; hour: time of day; groundH: terrain height; seed: for variety
-export function makeSocial(scene, shelter, hour, groundH, seed = 1, friends = []) {
+export function makeSocial(scene, shelter, hour, groundH, seed = 1, friends = [], tune = null) {
   const R = rng(Math.round(shelter.data.m * 10) + seed * 17), eve = isEvening(hour), G = shelter.G;
   const group = new THREE.Group(); scene.add(group);
   const world = (x, y, z) => G.localToWorld(new THREE.Vector3(x, y, z));
@@ -65,7 +66,7 @@ export function makeSocial(scene, shelter, hour, groundH, seed = 1, friends = []
   const nPeople = eve ? 5 + Math.floor(R() * 5) : Math.floor(R() * 3), nTents = eve ? 7 + Math.floor(R() * 6) : Math.floor(R() * 3);
   // tents all round the shelter: sides and back, plus the open ground between the yard and the trail, never on the trail itself
   const hw = dm.W2 / 2, hd = dm.Dp / 2, R0 = dm.r + 2;
-  const keep = [[0.3, hd + 2.6, 3.4], [-hw - 1.7, 2.4, 2.6], [hw + 1.6, -2.6, 2.4]];          // fire, table, privy
+  const keep = [[0.3, hd + 2.6, 3.4], [-hw - 1.7, 2.4, 2.6], [hw + 1.6, -2.6, 2.4], [-hw - 1.9, -1.7, 2.2]];          // fire, table, privy, bear box
   const inShelter = (x, z) => Math.abs(x) < hw + 1.8 && z > -hd - 2.2 && z < hd + 1.2;
   const tents = [], placed = [];
   for (let k = 0, tries = 0; k < nTents && tries < 400; tries++) {
@@ -88,10 +89,13 @@ export function makeSocial(scene, shelter, hour, groundH, seed = 1, friends = []
     queue.push({ id: 20 + Math.floor(R() * 40), lx, lz, face: Math.atan2(fireL.x - lx, fireL.z - lz), phase: R() * 6.28, bed: 19.6 + R() * 4.4, wake: 30.2 + R() * 1.3, tent: i < tents.length ? tents[i] : null });
   }
   friends.forEach((id, i) => { const a = 0.7 + i * 1.3, lx = fireL.x + Math.cos(a) * 2.15, lz = fireL.z + Math.sin(a) * 2.15; queue.unshift({ id, lx, lz, face: Math.atan2(fireL.x - lx, fireL.z - lz), phase: R() * 6.28, bed: 21.5, wake: 30.2, tent: tents[tents.length - 1 - i] || null }); });     // your tramily
+  // some evenings somebody has carried a ukulele all this way (Biscuit always has)
+  const lute = eve ? queue.find((q) => q.id === 'biscuit') || (queue.length > 2 && R() < 0.45 ? queue[Math.floor(R() * queue.length)] : null) : null; if (lute) { lute.uke = true; lute.next = 4 + R() * 8; lute.bed = Math.max(lute.bed, 21.6); }
   const people = [];
   const evOf = (h) => (h >= 12 ? h : h + 24);                               // hours since noon, so midnight is 24
   return {
     group, tents, people, count: nPeople, eve,
+    uke: () => people.some((o) => o.uke && o.state === 'fire'), encore() { for (const o of people) if (o.uke) o.next = 0; },
     tick(dt, t, night, hour = 20) {
       if (queue.length && (cool -= dt) <= 0) {                           // somebody already made is free to place; making a new one takes a moment, so those are spaced out
         const q = queue.shift();
@@ -99,7 +103,7 @@ export function makeSocial(scene, shelter, hour, groundH, seed = 1, friends = []
           if (!built(q.id)) { const f = typeof q.id === 'number' ? spare() : null; if (f !== null) q.id = f; else cool = 1.6; }
           const p = hiker(q.id); if (people.some((x) => x.p === p)) return;
           const w = world(q.lx, 0, q.lz); p.group.position.set(w.x, groundH(w.x, w.z), w.z); p.group.rotation.y = yawG + q.face; group.add(p.group);
-          const o = { p, ...q, home: { x: w.x, z: w.z }, state: 'fire' }; o.sits = Math.sin(o.phase * 7.3) > -0.88;          // most sit on a log, a few stand
+          const o = { p, ...q, home: { x: w.x, z: w.z }, state: 'fire' }; o.sits = o.uke || Math.sin(o.phase * 7.3) > -0.88;          // most sit on a log, a few stand
           if (o.sits) { o.log = seatLog(group, { x: w.x, y: groundH(w.x, w.z), z: w.z, yaw: yawG + o.face }, p.height); p.gait.sit = 1; }
           if (eve && evOf(hour) >= o.bed && evOf(hour) < o.wake) { o.state = 'bed'; p.group.visible = false; }
           people.push(o);
@@ -127,12 +131,13 @@ export function makeSocial(scene, shelter, hour, groundH, seed = 1, friends = []
             const st = Math.min(d, v * dt); g.position.x += dx / d * st; g.position.z += dz / d * st; g.position.y = groundH(g.position.x, g.position.z);
           }
         }
-        o.p.stow(true); o.p.update(dt, { sit: o.sits && !v && o.state === 'fire' ? 1 : 0, speed: v, load: v ? 0.3 : 0, talk: !v && Math.sin(t * 0.7 + o.phase) > 0.4 });
+        const plays = !!o.uke && !v && o.state === 'fire'; if (plays && tune && (o.next -= dt) <= 0) { const sec = tune(g.position); o.next = sec ? sec + 6 + Math.random() * 16 : 3; }
+        o.p.stow(true); o.p.update(dt, { play: plays ? 1 : 0, sit: o.sits && !v && o.state === 'fire' ? 1 : 0, speed: v, load: v ? 0.3 : 0, talk: !v && Math.sin(t * 0.7 + o.phase) > 0.4 }); if (o.uke) holdUke(o.p, plays);
       }
       if (lit) lit.emissiveIntensity = night * (hour > 22.6 || hour < 5 ? 0.03 : 0.55);
     },
     dispose() {
-      for (const o of people) { o.p.stow(false); o.p.gait.sit = 0; o.log?.dispose(); o.p.group.removeFromParent(); }              // the people are cached for reuse
+      for (const o of people) { o.p.stow(false); o.p.gait.sit = 0; holdUke(o.p, false); o.log?.dispose(); o.p.group.removeFromParent(); }              // the people are cached for reuse
       for (const tt of tents) tt.traverse((o) => o.geometry?.dispose());
       scene.remove(group);
     }

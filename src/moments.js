@@ -25,10 +25,10 @@ const TRAM_TALK = { moss: ['Hold up. Salamander. Everyone hold up.', 'I used to 
 const LEFT = [['zero', 'is taking a week off to see family. “Don’t slow down. I’ll catch you.”'], ['ahead', 'has a finish date to make and pulls ahead. There will be notes in the logbooks.'], ['home', 'is going home. Shin splints, and a long quiet talk on a rock. You carry the pack to the road together.']];
 
 export function makeMoments(X) {
-  const { G, S, ask, done, note, calm, MI, date, esc, snapshot, sheet, setSacts, closeSheet, dir, HIKERS, points } = X;
+  const { G, S, ask, done, note, calm, MI, date, esc, snapshot, selfie, sheet, setSacts, closeSheet, dir, HIKERS, points } = X;
   const st = () => S(), mile = () => st().s / MI, abs = () => (st().day - 1) * 24 + st().hour, hard = () => !calm(), md = () => { const d = date(); return (d.getUTCMonth() + 1) * 100 + d.getUTCDate(); };
   const cost = (en, feet = 0) => { if (hard()) { st().energy = Math.max(0, st().energy - en); st().blisters = Math.min(100, st().blisters + feet); } };
-  const photo = (label, text) => (Gear.canShoot(st()) ? [[label, () => { snapshot(text); done(); }]] : []);
+  const photo = (label, text) => (Gear.canShoot(st()) ? [[label, () => { snapshot(text); done(); }], ['🤳 Selfie', () => selfie(text)]] : []);
   const wet = () => (st().wet || 0) > 0.4 || G.rain() > 0.3, tickSeason = () => md() > 325 && md() < 1115, flySeason = () => mile() > 1700 && md() > 508 && md() < 708;
   const friend = (id) => HIKERS.find((h) => h.id === id);
   const newTag = () => { const s = st(); s.tag = s.tag || 1000 + Math.floor(Math.random() * 8000); note(`Hung A.T. tag no. ${s.tag} on my pack.`); return s.tag; };

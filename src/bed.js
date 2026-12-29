@@ -2,6 +2,7 @@
 // The same file in all four trail games; the choice is kept in this browser, so every trail uses the same setup.
 import * as THREE from 'three';
 import { Kit, mats, sleepingBag, backpack } from './build.js';
+import { PICKS, kindOf } from './gear.js';
 
 export const BEDS = { tent: ['⛺', 'Tent'], hammock: ['🌲', 'Hammock'], tarp: ['🔺', 'Tarp'], bivy: ['🛌', 'Bivy sack'], cowboy: ['🌌', 'Cowboy camp'] };
 // the choices for each kind: [field, label, [[value, name], ...]]
@@ -23,6 +24,8 @@ function clean(b) {
 const known = new WeakSet();
 export function bedOf(S) { if (!S.bed) { let b = null; try { b = JSON.parse(localStorage.getItem(KEY)); } catch { /* none kept */ } S.bed = clean(b); } else if (!known.has(S.bed)) S.bed = clean(S.bed); known.add(S.bed); return S.bed; }
 export function keepBed(S) { S.bed = clean(S.bed); known.add(S.bed); try { localStorage.setItem(KEY, JSON.stringify(S.bed)); } catch { /* only in this hike, then */ } }
+// a shelter with a name (gear.js PICKS) sets the camp to its shape; the player can still change shape and colours afterwards
+export function bedLike(S, v) { const b = bedOf(S); b.kind = kindOf(v); Object.assign(b, PICKS[v]?.style); keepBed(S); }
 export const bedName = (b, kind = b.kind) => { const [f, , V] = TYPES[kind][0], n = V.find((v) => v[0] === b[f])[1]; return kind === 'tent' ? n.toLowerCase() + ' tent' : BEDS[kind][1].toLowerCase(); };
 export const roofless = (b, kind = b.kind) => kind === 'cowboy' || (kind === 'tent' && b.fly === 'off') || (kind === 'hammock' && b.over === 'none');
 

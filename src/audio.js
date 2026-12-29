@@ -43,7 +43,16 @@ export function makeAudio() {
     g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
     s.connect(f).connect(g).connect(master); s.start(t, Math.random() * 2, dur + 0.02);
   }
+  // one plucked string (Karplus-Strong): each pitch is worked out once
+  const strings = new Map();
+  function pluck(f, delay = 0, v = 0.5, pan = 0) {
+    if (!ctx || !on) return; const key = Math.round(f * 10); let b = strings.get(key);
+    if (!b) { const r = ctx.sampleRate, n = Math.floor(r * 1.5), P = Math.max(2, Math.round(r / f)), d = (b = ctx.createBuffer(1, n, r)).getChannelData(0); let z = 0; for (let i = 0; i < P; i++) { z = z * 0.45 + (Math.random() * 2 - 1) * 0.55; d[i] = z; } const m = d.slice(0, P).reduce((a, x) => a + x, 0) / P; for (let i = 0; i < P; i++) d[i] -= m; for (let i = P; i < n; i++) d[i] = 0.4975 * (d[i - P] + d[Math.max(0, i - P - 1)]) * (f > 500 ? 0.997 : 0.995); for (let i = 0; i < 400; i++) d[n - 1 - i] *= i / 400; strings.set(key, b); }
+    const s = ctx.createBufferSource(), g = ctx.createGain(), p = ctx.createStereoPanner?.(); s.buffer = b; g.gain.value = v; s.connect(g); if (p) { p.pan.value = pan; g.connect(p).connect(tuneOut()); } else g.connect(tuneOut()); s.start(ctx.currentTime + delay);
+  }
+  let tuneG = null; const tuneOut = () => { if (!tuneG) { tuneG = ctx.createGain(); tuneG.connect(master); } return tuneG; };      // everything played so far goes through one tap, so it can be hushed
   return {
+    pluck(...a) { start(); pluck(...a); }, hushTune() { if (tuneG) { const g = tuneG; tuneG = null; g.gain.setTargetAtTime(0, ctx.currentTime, 0.08); setTimeout(() => g.disconnect(), 700); } },
     start, get snd() { return snd; }, animal(n, rate, vol, pan, far) { start(); snd?.animal(n, rate, vol, pan, far); },
     toggle() { on = !on; apply(true); return on; },
     // 0..1. All the way down = off, and the button brings the last volume back

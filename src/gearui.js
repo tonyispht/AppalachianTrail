@@ -2,12 +2,20 @@
 import { per, unit, kilos } from './units.js';
 import * as G from './gear.js';
 import * as U from './supplies.js';
-import { bedOf, bedEditor, bedName, keepBed } from './bed.js';
+import { bedOf, bedEditor, bedLike, bedName, keepBed } from './bed.js';
+import { file } from './util.js';
 
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 const num = (v, max) => Math.max(0, Math.min(max, +v || 0));
 const shown = (oz) => (kilos() ? Math.round(oz * per('oz')) : oz), typed = (v) => (kilos() ? Math.min(640, num(v, 18200) / per('oz')) : num(v, 640));      // weights are kept in ounces
 const fields = (key, oz, cost, label) => `<label><input type="number" inputmode="decimal" min="0" step="${kilos() ? 1 : 0.5}" data-oz="${key}" value="${shown(oz)}" aria-label="${label} weight in ${kilos() ? 'grams' : 'ounces'}"> ${unit('oz')}</label><label>$<input type="number" inputmode="decimal" min="0" step="1" data-cost="${key}" value="${cost}" aria-label="${label} price"></label>`;
+
+// picture cards for what thru-hikers really carry: weight first, because that is what you feel
+const cards = (S, id, title, kind) => `<div class="picks"><h4>${title}</h4><div class="pickrow">${G.ITEMS.find((i) => i.id === id).variants.filter(([v]) => G.PICKS[v] && (!kind || G.kindOf(v) === kind)).map(([v, n, oz, cost]) => {
+  const p = G.PICKS[v], on = S.gear[id].on && S.gear[id].v === v;
+  return `<div class="pick${on ? ' on' : ''}"><button data-s="pick_${id}_${v}" aria-pressed="${!!on}"><img src="${file(`assets/gear/${v}.webp`)}" alt="" width="320" height="200" loading="lazy"><b>${n}</b><span class="lb">${shown(oz)} ${unit('oz')}${kilos() ? '' : ` · ${(oz / 16).toFixed(1)} lb`}</span><span>$${cost}</span><small>${p.by}</small><small>${p.note}</small><i>${on ? '✓ In your pack' : 'Choose'}</i></button><a href="${p.url}" target="_blank" rel="noopener">See the real one ↗</a></div>`;
+}).join('')}</div></div>`;
+const popular = (S, id, locked) => (id === 'backpack' ? cards(S, id, '🎒 Most carried on the A.T.') : id === 'shelter' && !locked ? cards(S, id, '⛺ Most carried tents', 'tent') + cards(S, id, '🌲 Most carried hammocks', 'hammock') : '');
 
 const shelterRow = (S, locked) => {
   const g = S.gear.shelter, more = (g.more || []).filter((m) => m.v !== g.v), rest = G.SHELTERS.filter((v) => v[0] !== g.v);
@@ -25,7 +33,7 @@ export function gearHTML(S, { days, msg, mode } = {}) {
     rows += `<div class="gear${g.on && !blocked ? '' : ' off'}" data-item="${it.id}">
       <label class="take"><input type="checkbox" data-on="${it.id}"${g.on && !blocked ? ' checked' : ''}${blocked || (locked && it.id === 'shelter') ? ' disabled' : ''}> <b>${it.name}</b></label>
       <div class="spec">${it.variants.length > 1 ? `<select data-v="${it.id}" aria-label="Kind of ${it.name}"${locked && it.id === 'shelter' ? ' disabled' : ''}>${it.variants.map(([v, n]) => `<option value="${v}"${v === g.v ? ' selected' : ''}>${n}</option>`).join('')}</select>` : ''}${fields(it.id, G.ozOf(S, it.id), G.costOf(S, it.id), it.name)}</div>
-      ${blocked ? '<small>Needs a pack. Tick Backpack to bring it.</small>' : it.id === 'backpack' ? `<small>Untick to hike without a pack: one ${G.PACKLESS_WATER} L bottle, ${G.PACKLESS_FOOD} lb of food, and only pocket-sized gear.</small>` : it.effect ? `<small>${it.effect}</small>` : ''}${it.id === 'shelter' && !blocked ? shelterRow(S, locked) : ''}</div>`;
+      ${blocked ? '<small>Needs a pack. Tick Backpack to bring it.</small>' : it.id === 'backpack' ? `<small>Untick to hike without a pack: one ${G.PACKLESS_WATER} L bottle, ${G.PACKLESS_FOOD} lb of food, and only pocket-sized gear.</small>` : it.effect ? `<small>${it.effect}</small>` : ''}${blocked ? '' : popular(S, it.id, locked)}${it.id === 'shelter' && !blocked ? shelterRow(S, locked) : ''}</div>`;
   }
   const own = S.custom.map((c, i) => `<div class="gear${c.on ? '' : ' off'}" data-item="c${i}"><label class="take"><input type="checkbox" data-on="c${i}"${c.on ? ' checked' : ''}> <b>${esc(c.name)}</b></label>
       <div class="spec">${fields('c' + i, c.oz, c.cost, esc(c.name))}<button data-s="drop${i}" title="Remove">✕</button></div></div>`).join('');
@@ -68,6 +76,7 @@ export function gearSheet(S, open, { days, onDays, onClose, msg, mode } = {}) {
     }
     else if (d.v !== undefined) {
       const g = S.gear[d.v]; g.v = el.value; g.on = true; delete g.oz; delete g.cost; if (g.more) g.more = g.more.filter((m) => m.v !== g.v);
+      if (d.v === 'shelter') bedLike(S, g.v);
       return redraw();
     } else if (d.oz !== undefined) { entry(d.oz).oz = typed(el.value); el.value = shown(entry(d.oz).oz); }
     else if (d.cost !== undefined) { el.value = entry(d.cost).cost = num(el.value, 99999); }
@@ -79,6 +88,12 @@ export function gearSheet(S, open, { days, onDays, onClose, msg, mode } = {}) {
     sum();
   };
   for (const k of Object.keys(G.PRESETS)) sacts['pre_' + k] = () => { const own = S.gear.shelter; G.preset(S, k); if (locked) S.gear.shelter = own; if (days !== undefined) S.water = S.waterCap; redraw({ msg: `${G.PRESETS[k].name}: now change anything you like.` }); };
+  for (const it of G.ITEMS) for (const [v] of it.variants) if (G.PICKS[v]) sacts[`pick_${it.id}_${v}`] = () => {
+    if (locked && it.id === 'shelter') return;
+    const g = S.gear[it.id], old = root.querySelector(`[data-item="${it.id}"]`), was = [...old.querySelectorAll('.pickrow')].map((e) => e.scrollLeft);
+    g.on = true; g.v = v; delete g.oz; delete g.cost; if (g.more) g.more = g.more.filter((m) => m.v !== v); if (it.id === 'shelter') bedLike(S, v);
+    redraw(); root.querySelectorAll(`[data-item="${it.id}"] .pickrow`).forEach((e, i) => { e.scrollLeft = was[i] || 0; });
+  };
   S.custom.forEach((c, i) => { sacts['drop' + i] = () => { S.custom.splice(i, 1); redraw(); }; });
   sacts.add = () => {
     const name = document.getElementById('own_name').value.trim();

@@ -12,13 +12,13 @@ export function packFromGear(S, G) {
   const has = (id) => G.has(S, id), v = (id) => S.gear[id]?.v;
   if (!has('backpack')) return { kind: 'none', poles: has('poles') ? v('poles') : null, hip: true, pouch: has('phone') || has('aid') || has('map') };
   const lb = G.totals(S).lb, n = G.totals(S).n;
-  const kind = v('backpack');
+  const pick = G.PICKS?.[v('backpack')], kind = pick ? pick.as : v('backpack');
   // volume follows bulk: the base weight, a few days of food and the number of things carried
   let liters = 18 + lb * 1.25 + n * 0.9;
-  liters = Math.max(kind === 'frameless' ? 26 : 34, Math.min(kind === 'hauler' ? 95 : kind === 'frameless' ? 46 : 72, liters + (kind === 'hauler' ? 14 : 0)));
+  if (pick) liters = Math.max(34, Math.min(pick.size, liters)); else liters = Math.max(kind === 'frameless' ? 26 : 34, Math.min(kind === 'hauler' ? 95 : kind === 'frameless' ? 46 : 72, liters + (kind === 'hauler' ? 14 : 0)));
   return {
-    kind, liters, pad: has('pad') ? v('pad') : null, poles: has('poles') ? v('poles') : null, bottles: Math.min(2, Math.round(S.waterCap || 2)),
-    can: has('bear') && v('bear') === 'can', uke: has('luxury') && v('luxury') === 'uke', chair: has('luxury') && v('luxury') === 'chair', tent: has('shelter'), rope: kind === 'hauler'
+    kind, ...(pick ? { color: pick.color } : {}), liters, pad: has('pad') ? v('pad') : null, poles: has('poles') ? v('poles') : null, bottles: Math.min(2, Math.round(S.waterCap || 2)),
+    can: has('bear') && v('bear') === 'can', uke: has('uke'), chair: has('luxury') && v('luxury') === 'chair', tent: has('shelter'), rope: kind === 'hauler'
   };
 }
 

@@ -7,6 +7,7 @@ import * as U from './supplies.js';
 import * as Gear from './gear.js';
 import { groundH, waterAt } from './world.js';
 import { seatLog } from './sitting.js';
+import * as Food from './food.js';
 
 const pick = (a) => a[Math.floor(Math.random() * a.length)];
 const CREEK = ['stream', 'creek', 'river', 'lake', 'pond', 'brook'], NOT = ['cache', 'tank', 'swamp'];          // NOT: drinking water somebody carried in, water for cattle, and mud
@@ -46,12 +47,12 @@ export function makeBreaks(X) {
     return b;
   }
   const word = () => { const h = S().hour; return h < 10.5 && h > 4 ? 'Breakfast' : h < 16 && h >= 10.5 ? 'Lunch' : h < 21 && h >= 16 ? 'Supper' : 'Midnight snack'; };
-  const menu = () => { const h = S().hour; return h < 10.5 && h > 4 ? ['breakfast', 'coffee', 'snack', 'lunch'] : h < 16 && h >= 10.5 ? ['lunch', 'snack', 'coffee'] : h < 21 && h >= 16 ? ['dinner', 'lunch', 'snack', 'coffee'] : ['snack', 'lunch', 'coffee']; };
   const mood = () => { const c = X.sky(); return c.snow > 0.3 ? 'snow' : c.rain > 0.3 ? 'rain' : c.night > 0.6 ? 'night' : c.temp > 82 && Math.random() < 0.6 ? 'hot' : 'any'; };
   function table(msg) {
-    const s = S(), M = X.meals, pet = X.pet(), none = real() && s.food < 0.15;
+    const s = S(), pet = X.pet(), none = real() && s.food < 0.15;
     X.panel(`🥪 ${word()} on the trail`, `<p>${X.clock()} · ⚡${Math.round(s.energy)}% · 🥪 ${s.food.toFixed(1)} lb of food</p><p>${none && !msg ? 'Your food bag is empty. At least the seat is free.' : msg || L.line}</p>`, [
-      ...menu().map((k) => ['br:' + k, M[k].name, real() && s.food < M[k].lb]),
+      ...Food.table(s, s.hour).map((q) => ['br:' + q.k, q.label, q.off]),
+      ...(X.wetTent?.() ? [['br:dry', '⛺ Spread your wet tent out to dry']] : []),
       ...(pet ? [['br:feed', `${pet.icon} Share a bite with ${pet.name}`, real() && s.food < 0.15]] : []),
       ['br:go', '🎒 Pack up and walk on']
     ]);
@@ -66,12 +67,11 @@ export function makeBreaks(X) {
     L.log = seatLog(X.scene, at, X.tall(), 0.9); X.spot({ ...at, sit: true }); table();
   }
   function eatIt(k) {
-    const s = S(), m = X.meals[k]; if (real() && s.food < m.lb) return table('Not enough food left in your bag for that.');
-    U.eat(s, m.lb, m.e); X.gut(k); absorb(m.hrs); L.ate++; if (k === 'coffee') s.coffees = (s.coffees || 0) + 1; else if (k !== 'snack') { s.meals++; U.rest(s, 3); }
-    X.spot({ ...X.spot(), hold: k === 'coffee' ? 'mug' : k === 'breakfast' || k === 'dinner' ? 'bowl' : 'wrap' });
-    if (k !== 'coffee' && k !== 'snack' && !L.noted) { L.noted = 1; s.picnics = (s.picnics || 0) + 1; X.note(`${word()} beside the trail at mile ${(s.s / D.MI).toFixed(1)}.`); }
-    const say = k === 'lunch' ? 'Tortillas, cheese and salami, with your boots stretched out in front of you.' : m.say(X.stove());
-    table(`${say} ${pick(SIT[mood()])}`); X.save();
+    const s = S(), c = X.sky(), m = Food.eatFood(s, k, { wet: Math.max(c.rain, c.snow * 0.6, (s.wet || 0) * 0.6), temp: c.temp }); if (!m) return table('Not enough food left in your bag for that.');
+    X.gut(m.gut); absorb(m.hrs); L.ate++; if (k === 'coffee') s.coffees = (s.coffees || 0) + 1; else if (m.meal) { s.meals++; U.rest(s, 3); }
+    X.spot({ ...X.spot(), hold: k === 'coffee' ? 'mug' : Food.foodOf(k).fuel || k === 'granola' || k === 'couscous' ? 'bowl' : 'wrap' });
+    if (m.meal && !L.noted) { L.noted = 1; s.picnics = (s.picnics || 0) + 1; X.note(`${word()} beside the trail at mile ${(s.s / D.MI).toFixed(1)}.`); }
+    table(`${m.say} ${pick(SIT[mood()])}`); X.save();
   }
   function feed() {
     const s = S(), pet = X.pet(); if (!pet) return table(); if (real()) s.food = Math.max(0, s.food - 0.15); X.dogFed(0.15); X.wag();
@@ -176,6 +176,6 @@ export function makeBreaks(X) {
   function soil(n) { const s = S(); s.soil = Math.max(s.soil || 0, n); s.smell = Math.min(100, Math.max(n > 1 ? 85 : 35, (s.smell || 0) + (n > 1 ? 40 : 20))); said = null; return canChange() ? 'Tap 🧻 to change into your spare clothes, then wash these at the next water (💧).' : spare() ? 'Wash them at the next water (💧).' : 'No spare clothes in your pack, either. Rinse off at the next water (💧).'; }
   return {
     lunch, wash, row, washable, change, canChange, soil, hang, tick, frame, passing, chip, due: (e) => !!(S().soil || S().dirty) && washable(e), chafe: () => (S().soil > 1 ? 0.93 : 1),
-    click(k) { if (k === 'br:change') { change(); return true; } if (!k.startsWith('br:')) return false; if (!L || L.leaving || !X.spot()) return true; k = k.slice(3); if (k === 'go') packUp(); else if (k === 'feed') feed(); else eatIt(k); return true; }
+    click(k) { if (k === 'br:change') { change(); return true; } if (!k.startsWith('br:')) return false; if (!L || L.leaving || !X.spot()) return true; k = k.slice(3); if (k === 'go') packUp(); else if (k === 'dry') { const r = X.dryTent(); if (r.hrs) absorb(r.hrs); table(r.say); } else if (k === 'feed') feed(); else eatIt(k); return true; }
   };
 }

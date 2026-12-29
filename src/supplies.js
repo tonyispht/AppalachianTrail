@@ -4,20 +4,22 @@ export const FOOD_PER_MILE = 0.14;               // lb: about 2 lb on a 14 mile 
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 export const cap = (S) => (G.packless(S) ? Math.min(S.waterCap, G.PACKLESS_WATER) : S.waterCap);
 export const foodCap = (S) => (G.packless(S) ? G.PACKLESS_FOOD : 40);   // no pack: a few pounds in the pockets
-export const weight = (S) => (S.slack ? 5 + Math.min(S.food, 2) : G.totals(S).lb + S.food) + S.water * 2.2;      // slackpacking: the hostel van has the rest
+export const weight = (S) => (S.slack ? 5 + Math.min(S.food, 2) : G.totals(S).lb + S.food + (S.tentWet || 0) * 1.3) + S.water * 2.2;      // slackpacking: the hostel van has the rest
 export const shoeWear = (S) => 1 + Math.max(0, (S.shoeMi || 0) - 400) / 250;                                      // worn-out shoes rub
 // every pound counts (owner's rule, 2026-12-26): 22 lb is an ordinary pack = 100%; lighter is a little easier, heavier costs more and more
 const over = (S) => Math.max(8, weight(S)) - 22;
 export const packSpeed = (S) => { const o = over(S); return Math.max(0.3, 1 - o * (o < 0 ? 0.004 : 0.008)); };
 export const packDrain = (S) => { const o = over(S); return 1 + o * (o < 0 ? 0.01 : 0.015) + Math.max(0, o - 10) ** 2 * 0.0002; };
-export const speedFactor = (S) => packSpeed(S) * (1 - S.blisters * 0.0038) * (S.water <= 0 ? 0.65 : 1) * (S.sick > 0 ? 0.75 : 1);
+export const speedFactor = (S) => packSpeed(S) * (1 - S.blisters * 0.0038) * (S.water <= 0 ? 0.65 : 1) * (S.sick > 0 ? 0.75 : 1) * (S.noro > 0 ? 0.6 : 1);
+// hiker hunger: from about 120 miles on the body asks for more and more, up to half as much again by 420
+export const appetite = (S) => { if (S.mode === 'peaceful') return 1; const k = clamp(((S.hiked || 0) / 1609.344 - 120) / 300, 0, 1); return 1 + 0.55 * k * k * (3 - 2 * k); };
 export const lean = (S) => S.bw && S.bw0 ? Math.max(0, 1 - S.bw / S.bw0 - 0.06) : 0;   // underweight: past a 6% loss you tire faster
-export const drainFactor = (S) => (1 + lean(S) * 2.5) * packDrain(S) * (1 + 0.9 * clamp((hunger(S) - 1) / 1.5, 0, 1)) * (S.water <= 0 ? 2.2 : 1) * (S.sick > 0 ? 1.4 : 1) * (S.lyme ? 1.45 : 1) * (S.flies ? 1.15 : 1) * (S.tram?.length ? 0.93 : 1);       // Lyme, blackflies; good company helps
+export const drainFactor = (S) => (1 + lean(S) * 2.5) * packDrain(S) * (1 + 0.9 * clamp((hunger(S) - 1) / 1.5, 0, 1)) * (S.water <= 0 ? 2.2 : 1) * (S.sick > 0 ? 1.4 : 1) * (S.noro > 0 ? 1.7 : 1) * (S.lyme ? 1.45 : 1) * (S.flies ? 1.15 : 1) * (S.tram?.length ? 0.93 : 1);       // Lyme, blackflies; good company helps
 
 // miles just walked; grade is positive uphill in the direction of travel
 export function walk(S, miles, grade, tempF, wet) {
   S.water = clamp(S.water - miles * 0.22 * (tempF > 75 ? 1.5 : tempF < 45 ? 0.75 : 1) * (grade > 0.08 ? 1.3 : 1), 0, cap(S));
-  if (S.mode !== 'peaceful') hungrier(S, miles * FOOD_PER_MILE);
+  if (S.mode !== 'peaceful') hungrier(S, miles * FOOD_PER_MILE * appetite(S));
   S.moleskin = Math.max(0, (S.moleskin || 0) - miles);
   const rub = shoeWear(S) * 0.55 * (weight(S) / 25) ** 1.5 * (wet > 0.4 ? 1.8 : 1) * (grade < -0.12 ? 1.7 : 1) * (S.moleskin > 0 ? 0.3 : 1) * (grade < -0.12 && G.lacks(S, 'poles') ? 1.35 : 1);
   S.sick = Math.max(0, (S.sick || 0) - miles);
@@ -35,7 +37,8 @@ export function exposure(S, miles, tempF, rain) {
 export function fill(S, litres = 99, wild = false, roll = Math.random()) {
   const before = S.water;
   S.water = Math.min(cap(S), S.water + litres);
-  if (!wild || S.water <= before || !G.lacks(S, 'filter') || roll >= 0.05 || S.sick > 0) return false;
+  const ice = S.filterIce && G.has(S, 'filter') && S.mode !== 'peaceful';          // a filter that froze looks fine and lets everything through
+  if (!wild || S.water <= before || !(ice || G.lacks(S, 'filter')) || roll >= (ice ? 0.2 : 0.05) || S.sick > 0) return false;
   S.sick = 25; return true;
 }
 // a night's sleep: what the missing gear costs by morning

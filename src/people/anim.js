@@ -168,7 +168,11 @@ export class Gait {
       const L = this.arm.L;                                                  // left hand rests on the thigh
       B['upperarm.L'].quaternion.slerp(L.hang.clone().premultiply(axisQ(qa, X, -22 * R)), qs);
       B['forearm.L'].quaternion.slerp(axisQ(qa, L.elbowAxis, -62 * R).multiply(L.foreFix), qs);
-      if (st.coffee != null) {                                               // right hand holds the mug near the chest, sipping now and then
+      if (st.play) {                                                        // a ukulele across the chest: the right hand strums, the left holds the neck
+        const Rr = this.arm.R, w = Math.sin(this.t * 9) * 7;
+        B['upperarm.R'].quaternion.slerp(Rr.hang.clone().premultiply(axisQ(qa, X, -16 * R)).premultiply(axisQ(qb, Y, 40 * R)), qs); B['forearm.R'].quaternion.slerp(axisQ(qa, Rr.elbowAxis, -(92 + w) * R).multiply(Rr.foreFix), qs);
+        B['upperarm.L'].quaternion.slerp(L.hang.clone().premultiply(axisQ(qa, X, -30 * R)).premultiply(axisQ(qb, Y, 4 * R)), qs); B['forearm.L'].quaternion.slerp(axisQ(qa, L.elbowAxis, -92 * R).multiply(L.foreFix), qs); for (let f = 2; f <= 5; f++) for (let k = 1; k <= 3; k++) { const b = B[`finger${f}-${k}.L`]; if (b) b.quaternion.slerp(axisQ(qa, L.curl, 0.75), qs); }
+      } else if (st.coffee != null) {                                               // right hand holds the mug near the chest, sipping now and then
         const Rr = this.arm.R;
         B['upperarm.R'].quaternion.slerp(Rr.hang.clone().premultiply(axisQ(qa, X, -28 * R)), qs);
         B['forearm.R'].quaternion.slerp(axisQ(qa, Rr.elbowAxis, -(96 + st.coffee * 34) * R).multiply(Rr.foreFix), qs);
@@ -193,6 +197,8 @@ export class Gait {
       }
     }
     if (poles) for (const m of poles.meshes) m.visible = this.sw < 0.35;      // strapped to the pack
+    // a selfie: the right arm stretched out towards the lens
+    if (st.selfie) { if (poles) for (const m of poles.meshes) m.visible = false; const a = this.arm.R; B['upperarm.R'].quaternion.copy(a.hang).premultiply(axisQ(qa, X, -76 * R)).premultiply(axisQ(qb, Z, a.sg * -10 * R)); B['forearm.R'].quaternion.copy(axisQ(qa, a.elbowAxis, -14 * R).multiply(a.foreFix)); }
     // cheering: both arms overhead, pumping a little
     this.ch = (this.ch || 0) + ((st.cheer || 0) - (this.ch || 0)) * Math.min(1, dt * 6);
     if (this.ch > 0.002) for (const s of ['L', 'R']) {

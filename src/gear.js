@@ -1,15 +1,17 @@
 // Everything that can ride in the pack. Every item is optional; weights (oz) and prices ($) are starting points the hiker can change.
 export const ITEMS = [
   // [id, group, name, what it does in the game, variants: [id, name, oz, $]]
-  ['backpack', 'Carrying', 'Backpack', '', [['frame', 'Framed pack', 38, 220], ['frameless', 'Frameless pack', 20, 180], ['hauler', 'Big hauler', 78, 260], ['thrift', 'Thrift store pack', 60, 25]]],
-  ['shelter', 'Sleep', 'Shelter', 'Camp anywhere: tents, tarps and bivies want a level spot, a hammock wants two trees. It is the only one you can use out there. Without one you cowboy camp.', [['tent', 'Trail tent', 30, 300], ['tarp', 'Tarp', 12, 100], ['hammock', 'Hammock', 30, 150], ['budget', 'Budget tent', 68, 50], ['bivy', 'Bivy sack', 16, 150]]],
+  ['backpack', 'Carrying', 'Backpack', '', [['frame', 'Framed pack', 38, 220], ['frameless', 'Frameless pack', 20, 180], ['hauler', 'Big hauler', 78, 260], ['thrift', 'Thrift store pack', 60, 25], ['kakwa', 'Durston Kakwa 55', 31.5, 279], ['exos', 'Osprey Exos 58', 45.4, 285], ['circuit', 'ULA Circuit', 38.5, 300]]],
+  ['shelter', 'Sleep', 'Shelter', 'Camp anywhere: tents, tarps and bivies want a level spot, a hammock wants two trees. It is the only one you can use out there. Without one you cowboy camp.', [['tent', 'Trail tent', 30, 300], ['tarp', 'Tarp', 12, 100], ['hammock', 'Hammock', 30, 150], ['budget', 'Budget tent', 68, 50], ['bivy', 'Bivy sack', 16, 150],
+    ['xmid1', 'Durston X-Mid 1', 29.4, 269], ['xdome1', 'Durston X-Dome 1+', 36.7, 419], ['xmid2', 'Durston X-Mid 2', 34.4, 319], ['copper', 'Big Agnes Copper Spur UL2', 48, 600],
+    ['eno', 'ENO DoubleNest kit', 67, 235], ['blackbird', 'Warbonnet Blackbird kit', 42, 305], ['hennessy', 'Hennessy Ultralite Backpacker', 33.6, 240]]],
   ['bag', 'Sleep', 'Sleeping bag or quilt', 'Without it, cold nights leave you tired.', [['down', 'Down bag', 32, 300], ['quilt', 'Down quilt', 20, 250], ['synth', 'Synthetic bag', 52, 55]]],
   ['pad', 'Sleep', 'Sleeping pad', 'Without it, you wake a bit stiff.', [['air', 'Inflatable pad', 16, 160], ['foam', 'Foam pad', 14, 25]]],
-  ['stove', 'Kitchen', 'Stove and fuel', 'Without it you cold soak. No other effect.', [['gas', 'Gas canister stove', 14, 55], ['alcohol', 'Alcohol stove', 6, 15], ['wood', 'Wood burner', 7, 20]]],
+  ['stove', 'Kitchen', 'Stove and fuel', 'Without it you cold soak. A canister or a bottle of alcohol lasts about eleven hot dinners; a wood burner needs dry sticks.', [['gas', 'Gas canister stove', 14, 55], ['alcohol', 'Alcohol stove', 6, 15], ['wood', 'Wood burner', 7, 20]]],
   ['pot', 'Kitchen', 'Pot', '', [['ti', 'Small pot', 5, 30], ['big', 'Big pot', 14, 15]]],
   ['spoon', 'Kitchen', 'Spoon', '', [['spoon', 'Long spoon', 1, 5]]],
   ['knife', 'Kitchen', 'Knife', '', [['small', 'Small knife', 2, 20], ['fixed', 'Fixed blade', 7, 50]]],
-  ['filter', 'Water', 'Water treatment', 'Without it, trail water can upset your stomach.', [['squeeze', 'Squeeze filter', 3, 40], ['drops', 'Chemical drops', 3, 15], ['uv', 'UV pen', 5, 100], ['pump', 'Pump filter', 12, 90]]],
+  ['filter', 'Water', 'Water treatment', 'Without it, trail water can upset your stomach. A squeeze or pump filter is ruined if it freezes: sleep with it on cold nights.', [['squeeze', 'Squeeze filter', 3, 40], ['drops', 'Chemical drops', 3, 15], ['uv', 'UV pen', 5, 100], ['pump', 'Pump filter', 12, 90]]],
   ['rain', 'Clothes', 'Rain gear', 'Without it, cold rain tires you faster.', [['jacket', 'Rain jacket', 9, 130], ['poncho', 'Poncho', 8, 15], ['bags', 'Trash bag', 2, 1]]],
   ['warm', 'Clothes', 'Warm layer', 'Without it, cold miles tire you faster.', [['puffy', 'Puffy jacket', 11, 200], ['fleece', 'Fleece', 14, 30]]],
   ['hat', 'Clothes', 'Hat and gloves', 'Without them, freezing miles tire you faster.', [['set', 'Hat and gloves', 5, 25]]],
@@ -21,17 +23,35 @@ export const ITEMS = [
   ['bear', 'Safety', 'Bear protection', 'A canister stops raids. A hang bag lets you hang food.', [['hang', 'Hang bag and cord', 5, 30], ['can', 'Bear canister', 40, 80]]],
   ['trowel', 'Safety', 'Trowel and toilet kit', '', [['kit', 'Trowel kit', 4, 15]]],
   ['map', 'Finding your way', 'Map or guidebook', 'A map or phone lets you check at junctions.', [['map', 'Maps and guidebook', 6, 35]]],
-  ['phone', 'Finding your way', 'Phone', 'Takes photos and shows the map.', [['phone', 'Smartphone', 7, 300]]],
-  ['power', 'Finding your way', 'Power bank', '', [['bank', 'Power bank', 8, 30]]],
+  ['phone', 'Finding your way', 'Phone', 'Takes photos and shows the map, for as long as the battery lasts. Cold drains it faster.', [['phone', 'Smartphone', 7, 300]]],
+  ['power', 'Finding your way', 'Power bank', 'Fills the phone about twice between towns.', [['bank', 'Power bank', 8, 30]]],
   ['camera', 'Extras', 'Camera', 'Takes photos without a phone.', [['compact', 'Compact camera', 10, 350], ['mirrorless', 'Big camera', 30, 900]]],
   ['notebook', 'Extras', 'Notebook and pen', '', [['nb', 'Notebook', 5, 8]]],
-  ['luxury', 'Extras', 'Luxury item', '', [['chair', 'Camp chair', 18, 60], ['book', 'Paperback', 9, 10], ['uke', 'Ukulele', 18, 60], ['pillow', 'Pillow', 3, 30]]]
+  ['uke', 'Extras', 'Ukulele', 'Sit down and play it anywhere: ☰ > Hiker > Ukulele, or the U key.', [['uke', 'Ukulele', 18, 60]]],
+  ['luxury', 'Extras', 'Luxury item', '', [['chair', 'Camp chair', 18, 60], ['book', 'Paperback', 9, 10], ['pillow', 'Pillow', 3, 30]]]
 ].map(([id, group, name, effect, variants]) => ({ id, group, name, effect, variants }));
+// What real A.T. thru-hikers carry most (The Trek's 2026 A.T. thru-hiker survey; hammock models from its 2018, 2022 and 2023 surveys, because the newer ones name brands only).
+// Weights are the makers' own, ready to use: tents with stakes and sacks, hammocks with straps, bug net and tarp (Blackbird kit: weighed by OutdoorGearLab).
+// `as` = the plain kind the rest of the game knows (what the pack is built from, or the kind of camp); `style` = how the camp is drawn; `size` = litres.
+// The pictures (assets/gear, made by tools/gearpics) and the 3D models are the game's own plain packs and tents, not copies of the products.
+export const PICKS = {
+  kakwa: { as: 'frameless', by: '37 hikers in 2026, tied for 1st', note: 'Roll-top with a light frame.', size: 55, color: '#59616a', url: 'https://durstongear.com/products/kakwa-55-backpack' },
+  exos: { as: 'frame', by: '37 hikers in 2026, tied for 1st (with the women’s Eja)', note: 'Framed, with an airy mesh back.', size: 58, color: '#34567a', url: 'https://www.rei.com/product/201303/osprey-exos-58-pack-mens' },
+  circuit: { as: 'frameless', by: '21 hikers in 2026, 3rd', note: 'Tough roll-top with a light frame.', size: 68, color: '#46603f', url: 'https://www.ula-equipment.com/product/circuit/' },
+  xmid1: { as: 'tent', by: '29 hikers in 2026, 1st', note: 'One person. Stands on two trekking poles.', style: { tent: 'ridge', fly: 'on' }, url: 'https://durstongear.com/products/x-mid-1-tent-ultralight-backpacking' },
+  xdome1: { as: 'tent', by: '19 hikers in 2026, 2nd', note: 'One person. Stands by itself.', style: { tent: 'dome', fly: 'on' }, url: 'https://durstongear.com/products/x-dome-1-plus-ultralight-backpacking-tent' },
+  xmid2: { as: 'tent', by: '18 hikers in 2026, tied for 3rd', note: 'Two people. Stands on two trekking poles.', style: { tent: 'ridge', fly: 'on' }, url: 'https://durstongear.com/products/x-mid-2-tent-ultralight-backpacking' },
+  copper: { as: 'tent', by: '18 hikers in 2026, tied for 3rd', note: 'Two people. Stands by itself.', style: { tent: 'palace', fly: 'on' }, url: 'https://www.rei.com/product/245273/big-agnes-copper-spur-ul2-tent' },
+  eno: { as: 'hammock', by: 'ENO: a top-two brand in 2026', note: 'With straps, bug net and tarp.', style: { ham: 'net', over: 'diamond' }, url: 'https://eaglesnestoutfittersinc.com/products/onelink-hammock-system' },
+  blackbird: { as: 'hammock', by: 'Warbonnet: a top-two brand in 2026', note: 'With straps, bug net and tarp.', style: { ham: 'net', over: 'hex' }, url: 'https://www.warbonnetoutdoors.com/product/blackbird/' },
+  hennessy: { as: 'hammock', by: 'Top hammock brand of the 2018 survey', note: 'With straps, bug net and rain fly.', style: { ham: 'net', over: 'diamond' }, url: 'https://hennessyhammock.com/products/ultralite-backpacker-asym-zip' }
+};
+export const packKind = (v) => (PICKS[v] ? PICKS[v].as : v);
 const BY = Object.fromEntries(ITEMS.map((i) => [i.id, i]));
 export const BOTTLE = { oz: 1.5, cost: 2 };                    // empty containers, per litre of capacity
 export const CAPS = [0.5, 1, 1.5, 2, 3, 4, 5, 6];
 // Hiking without a backpack: only what fits in pockets and a hip belt comes along, plus one bottle and a few pounds of food.
-export const PACKLESS_OK = new Set(['filter', 'rain', 'warm', 'hat', 'lamp', 'aid', 'map', 'phone', 'power', 'camera', 'notebook', 'poles', 'knife', 'spoon', 'trowel']);
+export const PACKLESS_OK = new Set(['filter', 'rain', 'warm', 'hat', 'lamp', 'aid', 'map', 'phone', 'power', 'camera', 'notebook', 'uke', 'poles', 'knife', 'spoon', 'trowel']);
 export const PACKLESS_WATER = 1, PACKLESS_FOOD = 5;
 
 // a preset is a list of items, each optionally with a variant: "id" or "id:variant"
@@ -59,6 +79,8 @@ export function preset(S, key) {
 export function ensure(S) {
   if (!S.custom) S.custom = [];
   if (!S.gear) preset(S, { light: 'light', heavy: 'comfort' }[S.pack] || 'standard');
+  for (const it of ITEMS) S.gear[it.id] ||= { on: false, v: it.variants[0][0] };          // things that came to the game after this hike began
+  if (S.gear.luxury.v === 'uke') { S.gear.uke = { ...S.gear.luxury }; S.gear.luxury = { on: false, v: 'chair' }; }          // the ukulele used to be a kind of luxury item
 }
 const variant = (id, g) => BY[id].variants.find((v) => v[0] === g.v) || BY[id].variants[0];
 export const ozOf = (S, id) => S.gear[id]?.oz ?? variant(id, S.gear[id])[2];
@@ -69,12 +91,16 @@ export const has = (S, id) => !!S.gear?.[id]?.on;
 export const counts = (S) => S.mode !== 'peaceful' || S.gearFx !== false;
 export const packless = (S) => counts(S) && !has(S, 'backpack');   // hiking with no pack, and the hiker wants that to matter
 export const lacks = (S, id) => counts(S) && !has(S, id);
-export const canShoot = (S) => !counts(S) || has(S, 'phone') || has(S, 'camera');
-export const canMap = (S) => !counts(S) || has(S, 'phone') || has(S, 'map');
+export const phoneOn = (S) => has(S, 'phone') && (S.mode === 'peaceful' || (S.batt ?? 100) > 0);
+export const canShoot = (S) => !counts(S) || phoneOn(S) || has(S, 'camera');
+export const canMap = (S) => !counts(S) || phoneOn(S) || has(S, 'map');
 // What you sleep in: the shelter on the list, plus any second one you chose to carry (gear.shelter.more = [{ v }]; .home = sent home, can be mailed back).
 export const SHELTERS = BY.shelter.variants;
-export const kindOf = (v) => (v === 'budget' ? 'tent' : v);
+export const kindOf = (v) => PICKS[v]?.as || (v === 'budget' ? 'tent' : v);
 export const shelterName = (v) => (SHELTERS.find((x) => x[0] === v) || SHELTERS[0])[1];
+// in the middle of a sentence: plain things in small letters, names as they are written; aShelter puts a or an before it
+export const shelterWord = (v) => (PICKS[v] ? shelterName(v) : shelterName(v).toLowerCase());
+export const aShelter = (v) => `${/^[aeiou]/i.test(shelterWord(v)) ? 'an' : 'a'} ${shelterWord(v)}`;
 export function shelters(S) { const g = S.gear?.shelter; return !g?.on || packless(S) ? [] : [g, ...(g.more || []).filter((m) => m.v !== g.v)]; }
 export function addShelter(S, v) { const g = S.gear.shelter; if (!g.on) { g.on = true; g.v = v; g.more = []; delete g.oz; delete g.cost; } else if (g.v !== v && !(g.more || []).some((m) => m.v === v)) g.more = [...(g.more || []), { v }]; }
 export function dropShelter(S, v) {
