@@ -23,7 +23,7 @@ export function startBoard(c) {
   if (cfg) return;
   cfg = c;
   if (!posting()) return;
-  timer = setInterval(() => post(), 60000);
+  timer = setInterval(() => post(), 120000);              // falls, finishes and leaving the page still post at once
   document.addEventListener('visibilitychange', () => { if (document.hidden) post(true); });
 }
 

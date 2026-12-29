@@ -1,6 +1,6 @@
 import { PREVIEW } from './util.js';
 // Anonymous play stats for the owner dashboard (same worker as the visitor counter, site "appalachian").
-// A ping every 30 s while the game is open (that is "players online") plus a few named events.
+// A ping every 60 s while the game is open (that is "players online") plus a few named events.
 // Nothing personal is sent: a random browser ID (hashed by the worker), device type, graphics level, mile, character looks,
 // and (with events) the hiker's trail name, day, miles and the referring site's name.
 // The owner's own browser (adminKey saved), bots, ?test and ?trailer are never counted.
@@ -34,7 +34,7 @@ export function startStats(snapshot, hiker) {
   if (on || get('adminKey') || navigator.webdriver) return;
   on = true; snap = snapshot; who = hiker; sid = rid();
   ping();
-  timer = setInterval(ping, 30000);
+  timer = setInterval(ping, 60000);                    // the server counts a player as online for 2 minutes and only stored every second 30 s ping anyway
   document.addEventListener('visibilitychange', () => { if (!document.hidden) ping(); });
 }
 
