@@ -116,7 +116,7 @@ select,input[type=range]{font:inherit;background:#1c2c20;color:#f3efe2;border:1p
 #ctrl #walk{min-width:66px;padding:5px 10px}
 #devBtn{padding:3px 7px;font-size:12px;top:calc(env(safe-area-inset-top) + 92px);opacity:.7}
 #barLabel span:first-child,#barLabel span:last-child{display:none}#barLabel{justify-content:center;margin-bottom:0}#next{font-size:10.5px}
-#hud.mini #right,#hud.mini #next,#hud.mini #barLabel,#hud.mini #chips,#hud.mini #profile{display:none}
+#hud.mini #right,#hud.mini #next,#hud.mini #barLabel,#hud.mini #profile{display:none}      /* the small view keeps the status bars: owner's wish */
 #hud.mini #mile{font-size:17px}
 @media (max-width:420px){#ctrl{gap:3px}#ctrl button{padding:5px 6px;font-size:12.5px}#ctrl #walk{min-width:58px;padding:5px 8px}#chips span{font-size:10.5px;padding:1px 4px}}
 /* landscape phones: stats and profile tucked into the lower left, buttons in the lower right */
@@ -140,6 +140,7 @@ select,input[type=range]{font:inherit;background:#1c2c20;color:#f3efe2;border:1p
 body:has(#devBar:not(.hidden)) #newVer{top:calc(env(safe-area-inset-top) + 172px)}body:has(#title:not(.hidden)) #newVer{top:calc(env(safe-area-inset-top) + 22px)}body.cine #newVer{opacity:0;pointer-events:none}body:has(#creator) #newVer,body:has(.modal:not(.hidden)) #newVer{display:none}
 @media (orientation:landscape) and (max-height:520px){#newVer{top:calc(env(safe-area-inset-top) + 114px)}}
 #devTag{position:fixed;left:50%;top:max(3px,env(safe-area-inset-top));transform:translateX(-50%);z-index:20;pointer-events:none;font:600 9.5px/1 system-ui,sans-serif;letter-spacing:.04em;text-transform:uppercase;color:#f3e3a0;background:rgba(10,16,12,.45);border:1px solid rgba(243,227,160,.3);border-radius:8px;padding:3px 7px;opacity:.75;white-space:nowrap}
+@media (orientation:portrait){body.ownerChip #devTag{left:auto;right:max(8px,env(safe-area-inset-right));transform:none}}
   body.cine #hud, body.cine #bottom, body.cine #toast { opacity: 0 !important; pointer-events: none; transition: opacity 1.4s; }
   body.cine #ownerChip { opacity: 0 !important; pointer-events: none; transition: opacity 1.4s; }
   body.ownerChip #top { margin-top: 12px; }
@@ -252,7 +253,7 @@ body.clean > *:not(#view):not(#fade):not(#whiteout):not(#cleanTip){opacity:0!imp
 @media (min-width:900px) and (min-height:521px){#chips .mt{flex-basis:46px}#chips .mt b,#chips .mt i{font-size:12px;line-height:16px}}
 body.air :is(#next,#chips,#barLabel,#profile,#right){display:none}
 body.air #visitBar,body.air.roam #visitBar{bottom:auto;top:calc(env(safe-area-inset-top) + var(--air,46px));left:auto;right:max(10px,env(safe-area-inset-right));transform:none}
-body.air #flyTag{bottom:auto;top:calc(env(safe-area-inset-top) + var(--air,46px) + 2px);left:max(10px,env(safe-area-inset-left));transform:none}
+body.air #flyTag{white-space:pre;line-height:1.25;bottom:auto;top:calc(env(safe-area-inset-top) + var(--air,46px) + 2px);left:max(10px,env(safe-area-inset-left));transform:none}
 body.air #stBack{left:max(14px,env(safe-area-inset-left));right:auto;transform:none;bottom:calc(var(--b) + var(--up) + 130px)}@media (orientation:portrait),(min-height:521px){body.air:has(#beastBar button:nth-child(5)) #stBack{bottom:calc(var(--b) + var(--up) + 192px)}}
 body.air #newVer{top:calc(env(safe-area-inset-top) + 192px)!important}
 @media (max-width:370px){body.air #flyTag{padding:5px 8px;font-size:12px}body.air #visitBar{font-size:12px;gap:4px;padding-left:8px}}
@@ -379,6 +380,7 @@ body:has(#menu:not(.hidden)) #toast{top:calc(env(safe-area-inset-top) + 34px)}@m
       <div class="opt"><span>Days left: hours a day</span><select id="hpd"><option>6</option><option>8</option><option>10</option><option>12</option></select></div>
       <div class="opt"><span>Camera</span><select id="viewSel"><option value="third">Behind your hiker</option><option value="first">Your own eyes</option></select></div>
       <div class="opt"><span>Film shots when idle</span><select id="cineSel"><option value="0">Off</option><option value="1">On: drifting film shots when idle</option></select></div>
+      <div class="opt hidden" id="flyRow"><span>Flying stick (birds)</span><select id="flySel"><option value="0">Up climbs</option><option value="1">Up dives</option></select></div>
     </div>
     <div class="mTab sets" data-tab="game">
       <div class="opt"><span>Graphics</span><select id="quality"><option value="auto">Auto (recommended)</option><option value="low">Low</option><option value="med">Medium</option><option value="high">High</option><option value="ultra">Ultra (powerful phones &amp; PCs)</option></select></div>

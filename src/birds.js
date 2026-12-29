@@ -196,6 +196,7 @@ export class Bird {
     const map = (seg, u, v, n, o3) => { let U = u, H = n; if (seg === 2) { let du = u - wr[0], dv = v - wr[1]; const du2 = du * cw + dv * sw, dv2 = -du * sw + dv * cw; const vt = wr[1] + dv2 * ct, ht = n + dv2 * st + (wr[1] * st); o3[0] = sx + wr[0] * c1 + du2 * c2 - ht * s2; o3[1] = sy + wr[0] * s1 + du2 * s2 + ht * c2; o3[2] = sz + vt; return; } const vt = v * ct, ht = H + v * st; o3[0] = sx + U * c1 - ht * s1; o3[1] = sy + U * s1 + ht * c1; o3[2] = sz + vt; };
     // the skin of the flank at a height and a length along the body: [how far out, normal x, normal y]
     const skin = (y, z) => { const w0 = clamp((z / L + 0.5) / 0.84, 0, 1), R = z < -L * 0.5 ? lerp(s.r * 0.36, s.tw * 0.75, clamp((-L * 0.5 - z) / (s.T * 0.6), 0, 1)) : s.r * Math.pow(Math.sin(Math.PI * (0.10 + 0.52 * Math.pow(w0, 0.82))), 0.85) * fat, q2 = clamp(y / (R * 1.02), -0.85, 0.8), c = Math.sqrt(1 - q2 * q2); return [R * c + s.r * 0.03, c, q2]; };
+    this.tipF ||= this.list.reduce((m, { f: F }) => (F.seg === 2 && !F.hide && (!m || F.p[0] + F.len * Math.cos(F.ang) > m.p[0] + m.len * Math.cos(m.ang)) ? F : m), null);      // the longest finger, for the vapour in a dive (rush.js)
     const FP = this.fp, FN = this.fn, a3 = [0, 0, 0], b3 = [0, 0, 0], n3 = [0, 0, 0], coarse = camD > 45;
     for (const { f: F, side, base } of this.list) {
       const n = F.rows; let px, py, pz, dx, dy, dz, nx, ny, nz, len, wid;
@@ -208,6 +209,7 @@ export class Bird {
         // folded: along the flank, which narrows to the tail
         const fy = F.fp[1] * (s.r * 9.5) - s.r * 0.06, fz = sz + F.fp[2], g = flex, X0 = skin(fy, fz), l2 = F.fl, ey = fy + F.fd[1] * l2, ez = fz - l2, X1 = skin(ey * 0.8, ez), fx = X0[0]; px = lerp(a3[0], fx, g); py = lerp(a3[1], fy, g); pz = lerp(a3[2], fz, g); dx = lerp(ox, clamp((X1[0] - X0[0]) / l2, -0.45, 0.1), nf); dy = lerp(oy, F.fd[1], nf); dz = lerp(oz, F.fd[2], nf); let l = 1 / Math.hypot(dx, dy, dz); dx *= l; dy *= l; dz *= l; nx = lerp(mx, X0[1], nf); ny = lerp(my, X0[2], nf); nz = lerp(mz, -0.1, nf); len = lerp(F.len, F.fl, nf); wid = F.wid * lerp(1, F.fw, nf);
       }
+      if (F === this.tipF) { const T = (this.tip ||= [0, 0, 0]); T[0] = px + dx * len; T[1] = py + dy * len; T[2] = pz + dz * len; }
       { const d = nx * dx + ny * dy + nz * dz; nx -= d * dx; ny -= d * dy; nz -= d * dz; const l = 1 / Math.hypot(nx, ny, nz); nx *= l; ny *= l; nz *= l; }
       const X = dy * nz - dz * ny, Y = dz * nx - dx * nz, Z = dx * ny - dy * nx, off = F.lay * lay * (1 + nf * 0.5), load = F.seg === 2 ? F.flex * (1 - nf) * (0.55 + 0.5 * -Math.cos(q.ph) * q.flap + 0.2 * fly) : 0;     // the tips bend up under the bird's weight
       for (let r = 0; r < n; r++) {

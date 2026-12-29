@@ -20,6 +20,7 @@ import * as BUILD from './build.js';
 import { makeHikers } from './hikers.js';
 import { Critter, KINDS } from './menagerie.js';
 import { makeFlight, isBird, flyOf } from './flight.js';
+import { makeRush } from './rush.js';
 import { makeRaptors } from './raptors.js';
 import { isOwner } from './net.js';
 import { startOffline, showOffline } from './offline.js';
@@ -81,6 +82,7 @@ import { packFromGear } from './people/pack.js';
 import { modernise, defaultLook } from './people/looks.js';
 import { makePassers } from './people/crowd.js';
 import { passerLine } from './passerby.js';
+import { makeFullBtn } from './fullscreen.js';
 import { dixieNext, seen as dixieSeen } from './dixie.js';
 import { makeTutorial } from './tutorial.js';
 import { openCreator } from './people/creator.js';
@@ -384,7 +386,7 @@ function rebase() {
   sites.clear();
   trail.reset();
   pads.length = 0; fontanaLake?.reset();
-  if (away) { D.setFrameAt(S.s, away[0], away[1]); roam.x = roam.z = 0; if (flight.air) flight.shift(0, 0); } else D.setFrame(S.s); world.reset(); buildPathIndex(S.s); world.setVistas(S.s);
+  if (away) { D.setFrameAt(S.s, away[0], away[1]); roam.x = roam.z = 0; if (flight.air) { flight.shift(0, 0); rush.lost(); } } else D.setFrame(S.s); world.reset(); buildPathIndex(S.s); world.setVistas(S.s);
   heading = away ? roam.yaw : dirAt(S.s);
   if (ro) { const q = D.pathPos(S.s, {}); roam.x = q.x + ro[0]; roam.z = q.z + ro[1]; heading = roam.yaw; }
   passers?.reset(); creeks?.reset(); bridges?.reset(); lakes?.reset(); water?.reset(); fx?.clear(); wildlife?.clear(); smallWild?.clear(); raptors?.clear(); waves?.clear();
@@ -1376,7 +1378,7 @@ function morning() {
   const rough = S.mode === 'peaceful' ? '' : U.night(S, J.temperature(trail.date(), D.latAt(S.s), D.eleAt(S.s), 4, 0) + airNow());
   const roof = active.wild ? bedNight(S, S.bed, active.kind, { rain: rainA > 0.2, lowF: J.temperature(trail.date(), D.latAt(S.s), D.eleAt(S.s), 4, 0) + airNow() }) : '';
   let text = fed ? wakeSay(S.hour, sunNow.rise) || 'Morning. Mist in the hollows and birds in the canopy.' : S.food >= 0.5 ? 'You slept hungry, and woke up tired. Breakfast would help.' : 'You slept hungry. Find a town soon.';
-  const raid = field.raid(active); if (raid) text = raid; else trail.note(`Slept at ${active.data.n}.`);
+  const raid = field.raid(active); if (raid) { text = raid; S.raids = (S.raids || 0) + 1; } else trail.note(`Slept at ${active.data.n}.`);
   if (camp.night) text += nightResult(camp.night);
   stopMice();
   if (rough) text += ' ' + rough;
@@ -1489,9 +1491,20 @@ async function shareCard(how) {
 document.addEventListener('click', (e) => { const b = e.target.closest?.('[data-card]'); if (b) shareCard(b.dataset.card); });
 
 /* ---------- leaderboard + stats card ---------- */
+// For the owner's dashboard: the player's own hike, also while they are visiting somebody, scouting, flying as a bird or at a festival.
+let homeAt = '', homeIs = null;
+const homeHike = () => { const b = S.visit?.back || S.fest?.back; if (!b || b === '{}') return S; if (b !== homeAt) { homeAt = b; try { homeIs = JSON.parse(b); } catch { homeIs = null; } } return homeIs?.s >= 0 ? homeIs : S; };
+// Milestones: once a minute (with the ping) the hike is compared with what was already reported (S.mk). The first time only takes note.
+function marks(h) {
+  if (h !== S || !S.cid && !S.name) return; const st = MARK_STATES ? String(D.stateAt(mile())) : '', now = { hun: Math.floor(S.hiked / D.MI / 100), sec: Object.keys(S.secs || {}).length, noro: S.noroN || 0, bear: S.raids || 0, selfie: S.selfies ? 1 : 0, uke: S.tunes ? 1 : 0, dixie: S.dixie?.n ? 1 : 0, zero: S.zeroDays ? 1 : 0 };
+  if (!S.mk) { S.mk = { ...now, st: st ? [st] : [] }; return; } const say = (what, to) => track('milestone', { what, ...(to ? { to } : {}) });
+  for (const k in now) { if (now[k] > (S.mk[k] || 0)) say(k, k === 'hun' ? now.hun * 100 + ' miles' : ''); S.mk[k] = now[k]; } if (st && !(S.mk.st ||= []).includes(st)) { S.mk.st.push(st); if (st.length === 2) say('state', st); }
+}
+const MARK_STATES = true;
 const tracked = () => {
   const mi = D.MI, f1 = (v) => Math.round((v || 0) * 10) / 10;
-  return { hiked: f1(S.hiked / mi), up: Math.round((S.up || 0) * 3.28084), down: Math.round((S.down || 0) * 3.28084), nights: S.nights || 0, meals: S.meals || 0, shelters: S.visited.length, falls: S.falls || 0, hospital: S.collapses || 0, drinks: Math.round(S.drinks || 0), noRush: S.noRush || 0, privies: S.privies || 0, catholes: S.catholes || 0, offMi: f1((S.offMi || 0) / mi), yellow: f1(S.yellow), aqua: f1(S.aqua), walkH: f1(S.walkSec / 3600) };
+  return { hiked: f1(S.hiked / mi), up: Math.round((S.up || 0) * 3.28084), down: Math.round((S.down || 0) * 3.28084), nights: S.nights || 0, meals: S.meals || 0, shelters: S.visited.length, falls: S.falls || 0, hospital: S.collapses || 0, drinks: Math.round(S.drinks || 0), noRush: S.noRush || 0, privies: S.privies || 0, catholes: S.catholes || 0, offMi: f1((S.offMi || 0) / mi), yellow: f1(S.yellow), aqua: f1(S.aqua), walkH: f1(S.walkSec / 3600),
+    pos: f1(S.s / mi), sec: secOf(S) ? 1 : 0, selfies: S.selfies || 0, tunes: S.tunes || 0, noro: S.noroN || 0, zero: S.zeroDays || 0, raids: S.raids || 0, hangs: S.hangs || 0 };
 };
 function boardSnapshot() {
   if (!started || (TEST && !window.__boardTest) || TRAILER || !S.name || S.hiked < 30 || S.fest || S.visit) return null;     // (a visit to Trail Days is not progress)
@@ -1574,7 +1587,7 @@ function closeAll() { for (const id of ['sayBox', 'beastBox', 'spawnBox', 'watch
 document.addEventListener('click', (e) => { if (e.target.hasAttribute?.('data-close')) closeAll(); });
 $('walk').onclick = () => { audio.start(); if (flight.perched) return takeOff(); if (flight.flying) return flight.hover(); setWalking(!walking); };
 $('turn').onclick = () => { audio.start(); turnAround(); };
-$('runBtn').onclick = () => { audio.start(); setRunning(!running); if (running && !walking && !flight.air) setWalking(true); };
+$('runBtn').onclick = () => { audio.start(); if (flight.flying) return flyDo('boost'); setRunning(!running); if (running && !walking && !flight.air) setWalking(true); };
 $('viewBtn').onclick = () => setView(cfg.view === 'third' ? 'first' : 'third');
 watchUnits(() => { drawProfile.dirty = true; if (started || $('mile').textContent) hud(); });
 $('hsSel').onchange = (e) => { cfg.hs = +e.target.value; toast('Hiking speed', HSPEEDS.find((p) => p[0] === cfg.hs)?.[1] || '', 3); save(); };
@@ -1594,7 +1607,7 @@ $('lookBtn').onclick = () => creator();
 $('wearBtn').onclick = () => creator(null, 'Clothes');
 // the flying stick (birds only): press anywhere beside or below the round buttons (never above the highest one: that is for looking round and tapping branches) and it comes up under your thumb. Sideways turns, up climbs, down dives;
 // go past the rim and the whole stick follows. A quick tap there is still a tap on a tree.
-const stick = { id: null, x: 0, y: 0, turn: 0, lift: 0, t: 0, far: 0 }, STICK_R = 50;
+const stick = { id: null, x: 0, y: 0, turn: 0, lift: 0, t: 0, far: 0 }, STICK_R = 54;
 const stickTop = () => { let y = innerHeight; for (const b of $('beastBar').querySelectorAll('button')) { const r = b.getBoundingClientRect(); if (r.height) y = Math.min(y, r.top); } return y < innerHeight ? Math.min(y, innerHeight - 150) : innerHeight * 0.62; };
 function stickOff() { if (stick.id === null) return; stick.id = null; stick.turn = stick.lift = 0; $('stick').className = 'rest'; $('stick').removeAttribute('style'); }
 addEventListener('pointerdown', (e) => {
@@ -1604,8 +1617,9 @@ addEventListener('pointerdown', (e) => {
 }, { capture: true, passive: false });
 addEventListener('pointermove', (e) => {
   if (e.pointerId !== stick.id) return; e.preventDefault(); e.stopPropagation(); lastInput = t; let dx = e.clientX - stick.x, dy = e.clientY - stick.y; const d = Math.hypot(dx, dy); stick.far = Math.max(stick.far, Math.hypot(e.clientX - stick.x0, e.clientY - stick.y0));
-  if (d > STICK_R) { const k = STICK_R / d; stick.x += dx * (1 - k); stick.y = Math.max(Math.min(stick.top, stick.y), stick.y + dy * (1 - k)); dx = e.clientX - stick.x; dy = e.clientY - stick.y; const q = Math.min(1, STICK_R / Math.hypot(dx, dy)); dx *= q; dy *= q; $('stick').style.left = stick.x + 'px'; $('stick').style.top = stick.y + 'px'; }
-  const f = (v) => { const a = Math.abs(v) / STICK_R; return a < 0.16 ? 0 : Math.sign(v) * Math.pow((a - 0.16) / 0.84, 1.25); }; stick.turn = -f(dx); stick.lift = -f(dy); $('stick').firstChild.style.transform = `translate(${dx}px,${dy}px)`;
+  if (d > STICK_R) { const k = Math.min(1, STICK_R * 1.25 / d); stick.x += dx * (1 - k); stick.y = Math.max(Math.min(stick.top, stick.y), stick.y + dy * (1 - k)); dx = e.clientX - stick.x; dy = e.clientY - stick.y; const q = Math.min(1, STICK_R / Math.hypot(dx, dy)); dx *= q; dy *= q; $('stick').style.left = stick.x + 'px'; $('stick').style.top = stick.y + 'px'; }
+  const dead = Math.min(1, Math.max(0, Math.hypot(dx, dy) - 4) / (STICK_R - 4)) / (Math.hypot(dx, dy) || 1), f = (v) => { const a = Math.abs(v * dead); return a < 0.07 ? 0 : Math.sign(v) * Math.pow((a - 0.07) / 0.93, 1.45); };      // a thumb is never quite still, and it starts gently (as in Born To Live)
+  stick.turn = -f(dx); stick.lift = -f(dy); $('stick').firstChild.style.transform = `translate(${dx}px,${dy}px)`;
   if (flight.perched && stick.lift > 0.5) takeOff();
 }, { capture: true, passive: false });
 for (const ev of ['pointerup', 'pointercancel']) addEventListener(ev, (e) => { if (e.pointerId !== stick.id) return; e.stopPropagation(); const tap = ev === 'pointerup' && stick.far < 10 && performance.now() - stick.t < 350; stickOff(); if (tap && !clean) tapBranch(e.clientX, e.clientY); }, { capture: true });
@@ -1615,7 +1629,15 @@ addEventListener('pointerdown', (e) => { if (e.pointerType !== 'touch' || e.isPr
 addEventListener('pointerup', (e) => { const q = second.get(e.pointerId); if (!q) return; second.delete(e.pointerId); if (!q.b.isConnected || q.b.disabled || Math.hypot(e.clientX - q.x, e.clientY - q.y) > 24) return; pressed = null; const at = document.elementFromPoint(q.x, q.y); (q.b.contains(at) ? at : q.b).click(); pressed = { b: q.b, t: performance.now() }; }, true);
 addEventListener('pointercancel', (e) => second.delete(e.pointerId), true);
 addEventListener('click', (e) => { if (e.isTrusted && pressed && performance.now() - pressed.t < 500 && pressed.b.contains(e.target)) { e.preventDefault(); e.stopPropagation(); } }, true);      // and never twice
-addEventListener('blur', stickOff); addEventListener('contextmenu', (e) => { if (flight.air) e.preventDefault(); });
+addEventListener('blur', () => { stickOff(); if (!boostKept) flight.boost(0); });
+// ⚡ Boost: hold it for speed, or tap it to keep it on (as in Born To Live). The bar is drawn again while a finger is on it, so the lift is listened for everywhere
+let boostId = null, boostT = 0, boostWas = 0, boostKept = 0;
+$('beastBar').addEventListener('pointerdown', (e) => { if (!e.target.closest?.('[data-fly=boost]') || boostId !== null) return; e.preventDefault(); boostId = e.pointerId; boostT = performance.now(); boostWas = flight.F.boost; boostKept = 0; flight.boost(1); hikers?.paintBeast(); });
+for (const ev of ['pointerup', 'pointercancel']) addEventListener(ev, (e) => { if (e.pointerId !== boostId) return; boostId = null; const keep = ev === 'pointerup' && performance.now() - boostT < 260 && !boostWas; boostT = performance.now(); boostKept = keep ? 1 : 0; flight.boost(boostKept); hikers?.paintBeast(); }, true);
+// which way the stick climbs; the same choice as in Born To Live
+let flyInv = 0; try { flyInv = localStorage.getItem('btl.flyinv') === '1' ? 1 : 0; } catch { /* private window */ } $('flySel').value = String(flyInv);
+$('flySel').onchange = (e) => { flyInv = +e.target.value; try { localStorage.setItem('btl.flyinv', String(flyInv)); } catch { /* private window */ } toast('Flying stick', flyInv ? 'up dives, down climbs' : 'up climbs, down dives', 3); };
+const liftNow = () => (flyInv ? -stick.lift : stick.lift); addEventListener('contextmenu', (e) => { if (flight.air) e.preventDefault(); });
 for (const [id, side] of [['stL', 'L'], ['stR', 'R']]) {
   const b = $(id), on = (v) => (e) => { e.preventDefault(); if (side === 'L') steerL = v; else steerR = v; b.classList.toggle('on', v); if (v) audio.start(); };
   b.addEventListener('pointerdown', (e) => { b.setPointerCapture?.(e.pointerId); on(true)(e); }); for (const ev of ['pointerup', 'pointercancel', 'lostpointercapture']) b.addEventListener(ev, on(false));
@@ -1628,21 +1650,34 @@ $('waterBtn').onclick = () => { if (mode !== 'hike') return; const e = waterNow(
 const drawnH = (x, z) => world.drawnH(x, z);
 const beastNow = () => S.visit?.beast || ''; let self = null;      // the owner as an animal
 /* ---------- the owner as a bird (flight.js): anywhere on the map, not only beside the trail ---------- */
+const rush = makeRush(scene); let flyFov = 0, lookT = -9, camWas = null; const rushV = new THREE.Vector3(), rushP = new THREE.Vector3(), tipL = new THREE.Vector3(), tipR = new THREE.Vector3();
 const birdNow = () => isBird(beastNow()); let flyLab = '', farOut = 0, birdT = 0, birdLandT = 0, birdLa = null, upK = false, dnK = false;      // farOut: metres from the trail when it is further than anyone walks
 const mapped = (x, z) => { const la = D.latOf(z), lo = D.lonOf(x); return LAND.farCover(la, lo) >= 0 || LAND.midH(la, lo) === LAND.midH(la, lo) || LAND.hzH(la, lo) === LAND.hzH(la, lo); };
 const flight = makeFlight({ groundH, waterAt, perches: (x, z, r) => world.perches(x, z, r), toast, known: mapped, sound: (n, r, v) => audio.animal(n, r, v, 0, 0), trail: () => { const q = D.pathPos(S.s, {}); return { x: q.x, z: q.z, y: groundH(q.x, q.z) }; } });
 // the land under a bird comes with the bird, and never stops the game to be laid again
 function birdLand(force) { const la = D.latOf(P.z), lo = D.lonOf(P.x); if (!force && birdLa && Math.hypot((la - birdLa[0]) * 111000, (lo - birdLa[1]) * 85000) < 400 && Math.abs(S.s - landS) < 250) return; birdLa = [la, lo]; landS = S.s; const had = LAND.ready(S.s), p = LAND.want(S.s, la, lo); if (!had) p.then(() => { if (world) world.midC = null; }); return p; }
-function takeOff() { if (!birdNow() || mode !== 'hike' || !started) return; audio.start(); setWalking(false); const x = P.x, z = P.z, yaw = roam ? roam.yaw : heading; if (flight.perched) flight.launch(beastNow()); else flight.launch(beastNow(), x, z, yaw); roam ||= { x, z, yaw, t: 0, slope: 0, auto: false, drunk: 0 }; roam.auto = false; hikers?.stand(); document.body.classList.add('roam'); toast('🪽 Airborne', 'stick in the middle: turn, climb, dive · tap a tree to land', 6); }
-function flyDo(w) { if (w === 'up') return takeOff(); if (w === 'branch') return flight.land(); if (w === 'ground') return flight.landGround(); if (w === 'hover') return flight.hover(); }
+function takeOff() { if (!birdNow() || mode !== 'hike' || !started) return; audio.start(); setWalking(false); const x = P.x, z = P.z, yaw = roam ? roam.yaw : heading; if (flight.perched) flight.launch(beastNow()); else flight.launch(beastNow(), x, z, yaw); roam ||= { x, z, yaw, t: 0, slope: 0, auto: false, drunk: 0 }; roam.auto = false; hikers?.stand(); document.body.classList.add('roam'); toast('🪽 Airborne', 'the stick steers · hold ⚡ for speed · tap a tree to land', 6); }
+function flyDo(w) { if (w === 'up') return takeOff(); if (w === 'branch') return flight.land(); if (w === 'ground') return flight.landGround(); if (w === 'hover') return flight.hover(); if (w === 'boost' && performance.now() - boostT > 500) { boostKept = flight.F.boost ? 0 : 1; flight.boost(boostKept); } }
+let boostSeen = 0;
 function flyTick(dt) {
   const bird = birdNow(); if (flight.air && (!bird || !roam)) { flight.off(); if (roam && farOut) backToPath(); }                       // changed back into something without wings
   document.body.classList.toggle('bird', bird); document.body.classList.toggle('air', flight.air); if (!flight.air || mode !== 'hike') stickOff(); show('flyTag', flight.air); const was = flight.air, lab = flight.perched ? '🪽 Fly' : flight.flying ? (flight.F.hover ? '▶ Fly on' : '⏸ Hover') : ''; if (lab !== flyLab) { flyLab = lab; $('walk').textContent = lab || (walking ? '■ Stop' : '▶ Walk'); }
-  if (flight.air && mode === 'hike') { const F = flight.F; F.kind = beastNow(); flight.step(dt, { turn: clamp(steerIn() + stick.turn, -1, 1), up: Math.max(stick.lift, upK || keys.KeyW || keys.ArrowUp ? 1 : 0), down: Math.max(-stick.lift, dnK || keys.KeyS || keys.ArrowDown ? 1 : 0), fast: running, pace: cfg.pace }); roam.x = F.x; roam.z = F.z; roam.yaw = F.yaw; roam.slope = 0; if (steerIn()) lastInput = t; if (was && !flight.air && F.landed?.path && F.mode === 'ground') { F.landed = null; const n = nearest(F.x, F.z, 60); if (n) S.s = clamp(n.s, 0, D.TOTAL_M); roam = null; farOut = 0; document.body.classList.remove('roam'); heading = dirAt(S.s); yawOff = 0; toast('Back on the white blazes', 'tap 🪽 to fly again', 3); return; } if (was && !flight.air) toast(farOut ? 'Down in the wild' : 'Touchdown', 'tap 🪽 to fly again', 3); }
+  if (flight.air && mode === 'hike') { const F = flight.F; F.kind = beastNow(); flight.step(dt, { turn: clamp(steerIn() + stick.turn, -1, 1), up: Math.max(liftNow(), upK || keys.KeyW || keys.ArrowUp ? 1 : 0), down: Math.max(-liftNow(), dnK || keys.KeyS || keys.ArrowDown ? 1 : 0), pace: cfg.pace }); if (F.boost !== boostSeen) { boostSeen = F.boost; if (!F.boost) boostKept = 0; $('runBtn').classList.toggle('on', !!F.boost); hikers?.paintBeast(); } roam.x = F.x; roam.z = F.z; roam.yaw = F.yaw; roam.slope = 0; if (steerIn()) lastInput = t; if (was && !flight.air && F.landed?.path && F.mode === 'ground') { F.landed = null; const n = nearest(F.x, F.z, 60); if (n) S.s = clamp(n.s, 0, D.TOTAL_M); roam = null; farOut = 0; document.body.classList.remove('roam'); heading = dirAt(S.s); yawOff = 0; toast('Back on the white blazes', 'tap 🪽 to fly again', 3); return; } if (was && !flight.air) toast(farOut ? 'Down in the wild' : 'Touchdown', 'tap 🪽 to fly again', 3); }
   if (roam && farOut && !bird) return backToPath(); if (!roam || !bird) { farOut = 0; return; }
   if ((birdT -= dt) > 0) return; birdT = 0.3;                                                             // which bit of the trail is nearest: the hash round you first, then the whole trail
   const n = nearest(roam.x, roam.z, 900); if (n) { S.s = clamp(n.s, 0, D.TOTAL_M); farOut = n.d > 215 ? n.d : 0; } else { const [s, d] = D.nearestS(D.latOf(roam.z), D.lonOf(roam.x)); S.s = clamp(s, 0, D.TOTAL_M); farOut = d; }
-  if (flight.air) { const F = flight.F, away = n ? n.d : farOut; $('flyTag').textContent = `${Math.round(F.alt * 3.28084).toLocaleString()} ft up${flight.perched ? ' · on a branch' : ` · ${Math.round((F.speed || 0) * 2.237)} mph`}${away > 160 ? ` · ${(away / D.MI).toFixed(1)} mi from the trail` : ''}`; }
+  if (flight.air) { const F = flight.F, away = n ? n.d : farOut; $('flyTag').textContent = `${Math.round(F.alt * 3.28084).toLocaleString()} ft up${flight.perched ? ' · on a branch' : ` · ${Math.round((F.speed || 0) * 2.237)} mph`}${away > 160 ? `\n${(away / D.MI).toFixed(1)} mi from the trail` : ''}`; }
+}
+// speed you can see (rush.js, post.js) and hear, once a frame, when the bird and the camera are where they will be drawn
+function speedLook(dt, third) {
+  const F = flight.F, M = post.mat.uniforms, k = flight.air ? F.rush : 0; audio.rush?.(flight.flying ? clamp((F.speed || 0) / 60, 0, 1) * (0.35 + 0.65 * k) : 0);
+  if (!flight.flying || k < 0.004 && F.boom < 0.01) { if (M.mb.value.w) { M.mb.value.set(0, 0, 0, 0); M.rb.value.set(0, 0); } if (camWas) { camWas = null; rush.off(); } return; }
+  const sp = Math.max(1, F.speed || 1), ch = Math.sqrt(Math.max(0, sp * sp - F.vy * F.vy)), h = self?.h || 0.5, e = camera.matrixWorld.elements; rushV.set(-Math.sin(F.yaw) * ch, F.vy, -Math.cos(F.yaw) * ch); rushP.set(F.x, F.y + h * 0.3, F.z);
+  const ty = Math.tan(camera.fov * Math.PI / 360), tx = ty * camera.aspect, x = (rushV.x * e[0] + rushV.y * e[1] + rushV.z * e[2]) / sp, y = (rushV.x * e[4] + rushV.y * e[5] + rushV.z * e[6]) / sp, z = -(rushV.x * e[8] + rushV.y * e[9] + rushV.z * e[10]) / sp;
+  M.mb.value.set(x / (2 * tx), y / (2 * ty), z, k * 0.2 + F.boom * 0.05); const D = Math.max(0.5, rushP.distanceTo(camera.position)); tipL.copy(rushP).project(camera); if (third) M.mc.value.set(tipL.x / 2 + 0.5, tipL.y / 2 + 0.5, h * 0.46 / (tx * D), h * 0.46 / (ty * D)); else M.mc.value.set(0.5, 0.5, 1e-3, 1e-3);
+  const cy = camera.rotation.y, cx = camera.rotation.x; if (camWas && dt > 0) { const f = Math.min(1, 0.5 * k + 0.25) * 0.011 / Math.max(dt, 0.008); M.rb.value.set(clamp(Math.atan2(Math.sin(cy - camWas[0]), Math.cos(cy - camWas[0])) / (2 * tx) * f, -0.05, 0.05), clamp(-(cx - camWas[1]) / (2 * ty) * f, -0.05, 0.05)); } camWas = [cy, cx];
+  if (F.bang) { rush.bang(rushP, rushV, h / 0.62); audio.whoomp?.(); }
+  let tips = null; const T = self?.beast.tip; if (third && T && self.beast.core) { const c = self.beast.core; c.updateWorldMatrix(true, false); tips = [tipL.set(T[0], T[1], T[2]).applyMatrix4(c.matrixWorld), tipR.set(-T[0], T[1], T[2]).applyMatrix4(c.matrixWorld)]; } rush.update(dt, k, rushP, rushV, tips, camera, h / 0.62);
 }
 // put somebody who cannot fly back on the path
 function backToPath() { farOut = 0; noRoam(); D.pathPos(S.s, P); heading = dirAt(S.s); yawOff = 0; playerYaw = null; rebase(); warm(); }
@@ -1682,7 +1717,7 @@ const bornBird = () => { if (wantFly) { wantFly = false; setTimeout(() => { if (
 document.addEventListener('click', (e) => { if (!e.target.closest?.('[data-report]')) return; const was = walking; closeAll(); setWalking(false); reportClosed = () => { if (was) setWalking(true); }; report.open(); });
 let reportClosed = null;
 menuTabs($('menu')); closeCrosses();
-$('menuBtn').onclick = () => { report.snap(); closeAll(); paintWx(); show('beastBtn', isOwner() && started); show('birdBtn', isDonor() && !isOwner() && started); show('flyHow', (isDonor() || isOwner()) && started); show('spawnBtn', isOwner() && started); show('cleanBtn', mayClean() && started); show('guideBtn', guideOk()); show('anyBtn', guideOk() && started); show('festMenu', guideOk() || !!trail.fest.here()); $('time').value = S.hour; $('clockLabel').textContent = clockText(S.hour); show('menu'); };
+$('menuBtn').onclick = () => { report.snap(); closeAll(); paintWx(); show('beastBtn', isOwner() && started); show('birdBtn', isDonor() && !isOwner() && started); show('flyHow', (isDonor() || isOwner()) && started); show('flyRow', isDonor() || isOwner()); show('spawnBtn', isOwner() && started); show('cleanBtn', mayClean() && started); show('guideBtn', guideOk()); show('anyBtn', guideOk() && started); show('festMenu', guideOk() || !!trail.fest.here()); $('time').value = S.hour; $('clockLabel').textContent = clockText(S.hour); show('menu'); };
 $('quality').onchange = (e) => { const v = e.target.value; cfg.autoQ = v === 'auto'; cfg.quality = cfg.autoQ ? guessQuality() : v; perf.n = perf.sum = perf.slow = 0; perf.grace = 3; perf.warned = false; applyQuality(); save(); if (cfg.quality === 'ultra') toast('Ultra graphics', 'volumetric fog, light shafts, 4K shadows, denser woods · needs a powerful device', 6); };
 function paintWx() {      // the menu's weather and clock: a choice in Peaceful Walk, only shown in a Real Hike
   const set = clockFree(); $('time').classList.toggle('hidden', !set); $('dayLenRow').classList.toggle('hidden', !set);
@@ -1713,6 +1748,7 @@ function toggleFull() {
   if (d.fullscreenElement || d.webkitFullscreenElement) (d.exitFullscreen || d.webkitExitFullscreen).call(d);
   else (el.requestFullscreen || el.webkitRequestFullscreen)?.call(el)?.catch?.(() => {});
 }
+if (!TRAILER) makeFullBtn(toggleFull);
 $('full').onclick = toggleFull;
 let restartArm = 0;
 $('restart').onclick = () => {
@@ -1884,6 +1920,7 @@ addEventListener('keydown', (e) => {
   if (e.code === 'KeyF') toggleFull(); if (e.code === 'KeyT' && !e.repeat && mode === 'hike' && hikers?.chat.open()) { keys[e.code] = false; e.preventDefault(); return; }
   if (e.code === 'KeyU' && !e.repeat && mode === 'hike') field.uke();
   if (e.code === 'KeyV' && !e.repeat) setView(cfg.view === 'third' ? 'first' : 'third');
+  if (flight.flying && (e.code === 'KeyR' || e.code === 'ShiftLeft' || e.code === 'ShiftRight')) { if (!e.repeat) { if (e.code === 'KeyR') flyDo('boost'); else flight.boost(1); } return; }
   if ((e.code === 'KeyR' || e.code === 'ShiftLeft') && !e.repeat && mode === 'hike') { setRunning(!running); if (running && !walking) setWalking(true); }
   if (e.target.tagName === 'INPUT') return;
   if (e.code === 'Escape') closeAll();
@@ -2130,7 +2167,9 @@ function step(dt) {
     if (!drag) yawOff += d * Math.min(1, dt * 1.5);
   }
   // ease the view forward again while walking
-  if ((walking || flight.flying) && !drag && (Math.abs(yawOff) < 0.5 || flight.flying && t - lastInput > 2.5)) { yawOff *= 1 - Math.min(1, dt * 0.8); pitchOff *= 1 - Math.min(1, dt * 0.8); }
+  // in the air the view swings straight in behind you, soon after you let go of it
+  if (drag) lookT = t; if (flight.flying && !drag) { const k = smooth(0.85, 1.5, t - lookT) * (flight.F.hover ? 0.3 : 1); yawOff *= 1 - Math.min(1, dt * 4.2 * k); pitchOff *= 1 - Math.min(1, dt * 3.2 * k); }
+  if (walking && !flight.flying && !drag && Math.abs(yawOff) < 0.5) { yawOff *= 1 - Math.min(1, dt * 0.8); pitchOff *= 1 - Math.min(1, dt * 0.8); }
   if (townScene && mode === 'hike') townScene = null;
   if (townWalk) {                                      // walking the road between the trail and a business
     const w = townWalk; w.d = Math.min(w.len, w.d + dt * (w.v || 3.4));
@@ -2179,11 +2218,11 @@ function step(dt) {
     if (ukeOn || player.uke?.visible) holdUke(player, ukeOn && third);
     if (mugOn || player.mug?.visible) holdMug(player, mugOn && third, t, hold || 'mug');
     if (third) {
-      const yaw = heading + yawOff + sway, pitch = clamp((trailerOn ? -0.16 : CAM_PITCH) + pitchOff * 0.9 + (flight.flying ? flight.F.pitch * 0.45 : 0), -1.3, 0.7), cp = Math.cos(pitch);
+      const yaw = heading + yawOff + sway, pitch = clamp((trailerOn ? -0.16 : CAM_PITCH) + pitchOff * 0.9 + (flight.flying ? flight.F.pitch * (flight.F.pitch < 0 ? 0.42 : 0.58) : 0), -1.3, 0.7), cp = Math.cos(pitch);
       const ty = flight.air ? flight.F.y + self?.h * (flight.perched ? 1 : 0.5) : lerp(groundH(P.x, P.z) + jumpY * 0.55 + (self ? self.h : player.height * 0.86), swimSurf() + 0.5, self ? 0 : swimK);
       camY = flight.air && self ? ty : camY === null || Math.abs(camY - ty) > 3 ? ty : lerp(camY, ty, Math.min(1, dt * 5));
       // when someone is talking to you, look past your shoulder at them
-      const wa = watchNow() && hikers?.seen(); let tx = wa ? wa.x : P.x, tz = wa ? wa.z : P.z, dist = (mode === 'arrive' ? Math.max(6.5, cfg.camDist) : mode === 'hike' ? Math.min(8, cfg.camDist) : cfg.camDist) * (self ? self.k.far * (flight.flying ? 1.35 : 1) : 1);
+      const wa = watchNow() && hikers?.seen(); let tx = wa ? wa.x : P.x, tz = wa ? wa.z : P.z, dist = (mode === 'arrive' ? Math.max(6.5, cfg.camDist) : mode === 'hike' ? Math.min(8, cfg.camDist) : cfg.camDist) * (self ? self.k.far * (flight.flying ? 1.35 + 0.3 * flight.F.rush : 1) : 1);
       const foc = mode === 'event' ? trail.focus() : null;
       if (foc) {
         const rx = Math.cos(heading), rz = -Math.sin(heading), side = Math.sign((foc.x - P.x) * rx + (foc.z - P.z) * rz) || 1;
@@ -2193,7 +2232,7 @@ function step(dt) {
       camera.position.set(tx + Math.sin(yaw) * cp * dist, camY - Math.sin(pitch) * dist, tz + Math.cos(yaw) * cp * dist);
       const fw = waterAt(camera.position.x, camera.position.z), floor = Math.max(groundH(camera.position.x, camera.position.z) + 0.4, fw.depth > 0.3 ? fw.y + 0.3 : -1e9);
       if (camera.position.y < floor) { camera.position.y = floor; camera.lookAt(tx, camY, tz); }
-      else camera.rotation.set(pitch, yaw, 0, 'YXZ');
+      else camera.rotation.set(pitch, yaw, flight.flying ? flight.F.yv * 0.085 : 0, 'YXZ');
     }
   }
   const cc = atCamp(); if (cc) campCam();
@@ -2229,7 +2268,7 @@ function step(dt) {
   if (cineK < 0.003 && !cineWant) cineK = 0;
   document.body.classList.toggle('cine', cineK > 0.55);
   const baseFov = innerWidth < innerHeight ? 76 : 62;
-  let wantFov = baseFov + (flight.flying ? clamp((flight.F.v - flyOf(beastNow()).v) * 0.45, 0, 13) : 0);
+  let wantFov = baseFov + (flyFov += ((flight.flying ? (clamp((flight.F.v - flyOf(beastNow()).v) * 0.3, 0, 8) + flight.F.rush * 11 + flight.F.boom * 6) * (innerWidth < innerHeight ? 0.75 : 1) : 0) - flyFov) * Math.min(1, dt * 3));
   if (cineK > 0 && player) {
     cineT += dt;
     if (cineT > cineDur) { let n; do n = Math.floor(Math.random() * SHOTS.length); while (n === cineShot); cineShot = n; cineT = 0; cineDur = 8 + Math.random() * 4; cineSide = Math.random() < 0.5 ? -1 : 1; }
@@ -2271,7 +2310,8 @@ function step(dt) {
   if (noRush) noRushTick(dt);
   if (trailerOn && trailerCam) { camera.position.set(...trailerCam.eye); camera.lookAt(...trailerCam.at); }
   if (TEST && window.__cam) { camera.position.set(...window.__cam.eye); camera.lookAt(...window.__cam.at); }   // test-only free camera (world coordinates)
-  camera.updateMatrixWorld();
+  if (flight.flying && (flight.F.rush > 0.01 || flight.F.boom > 0.01)) { const a = (flight.F.rush * 0.010 + flight.F.boom * 0.07) * Math.min(1, (self?.h || 0.5) * 1.6), q = Math.sin; camera.position.x += a * (q(t * 47) + 0.6 * q(t * 83 + 1)); camera.position.y += a * (q(t * 53 + 2) + 0.6 * q(t * 91)); camera.position.z += a * (q(t * 59 + 4) + 0.6 * q(t * 71 + 3)); }      // a little buffeting
+  camera.updateMatrixWorld(); speedLook(dt, third);
   farCam.position.copy(camera.position); farCam.quaternion.copy(camera.quaternion); farCam.updateMatrixWorld();
 
   if (active) { active.tick(t, night); active.social?.tick(dt, t, night, S.hour); }
@@ -2372,7 +2412,7 @@ function warm() {
 
 const lp = async (pct, msg) => { $('loadBar').style.width = pct + '%'; $('loadMsg').textContent = msg; await new Promise((r) => setTimeout(r, 16)); };   // paint the bar between the heavy steps
 async function boot() {
-  if (!TEST && !TRAILER && !PREVIEW) { countVisit(); ownerChip(); startStats(() => ({ mile: started ? mile() : 0, mode: started ? S.mode : '', q: cfg.quality }), () => ({ name: S.name || '', cid: S.cid || '', day: started ? trail.day() : 0, hiked: Math.round((S.hiked || 0) / D.MI * 10) / 10, at: started ? mile() : 0 }));
+  if (!TEST && !TRAILER && !PREVIEW) { countVisit(); ownerChip(); startStats(() => { const h = homeHike(); if (started) marks(h); return { mile: started ? h.s / D.MI : 0, mode: started ? h.mode : '', q: cfg.quality }; }, () => { const h = homeHike(), on = started || h.hiked > 1; return { name: S.name || '', cid: S.cid || '', ...(on ? { day: h === S ? trail.day() : h.day || 0, at: h.s / D.MI } : {}), hiked: Math.round((h.hiked || 0) / D.MI * 10) / 10 }; });
     startBoard({ ensureCid: () => { if (!S.cid) { S.cid = (crypto.randomUUID ? crypto.randomUUID() : 'c' + Math.random().toString(36).slice(2) + Date.now().toString(36)); save(); } return S.cid; }, snapshot: boardSnapshot }); }
   await lp(4, 'Reading the trail…');
   await D.loadData(B); if (await link.early()) readHike();
@@ -2451,11 +2491,11 @@ async function boot() {
   ease.start(); $('loading').classList.add('out'); setTimeout(() => { $('loading').style.display = 'none'; }, 650);
   if (S.hiked > 1) { $('go').textContent = `Continue at mile ${mile().toFixed(1)} (${S.sec ? 'section hike' : S.mode === 'peaceful' ? 'peaceful walk' : 'real hike'})`; $('go').classList.remove('hidden'); $('goPeace').querySelector('b').textContent = '🌿 New Peaceful Walk'; $('goReal').querySelector('b').textContent = '🥾 New Real Hike'; $('goSec').querySelector('b').textContent = '🧩 New Section Hike'; }
   show('title'); if (!TEST && !TRAILER) backupNote(); link.ready();
-  tour = makeTutorial({ bird: birdNow, fly: { get on() { return flight.flying; }, get perched() { return flight.perched; }, get F() { return flight.F; }, turn: () => steerIn() + stick.turn, lift: () => (upK || keys.KeyW || keys.ArrowUp ? 1 : 0) - (dnK || keys.KeyS || keys.ArrowDown ? 1 : 0) + stick.lift }, mode: () => mode, walking: () => walking, yaw: () => yawOff, stop: () => setWalking(false), peaceful: () => S.mode === 'peaceful', awake: () => { lastInput = t; }, mini: (v) => { const was = !!cfg.mini; cfg.mini = v; $('hud').classList.toggle('mini', v); drawProfile.dirty = true; return was; } });
+  tour = makeTutorial({ bird: birdNow, fly: { get on() { return flight.flying; }, get perched() { return flight.perched; }, get F() { return flight.F; }, turn: () => steerIn() + stick.turn, lift: () => (stick.lift ? liftNow() : 0) + (upK || keys.KeyW || keys.ArrowUp ? 1 : 0) - (dnK || keys.KeyS || keys.ArrowDown ? 1 : 0) }, mode: () => mode, walking: () => walking, yaw: () => yawOff, stop: () => setWalking(false), peaceful: () => S.mode === 'peaceful', awake: () => { lastInput = t; }, mini: (v) => { const was = !!cfg.mini; cfg.mini = v; $('hud').classList.toggle('mini', v); drawProfile.dirty = true; return was; } });
   $('howBtn').onclick = () => { closeAll(); if (mode !== 'hike') return toast('Finish what you are doing first', 'then open the menu again', 4); tour.start(); };
   sect = makeSect();
   const begin = (isNew) => {
-    if (!started) { if (S.hiked > 1) track('resume', { mile: Math.round(mile()), mode: S.mode }); else track('start', { mode: S.mode, type: S.type || 'hiker', route: S.route, preset: S.preset || '', dog: S.dog?.kind || 'none', ...lookSummary(S.look) }); }
+    if (!started) { if (S.hiked > 1) track('resume', { mile: Math.round(homeHike().s / D.MI), mode: homeHike().mode }); else track('start', { mode: S.mode, type: S.type || 'hiker', route: S.route, preset: S.preset || '', dog: S.dog?.kind || 'none', pack: Gear.has(S, 'backpack') ? S.gear.backpack.v : 'none', tent: Gear.has(S, 'shelter') ? S.gear.shelter.v : 'none', ...(secOf(S) ? { sec: secOf(S).n, mile: Math.round(mile()) } : {}), ...lookSummary(S.look) }); }
     goFull(); started = true; mode = 'hike'; show('title', false); show('hud'); advance.st = D.stateAt(mile()); heading = dirAt(S.s); warm(); drawProfile.dirty = true; hudT = 0; save();
     toast(S.hiked > 1 ? 'Back on the trail' : S.sec ? S.sec.n : S.route === 'sobo' ? 'Mount Katahdin, Maine' : S.route === 'flip' ? 'Harpers Ferry, West Virginia' : 'Springer Mountain, Georgia', 'Tap Walk. Drag to look around, pinch or scroll to zoom.', 6);
     if (isNew === true && !TEST && !TRAILER) tour.offer();

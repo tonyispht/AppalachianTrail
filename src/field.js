@@ -5,7 +5,8 @@ import * as U from './supplies.js';
 import * as Gear from './gear.js';
 import * as Food from './food.js';
 import { bearCountry } from './culture.js';
-import { bearStore } from './bearstore.js';
+import { bearStore, bearSafe } from './bearstore.js';
+import { LOCAL } from './local.js';
 import { hangGame, canGame } from './bearhang.js';
 import { SONGS, CHORDS, playSong, strum } from './ukulele.js';
 import { seatLog } from './sitting.js';
@@ -14,7 +15,7 @@ const clamp = (v, a, b) => Math.max(a, Math.min(b, v)), pick = (a) => a[Math.flo
 const hash = (a, b) => { const x = Math.sin(a * 127.1 + b * 311.7) * 43758.5453; return x - Math.floor(x); };
 const FREEZES = new Set(['squeeze', 'pump']), STORE = { box: ['the bear box', 'Everything smelly goes in the steel box, and the latch snaps shut.'], cables: ['the bear cables', 'You clip your food bag to the cable and haul it up until it swings high over your head.'], pole: ['the bear pole', 'You lift your bag onto a hook at the top of the tall steel pole, wobbling all the way.'] };
 const TUNED = ['A bird answers. Then thinks better of it.', 'Your fingers are cold and your timing is awful, and it is still the best part of the day.', 'The last note hangs in the trees for a while.', 'Somewhere up the trail, somebody claps. Once.'];
-const CROWD = ['Three people know the words. Nobody knows the same ones.', 'Somebody drums along on a bear can.', 'The whole shelter goes quiet, and then asks for another.', 'A man who has not spoken all evening turns out to sing beautifully.'];
+const CROWD = ['Three people know the words. Nobody knows the same ones.', 'Somebody drums along on a bear can.', 'The whole camp goes quiet, and then asks for another.', 'A man who has not spoken all evening turns out to sing beautifully.'];
 
 export function makeField(X) {
   const S = () => X.S(), real = () => S().mode !== 'peaceful', phone = () => Gear.has(S(), 'phone'), now = () => X.abs();
@@ -32,12 +33,12 @@ export function makeField(X) {
 
   /* ---------- norovirus ---------- */
   // some shelters have an outbreak for a week in the busy spring; a note on the post says so. Soap and water help, hand sanitizer does not, and a water filter does not stop a virus
-  const outbreak = (m) => { const d = X.date(), mo = d.getUTCMonth(); return real() && mo >= 2 && mo <= 5 && hash(m, Math.floor(d / 6048e5)) < 0.05; };
+  const outbreak = (m) => { const d = X.date(), mo = d.getUTCMonth(); return real() && mo >= LOCAL.noro[0] && mo <= LOCAL.noro[1] && hash(m, Math.floor(d / 6048e5)) < 0.05; };
   const washed = () => now() - (S().washAt ?? -99) < 3;
-  function expose(p) { const s = S(), mo = X.date().getUTCMonth(); if (!real() || s.noro > 0 || s.noroIn > 0 || now() < (s.noroSafe || 0)) return; if (Math.random() < p * (washed() ? 0.25 : 1) * (mo >= 2 && mo <= 6 ? 1 : 0.35)) s.noroIn = 13 + Math.random() * 26; }
+  function expose(p) { const s = S(), mo = X.date().getUTCMonth(); if (!real() || s.noro > 0 || s.noroIn > 0 || now() < (s.noroSafe || 0)) return; if (Math.random() < p * (washed() ? 0.25 : 1) * (mo >= LOCAL.noro[0] && mo <= LOCAL.noro[1] + 1 ? 1 : 0.35)) s.noroIn = 13 + Math.random() * 26; }
   function sickTick(dh) {
     const s = S(); if (!real()) { s.noro = s.noroIn = 0; return; }
-    if (s.noroIn > 0) { s.noroIn -= dh; if (s.noroIn <= 0) { s.noroIn = 0; s.noro = 26 + Math.random() * 30; s.noroN = (s.noroN || 0) + 1; X.note('It hit all at once. Norovirus. I have never been so sick.'); X.toast('🤢 Norovirus', 'it comes on fast: rest, sip water, stay out of the shelters, and wash your hands with soap', 10); energy(-20); s.water = Math.max(0, s.water - 0.3); } return; }
+    if (s.noroIn > 0) { s.noroIn -= dh; if (s.noroIn <= 0) { s.noroIn = 0; s.noro = 26 + Math.random() * 30; s.noroN = (s.noroN || 0) + 1; X.note('It hit all at once. Norovirus. I have never been so sick.'); X.toast('🤢 Norovirus', `it comes on fast: rest, sip water, keep away from the ${LOCAL.places}, and wash your hands with soap`, 10); energy(-20); s.water = Math.max(0, s.water - 0.3); } return; }
     if (!(s.noro > 0)) return; const rest = X.resting(), was = s.noro; s.noro = Math.max(0, was - dh * (rest ? 1.7 : 1)); energy(-dh * (rest ? 0.4 : 2)); s.water = Math.max(0, s.water - dh * 0.05); s.poo = Math.min(100, (s.poo || 0) + dh * (rest ? 3 : 8));
     if (!rest && Math.floor(was / 5) !== Math.floor(s.noro / 5) && s.noro > 6) { energy(-6); U.hungrier(s, 0.15); X.toast('🤮 You throw up', pick(['behind a tree. The tree has seen worse', 'twice. A squirrel leaves', 'and feel better for nearly four minutes']), 5); }
     if (!s.noro) { s.noroSafe = now() + 24 * 60; X.note('Kept down a whole dinner. The noro is over.'); X.toast('🙂 You are better', 'weak, empty and very hungry', 7); s.hunger = Math.max(s.hunger || 0, 1.4); }
@@ -45,7 +46,8 @@ export function makeField(X) {
   function washHands() { const s = S(); s.washAt = now(); X.hours(0.03); X.toast('🧼 Hands washed', 'soap, water and twenty seconds, well away from the spring', 4); }
 
   /* ---------- the tent ---------- */
-  const roofed = (a) => !!a?.wild && a.kind !== 'cowboy', drying = (c) => (c.rain > 0.2 || c.snow > 0.3 ? 0 : c.night > 0.5 ? 0.03 : c.hour > 17.5 || c.hour < 8 ? 0.12 : c.temp > 70 ? 0.9 : c.temp > 50 ? 0.55 : 0.25);
+  // out in the open: a camp on the trail with no roof, where you sleep in your own tent
+  const open = (a) => !!a && !a.wild && !LOCAL.roof(a.data), roofed = (a) => !!a?.wild && a.kind !== 'cowboy', drying = (c) => (c.rain > 0.2 || c.snow > 0.3 ? 0 : c.night > 0.5 ? 0.03 : c.hour > 17.5 || c.hour < 8 ? 0.12 : c.temp > 70 ? 0.9 : c.temp > 50 ? 0.55 : 0.25);
   function tentTick(dh) { const a = X.active(); if (!roofed(a) || !real()) return; const c = X.sky(), k = drying(c); a.damp = k ? Math.max(0, (a.damp || 0) - dh * k) : Math.min(1, (a.damp || 0) + dh * 1.5); a.wetIn = Math.max(0, (a.wetIn || 0) - dh * k); if (X.asleep()) a.bedWet ??= a.wetIn; }
   function pitched(a) { const s = S(); if (!roofed(a)) return; a.damp = a.wetIn = s.tentWet || 0; s.tentWet = 0; if (a.wetIn > 0.25) X.toast('💧 It goes up wet', 'you packed it wet and never dried it. Give it some sun, or sleep damp', 7); }
   function struck(a) { const s = S(); if (!roofed(a) || !real()) return; s.tentWet = (a.damp || 0) > 0.15 ? a.damp : 0; if (s.tentWet) X.toast('💧 You pack it up wet', `${(s.tentWet * 1.3).toFixed(1)} lb of water comes along. Dry it at a sunny lunch stop (🥪) or in town`, 7); }
@@ -62,22 +64,23 @@ export function makeField(X) {
   }
 
   /* ---------- buttons at a shelter or at your own camp ---------- */
-  const where = () => { const a = X.active(); return a?.wild ? '' : bearStore(a?.data.m); }, has = (id, v) => Gear.has(S(), id) && (!v || S().gear[id].v === v);
+  const where = () => { const a = X.active(); return a?.wild ? '' : bearStore(a?.data.m, a?.data); }, has = (id, v) => Gear.has(S(), id) && (!v || S().gear[id].v === v);
   const risky = () => real() && ((has('filter') && FREEZES.has(S().gear.filter.v) && !S().filterIce) || phone());
   function storeBtn() {
-    const a = X.active(), w = where(); if (!w && !bearCountry(a.data.m)) return ''; const b = (t) => `<button data-act="f:store">${t}</button>`;
+    const a = X.active(), w = where(); if (!w && (!bearCountry(a.data.m) || (!a.wild && bearSafe(a.data)))) return ''; const b = (t) => `<button data-act="f:store">${t}</button>`;
     if (w) return b(a.hung ? `✅ Food is ${w === 'box' ? 'in' : 'on'} ${STORE[w][0]}` : `🐻 Use ${STORE[w][0]}`); if (has('bear', 'can')) return b(a.canQ === undefined ? '🛢️ Hide the bear canister' : a.canQ > 0.6 ? '✅ Canister hidden' : '🛢️ Move the canister'); return has('bear', 'hang') ? b(a.hung ? (a.hung > 0.8 ? '✅ Food hung high' : '🐻 Food hung (so-so)') : '🐻 Hang your food') : '';
   }
   function rows() {
     const s = S(), a = X.active(), low = X.low(), B = (k, t) => `<button data-act="f:${k}">${t}</button>`;
-    return `${storeBtn()}${low <= 34 && risky() ? B('tuck', a.tucked ? '✅ Filter and phone stay warm' : '🧊 Take filter and phone to bed') : ''}${a.wild ? '' : real() ? B('wash', washed() ? '✅ Hands washed' : '🧼 Wash your hands') : ''}${a.wild ? ((a.damp || 0) > 0.2 && drying(X.sky()) > 0.2 ? B('dry', '☀️ Let the tent dry') : '') : canDry() ? B('air', a.airing ? '✅ Wet tent hung up' : '⛺ Hang up your wet tent') : ''}${has('uke') ? B('uke', '🎵 Play your ukulele') : ''}${a.social?.uke?.() ? B('listen', '🎶 Listen to the ukulele') : ''}`;
+    return `${storeBtn()}${low <= 34 && risky() ? B('tuck', a.tucked ? '✅ Filter and phone stay warm' : '🧊 Take filter and phone to bed') : ''}${a.wild ? '' : real() ? B('wash', washed() ? '✅ Hands washed' : '🧼 Wash your hands') : ''}${a.wild ? ((a.damp || 0) > 0.2 && drying(X.sky()) > 0.2 ? B('dry', '☀️ Let the tent dry') : '') : canDry() ? open(a) ? (drying(X.sky()) > 0.2 ? B('sun', '☀️ Dry your tent in the sun') : '') : B('air', a.airing ? '✅ Wet tent hung up' : '⛺ Hang up your wet tent') : ''}${has('uke') ? B('uke', '🎵 Play your ukulele') : ''}${a.social?.uke?.() ? B('listen', '🎶 Listen to the ukulele') : ''}`;
   }
   // a line under the heading: a warning on the post, or how cold it will get
-  const notice = () => { const a = X.active(), low = X.low(); return `${!a.wild && outbreak(a.data.m) ? '<p class="warn">📋 A note is taped to the post: <b>“NORO here this week. Three people sick. Wash your hands with soap, do not share food, and sleep in your own tent.”</b></p>' : ''}${S().noro > 0 && !a.wild ? '<p class="warn">🤢 You have norovirus. Out of kindness to the others, camp a little way off (⛺) instead of in the shelter.</p>' : ''}${low <= 34 && risky() && !a.tucked ? `<p class="note">🧊 About ${Math.round(low)}°F tonight. A water filter that freezes is ruined.</p>` : ''}`; };
+  const notice = () => { const a = X.active(), low = X.low(); return `${!a.wild && outbreak(a.data.m) ? '<p class="warn">📋 A note is taped to ${LOCAL.post}: <b>“NORO here this week. Three people sick. Wash your hands with soap, do not share food, and sleep in your own tent.”</b></p>' : ''}${S().noro > 0 && !a.wild ? '<p class="warn">🤢 You have norovirus. Out of kindness to the others, camp a little way off (⛺).</p>' : ''}${low <= 34 && risky() && !a.tucked ? `<p class="note">🧊 About ${Math.round(low)}°F tonight. A water filter that freezes is ruined.</p>` : ''}`; };
   function act(k) {
     if (!k.startsWith('f:')) return false; k = k.slice(2); const s = S(), a = X.active(), back = () => X.redraw(); if (!a) return true;
     if (k === 'store') { const w = where(); if (w) { a.hung = 1; X.hours(0.05); X.toast('🐻 Food put away', STORE[w][1], 5); back(); } else if (has('bear', 'can')) canGame({ seed: Math.round(a.data.m * 10) + Math.floor(s.day), night: X.sky().night, onDone: ({ q, tries }) => { a.canQ = q; X.hours(Math.min(0.5, 0.05 * Math.max(1, tries))); back(); } }); else hangGame({ seed: Math.round(a.data.m * 10) + Math.floor(s.day), wind: X.sky().wind, night: X.sky().night, onDone: ({ q, throws }) => { a.hung = q || false; X.hours(Math.min(0.6, 0.05 + 0.04 * throws)); if (q === 1) { s.hangs = (s.hangs || 0) + 1; X.toast(throws === 1 ? '🐻 First throw!' : '🐻 A perfect hang', throws === 1 ? 'and of course nobody was watching' : `it took ${throws} throws, and nobody has to know`, 5); } back(); } }); }
     else if (k === 'tuck') { a.tucked = !a.tucked; back(); } else if (k === 'wash') { washHands(); back(); } else if (k === 'air') { a.airing = true; X.toast('⛺ Hung up to dry', 'over the rafters, dripping quietly on nobody in particular', 4); back(); }
+    else if (k === 'sun') { const r = dryOut(); X.hours(r.hrs); X.toast(r.ok ? '☀️ Drying out' : '💧 Still wet', r.say, 5); back(); }
     else if (k === 'dry') { const c = drying(X.sky()), h = Math.min(2.5, a.damp / c); X.hours(h); a.damp = Math.max(0, a.damp - h * c); a.wetIn = Math.max(0, (a.wetIn || 0) - h * c); X.toast('☀️ Drying out', a.damp > 0.1 ? 'better, but not dry' : 'dry, inside and out', 4); back(); }
     else if (k === 'uke') uke(back); else if (k === 'listen') { const first = s.heard !== s.day; s.heard = s.day; X.hours(0.4); if (first) energy(5); a.social.encore?.(); X.toast('🎶 Fireside music', pick(CROWD), 6); back(); }
     X.save(); return true;
@@ -86,7 +89,7 @@ export function makeField(X) {
   /* ---------- the night ---------- */
   // what a bear did about your food; '' when nothing happened
   function raid(a) {
-    const s = S(), can = has('bear', 'can'), store = !!where() && a.hung; if (!real() || !bearCountry(a.data.m) || !(s.food > 0) || store) return '';
+    const s = S(), can = has('bear', 'can'), store = !!where() && a.hung; if (!real() || !bearCountry(a.data.m) || !(s.food > 0) || store || (!a.wild && bearSafe(a.data))) return '';
     if (can) { const q = a.canQ || 0; if (Math.random() > 0.24 * (1 - q)) return ''; X.hours(0.6); if (q < 0.45 && Math.random() < 0.25) { const lost = s.food; s.food = 0; s.gear.bear.on = false; X.note('A bear rolled my canister away in the night. I never found it.'); return `A bear could not open your canister, so it batted it down the hill, and you never found it. ${lost.toFixed(1)} lb of food and one canister, gone.`; } energy(-6); X.note('A bear played football with my canister.'); return `A bear could not open your canister, but it had a wonderful time trying. You find it ${Math.round(60 + Math.random() * 200)} yards downhill after forty minutes of looking. Your food is fine.`; }
     const q = +a.hung || 0; if (Math.random() > 0.35 * (1 - q)) return ''; const lost = s.food * 0.6; s.food -= lost; X.note('A bear raided my food bag in the night.'); return `A bear got your food in the night: ${lost.toFixed(1)} lb gone.${q ? ' The bag was hung too close to the trunk, or on a limb too thin to hold it.' : ''}`;
   }
@@ -99,8 +102,11 @@ export function makeField(X) {
     if (roofed(a)) {
       const w = a.bedWet ?? a.wetIn ?? 0; delete a.bedWet; if (w > 0.25) { energy(-16 * w); s.wet = Math.max(s.wet || 0, 0.5 * w); t += ' The tent was still wet inside from the last camp. Your bag soaked it up, and you slept cold and clammy.'; }
       if (c.rain < 0.2 && low > 33 && Math.random() < 0.6) { a.damp = Math.max(a.damp || 0, 0.4); t += ' Heavy dew: the tent is soaked outside. Let it dry in the sun, or carry the water.'; }
+    } else if (open(a)) {
+      const w = s.tentWet || 0; if (w > 0.25) { energy(-16 * w); s.wet = Math.max(s.wet || 0, 0.5 * w); t += ' You pitched a wet tent, and slept cold and clammy in it.'; }
+      if (c.rain > 0.2) { s.tentWet = Math.max(w, 0.8); t += ' The tent is dripping, and you pack it up wet.'; } else if (low > 33 && Math.random() < LOCAL.dew) { s.tentWet = Math.max(w, 0.4); t += ' Heavy dew: the tent goes back in the pack wet. Dry it at a sunny lunch stop.'; }
     } else if (a.airing) { s.tentWet = s.tentWet > 0.6 ? 0.15 : 0; if (s.tentWet < 0.1) t += ' Your tent dried out under the roof.'; }
-    if (!a.wild) { expose(outbreak(a.data.m) ? 0.3 : (a.social?.count || 0) >= 3 ? 0.005 : 0.002); if (s.noro > 0 && a.social?.count) t += ' You were up all night, and so was everybody else. Two people moved out to their tents.'; }
+    if (!a.wild) { expose(outbreak(a.data.m) ? 0.3 : (a.social?.count || 0) >= 3 ? 0.005 : 0.002); if (s.noro > 0 && !open(a) && a.social?.count) t += ' You were up all night, and so was everybody else. Two people moved out to their tents.'; }
     return t;
   }
 

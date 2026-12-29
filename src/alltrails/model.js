@@ -36,7 +36,7 @@ export function joinOnline(sessions, live, names = new Map()) {
 export function whereOnline(o, total, flip) {
   if (o.live) return { m: Math.min(total, o.live.s / MI), exact: true };
   const h = o.sess?.hiker; if (!o.sess?.mode) return null;
-  if (h && (h.route === 'sobo' || h.route === 'flip')) return { m: placeOf(total, flip, h.route, h.mile), exact: false };
+  if (!(o.sess.mile > 0) && h) return { m: placeOf(total, flip, h.route, h.mile), exact: false };          // the last report says where they really are; made miles only stand in when there is none
   return { m: Math.min(total, o.sess.mile || 0), exact: false };
 }
 

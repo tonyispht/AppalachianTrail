@@ -1,5 +1,13 @@
 [
  {
+  "at": "v2026.12.29.1900",
+  "items": [
+   "⛶ A button for full screen, at the right edge",
+   "📊 The status bars stay on screen in the small view too",
+   "🦅 Supporters’ birds steer better, and dive at breakneck speed"
+  ]
+ },
+ {
   "at": "v2026.12.29.1726",
   "items": [
    "📊 Small bars show energy, hunger, water, bathroom, phone and fuel"

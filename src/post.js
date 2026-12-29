@@ -46,8 +46,9 @@ export class Post {
       ...RIP, ax: { value: new THREE.Vector3() }, az: { value: new THREE.Vector3() }, camXZ: { value: new THREE.Vector2() }, up: { value: new THREE.Vector3() }, sun: { value: new THREE.Vector2() }, shaft: { value: 0 }, col: { value: new THREE.Color() }, night: { value: 0 }, rain: { value: 0 },
       tBloom: { value: null }, tBloom2: { value: null }, bloomAmt: { value: 0 }, flash: { value: 0 }, tint: { value: new THREE.Vector3(1, 1, 1) }, sat: { value: 1 }, contrast: { value: 1 },
       dof: { value: 0 }, focus: { value: 5 }, lens: { value: 0 }, clock: { value: 0 }, aspect: { value: 1 },
-      ultra: { value: 0 }, expo: { value: 1.4 }, sharp: { value: 0.22 }, tShaft: { value: null }, px: { value: new THREE.Vector2() }, tVol: { value: null }, volOn: { value: 0 }, dofN: { value: 12 }, shaftN: { value: 28 }
+      ultra: { value: 0 }, expo: { value: 1.4 }, sharp: { value: 0.22 }, tShaft: { value: null }, px: { value: new THREE.Vector2() }, tVol: { value: null }, volOn: { value: 0 }, dofN: { value: 12 }, shaftN: { value: 28 }, mb: { value: new THREE.Vector4() }, mc: { value: new THREE.Vector4(0.5, 0.5, 0.2, 0.2) }, rb: { value: new THREE.Vector2() }
     }, `${DEPTH}
+      uniform vec4 mb, mc; uniform vec2 rb;
       uniform sampler2D t, tAO, tBloom, tBloom2, tVol, tShaft; uniform vec2 px; uniform float expo, sharp, useAO, shaft, night, rain, bloomAmt, flash, sat, contrast, dof, focus, lens, clock, aspect, ultra, volOn, dofN, shaftN; uniform vec2 sun, aoTexel; uniform vec3 col, up, tint, ax, az; uniform vec2 camXZ;
       ${RIP_GLSL}
       ${SANE}
@@ -125,12 +126,17 @@ export class Post {
         if(lens > 0.01){ uvL += lensDrops(vUv, lm); }
         vec4 s0 = texture2D(t,uvL);
         if(ultra > 0.5){ vec2 ca = (vUv-0.5)*0.0018; s0.r = texture2D(t, uvL + ca).r; s0.b = texture2D(t, uvL - ca).b; }     // faint colour fringing toward the corners
-        vec3 c = sane(s0.rgb);
-        if(sharp > 0.0){                                 // crisp detail back after smoothing, held in check around bright edges
+        vec3 c = sane(s0.rgb); float mo = 0.0;
+        if(mb.w > 0.002 || dot(rb,rb) > 1e-7){             // speed (a bird's dive): the world streams away from where you are heading, the bird itself stays sharp
+          vec2 d = ((vUv-0.5)*mb.z - mb.xy)*mb.w + rb; float m = smoothstep(0.80, 1.70, length((vUv-mc.xy)/mc.zw)); d *= m; float j = ign(gl_FragCoord.xy), w = 1.0; vec3 a = min(c, vec3(12.0));
+          for(int i=1;i<10;i++){ vec2 q = vUv - d*((float(i)-1.0+j)/9.0-0.25); float k = max(step(0.88, length((q-mc.xy)/mc.zw)), 1.0-m); a += min(sane(texture2D(t, clamp(q, vec2(0.001), vec2(0.999))).rgb), vec3(12.0))*k; w += k; }
+          c = a/w; mo = m*clamp(length(d)*60.0, 0.0, 1.0);
+        }
+        if(sharp > 0.0 && mo < 0.5){                                 // crisp detail back after smoothing, held in check around bright edges
           vec3 a = sane(texture2D(t, uvL+vec2(px.x,0.0)).rgb), b = sane(texture2D(t, uvL-vec2(px.x,0.0)).rgb), e = sane(texture2D(t, uvL+vec2(0.0,px.y)).rgb), f = sane(texture2D(t, uvL-vec2(0.0,px.y)).rgb);
           vec3 mn = min(c,min(min(a,b),min(e,f))), mx = max(c,max(max(a,b),max(e,f))); c = clamp(c + (c - (a+b+e+f)*0.25)*sharp*1.6, mn*0.85, mx*1.08); }
-        if(dof > 0.01) c = dofGather(uvL, c, texture2D(tDepth,vUv).x < 0.99999 ? -viewPos(vUv).z : 400.0);
-        if(s0.a > 1.95) c = reflection(c, clamp(s0.a-2.0, 0.0, 0.85));
+        if(dof > 0.01 && mo < 0.02) c = dofGather(uvL, c, texture2D(tDepth,vUv).x < 0.99999 ? -viewPos(vUv).z : 400.0);
+        if(s0.a > 1.95) c = reflection(c, clamp(s0.a-2.0, 0.0, 0.85)*(1.0-mo));
         if(useAO > 0.5){                                // depth-aware blur of the half-size AO
           float zc = -viewPos(vUv).z, sum = 0.0, wsum = 1e-4;
           for(int y=-1;y<=2;y++) for(int x=-1;x<=2;x++){
@@ -138,7 +144,7 @@ export class Post {
             float w = max(0.0, 1.0 - abs(a.g-zc)/(0.08*zc+0.15)); sum += a.r*w; wsum += w;
           }
           float ao = wsum > 0.01 ? sum/wsum : 1.0;
-          if(texture2D(tDepth,vUv).x < 0.99999) c *= mix(1.0, ao, 0.85);
+          if(texture2D(tDepth,vUv).x < 0.99999) c *= mix(1.0, ao, 0.85*(1.0-mo));
         }
         if(volOn > 0.5){                                // Ultra: fog and light shafts from the half-size volume pass (smoothed 5 taps)
           vec2 vt = vec2(1.0)/vec2(textureSize(tVol,0));

@@ -1,6 +1,7 @@
 // Owner-only dashboard: players online, characters created, how far people get, devices, referrers.
 // It only opens when the owner's adminKey is saved in this browser, and the worker checks that key again on every request,
 // so nobody else can read the numbers even if they find this code.
+import { packName, tentName, markName, markSaid, mileOf, folded } from './statwords.js';
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const n0 = (v) => (Number(v) || 0).toLocaleString();
 const dur = (ms) => { const m = Math.round((ms || 0) / 60000); return m < 1 ? (ms > 0 ? '<1 min' : '0 min') : m < 90 ? `${m} min` : `${(m / 60).toFixed(1)} h`; };
@@ -68,18 +69,19 @@ const who = (name, row) => `<b>${esc(name || row.hiker?.name || `Unnamed #${row.
 function totals(h) {
   if (!h) return '';
   const s = h.stats || {}, some = (v, t) => (v ? `${n0(Math.round(v))} ${t}` : '');
-  return join([`mile ${Number(h.mile).toFixed(1)}`, `day ${h.days}`, h.finished ? 'finished' : '', STATES[h.mode], h.route && nice(h.route), h.type === 'fkt' ? 'FKT runner' : '',
+  return join([`${Number(h.mile).toFixed(1)} miles made`, s.pos ? `at mile ${Number(s.pos).toFixed(1)}` : '', s.sec ? 'section hike' : '', `day ${h.days}`, h.finished ? 'finished' : '', STATES[h.mode], h.route && nice(h.route), h.type === 'fkt' ? 'FKT runner' : '',
     some(s.hiked, 'mi walked'), some(s.up, 'ft climbed'), some(s.walkH, 'h walking'), some(s.nights, 'nights'), some(s.shelters, 'shelters'), some(s.meals, 'meals'), some(s.drinks, 'drinks'),
-    some(s.falls, s.falls === 1 ? 'cliff fall' : 'cliff falls'), some(s.hospital, 'hospital'), some(s.privies, 'privies'), some(s.catholes, 'catholes'), some(s.yellow, 'mi yellow-blazed'), some(s.aqua, 'mi by canoe'), some(s.offMi, 'mi off trail'), some(s.noRush, 'No Rush visits')]);
+    some(s.falls, s.falls === 1 ? 'cliff fall' : 'cliff falls'), some(s.hospital, 'hospital'), some(s.privies, 'privies'), some(s.catholes, 'catholes'), some(s.yellow, 'mi yellow-blazed'), some(s.aqua, 'mi by canoe'), some(s.offMi, 'mi off trail'), some(s.noRush, 'No Rush visits'), some(s.zero, 'zero days'), some(s.selfies, 'selfies'), some(s.tunes, 'ukulele tunes'), some(s.hangs, 'good bear hangs'), some(s.raids, 'bear raids'), some(s.noro, 'times norovirus')]);
 }
 
 function describe(e) {
   let d = {}; try { d = JSON.parse(e.data || '{}'); } catch {}
   const look = join([d.sex && nice(d.sex), d.age && nice(d.age), d.size && `${nice(d.size)} build`, d.hair && `${d.hair} hair`, d.beard && d.beard !== 'none' && `${d.beard} beard`, d.top && `${d.top} top`, d.hat && d.hat !== 'none' && `${d.hat} hat`]);
-  const at = d.mile ?? (d.at != null ? Math.round(d.at) : '?');
+  const at = mileOf(d) ?? '?', since = e.times ? ` (${e.times} times since ${when(e.first)})` : '';
   const what = {
-    start: () => `🥾 started a new hike: ${esc(nice(d.mode))}, ${esc(nice(d.route))}${d.type === 'fkt' ? ', FKT runner' : ''}`,
-    resume: () => `▶️ came back to a hike at mile ${esc(at)}`,
+    start: () => `🥾 started a new hike: ${esc(nice(d.mode))}, ${esc(nice(d.route))}${d.type === 'fkt' ? ', FKT runner' : ''}${d.sec ? `, section: ${esc(d.sec)}` : ''}`,
+    resume: () => `▶️ came back to a hike at mile ${esc(at)}${esc(since)}`,
+    milestone: () => `🏅 ${esc(markSaid(d))}${at !== '?' ? ` at mile ${esc(at)}` : ''}`,
     char: () => '🙂 saved a character',
     preset: () => `🧑‍🤝‍🧑 picked preset ${esc(d.id || '')}`,
     finish: () => `🏔️ finished the trail${d.days ? ` in ${esc(d.days)} days` : ''}`,
@@ -87,8 +89,8 @@ function describe(e) {
     fall: () => `🪂 fell off a cliff at mile ${esc(at)}`,
     lowfps: () => `🐌 graphics lowered to ${esc(nice(d.to))} (slow device)`,
   }[e.kind];
-  const then = join([d.day && `day ${d.day}`, d.hiked >= 1 && `${Math.round(d.hiked)} mi walked`, d.preset && `preset ${d.preset}`, d.dog && d.dog !== 'none' && `with ${d.dog}`, look]);
-  const session = join([e.device && nice(e.device), e.q && `${nice(e.q)} graphics`, e.first_at && `session ${dur(e.last_at - e.first_at)}`, e.mile ? `reached mile ${Number(e.mile).toFixed(1)}` : '', d.from && `from ${d.from}`]);
+  const then = join([d.day && `day ${d.day}`, d.hiked >= 1 && `${Math.round(d.hiked)} mi walked`, d.preset && `preset ${d.preset}`, d.dog && d.dog !== 'none' && `with ${d.dog}`, d.pack && packName(d.pack), d.tent && tentName(d.tent), look]);
+  const session = join([e.device && nice(e.device), e.q && `${nice(e.q)} graphics`, e.first_at && e.last_at - e.first_at < 18e6 && `session ${dur(e.last_at - e.first_at)}`, e.mile ? `at mile ${Number(e.mile).toFixed(1)}` : '', d.v && `version ${d.v}`, d.from && `from ${d.from}`]);
   return `<div>${who(d.name, e)} ${what ? what() : esc(e.kind)}</div>`
     + [then && esc(then), session && esc(session), e.hiker && `Now: ${esc(totals(e.hiker))}`].filter(Boolean).map((l) => `<div class="muted">${l}</div>`).join('');
 }
@@ -134,6 +136,7 @@ export function openDashboard(ctx) {
       ['Hikes started', k('start', 'today'), k('start', 'week'), k('start', 'month'), k('start', 'total')],
       ['Returned to a saved hike', k('resume', 'today'), k('resume', 'week'), k('resume', 'month'), k('resume', 'total')],
       ['Finished the whole trail', k('finish', 'today'), k('finish', 'week'), k('finish', 'month'), k('finish', 'total')],
+      ['Milestones (since 29 Dec 2026)', k('milestone', 'today'), k('milestone', 'week'), k('milestone', 'month'), k('milestone', 'total')],
       ['Hospital trips', k('hospital', 'today'), k('hospital', 'week'), k('hospital', 'month'), k('hospital', 'total')],
       ['Cliff falls', k('fall', 'today'), k('fall', 'week'), k('fall', 'month'), k('fall', 'total')],
       ['Average session', dur(d.spans.today.avg_ms), dur(d.spans.week.avg_ms), dur(d.spans.month.avg_ms), dur(d.spans.all.avg_ms)],
@@ -164,7 +167,7 @@ export function openDashboard(ctx) {
       <h2>Totals</h2>
       <div class="card"><table><tr><th></th><th>Today</th><th>7 days</th><th>30 days</th><th>All time</th></tr>${rows.map((r) => `<tr><td>${r[0]}</td>${r.slice(1).map((x) => `<td>${typeof x === 'number' || x === undefined ? n0(x) : esc(x)}</td>`).join('')}</tr>`).join('')}</table></div>
       <h2>How far players get</h2>
-      <div class="card"><h3>Furthest mile reached in a session (all sessions that started hiking)</h3>${prog}<p class="muted">Finished the whole trail: ${n0(k('finish', 'total'))}</p></div>
+      <div class="card"><h3>Miles made on foot so far, one count for each hiker on the leaderboard list</h3>${prog}<p class="muted">Finished the whole trail: ${n0(k('finish', 'total'))}</p></div>
       <h2>What people choose (last 30 days)</h2>
       <div class="grid">
         <div class="card"><h3>Hike type</h3>${barRows(d.starts.mode)}</div>
@@ -172,6 +175,10 @@ export function openDashboard(ctx) {
         <div class="card"><h3>Hiker or FKT runner</h3>${barRows(d.starts.type)}</div>
         <div class="card"><h3>Ready-made hikers started with</h3>${barRows(d.starts.preset)}</div>
         <div class="card"><h3>Trail companion</h3>${barRows(d.starts.dog)}</div>
+        <div class="card"><h3>Backpack</h3>${barRows(d.starts.pack, { label: (x) => packName(x.name) })}</div>
+        <div class="card"><h3>Tent, hammock or tarp</h3>${barRows(d.starts.tent, { label: (x) => tentName(x.name) })}</div>
+        <div class="card"><h3>Section hikes started</h3>${barRows(d.starts.sec)}</div>
+        <div class="card"><h3>Milestones reached</h3>${barRows(d.marks?.what, { label: (x) => markName(x.name) })}</div>
       </div>
       <h2>Characters (${n0(d.chars.total)} saved in the creator, last 30 days)</h2>
       <div class="grid">
@@ -191,7 +198,7 @@ export function openDashboard(ctx) {
         <div class="card"><h3>Where visitors came from</h3>${barRows(v.sources, { label: (x) => x.name || '(direct or unknown)' })}</div>
       </div>
       <h2>Latest activity</h2>
-      <div class="card"><ul class="feed">${d.recent.length ? d.recent.map((e) => `<li><div>${describe(e)}</div><time>${ago(e.at)}<br><span class="muted">${when(e.at)}</span></time></li>`).join('') : '<li class="muted">Nothing yet. Events show up as people play.</li>'}</ul></div>
+      <div class="card"><ul class="feed">${d.recent.length ? folded(d.recent, (e) => { let q = {}; try { q = JSON.parse(e.data || '{}'); } catch { /* odd */ } return q.cid || q.name || e.tag; }).map((e) => `<li><div>${describe(e)}</div><time>${ago(e.at)}<br><span class="muted">${when(e.at)}</span></time></li>`).join('') : '<li class="muted">Nothing yet. Events show up as people play.</li>'}</ul></div>
       <h2>Leaderboard entries</h2>
       <div class="card" id="odBoard">${boardHTML()}</div>
       <p class="muted" style="margin-top:18px">Updated ${new Date(d.now).toLocaleTimeString()}. Refreshes every 10 seconds. Play stats keep only a salted hash of a random browser ID. The leaderboard shows trail names publicly; Remove hides any entry. Your own plays (with your admin key saved) are not counted.</p>`;
