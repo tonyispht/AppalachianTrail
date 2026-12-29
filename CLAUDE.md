@@ -408,3 +408,4 @@ This replaces anything older above about plant levels, `lod`, `ground` and autom
 - Leaderboard: only miles walked, never "finished", so the fastest list stays for thru-hikes. The finish of a section is not sent to the statistics.
 - Fixed the same day: `S.hikerSec += hs0` had slipped into a comment with "Hike together", so average speed, estimates and the FKT clock stood still; and the plan sheet of a new hike closed by itself when the saved hike was far from the start (`reset` in trailui.js).
 - Test: `?test`, `__game.trail.sections` (`tiles`, `famous`, `open`), `__game.sect`.
+- **No bar over an open panel** (2026-12-28, a player's report): `#waveBar` (hike with, wave, talk, emojis) lay on the same layer as the panels and covered their buttons. It is hidden while any `.modal`, `#event`, `#arrive`, `#camp` or the creator is open and comes back when that closes (rule beside `#watchBar` in page.html). **Give any new floating bar the same rule.**
