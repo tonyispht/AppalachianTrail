@@ -1,4 +1,4 @@
-// Two things you can do anywhere on foot (the same file in all four trail games): sit down and eat, and wash your clothes in a creek.
+// Two things you can do anywhere on foot (the same file in all four trail games): sit down and eat, and wash your clothes wherever there is water.
 // The walking, sitting and waiting run on the bathroom engine in main.js (bathStart, bathWalk, bathWait, bathSpot), so time-lapse and tests work.
 // Clothes: S.soil = what you wear is soiled (0 clean, 1 pee, 2 worse), S.dirty = the set in the pack is, S.damp = hours until the washed set is dry.
 import * as THREE from 'three';
@@ -9,7 +9,7 @@ import { groundH, waterAt } from './world.js';
 import { seatLog } from './sitting.js';
 
 const pick = (a) => a[Math.floor(Math.random() * a.length)];
-const CREEK = ['stream', 'creek', 'river', 'lake', 'pond', 'brook'];
+const CREEK = ['stream', 'creek', 'river', 'lake', 'pond', 'brook'], NOT = ['cache', 'tank', 'swamp'];          // NOT: drinking water somebody carried in, water for cattle, and mud
 const SIT = {
   rain: ['Rain drips off your hood and into your food. Extra seasoning.', 'You eat hunched over like a wet owl.', 'Nothing tastes as good as food eaten in the rain, mostly because you are eating it so fast.'],
   snow: ['Snow lands on your food faster than you can eat it.', 'You eat with your gloves on. It goes about as well as you would think.'],
@@ -20,6 +20,7 @@ const SIT = {
 const SCRUB = {
   poo: ['You rinse the worst out in a zip bag, well back from the bank, and look only at the sky. Then you scrub. And scrub.', 'Three rinses in a zip bag, poured out far from the water, then a long hard scrub. You will never speak of this.', 'Upstream, a fish swims a little faster. You did the first rinse well away from the bank, but it knows.'],
   pee: ['Dunk, wring, dunk, wring. Good as new, and nobody ever has to know.', 'A good long rinse. It never happened.'],
+  bag: ['You fill a zip bag, carry it well away from the spring, and shake it like a washing machine. Four rounds later the water stays clear.', 'Bag, water, clothes, shake. You pour every rinse out in the woods, far from where people drink.', 'You do the whole load in a zip bag, a long way from the spring. It takes ages and works surprisingly well.'],
   dirt: ['The water runs brown, then grey, then almost clear. Was that shirt always this color?', 'No soap in the creek, just cold water and elbow grease. The mud lets go a little at a time.', 'You find a leaf, two burrs and half a granola bar in your pockets.']
 };
 
@@ -28,7 +29,7 @@ export function makeBreaks(X) {
   const absorb = (h) => { X.hours(h); if (S().type === 'fkt') S().fktStop = (S().fktStop || 0) + h; };
   const spare = () => Gear.has(S(), 'clothes') && S().gear.clothes.v === 'set';
   const clean = () => { const s = S(); s.soil = s.dirty = 0; };
-  let L = null, tub = null, said = null, tubT = 0;
+  let L = null, tub = null, said = null, tubT = 0, from0 = null;
 
   /* ---------- a bite to eat, anywhere ---------- */
   // a level, dry place to sit a step or two off the path; where you stand when there is none (a bridge, a ledge, a boardwalk)
@@ -83,11 +84,11 @@ export function makeBreaks(X) {
   }
 
   /* ---------- laundry ---------- */
-  const washable = (e) => !!e && !(e.runs && !e.runs()) && (CREEK.includes(e.src) || !!X.creekNear());
+  const washable = (e) => !!e && !(e.runs && !e.runs()) && (!NOT.includes(e.src) || !!X.creekNear());
   // the row in the water menu, or null: { label, first (it is urgent) }
   function row(e) {
-    const s = S(); if (!washable(e)) return null; const bad = s.soil || s.dirty;
-    if (spare()) { if (!bad && X.sky().temp < 36) return null; return { first: !!bad, label: bad > 1 ? '🧺 Wash your clothes. Please.' : `🧺 Wash your clothes${s.damp > 0 && !bad ? ' (spare set still damp)' : ''}` }; }
+    const s = S(); if (!washable(e)) return null; from0 = e; const bad = s.soil || s.dirty, ice = X.sky().temp < 36 ? ' (ice-cold water)' : '';
+    if (spare()) return { first: !!bad, label: bad > 1 ? '🧺 Wash your clothes. Please.' : `🧺 Wash your clothes${s.damp > 0 && !bad ? ' (spare set still damp)' : ice}` };
     return bad ? { first: true, label: '🧺 Rinse your clothes and wear them wet (no spares)' } : null;
   }
   // a dry spot at the water's edge near you, facing the water: { x, z, y, yaw, w: the water in front }; null when no water is drawn nearby
@@ -109,21 +110,23 @@ export function makeBreaks(X) {
     const g = new THREE.IcosahedronGeometry(0.15, 3), p = g.attributes.position; for (let i = 0; i < p.count; i++) { const x = p.getX(i), y = p.getY(i), z = p.getZ(i), k = 1 + 0.2 * Math.sin(x * 38 + z * 21) + 0.14 * Math.sin(z * 47 - y * 30); p.setXYZ(i, x * k, y * k * 0.42, z * k); } g.computeVertexNormals();
     const m = new THREE.Mesh(g, cloth(S().soil || S().dirty ? lowColor() : topColor())); m.position.set(w.x, w.y + 0.03, w.z); X.scene.add(m); return { m, w };
   }
-  async function wash() {
-    const s = S(); if (!X.free() || !X.start()) return;
-    const from = X.here(), at = bank(), bad = Math.max(s.soil || 0, s.dirty || 0), own = spare(), cold = X.sky().temp < 45, worn = !!s.soil || !s.dirty, damp = s.damp > 0 || s.dirty > 0; let shut = false;
-    X.panel('🧺 Laundry day', `<p>${!own ? 'No spare clothes. In you go, clothes and all.' : worn ? `You duck behind a bush and change into your spare set${damp ? ', which is not quite dry' : ''}.` : 'You already have your clean set on. Now for the other one.'}</p>`);
+  // after = where to go back to (a shelter's panel). At a spring, tap or shelter it is done in a bag, away from the water people drink
+  async function wash(after) {
+    const s = S(); if ((after ? X.busy() : !X.free()) || !X.start(after)) return;
+    const bag = !!from0 && !CREEK.includes(from0.src) && !X.creekNear(), where = bag ? 'with water from the spring' : 'in the creek';
+    const from = X.here(), at = bag ? null : bank(), bad = Math.max(s.soil || 0, s.dirty || 0), own = spare(), cold = X.sky().temp < 45, worn = !!s.soil || !s.dirty, damp = s.damp > 0 || s.dirty > 0; let shut = false;
+    X.panel('🧺 Laundry day', `<p>${!own ? bag ? 'No spare clothes. Rinse, wring, and back on they go.' : 'No spare clothes. In you go, clothes and all.' : worn ? `You duck behind a bush and change into your spare set${damp ? ', which is not quite dry' : ''}.` : 'You already have your clean set on. Now for the other one.'}</p>`);
     if (at) { if (Math.hypot(at.x - from.x, at.z - from.z) > 0.3) await X.walk([from, at]); X.spot({ ...at, squat: 0.9, dig: true, off: true }); tub = bundle(at.w); tubT = 0; }
     else { shut = true; X.dark(1); }          // the water is down a side trail, out of sight
     await X.wait(1.6);
-    X.panel('🧺 Scrub, scrub, scrub', `<p>${pick(SCRUB[bad > 1 ? 'poo' : bad ? 'pee' : 'dirt'])}</p>${cold ? '<p>The water is so cold your hands ache.</p>' : ''}`);
+    X.panel('🧺 Scrub, scrub, scrub', `<p>${pick(SCRUB[bag ? 'bag' : bad > 1 ? 'poo' : bad ? 'pee' : 'dirt'])}</p>${cold ? '<p>The water is so cold your hands ache.</p>' : ''}`);
     await X.wait(5); dropTub(); absorb(own ? 0.6 : 0.4);
     if (at) { X.spot(null); if (Math.hypot(at.x - from.x, at.z - from.z) > 0.3) await X.walk([at, from]); }
     if (shut) X.dark(0);
     clean(); s.washes = (s.washes || 0) + 1;
     if (own) { s.smell = 0; s.damp = 4; s.wet = worn && damp ? 0.5 : worn ? 0 : s.wet; } else { s.smell = Math.min(s.smell || 0, 25); s.wet = 0.9; }
     if (real() && cold) s.energy = Math.max(0, s.energy - (own ? 4 : 10));
-    X.note(bad > 1 ? `Washed my clothes in the creek near mile ${(s.s / D.MI).toFixed(1)}. We still do not talk about it.` : `Did laundry in the creek near mile ${(s.s / D.MI).toFixed(1)}.`);
+    X.note(bad > 1 ? `Washed my clothes ${where} near mile ${(s.s / D.MI).toFixed(1)}. We still do not talk about it.` : `Did laundry ${where} near mile ${(s.s / D.MI).toFixed(1)}.`);
     hang(X.player()); X.end(); X.toast(own ? '🧺 Fresh clothes' : '🧺 Rinsed off', own ? 'the wet set hangs on your pack to dry' : 'wet through, but you can look people in the eye again', 6); X.save();
   }
   function dropTub() { if (!tub) return; tub.m.removeFromParent(); tub.m.geometry.dispose(); tub.m.material.dispose(); tub = null; }
@@ -131,7 +134,7 @@ export function makeBreaks(X) {
   const canChange = () => !!S().soil && spare() && !S().dirty;
   function change() {
     const s = S(); if (!canChange()) return; s.dirty = s.soil; s.soil = 0; s.smell = Math.min(s.smell || 0, 40) || 5; s.wet = s.damp > 0 ? 0.5 : 0; s.damp = 0; absorb(0.1);
-    hang(X.player()); X.end(); X.toast('👕 Clean clothes on', 'the others are double-bagged. Wash them at a creek (💧)', 6); X.save();
+    hang(X.player()); X.end(); X.toast('👕 Clean clothes on', 'the others are double-bagged. Wash them at the next water (💧)', 6); X.save();
   }
 
   // the washed set on the back of the pack, for as long as it is damp: a shirt and a pair of socks
@@ -167,10 +170,10 @@ export function makeBreaks(X) {
     if (Math.floor(a / 0.9) !== Math.floor(tubT / 0.9)) X.splash(tub.w.x, tub.w.z);
   }
   // walking past a creek with something to wash: one word about it (e = the water you stand at, handed back)
-  function passing(e) { const s = S(); if (e && (s.soil || s.dirty) && said !== e.m && washable(e)) { said = e.m; X.toast('🧺 A creek!', 'tap 💧 to wash your clothes', 6); } return e; }
+  function passing(e) { const s = S(); if (e && (s.soil || s.dirty) && said !== e.m && washable(e)) { said = e.m; X.toast(CREEK.includes(e.src) ? '🧺 A creek!' : '🧺 Water!', 'tap 💧 to wash your clothes', 6); } return e; }
   const chip = () => { const s = S(); return s.soil ? `<span class="low">👖 ${s.soil > 1 ? 'soiled' : 'wet pants'}</span>` : s.dirty ? '<span>🧺 laundry</span>' : ''; };
   // soiled: 1 pee, 2 worse. It smells, and it stays until it is washed
-  function soil(n) { const s = S(); s.soil = Math.max(s.soil || 0, n); s.smell = Math.min(100, Math.max(n > 1 ? 85 : 35, (s.smell || 0) + (n > 1 ? 40 : 20))); said = null; return canChange() ? 'Tap 🧻 to change into your spare clothes, then wash these at the next creek (💧).' : spare() ? 'Wash them at the next creek (💧).' : 'No spare clothes in your pack, either. Rinse off at the next creek (💧).'; }
+  function soil(n) { const s = S(); s.soil = Math.max(s.soil || 0, n); s.smell = Math.min(100, Math.max(n > 1 ? 85 : 35, (s.smell || 0) + (n > 1 ? 40 : 20))); said = null; return canChange() ? 'Tap 🧻 to change into your spare clothes, then wash these at the next water (💧).' : spare() ? 'Wash them at the next water (💧).' : 'No spare clothes in your pack, either. Rinse off at the next water (💧).'; }
   return {
     lunch, wash, row, washable, change, canChange, soil, hang, tick, frame, passing, chip, due: (e) => !!(S().soil || S().dirty) && washable(e), chafe: () => (S().soil > 1 ? 0.93 : 1),
     click(k) { if (k === 'br:change') { change(); return true; } if (!k.startsWith('br:')) return false; if (!L || L.leaving || !X.spot()) return true; k = k.slice(3); if (k === 'go') packUp(); else if (k === 'feed') feed(); else eatIt(k); return true; }
