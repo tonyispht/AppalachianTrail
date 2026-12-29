@@ -1,6 +1,8 @@
 {
- "upto": "v2026.12.29.2021",
+ "upto": "v2026.12.29.2118",
  "updates": [
+  { "date": "2026-12-29", "title": "A leaderboard for speed records", "trails": ["at", "pct", "cdt", "ft"],
+    "text": "Record attempts now have a leaderboard of their own. The Fastest list is for thru-hikers, ranked by days on the trail." },
   { "date": "2026-12-29", "big": 1, "title": "Choose your spirit animal", "shot": "ui-spirit", "phone": 1, "alt": "The spirit animal picker, with a bear, stag, coyote, fox and eight more", "trails": ["at", "pct", "cdt", "ft"],
     "text": "Pick one of 12 animals and take on its twelve trials. They take many miles, and all four trails count together. Finish them and you can walk your own hike as that animal.",
     "more": ["Answers to your problem reports now show up in the game", "Drink your fill at water, or take just one liter", "Body weight is fairer, with a chart in your trail stats", "Hang your food at any camp or shelter", "Look both ways before you cross a road"] },
