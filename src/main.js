@@ -1690,6 +1690,7 @@ $('dayLen').onchange = (e) => { if (!clockFree()) return; cfg.dayLen = +e.target
 $('hpd').onchange = (e) => { cfg.hpd = +e.target.value; save(); };
 $('time').oninput = (e) => { if (!clockFree()) return; S.hour = +e.target.value; $('clockLabel').textContent = clockText(S.hour); };
 $('packBtn').onclick = () => { closeAll(); trail.packSheet(); };
+$('chips').onclick = (e) => { if (e.target.closest('.meters') && mode === 'hike' && started) $('packBtn').click(); };
 $('photoBtn').onclick = () => (Gear.canShoot(S) ? trail.snapshot() : Gear.has(S, 'phone') ? toast('📱 Your phone is dead', 'charge it from a power bank (🎒) or in town', 4) : toast('No camera in your pack', 'add a phone or camera from 🎒', 4));
 $('selfieBtn').onclick = () => { closeAll(); if (mode !== 'hike' || !started || beastNow() || watchNow()) return toast('Not right now', 'stand still on the trail first', 3); trail.selfie(''); }; $('ukeBtn').onclick = () => { closeAll(); field.uke(); };
 $('journalBtn').onclick = () => { closeAll(); trail.journal(); };
@@ -1919,6 +1920,15 @@ function fktLine() {
   if (sc) return `⏱ ${fmtDH(h - c0)}${pace ? ` · on pace for ${fmtDH(pace)}` : ''}`;
   return `⏱ ${fmtDH(h)}${pace ? ` · on pace for ${(pace / 24).toFixed(1)} d (record ${REC_SUP.toFixed(1)} d)` : ''}`;
 }
+// the little bars at the bottom: how everything stands, before it is too late (owner's wish, 2026-12-29). [icon, name, number shown, how full 0-100, warn, alarm, up = a full bar is the bad one]
+function meters() {
+  const real = S.mode !== 'peaceful', cap = U.cap(S) || 1, fed = clamp(100 - U.hunger(S) * 50, 0, 100), stove = Gear.has(S, 'stove') && S.gear.stove.v !== 'wood';
+  const L = [...(real ? [['⚡', 'Energy', S.energy, S.energy, 55, 30], ['🍽️', 'Fed', fed, fed, 50, 20], ['🥪', 'Food bag, pounds', S.food.toFixed(1), S.food / 8 * 100, 40, 19], ['💧', 'Water, liters', S.water.toFixed(1), S.water / cap * 100, 45, 23], ['🦶', 'Feet', 100 - S.blisters, 100 - S.blisters, 75, 55]] : []),
+    ['🚻', 'Bladder', S.pee, S.pee, 60, 85, 1], ['💩', 'Bowels', S.poo, S.poo, 55, 85, 1],
+    ...(real && Gear.has(S, 'phone') ? [['📱', 'Phone battery', S.batt, S.batt, 40, 20]] : []), ...(real && stove ? [['🔥', 'Stove fuel', S.fuel, S.fuel, 35, 15]] : [])];
+  const txt = (v) => (typeof v === 'string' ? v : String(Math.round(v)));
+  return `<div class="meters" title="Tap for your pack">${L.map(([i, n, v, f, w, a, up]) => { const p = clamp(f, 0, 100), c = up ? (p >= a ? 'bad' : p >= w ? 'mid' : '') : p <= a ? 'bad' : p <= w ? 'mid' : ''; return `<div class="mt ${c}" role="img" aria-label="${n} ${txt(v)}"><b><i>${i}</i>${txt(v)}</b><u><s style="width:${Math.max(p, 3).toFixed(0)}%"></s></u></div>`; }).join('')}${real ? `<div class="mt" role="img" aria-label="Pack weight"><b><i>🎒</i>${(U.weight(S) * per('lb')).toFixed(0)}</b><u class="no"></u></div>` : ''}</div>`;
+}
 function hud() {
   settleBody();
   $('festBtn').classList.toggle('hidden', !(started && mode === 'hike' && trail.fest.here()));
@@ -1937,10 +1947,8 @@ function hud() {
   if (roam) { const n = nearest(roam.x, roam.z, 400); $('next').innerHTML = `🌲 Off the trail · ${n ? Math.round(n.d) + ' m' : farOut ? (farOut / D.MI).toFixed(1) + ' mi' : '? m'} from the white blazes${S.buzz >= 2 ? ' · 🍺 ' + (S.buzz >= 5 ? 'drunk' : 'buzzed') : ''}`; } else
   $('next').innerHTML = (toEnd && (!nx || Math.abs(nx.m - m) > toEnd.mi) ? `${toEnd.text} in <b>${toEnd.mi.toFixed(1)} mi</b>` : nx ? `⛺ ${nx.n} in <b>${Math.abs(nx.m - m).toFixed(1)} mi</b>` : d > 0 ? '🏔️ Katahdin ahead' : '🏁 Springer ahead') +
     `${a.water && S.mode !== 'peaceful' ? ` · 💧 ${a.water.mi.toFixed(1)} mi` : ''}${a.town ? ` · 🏘️ ${a.town.name} ${a.town.mi.toFixed(a.town.mi < 10 ? 1 : 0)} mi` : ''}`;
-  const low = (on) => on ? ' class="low"' : '';
-  const needV = Math.max(S.pee, S.poo), needChip = S.buzz >= 0.5 && !beastNow() ? `<span${needV >= 88 ? ' class="low"' : ''}>🚻 ${Math.round(S.pee)}% · 💩 ${Math.round(S.poo)}%</span>` : needV >= 60 && !beastNow() ? `<span${needV >= 88 ? ' class="low"' : ''}>${S.poo >= S.pee ? '💩' : '🚻'} ${Math.round(needV)}%</span>` : '';
-  const boozeChip = needChip + field.chip() + (beastNow() ? '' : breaks.chip()) + (S.buzz >= 0.5 ? `<span${S.buzz >= 5 ? ' class="low"' : ''}>🍺 ${S.buzz >= 5 ? 'drunk' : S.buzz >= 2 ? 'buzzed' : 'relaxed'}</span>` : S.hang > 0 ? '<span class="low">🤕 hangover</span>' : '');
-  $('chips').innerHTML = S.mode === 'peaceful' ? boozeChip : `<span${low(S.energy < 30)}>⚡ ${Math.round(S.energy)}%</span><span${low(S.water < 0.7)}>💧 ${S.water.toFixed(1)} L</span><span${low(S.food < 1.5)}>🥪 ${S.food.toFixed(1)} lb</span><span>🎒 ${U.weight(S).toFixed(0)} lb</span><span${low(S.blisters >= 45)}>🦶 ${Math.round(100 - S.blisters)}%</span>${U.hunger(S) >= 1 ? `<span${low(U.hunger(S) >= 2)}>🍽️ ${U.hunger(S) >= 2 ? 'very hungry' : 'hungry'}</span>` : ''}` + boozeChip;
+  const boozeChip = beastNow() ? '' : field.chip() + breaks.chip() + (S.buzz >= 0.5 ? `<span${S.buzz >= 5 ? ' class="low"' : ''}>🍺 ${S.buzz >= 5 ? 'drunk' : S.buzz >= 2 ? 'buzzed' : 'relaxed'}</span>` : S.hang > 0 ? '<span class="low">🤕 hangover</span>' : '');
+  $('chips').innerHTML = (boozeChip ? `<div class="stat">${boozeChip}</div>` : '') + (beastNow() ? '' : meters());
   drawProfile();
 }
 

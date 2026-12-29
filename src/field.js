@@ -123,8 +123,7 @@ export function makeField(X) {
   const frame = () => { if (K && !X.busy()) { X.audio.hushTune(); K.log.dispose(); K = null; } };
 
   /* ---------- everywhere else ---------- */
-  const low = (on) => (on ? ' class="low"' : '');
-  const chip = () => { const s = S(); if (!real()) return ''; return `${s.noro > 0 ? '<span class="low">🤢 noro</span>' : ''}${phone() && s.batt <= 20 ? `<span${low(s.batt <= 5)}>📱 ${Math.round(s.batt)}%</span>` : ''}${(s.tentWet || 0) > 0.1 ? '<span>⛺ wet</span>' : ''}${s.filterIce && has('filter') ? '<span class="low">🧊 filter</span>' : ''}`; };
+  const chip = () => { const s = S(); if (!real()) return ''; return `${s.noro > 0 ? '<span class="low">🤢 noro</span>' : ''}${(s.tentWet || 0) > 0.1 ? '<span>⛺ wet</span>' : ''}${s.filterIce && has('filter') ? '<span class="low">🧊 filter</span>' : ''}`; };
   const packRows = (row) => { const s = S(); if (!real()) return ''; const h = U.appetite(s); return `${phone() ? row('Phone', `${Math.round(s.batt)}%${has('power') ? ` · power bank ${Math.round(s.bank / 2)}%` : ''}`) : ''}${row('Stove', Food.fuelWord(s))}${s.filterIce && has('filter') ? row('Water filter', 'froze: do not trust it') : ''}${(s.tentWet || 0) > 0.1 ? row('Tent', `packed wet (+${(s.tentWet * 1.3).toFixed(1)} lb)`) : ''}${s.noro > 0 ? row('Norovirus', `about ${Math.ceil(s.noro)} more hours, less if you rest`) : ''}${h > 1.05 ? row('Hiker hunger', `you need ${Math.round((h - 1) * 100)}% more food than on day one`) : ''}`; };
   const packAct = () => (real() && phone() && has('power') && S().batt < 95 ? { label: `🔋 Charge the phone (${Math.round(S().bank / 2)}% in the power bank)`, go: charge } : null);
   // rows for the menus in town. api = { hub, pay, usd, name }
