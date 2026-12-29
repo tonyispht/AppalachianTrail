@@ -65,8 +65,7 @@ const when = (ms) => { const m = Math.max(0, (Date.now() - ms) / 60000); return 
 
 const WHAT = {
   furthest: 'Every hiker who sets out is listed by trail name, so you can show off how far you got. Only miles you walked count, not rides.',
-  thru: 'Hikers who walked the whole trail, by days on the trail. Record attempts have a list of their own.',
-  fkt: 'Fastest known time: record attempts that ran the whole trail. Their clock counts running, stops and naps.',
+  fastest: 'Everyone who finished the whole trail, fastest first. FKT marks a record attempt.',
   falls: 'Who called the rescue helicopter most often.'
 };
 const clock = (h) => { const n = Math.round(h); return `${Math.floor(n / 24)}d ${n % 24}h`; };      // 47.6 hours is 2d 0h, not 1d 24h
@@ -77,18 +76,18 @@ export function openBoard(ctx, state = {}) {
   const box = ctx.box;
   const draw = (data, err) => {
     const me = ctx.me();
-    const tabs = [['furthest', '📍 Furthest'], ['thru', '⏱ Fastest'], ['fkt', '🏃 FKT'], ['falls', '🚁 Falls']], race = st.tab === 'thru' || st.tab === 'fkt';
+    const tabs = [['furthest', '📍 Furthest'], ['fastest', '⏱ Fastest'], ['falls', '🚁 Falls']], race = st.tab === 'fastest';
     let h = `<h2>🏆 Leaderboard</h2><p>${WHAT[st.tab]}</p>` +
       `<div class="bdTabs">${tabs.map(([k, l]) => `<button data-tab="${k}" class="${st.tab === k ? 'on' : ''}">${l}</button>`).join('')}</div>` +
       `<div class="opt bdMode"><span>Show</span><select id="bdMode"><option value="">Everyone</option><option value="challenge"${st.mode === 'challenge' ? ' selected' : ''}>Real Hike</option><option value="peaceful"${st.mode === 'peaceful' ? ' selected' : ''}>Peaceful Walk</option></select></div>`;
     if (err) h += '<p>The leaderboard could not be reached. Check your connection and try again.</p>';
     else if (!data) h += '<p>Loading…</p>';
-    else if (!data.list.length) h += `<p>${st.tab === 'fkt' ? 'No record attempt has finished yet. Will yours be the first?' : st.tab === 'thru' ? 'Nobody has finished a thru-hike yet. Be the first!' : 'No hikers listed yet.'}</p>`;
+    else if (!data.list.length) h += `<p>${race ? 'Nobody has finished the whole trail yet. Be the first!' : 'No hikers listed yet.'}</p>`;
     else {
       const rowHTML = (r, extra = '') => {
         const you = r.id && r.id === me, medal = r.rank === 1 ? '🥇' : r.rank === 2 ? '🥈' : r.rank === 3 ? '🥉' : `#${r.rank}`;
-        const big = st.tab === 'fkt' ? clock(r.hrs) : st.tab === 'thru' ? `${r.days} day${r.days === 1 ? '' : 's'}` : st.tab === 'falls' ? `${r.falls} fall${r.falls === 1 ? '' : 's'}` : r.finished ? '🏔️ Finished' : `mile ${r.mile.toFixed(r.mile < 100 ? 1 : 0)}`;
-        const sub = [r.finished && !race ? 'finished' : '', race || r.type === 'fkt' ? '' : `day ${r.days}`, r.mode === 'peaceful' ? 'Peaceful' : 'Real Hike', ROUTE[r.route] || '', r.type === 'fkt' && st.tab !== 'fkt' ? 'FKT' : '', r.falls ? `${r.falls} fall${r.falls === 1 ? '' : 's'}` : '', r.hospital ? `${r.hospital} hospital` : ''].filter(Boolean).join(' · ');
+        const big = race ? clock(r.hrs) : st.tab === 'falls' ? `${r.falls} fall${r.falls === 1 ? '' : 's'}` : r.finished ? '🏔️ Finished' : `mile ${r.mile.toFixed(r.mile < 100 ? 1 : 0)}`;
+        const sub = [r.finished && !race ? 'finished' : '', race || r.type === 'fkt' ? '' : `day ${r.days}`, r.mode === 'peaceful' ? 'Peaceful' : 'Real Hike', ROUTE[r.route] || '', r.type === 'fkt' ? 'FKT' : '', r.falls ? `${r.falls} fall${r.falls === 1 ? '' : 's'}` : '', r.hospital ? `${r.hospital} hospital` : ''].filter(Boolean).join(' · ');
         return `<div class="bdRow${you ? ' you' : ''}${extra}"><span class="bdRank">${medal}</span><span class="bdName"><b>${esc(r.name)}${you ? ' (you)' : ''}</b><small>${esc(sub)} · ${when(r.updated)}</small><i style="width:${Math.min(100, r.mile / ctx.total * 100).toFixed(1)}%"></i></span><b class="bdMile">${big}</b></div>`;
       };
       h += `<div class="bdList">${data.list.map((r) => rowHTML(r)).join('')}</div>`;
