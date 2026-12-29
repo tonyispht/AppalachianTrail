@@ -1,5 +1,6 @@
 // The end of a section and what comes after it: keep walking, or travel to another section with the same hiker. The same file in all four trail games.
 // Rules and counting: section.js. The page to choose from: sectionui.js.
+import { charged } from './gear.js';
 import { secOf, startSection, secTally, endSection, onward, wholeTrail, coveredMiles, secMile } from './section.js';
 const LB = 7;                                              // dollars for a pound of food, as in the shops
 const esc = (v) => String(v ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
@@ -40,7 +41,7 @@ export function makeSections(X) {
     for (let y = now.getUTCFullYear(); ; y++) { const d = new Date(`${y}-${w}T12:00:00Z`); if (d - now > DAY) return d; } };
   function travel(c, route, o) {
     const s = S(); carry(s); s.day++; if (s.dayPlus !== undefined) { s.dayAt = s.day; s.dayMi = s.hiked; }
-    Object.assign(s, { hour: 8, energy: 100, hunger: 0, buzz: 0, buzzT: null, hang: 0, parch: 0, spent: 0, chill: 0, wet: 0, pee: 15, poo: 10, gutP: 0, gutB: 0, needT: null, water: s.waterCap, done: {}, past: {}, dogOut: false, dogHunger: 0 });
+    Object.assign(s, { hour: 8, energy: 100, hunger: 0, buzz: 0, buzzT: null, hang: 0, parch: 0, spent: 0, chill: 0, wet: 0, pee: 15, poo: 10, gutP: 0, gutB: 0, needT: null, water: s.waterCap, done: {}, past: {}, dogOut: false, dogHunger: 0 }); charged(s);          // every battery is full after the trip
     if (o.home) { Object.assign(s, { blisters: 0, sick: 0, smell: 0, soil: 0, dirty: 0, damp: 0, cash: Math.max(s.cash, s.type === 'fkt' ? 0 : s.cash0 || 0) }); }
     if (o.food) { s.cash -= o.home ? 0 : o.food * LB; s.food += o.food; }
     s.fLast = s.food; s.wLast = s.water; delete s.vwx;

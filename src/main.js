@@ -1,6 +1,7 @@
 import { seatLog, holdMug, sipOf, biteOf } from './sitting.js';
 import * as Food from './food.js';
 import { makeField } from './field.js';
+import { lampButton } from './headlamp.js';
 import { holdUke, playSong, SONGS } from './ukulele.js';
 import { makeBreaks } from './breaks.js';
 import { say, per, unit, pair, watchUnits, metric } from './units.js';
@@ -113,7 +114,7 @@ const fresh = () => ({ said: [], s: 0, hiked: 0, walkSec: 0, hikerSec: 0, restSe
   name: '', route: 'nobo', leg: 1, back: false, retraced: 0, start: J.DEFAULT_START.nobo, mpd: 16, gear: null, custom: [], waterCap: 3, gearFx: true, sick: 0, water: 3, food: 8, blisters: 0, moleskin: 0, kits: 2, zeros: 0, zeroDays: 0, met: {}, past: {}, journal: [], logs: {}, look: null, mode: 'challenge', type: 'hiker', cash: 1500, cash0: 1500, fktStop: 0, fkt: null, bw: 0, bw0: 0, bwT: null, bwFood: 0, bonusKcal: 0, bwShown: 0, bwMark: 0, dog: null, dogOut: false, boxes: {}, swap: null, plan: null, sec: null, secs: [], legsMark: 0,
   pee: 15, poo: 10, gutP: 0, gutB: 0, needT: null, wLast: 3, fLast: 8, needMark: {}, eatDay: 0, eatN: {}, privies: 0, catholes: 0, lnt: 0, soil: 0, dirty: 0, damp: 0, washes: 0, picnics: 0,
   mice: 0, buzz: 0, buzzT: null, buzzPeak: 0, hang: 0, stumbleMi: 0, yellow: 0, aqua: 0, skips: [], offMi: 0, falls: 0, noRush: 0, parch: 0, spent: 0, chill: 0, collapses: 0, dares: 0, cid: '',
-  batt: 100, bank: 200, fuel: 100, filterIce: 0, tentWet: 0, noro: 0, noroIn: 0, noroSafe: 0, noroN: 0, pantry: null, pantryAt: 0, states: [], tunes: 0, hangs: 0, hhSaid: 0 });
+  batt: 100, lamp: 100, lampM: 2, lampSaid: 0, bank: 200, fuel: 100, filterIce: 0, tentWet: 0, noro: 0, noroIn: 0, noroSafe: 0, noroN: 0, pantry: null, pantryAt: 0, states: [], tunes: 0, hangs: 0, hhSaid: 0 });
 let S = fresh(), started = false, townScene = null, townWalk = null;
 const tcam = { zoom: 1, px: 0, pz: 0 };                       // free camera outside a shop: zoom and pan
 const inTown = () => !!townScene && mode !== 'hike' && !townWalk && !bathSpot;
@@ -507,7 +508,7 @@ function advance(dt) {
   const d = dir(), g = clamp(D.gradeAt(S.s) * d, -0.45, 0.45);
   const tired = 1 - Math.max(0, 30 - S.energy) / 100;
   const peace = S.mode === 'peaceful', fk = S.type === 'fkt';
-  const base = tobler(g) * (birdNow() ? 0.35 : beastNow() ? 1.35 : 1) * tired * (peace ? 1 : U.speedFactor(S)) * (fk ? 1.9 : 1) * (cfg.hs || 1) * (0.94 + 0.12 * legs) * (peace ? 1 : 1 - 0.1 * snowA - 0.3 * blizA) * (peace ? 1 : boozeK() * needK()) * waterPace();    // wading through new snow; a buzz or a hangover slows you
+  const base = tobler(g) * (birdNow() ? 0.35 : beastNow() ? 1.35 : 1) * tired * (peace ? 1 : U.speedFactor(S)) * (fk ? 1.9 : 1) * (cfg.hs || 1) * (0.94 + 0.12 * legs) * (peace ? 1 : 1 - 0.1 * snowA - 0.3 * blizA) * (peace ? 1 : boozeK() * needK() * field.darkPace()) * waterPace();    // wading through new snow; a buzz or a hangover slows you
   const runK = running ? clamp(2.5 - Math.max(0, g) * 4 - Math.max(0, -g - 0.15) * 4, 1.35, 2.5) : 1;   // a jog: slower up steep ground and down very steep ground
   const full = base * paceNow() * runK, pal = hikers?.pair.partner(); curSpeed = pal ? hikers.pair.pace(full, peace, dt) : full;      // hiking together: whoever is ahead slows down (pair.js)
   const eased = !!pal && curSpeed < full * 0.98; if (eased && !curSpeed) { S.restSec += dt; if (dayLen()) { const h = S.hour + dt * cfg.pace * 24 / (dayLen() * 60); if (h >= 24) S.day++; S.hour = h % 24; } return; }      // waiting: the clock runs as it does when you stand
@@ -619,7 +620,7 @@ function roamWalk(dt) {
   if (slope > 1.35 && (!swimOn || hAt(1.5) > wade.y + 0.9)) { setWalking(false); toast(swimOn ? 'Nowhere to climb out' : 'Too steep to climb', swimOn ? 'swim along to a lower bank' : 'find another way up', 3); return; }
   const slope6 = (hAt(6) - h0) / 6;                                               // judge the pace by the lie of the land over a few strides, not every bump (the off-trail ground is bumpy)
   const peace = S.mode === 'peaceful', g = swimOn ? 0 : clamp(slope6 / D.VEX, -0.3, 0.3), tired = 1 - Math.max(0, 30 - S.energy) / 100;
-  const base = tobler(g) * (birdNow() ? 0.35 : beastNow() ? 1.35 : 1) * tired * (peace ? 1 : U.speedFactor(S) * boozeK() * needK()) * (cfg.hs || 1) * 0.88 * waterPace();   // bushwhacking: a little slower than the trail
+  const base = tobler(g) * (birdNow() ? 0.35 : beastNow() ? 1.35 : 1) * tired * (peace ? 1 : U.speedFactor(S) * boozeK() * needK() * field.darkPace()) * (cfg.hs || 1) * 0.88 * waterPace();   // bushwhacking: a little slower than the trail
   const runK = running ? 1.6 : 1;
   curSpeed = base * paceNow() * runK;
   const step = curSpeed * dt, nx = x + fx * step, nz = z + fz * step, n = nearest(nx, nz, 320);
@@ -680,7 +681,7 @@ function collapse(kind) {
   const intro = wild ? wild.intro : cold ? 'You stop shivering, which is the bad sign. Your hands will not work and the snow looks like a good place to lie down. Another hiker finds you slumped against a tree, wraps you in a bivy and gets you down to the road for an ambulance.' : thirst ? 'Your vision greys out and your legs fold. You wake up on your back with strangers crouched over you. A day hiker found you and called 911; EMS carried you out to the road.'
     : 'You stop being able to think straight, then the trail tilts and goes dark. You come to with a section hiker shouting your name. They flag down the rescue squad and you are driven off the mountain.';
   trail.note(`${wild ? wild.log : cold ? 'Hypothermia in the storm' : thirst ? 'Collapsed from dehydration' : 'Passed out from exhaustion'} near mile ${m}. ${days} day${days > 1 ? 's' : ''} in hospital.`);
-  S.zeros += days; S.day += days; S.hour = 8; S.energy = 70; S.water = Math.min(1, U.cap(S)); S.parch = S.spent = S.chill = S.hunger = 0; S.wet = 0; S.smell = S.soil = S.dirty = S.damp = 0; S.buzz = 0; S.hang = 0; S.cash = Math.max(0, (S.cash || 0) - bill);
+  field.plugIn(); S.zeros += days; S.day += days; S.hour = 8; S.energy = 70; S.water = Math.min(1, U.cap(S)); S.parch = S.spent = S.chill = S.hunger = 0; S.wet = 0; S.smell = S.soil = S.dirty = S.damp = 0; S.buzz = 0; S.hang = 0; S.cash = Math.max(0, (S.cash || 0) - bill);
   let left = days;
   const draw = () => {
     $('event').innerHTML = `<h2>${wild ? wild.head : `🚑 ${cold ? 'Hypothermia' : 'You passed out'}`}</h2><p>${intro}</p><p>${why}</p><p>${bill ? `Hospital co-pay: $${bill}. ` : ''}${calm ? 'They keep you <b>one night</b> and send you back to the trail in the morning with a leaflet about wildlife.' : `The doctor says <b>${days} days</b> of rest and proper meals before you hike again.`}</p><p id="recov">Recovering: day <b>${days - left}</b> of ${days}</p>
@@ -772,7 +773,7 @@ function rescueDone() {
     };
   };
   mode = 'event'; draw();
-  S.zeros += days; S.day += days; S.hour = 7.5; S.hunger = 0; S.energy = peace ? 100 : 75; S.cash = Math.max(0, (S.cash || 0) - bill); S.wet = 0; S.blisters = 0; S.buzz = 0; S.hang = 0;
+  field.plugIn(); S.zeros += days; S.day += days; S.hour = 7.5; S.hunger = 0; S.energy = peace ? 100 : 75; S.cash = Math.max(0, (S.cash || 0) - bill); S.wet = 0; S.blisters = 0; S.buzz = 0; S.hang = 0;
   trail.note(peace ? 'Airlifted out after a fall. Back on the trail the next morning.' : `Airlifted out after a fall. ${days} days in recovery before I could hike again.`);
   if (!peace) { const iv = setInterval(() => { left--; if (left <= 0) { clearInterval(iv); left = 0; } draw(); }, 700); }
   save();
@@ -2011,8 +2012,9 @@ function meters() {
   const txt = (v) => (typeof v === 'string' ? v : String(Math.round(v)));
   return `<div class="meters" title="Tap for your pack">${L.map(([i, n, v, f, w, a, up]) => { const p = clamp(f, 0, 100), c = up ? (p >= a ? 'bad' : p >= w ? 'mid' : '') : p <= a ? 'bad' : p <= w ? 'mid' : ''; return `<div class="mt ${c}" role="img" aria-label="${n} ${txt(v)}"><b><i>${i}</i>${txt(v)}</b><u><s style="width:${Math.max(p, 3).toFixed(0)}%"></s></u></div>`; }).join('')}${real ? `<div class="mt" role="img" aria-label="Pack weight"><b><i>🎒</i>${(U.weight(S) * per('lb')).toFixed(0)}</b><u class="no"></u></div>` : ''}</div>`;
 }
+const lampBtn = lampButton({ state: () => field.lampState(), press: () => field.lampPress() });
 function hud() {
-  settleBody();
+  settleBody(); lampBtn.paint();
   $('festBtn').classList.toggle('hidden', !(started && mode === 'hike' && trail.fest.here()));
   $('steer').style.visibility = mode === 'hike' && started ? '' : 'hidden'; $('roadBtn').classList.toggle('hidden', !(mode === 'hike' && started && !flight.air && !watchNow() && trail.roadHere())); $('waterBtn').classList.toggle('hidden', !breaks.passing(waterNow())); $('lunchBtn').classList.toggle('hidden', !(mode === 'hike' && started && !beastNow() && !watchNow() && !swimOn && wade.depth <= 0.12)); $('jumpBtn').classList.toggle('hidden', !(mode === 'hike' && started && wade.depth > 0.06 && !beastNow())); $('tentBtn').classList.toggle('hidden', !(mode === 'hike' && started && !beastNow() && !watchNow() && !swimOn)); $('birdGo').classList.toggle('hidden', !(mode === 'hike' && started && !beastNow() && !watchNow() && (isDonor() || isOwner()))); hikers?.paintQuick($('lastBeast'), mode === 'hike' && started); $('bathBtn').style.visibility = beastNow() || watchNow() ? 'hidden' : ''; $('townBtn').classList.toggle('hidden', !(mode === 'hike' && started && !roam && !beastNow() && trail.townHere()));
   trail.refresh();
@@ -2166,7 +2168,7 @@ function step(dt) {
   { const humid = clamp((wx() === 'clear' ? 0.12 : 0.3) + 0.35 * WXN.sky + 0.6 * storm + 0.15 * (1 - (seasonNow.bare || 0)), 0, 1); ATM.uHaze.value = 1 / lerp(lerp(52000, 15000, humid), 70000, zoneAt(m)?.hunt ? 0.6 * (1 - storm) : 0); }      // how far you can see: blue summer haze, crisp days in fall and winter, clean air up in the Whites and on Katahdin
   ATM.uMist.value = 0.00006 + fogNow * fogNow * 0.02 + rainA * 0.0022 + snowA * 0.0018 + blizA * blizA * 0.02;
   ATM.uMistY.value = ele;
-  headlamp.intensity = night * (mode === 'camp' || Gear.lacks(S, 'lamp') ? 0 : 34);
+  headlamp.intensity = night * (mode === 'camp' ? 0 : field.light());
 
   // wind, leaf-gap light, cloud shadows, valley cloud seas
   const open = ['bald', 'alpine', 'ledge'].includes(lastBio);

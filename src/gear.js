@@ -18,13 +18,13 @@ export const ITEMS = [
   ['clothes', 'Clothes', 'Spare clothes', '', [['set', 'Spare set', 16, 60], ['socks', 'Just socks', 4, 18]]],
   ['camp', 'Feet', 'Camp shoes', 'With them, your feet recover more overnight.', [['sandal', 'Sandals', 12, 30], ['foam', 'Foam clogs', 10, 15]]],
   ['poles', 'Feet', 'Trekking poles', 'Without them, steep descents rub your feet more.', [['alu', 'Aluminium poles', 18, 90], ['carbon', 'Carbon poles', 13, 180], ['stick', 'A found stick', 20, 0]]],
-  ['lamp', 'Safety', 'Headlamp', 'Without it, nights are dark.', [['lamp', 'Headlamp', 3, 40]]],
+  ['lamp', 'Safety', 'Headlamp', 'Recharges by USB. A bigger battery burns longer. With an empty one, or none at all, nights are dark and you walk slowly. Charge it from a power bank or in town.', [['lamp', 'Rechargeable headlamp (1,250 mAh)', 3, 40], ['nu25', 'Nitecore NU25 UL (650 mAh)', 1.6, 37], ['spot', 'Black Diamond Spot 400 (1,500 mAh)', 2.5, 55], ['actik', 'Petzl Actik Core (1,250 mAh)', 3.1, 88]]],
   ['aid', 'Safety', 'First aid kit', 'Weight only. Moleskin is counted separately.', [['kit', 'Small kit', 6, 25]]],
   ['bear', 'Safety', 'Bear protection', 'A canister stops raids. A hang bag lets you hang food.', [['hang', 'Hang bag and cord', 5, 30], ['can', 'Bear canister', 40, 80]]],
   ['trowel', 'Safety', 'Trowel and toilet kit', '', [['kit', 'Trowel kit', 4, 15]]],
   ['map', 'Finding your way', 'Map or guidebook', 'A map or phone lets you check at junctions.', [['map', 'Maps and guidebook', 6, 35]]],
   ['phone', 'Finding your way', 'Phone', 'Takes photos and shows the map, for as long as the battery lasts. Cold drains it faster.', [['phone', 'Smartphone', 7, 300]]],
-  ['power', 'Finding your way', 'Power bank', 'Fills the phone about twice between towns.', [['bank', 'Power bank', 8, 30]]],
+  ['power', 'Finding your way', 'Power bank', 'Charges your phone and headlamp on the trail. 5,000 mAh fills the phone about once, 10,000 twice, 20,000 four times, 26,800 five times. Big ones are heavy and take hours to fill in town.', [['b5', '5,000 mAh', 3.1, 40], ['bank', '10,000 mAh', 8, 30], ['b10ul', '10,000 mAh ultralight', 5, 84], ['b20', '20,000 mAh', 12.2, 37], ['b27', '26,800 mAh', 17.5, 60]]],
   ['camera', 'Extras', 'Camera', 'Takes photos without a phone.', [['compact', 'Compact camera', 10, 350], ['mirrorless', 'Big camera', 30, 900]]],
   ['notebook', 'Extras', 'Notebook and pen', '', [['nb', 'Notebook', 5, 8]]],
   ['uke', 'Extras', 'Ukulele', 'Sit down and play it anywhere: ☰ > Hiker > Ukulele, or the U key.', [['uke', 'Ukulele', 18, 60]]],
@@ -56,13 +56,13 @@ export const PACKLESS_WATER = 1, PACKLESS_FOOD = 5;
 
 // a preset is a list of items, each optionally with a variant: "id" or "id:variant"
 export const PRESETS = {
-  standard: { name: 'Typical', water: 3, list: 'backpack shelter bag pad stove pot spoon knife filter rain warm hat clothes camp poles lamp aid bear trowel map phone power notebook' },
+  standard: { name: 'Typical', water: 3, list: 'backpack shelter bag pad stove pot spoon knife filter rain warm hat clothes camp poles lamp aid bear trowel map phone power:bank notebook' },
   light: { name: 'Ultralight', water: 2, list: 'backpack:frameless shelter:tarp bag:quilt pad:foam spoon filter rain warm poles lamp phone' },
   budget: { name: 'Shoestring', water: 3, list: 'backpack:thrift shelter:budget bag:synth pad:foam stove:alcohol pot:big spoon filter:drops rain:poncho warm:fleece clothes:socks poles:stick lamp bear map' },
-  comfort: { name: 'All the comforts', water: 4, list: 'backpack:hauler shelter bag pad stove pot spoon knife:fixed filter:pump rain warm hat clothes camp poles lamp aid bear:can trowel map phone power camera notebook luxury' },
-  kitchensink: { name: 'Kitchen sink', water: 5, list: 'backpack:hauler shelter bag pad stove pot:big spoon knife:fixed filter:pump rain warm hat clothes camp poles lamp aid bear:can trowel map phone power camera:mirrorless notebook luxury:chair',
+  comfort: { name: 'All the comforts', water: 4, list: 'backpack:hauler shelter bag pad stove pot spoon knife:fixed filter:pump rain warm hat clothes camp poles lamp aid bear:can trowel map phone power:bank camera notebook luxury' },
+  kitchensink: { name: 'Kitchen sink', water: 5, list: 'backpack:hauler shelter bag pad stove pot:big spoon knife:fixed filter:pump rain warm hat clothes camp poles lamp aid bear:can trowel map phone power:bank camera:mirrorless notebook luxury:chair',
     custom: [['Cast iron skillet', 96], ['Folding camp table', 64], ['Spare boots', 64], ['Books and board games', 48], ['Tool roll and repair kit', 56], ['Extra tarp and stakes', 40], ['Solar panel and cables', 40], ['Spare water jugs', 40], ['Cooking spices and condiments', 40]] },
-  hypno: { name: 'Hypno', water: 3, list: 'backpack shelter bag pad stove pot spoon knife filter rain warm hat clothes camp poles lamp aid bear trowel map phone power notebook',
+  hypno: { name: 'Hypno', water: 3, list: 'backpack shelter bag pad stove pot spoon knife filter rain warm hat clothes camp poles lamp aid bear trowel map phone power:bank notebook',
     custom: [['Swinging pocket watch', 4], ['Steam Deck and charger', 28], ['Phone and mini tripod for filming', 12], ['Solar charger for late-night coding', 16]] },
   nopack: { name: 'No pack', water: 1, list: 'filter:drops rain:bags phone lamp aid' },
   fkt: { name: 'FKT vest', water: 1.5, list: 'backpack:frameless filter:squeeze rain:jacket lamp phone' },
@@ -70,7 +70,7 @@ export const PRESETS = {
 };
 export function preset(S, key) {
   const p = PRESETS[key] || PRESETS.standard, g = {};
-  for (const it of ITEMS) g[it.id] = { on: false, v: it.variants[0][0] };
+  for (const it of ITEMS) g[it.id] = { on: false, v: it.id === 'power' ? 'bank' : it.variants[0][0] };
   for (const word of p.list.split(' ').filter(Boolean)) { const [id, v] = word.split(':'); g[id] = { on: true, v: v || BY[id].variants[0][0] }; }
   S.custom = [...(S.custom || []).filter((c) => !c.sink), ...(p.custom || []).map(([name, oz]) => ({ name, oz, cost: 0, on: true, sink: true }))];
   S.gear = g; S.waterCap = p.water; S.water = Math.min(S.water, p.water);
@@ -79,7 +79,7 @@ export function preset(S, key) {
 export function ensure(S) {
   if (!S.custom) S.custom = [];
   if (!S.gear) preset(S, { light: 'light', heavy: 'comfort' }[S.pack] || 'standard');
-  for (const it of ITEMS) S.gear[it.id] ||= { on: false, v: it.variants[0][0] };          // things that came to the game after this hike began
+  for (const it of ITEMS) S.gear[it.id] ||= { on: false, v: it.id === 'power' ? 'bank' : it.variants[0][0] };          // things that came to the game after this hike began
   if (S.gear.luxury.v === 'uke') { S.gear.uke = { ...S.gear.luxury }; S.gear.luxury = { on: false, v: 'chair' }; }          // the ukulele used to be a kind of luxury item
 }
 const variant = (id, g) => BY[id].variants.find((v) => v[0] === g.v) || BY[id].variants[0];
@@ -91,6 +91,14 @@ export const has = (S, id) => !!S.gear?.[id]?.on;
 export const counts = (S) => S.mode !== 'peaceful' || S.gearFx !== false;
 export const packless = (S) => counts(S) && !has(S, 'backpack');   // hiking with no pack, and the hiker wants that to matter
 export const lacks = (S, id) => counts(S) && !has(S, id);
+// Batteries. Everything is counted in percent of one phone charge; about a third of what is printed on a power bank is lost on the way, so 10,000 mAh = two phones.
+// h = hours on low, medium and high: low and high follow the makers and testers where they give them for a walking light, the rest is worked out from the battery size.
+export const LAMPS = { lamp: { mah: 1250, h: [16, 8, 3] }, nu25: { mah: 650, h: [10, 4.5, 2.7] }, spot: { mah: 1500, h: [24, 9, 4] }, actik: { mah: 1250, h: [14, 8, 2] } };
+const BANKS = { b5: 100, bank: 200, b10ul: 200, b20: 400, b27: 536 };
+export const lampOf = (S) => LAMPS[S.gear?.lamp?.v] || LAMPS.lamp;
+export const lampSize = (S) => lampOf(S).mah / 33.5;
+export const bankSize = (S) => (has(S, 'power') ? BANKS[S.gear.power.v] || 200 : 0);
+export const charged = (S) => { S.batt = 100; S.lamp = 100; if (has(S, 'power')) S.bank = bankSize(S); };
 export const phoneOn = (S) => has(S, 'phone') && (S.mode === 'peaceful' || (S.batt ?? 100) > 0);
 export const canShoot = (S) => !counts(S) || phoneOn(S) || has(S, 'camera');
 export const canMap = (S) => !counts(S) || phoneOn(S) || has(S, 'map');

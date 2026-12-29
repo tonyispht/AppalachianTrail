@@ -461,3 +461,9 @@ This replaces anything older above about plant levels, `lod`, `ground` and autom
 - If an entry is forgotten the page still shows the new lines of each game's `news.json` under "Just added" (everything newer than `upto`), so keep `news.json` right.
 - Never on this page: anything only the owner can use, Dixie (a surprise), donor or player names, single donations. Donations are totals only: `GET /api/trails/donations` in the aishowcase worker, live since 2026-12-29 (`"live": true` in stats.json); the saved numbers show only if it does not answer.
 - `routes.json` = map and elevation profiles, made by `node tools/trailhead/routes.mjs` from `src/alltrails/data.json` (only when a route changes).
+
+## Headlamps and power banks (2026-12-29, owner's wish; `src/headlamp.js` and `src/field.js` are the same files in all four games)
+- Sizes, burn times and `charged(S)` (everything full) are in gear.js (`LAMPS`, `BANKS`); `S.lamp` and `S.batt` are percent, `S.bank` counts percent of one phone charge (10,000 mAh = 200, a third is lost). Default power bank is `bank` (10,000), not the first in the list.
+- `S.lampM` 0 off, 1 low, 2 medium, 3 high (`BEAM`). It burns only in the dark, out on the trail, on a Real Hike (`lampTick`). Empty or missing: no light and `darkPace()` 0.65. A Peaceful Walk may change the brightness, nothing runs out.
+- `#lampBtn` (key B) stands left of the full screen button and shows only while it is dark. Charging: 🎒 pack, 🔌 at any camp or shelter, an hour in town (small things) or longer for the power bank. **Any night indoors must call `G.field.plugIn()`.**
+- **Phone**: 0.4% an hour in the pocket, 0.2 asleep, 10% for a freezing night outside the sleeping bag. It was 1.3, 0.5 and 30, and a player lost half a charge without touching it.

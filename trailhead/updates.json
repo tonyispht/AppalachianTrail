@@ -1,6 +1,9 @@
 {
- "upto": "v2026.12.29.2118",
+ "upto": "v2026.12.29.2202",
  "updates": [
+  { "date": "2026-12-29", "big": 1, "title": "Headlamps that need charging", "shot": "at-headlamp", "alt": "A hiker at night among fireflies, with a headlamp beam lighting the trail ahead", "trails": ["at", "pct", "cdt", "ft"],
+    "text": "Your headlamp has a battery of its own now. Pick one of four, switch between low, medium and high, and charge it from a power bank or in town before it goes dark on you.",
+    "more": ["Power banks from 5,000 to 26,800 mAh, each with its own weight", "Big power banks take hours to fill in town", "Your phone lasts much longer in your pocket"] },
   { "date": "2026-12-29", "title": "One Fastest list for every finisher", "trails": ["at", "pct", "cdt", "ft"],
     "text": "The leaderboard has one Fastest list. Everyone who finishes the whole trail is on it, thru-hikers and record attempts alike, ranked by time on the trail." },
   { "date": "2026-12-29", "big": 1, "title": "Choose your spirit animal", "shot": "ui-spirit", "phone": 1, "alt": "The spirit animal picker, with a bear, stag, coyote, fox and eight more", "trails": ["at", "pct", "cdt", "ft"],

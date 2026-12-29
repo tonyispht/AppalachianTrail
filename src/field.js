@@ -10,6 +10,7 @@ import { LOCAL } from './local.js';
 import { hangGame, canGame } from './bearhang.js';
 import { SONGS, CHORDS, playSong, strum } from './ukulele.js';
 import { seatLog } from './sitting.js';
+import { BEAM } from './headlamp.js';
 
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v)), pick = (a) => a[Math.floor(Math.random() * a.length)];
 const hash = (a, b) => { const x = Math.sin(a * 127.1 + b * 311.7) * 43758.5453; return x - Math.floor(x); };
@@ -22,14 +23,36 @@ export function makeField(X) {
   const energy = (n) => { const s = S(); s.energy = clamp(s.energy + n, 0, 100); };
 
   /* ---------- the phone ---------- */
-  const chill = (t) => (t < 15 ? 3 : t < 32 ? 2 : t < 40 ? 1.3 : 1);          // cold batteries give up early
+  const chill = (t) => (t < 15 ? 2 : t < 32 ? 1.5 : 1);          // cold batteries give up early, but only when it really freezes
   function use(pct) {
     const s = S(); if (!real() || !phone() || !(s.batt > 0)) return; const was = s.batt; s.batt = Math.max(0, was - pct * chill(X.sky().temp));
     const bank = Gear.has(s, 'power') && s.bank > 0 ? 'charge it from the power bank: 🎒' : 'charge it in the next town';
     if (was > 20 && s.batt <= 20) X.toast('📱 20% battery', bank, 5); if (was > 0 && s.batt <= 0) X.toast('📱 Your phone is dead', `no photos and no phone map; ${bank}`, 7);
   }
-  function charge() { const s = S(), n = Math.min(100 - s.batt, s.bank || 0); if (n <= 0) return 'The power bank is empty too. Both need a wall socket.'; s.batt += n; s.bank -= n; return `Plugged in and tucked away. Phone ${Math.round(s.batt)}%, power bank ${Math.round(s.bank / 2)}%.`; }
-  const plugIn = () => { const s = S(); s.batt = 100; if (Gear.has(s, 'power')) s.bank = 200; };
+  const bankLeft = () => { const s = S(); return Gear.has(s, 'power') ? Math.max(0, Math.min(s.bank || 0, Gear.bankSize(s))) : 0; }, bankPct = () => Math.round(bankLeft() / Gear.bankSize(S()) * 100);
+  function charge() { const s = S(), n = Math.min(100 - s.batt, bankLeft()); if (n <= 0) return 'The power bank is empty too. Both need a wall socket.'; s.batt += n; s.bank = bankLeft() - n; return `Plugged in and tucked away. Phone ${Math.round(s.batt)}%, power bank ${bankPct()}%.`; }
+  const plugIn = () => Gear.charged(S());
+
+  /* ---------- the headlamp (2026-12-29, owner's wish): a battery of its own that burns while it is dark and you are out on the trail ---------- */
+  const lamp = () => Gear.has(S(), 'lamp'), beam = () => clamp(S().lampM ?? 2, 0, 3), lampDead = () => real() && lamp() && !((S().lamp ?? 100) > 0);
+  const lampHours = (m = beam() || 2) => (S().lamp ?? 100) / 100 * Gear.lampOf(S()).h[m - 1];
+  function chargeLamp() { const s = S(), size = Gear.lampSize(s), n = Math.min((100 - s.lamp) / 100 * size, bankLeft()); if (n <= 0) return 'The power bank is empty. The headlamp has to wait for a wall socket.'; s.lamp = Math.min(100, s.lamp + n / size * 100); s.bank = bankLeft() - n; return `The headlamp is on the cable. Headlamp ${Math.round(s.lamp)}%, power bank ${bankPct()}%.`; }
+  // how bright it shines now; a nearly empty one goes dim first
+  const light = () => (Gear.lacks(S(), 'lamp') || lampDead() ? 0 : BEAM[beam()][1] * (real() && lamp() && S().lamp < 8 ? 0.5 : 1));
+  // walking blind: no light on a dark trail
+  const darkPace = () => (real() && X.sky().night > 0.6 && !light() ? 0.65 : 1);
+  function lampTick(dh) {
+    const s = S(), night = X.sky().night; if (!lamp() || night < 0.3 || X.resting() || X.inTown() || !beam() || !(s.lamp > 0)) return;
+    if (!s.lampSaid) { s.lampSaid = 1; X.toast('🔦 Headlamp on', 'it burns its battery while it is dark. Tap 🔦 for low, medium, high or off', 7); }
+    const t = X.sky().temp, was = s.lamp; s.lamp = Math.max(0, was - Math.min(dh, 1) / Gear.lampOf(s).h[beam() - 1] * 100 * (t < 15 ? 2 : t < 32 ? 1.4 : 1));
+    const how = bankLeft() > 1 ? 'charge it from the power bank: 🎒' : 'your power bank is empty: charge up in town'; const tip = Gear.has(s, 'power') ? how : 'charge it in the next town, or make camp and wait for daylight';
+    if (was > 20 && s.lamp <= 20) X.toast('🔦 Headlamp at 20%', `about ${lampHours().toFixed(1)} h left at this brightness; ${tip}`, 6); if (s.lamp <= 0) { X.toast('🔦 Your headlamp is empty', `you feel your way along, slowly; ${tip}`, 8); X.note('The headlamp died and the woods went black.'); }
+  }
+  const lampState = () => ({ show: lamp() && X.free() && X.sky().night > 0.3, level: beam(), pct: real() ? S().lamp ?? 100 : null, dead: lampDead() });
+  function lampPress() {
+    const s = S(); if (lampDead()) return bankLeft() > 0.5 ? X.toast('🔦 Charging', chargeLamp(), 5) : X.toast('🔦 Empty', 'it needs a power bank with some charge, or a wall socket in town', 5);
+    s.lampM = (beam() + 1) % 4; X.toast(`🔦 ${BEAM[s.lampM][0]}`, !s.lampM ? 'only the moon and the stars now' : real() ? `about ${lampHours().toFixed(1)} h left` : ['', 'just enough for your feet', 'the trail ahead', 'deep into the woods'][s.lampM], 2.5); X.save();
+  }
 
   /* ---------- norovirus ---------- */
   // some shelters have an outbreak for a week in the busy spring; a note on the post says so. Soap and water help, hand sanitizer does not, and a water filter does not stop a virus
@@ -57,22 +80,23 @@ export function makeField(X) {
 
   /* ---------- the ticking clock ---------- */
   function tick(dh) {
-    const s = S(), c = X.sky(); Food.tidy(s); tentTick(dh); sickTick(dh); if (!real()) return;
-    const a = X.active(), asleep = X.asleep(); if (!X.inTown()) use(dh * (asleep ? (a?.tucked ? 0.2 : 0.5) : 1.3));
+    const s = S(), c = X.sky(); Food.tidy(s); tentTick(dh); sickTick(dh); if (!real()) return; lampTick(dh);
+    const a = X.active(), asleep = X.asleep(); if (!X.inTown()) use(dh * (asleep ? (a?.tucked ? 0.1 : 0.2) : 0.4));          // in a pocket on airplane mode: about 8% a day (was four times that, a player's report, 2026-12-29). Photos and the map are what cost
     const h = U.appetite(s); if (h > 1.12 && !(s.hhSaid >= 1)) { s.hhSaid = 1; X.note('Hiker hunger is here. I dreamed about a sandwich.'); X.toast('🍽️ Hiker hunger', 'your body has worked out what you are doing to it. From now on you need more food every day', 9); } else if (h > 1.28 && !(s.hhSaid >= 2)) { s.hhSaid = 2; X.toast('🍽️ Bottomless pit', 'full hiker hunger: about a third more food again as when you started', 8); }
     const f = s.fuel ?? 100, w = s.fuelSaid ?? 9, k = f <= 0.5 ? 0 : f <= 20 ? 1 : 9; if (k < w && Gear.has(s, 'stove') && s.gear.stove.v !== 'wood') X.toast(k ? '🔥 Stove fuel is low' : '🔥 Out of stove fuel', k ? 'one or two more hot dinners. Buy more in town' : 'cold-soaked dinners until the next town', 6); s.fuelSaid = k;
   }
 
   /* ---------- buttons at a shelter or at your own camp ---------- */
   const where = () => { const a = X.active(); return a?.wild ? '' : bearStore(a?.data.m, a?.data); }, has = (id, v) => Gear.has(S(), id) && (!v || S().gear[id].v === v);
-  const risky = () => real() && ((has('filter') && FREEZES.has(S().gear.filter.v) && !S().filterIce) || phone());
+  const risky = () => real() && ((has('filter') && FREEZES.has(S().gear.filter.v) && !S().filterIce) || phone() || lamp());
   function storeBtn() {
     const a = X.active(), w = where(); if (!w && !a.wild && bearSafe(a.data)) return ''; const b = (t) => `<button data-act="f:store">${t}</button>`;
     if (w) return b(a.hung ? `✅ Food is ${w === 'box' ? 'in' : 'on'} ${STORE[w][0]}` : `🐻 Use ${STORE[w][0]}`); if (has('bear', 'can')) return b(a.canQ === undefined ? '🛢️ Hide the bear canister' : a.canQ > 0.6 ? '✅ Canister hidden' : '🛢️ Move the canister'); return b(a.hung ? (a.hung > 0.7 ? '✅ Food hung high' : '🐻 Food hung (so-so)') : '🐻 Hang your food');
   }
+  const canPlug = () => real() && bankLeft() > 1 && ((phone() && S().batt < 95) || (lamp() && S().lamp < 95));
   function rows() {
     const s = S(), a = X.active(), low = X.low(), B = (k, t) => `<button data-act="f:${k}">${t}</button>`;
-    return `${storeBtn()}${low <= 34 && risky() ? B('tuck', a.tucked ? '✅ Filter and phone stay warm' : '🧊 Take filter and phone to bed') : ''}${a.wild ? '' : real() ? B('wash', washed() ? '✅ Hands washed' : '🧼 Wash your hands') : ''}${a.wild ? ((a.damp || 0) > 0.2 && drying(X.sky()) > 0.2 ? B('dry', '☀️ Let the tent dry') : '') : canDry() ? open(a) ? (drying(X.sky()) > 0.2 ? B('sun', '☀️ Dry your tent in the sun') : '') : B('air', a.airing ? '✅ Wet tent hung up' : '⛺ Hang up your wet tent') : ''}${has('uke') ? B('uke', '🎵 Play your ukulele') : ''}${a.social?.uke?.() ? B('listen', '🎶 Listen to the ukulele') : ''}`;
+    return `${storeBtn()}${low <= 34 && risky() ? B('tuck', a.tucked ? '✅ Filter and batteries stay warm' : '🧊 Take filter and batteries to bed') : ''}${a.wild ? '' : real() ? B('wash', washed() ? '✅ Hands washed' : '🧼 Wash your hands') : ''}${a.wild ? ((a.damp || 0) > 0.2 && drying(X.sky()) > 0.2 ? B('dry', '☀️ Let the tent dry') : '') : canDry() ? open(a) ? (drying(X.sky()) > 0.2 ? B('sun', '☀️ Dry your tent in the sun') : '') : B('air', a.airing ? '✅ Wet tent hung up' : '⛺ Hang up your wet tent') : ''}${canPlug() ? B('plug', `🔌 Charge from the power bank (${bankPct()}%)`) : ''}${has('uke') ? B('uke', '🎵 Play your ukulele') : ''}${a.social?.uke?.() ? B('listen', '🎶 Listen to the ukulele') : ''}`;
   }
   // a line under the heading: a warning on the post, or how cold it will get
   const notice = () => { const a = X.active(), low = X.low(); return `${!a.wild && outbreak(a.data.m) ? '<p class="warn">📋 A note is taped to ${LOCAL.post}: <b>“NORO here this week. Three people sick. Wash your hands with soap, do not share food, and sleep in your own tent.”</b></p>' : ''}${S().noro > 0 && !a.wild ? '<p class="warn">🤢 You have norovirus. Out of kindness to the others, camp a little way off (⛺).</p>' : ''}${low <= 34 && risky() && !a.tucked ? `<p class="note">🧊 About ${Math.round(low)}°F tonight. A water filter that freezes is ruined.</p>` : ''}`; };
@@ -82,6 +106,7 @@ export function makeField(X) {
     else if (k === 'tuck') { a.tucked = !a.tucked; back(); } else if (k === 'wash') { washHands(); back(); } else if (k === 'air') { a.airing = true; X.toast('⛺ Hung up to dry', 'over the rafters, dripping quietly on nobody in particular', 4); back(); }
     else if (k === 'sun') { const r = dryOut(); X.hours(r.hrs); X.toast(r.ok ? '☀️ Drying out' : '💧 Still wet', r.say, 5); back(); }
     else if (k === 'dry') { const c = drying(X.sky()), h = Math.min(2.5, a.damp / c); X.hours(h); a.damp = Math.max(0, a.damp - h * c); a.wetIn = Math.max(0, (a.wetIn || 0) - h * c); X.toast('☀️ Drying out', a.damp > 0.1 ? 'better, but not dry' : 'dry, inside and out', 4); back(); }
+    else if (k === 'plug') { if (lamp() && s.lamp < 99.5) chargeLamp(); if (phone() && s.batt < 99.5 && bankLeft() > 0) charge(); X.toast('🔌 Plugged in', `${[lamp() ? `headlamp ${Math.round(s.lamp)}%` : '', phone() ? `phone ${Math.round(s.batt)}%` : '', `power bank ${bankPct()}%`].filter(Boolean).join(', ')}`, 5); back(); }
     else if (k === 'uke') uke(back); else if (k === 'listen') { const first = s.heard !== s.day; s.heard = s.day; X.hours(0.4); if (first) energy(5); a.social.encore?.(); X.toast('🎶 Fireside music', pick(CROWD), 6); back(); }
     X.save(); return true;
   }
@@ -97,7 +122,8 @@ export function makeField(X) {
     const s = S(), a = X.active(), low = X.low(), c = X.sky(); let t = ''; if (!real()) return t;
     if (low <= 31) {
       if (has('filter') && FREEZES.has(s.gear.filter.v) && !a.tucked && !s.filterIce) { s.filterIce = 1; t += ' Your water filter froze solid overnight. The fibers inside crack when that happens, and you cannot see it: boil your water or buy a new filter.'; X.note('My water filter froze. It should have slept in the bag with me.'); }
-      if (phone() && !a.tucked && s.batt > 0) { s.batt = Math.max(0, s.batt - 30); t += ` The cold ate a third of your phone battery (${Math.round(s.batt)}% left).`; }
+      if (phone() && !a.tucked && s.batt > 0) { s.batt = Math.max(0, s.batt - 10); t += ` The cold took a bite out of your phone battery (${Math.round(s.batt)}% left).`; }
+      if (lamp() && !a.tucked && s.lamp > 0) { s.lamp = Math.max(0, s.lamp - 15); t += ` The headlamp lost some charge in the cold too (${Math.round(s.lamp)}% left).`; }
     }
     if (roofed(a)) {
       const w = a.bedWet ?? a.wetIn ?? 0; delete a.bedWet; if (w > 0.25) { energy(-16 * w); s.wet = Math.max(s.wet || 0, 0.5 * w); t += ' The tent was still wet inside from the last camp. Your bag soaked it up, and you slept cold and clammy.'; }
@@ -129,16 +155,19 @@ export function makeField(X) {
   const frame = () => { if (K && !X.busy()) { X.audio.hushTune(); K.log.dispose(); K = null; } };
 
   /* ---------- everywhere else ---------- */
-  const chip = () => { const s = S(); if (!real()) return ''; return `${s.noro > 0 ? '<span class="low">🤢 noro</span>' : ''}${(s.tentWet || 0) > 0.1 ? '<span>⛺ wet</span>' : ''}${s.filterIce && has('filter') ? '<span class="low">🧊 filter</span>' : ''}`; };
-  const packRows = (row) => { const s = S(); if (!real()) return ''; const h = U.appetite(s); return `${phone() ? row('Phone', `${Math.round(s.batt)}%${has('power') ? ` · power bank ${Math.round(s.bank / 2)}%` : ''}`) : ''}${row('Stove', Food.fuelWord(s))}${s.filterIce && has('filter') ? row('Water filter', 'froze: do not trust it') : ''}${(s.tentWet || 0) > 0.1 ? row('Tent', `packed wet (+${(s.tentWet * 1.3).toFixed(1)} lb)`) : ''}${s.noro > 0 ? row('Norovirus', `about ${Math.ceil(s.noro)} more hours, less if you rest`) : ''}${h > 1.05 ? row('Hiker hunger', `you need ${Math.round((h - 1) * 100)}% more food than on day one`) : ''}`; };
-  const packAct = () => (real() && phone() && has('power') && S().batt < 95 ? { label: `🔋 Charge the phone (${Math.round(S().bank / 2)}% in the power bank)`, go: charge } : null);
+  const chip = () => { const s = S(); if (!real()) return ''; return `${s.noro > 0 ? '<span class="low">🤢 noro</span>' : ''}${(s.tentWet || 0) > 0.1 ? '<span>⛺ wet</span>' : ''}${s.filterIce && has('filter') ? '<span class="low">🧊 filter</span>' : ''}${lamp() && s.lamp <= 20 ? `<span class="low">🔦 ${Math.round(s.lamp)}%</span>` : ''}`; };
+  const packRows = (row) => { const s = S(); if (!real()) return ''; const h = U.appetite(s); return `${phone() ? row('Phone', `${Math.round(s.batt)}%`) : ''}${lamp() ? row('Headlamp', s.lamp > 0 ? `${Math.round(s.lamp)}% · about ${lampHours().toFixed(1)} h on ${BEAM[beam() || 2][0].toLowerCase()}` : 'empty') : ''}${has('power') ? row('Power bank', `${bankPct()}% of ${Gear.variantName(s, 'power')}`) : ''}${row('Stove', Food.fuelWord(s))}${s.filterIce && has('filter') ? row('Water filter', 'froze: do not trust it') : ''}${(s.tentWet || 0) > 0.1 ? row('Tent', `packed wet (+${(s.tentWet * 1.3).toFixed(1)} lb)`) : ''}${s.noro > 0 ? row('Norovirus', `about ${Math.ceil(s.noro)} more hours, less if you rest`) : ''}${h > 1.05 ? row('Hiker hunger', `you need ${Math.round((h - 1) * 100)}% more food than on day one`) : ''}`; };
+  const packActs = () => (real() && has('power') ? [...(phone() && S().batt < 95 ? [{ label: `🔋 Charge the phone (${bankPct()}% in the power bank)`, go: charge }] : []), ...(lamp() && S().lamp < 95 ? [{ label: `🔦 Charge the headlamp (${bankPct()}% in the power bank)`, go: chargeLamp }] : [])] : []);
   // rows for the menus in town. api = { hub, pay, usd, name }
-  function town({ hub, pay, usd }) { const s = S(), R = []; if (!real()) return R; if (phone() && (s.batt < 90 || (has('power') && s.bank < 150))) R.push(['🔌 Charge your phone (1 h, free)', () => { X.hours(1); plugIn(); hub(`You sit on the floor by the only free socket with four other hikers. Phone${has('power') ? ' and power bank' : ''} full.`); }]); if (U.appetite(s) > 1.15) R.push([`🍕 A whole large pizza, for one (${usd(18)})`, () => { if (!pay(18)) return hub('Not enough cash.'); X.hours(0.7); s.energy = 100; s.meals++; s.bonusKcal = (s.bonusKcal || 0) + 2300; X.gut('pizza'); hub('The waiter asks how many plates. You look at him until he understands.'); }]); return R; }
+  function town({ hub, pay, usd }) { const s = S(), R = []; if (!real()) return R; const size = Gear.bankSize(s), gap = size - bankLeft(), small = [phone() ? 'phone' : '', lamp() ? 'headlamp' : ''].filter(Boolean).join(' and '), full = () => { s.batt = 100; s.lamp = 100; };
+    // an hour fills the small things; a power bank takes about three hours per 10,000 mAh, so a big one wants a long lunch or a night in town
+    if ((phone() && s.batt < 90) || (lamp() && s.lamp < 90) || gap > size * 0.25) R.push([`🔌 Charge up for an hour (free)`, () => { X.hours(1); full(); if (size) s.bank = Math.min(size, bankLeft() + 70); hub(`You sit on the floor by the only free socket with four other hikers.${small ? ` Your ${small} ${small.includes(' and ') ? 'are' : 'is'} full.` : ''}${size ? ` Power bank ${bankPct()}%.` : ''}`); }]);
+    if (gap > 90) { const h = Math.ceil(gap / 70); R.push([`🔋 Wait until the power bank is full (about ${h} h)`, () => { X.hours(h); plugIn(); hub('You read every notice on the wall, twice. Everything is full.'); }]); } if (U.appetite(s) > 1.15) R.push([`🍕 A whole large pizza, for one (${usd(18)})`, () => { if (!pay(18)) return hub('Not enough cash.'); X.hours(0.7); s.energy = 100; s.meals++; s.bonusKcal = (s.bonusKcal || 0) + 2300; X.gut('pizza'); hub('The waiter asks how many plates. You look at him until he understands.'); }]); return R; }
   const stayed = () => { const s = S(); plugIn(); s.tentWet = 0; expose(0.006); };
   function supplies({ again, pay, usd, shop }) {          // fuel and filters: any store with a decent shelf
     const s = S(), R = [], v = s.gear.filter?.v; if (!real()) return R;
     if (has('stove') && s.gear.stove.v !== 'wood') R.push([`🔥 ${s.gear.stove.v === 'alcohol' ? 'Bottle of alcohol fuel' : 'Fuel canister'} (${usd(7)})`, () => { if ((s.fuel ?? 100) > 85) return again('Yours is still nearly full.'); if (!pay(7)) return again('Not enough cash.'); s.fuel = 100; again('Enough for about eleven hot dinners.'); }]);
     if ((s.filterIce && has('filter')) || (shop && !has('filter'))) { const c = v === 'pump' ? 90 : 40; R.push([`💧 New ${v === 'pump' ? 'pump' : 'squeeze'} filter (${usd(c)})`, () => { if (!pay(c)) return again('Not enough cash.'); s.gear.filter = { on: true, v: v === 'pump' ? 'pump' : 'squeeze' }; s.filterIce = 0; again('A filter you can trust. This one sleeps in the bag with you.'); }]); } return R;
   }
-  return { tick, use, expose, outbreak, rows, notice, act, raid, morning, pitched, struck, canDry, dryOut, uke, click, frame, chip, packRows, packAct, town, stayed, supplies, washHands, sick: () => S().noro > 0 };
+  return { tick, use, expose, outbreak, rows, notice, act, raid, morning, pitched, struck, canDry, dryOut, uke, click, frame, chip, packRows, packActs, light, darkPace, lampState, lampPress, plugIn, town, stayed, supplies, washHands, sick: () => S().noro > 0 };
 }
