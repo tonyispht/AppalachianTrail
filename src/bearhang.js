@@ -65,7 +65,7 @@ export function canGame({ seed = 1, night = 0, onDone }) {
   const M = spotMap(seed), S = 2, X = (x) => W / 2 + x * S, Y = (y) => H / 2 + y * S; let at = null, res = null, n = 0, t = 0, key = [60, -60];
   const o = open('🛢️ Hide your bear canister', 'Tap the map to set it down. <b>100 ft or more</b> from camp, downwind, on level ground where it cannot roll into the creek or over the edge, and out of sight.', [['🤷 Just leave it in camp', () => end(0)]], (e) => { const k = { ArrowLeft: [-6, 0], ArrowRight: [6, 0], ArrowUp: [0, -6], ArrowDown: [0, 6] }[e.key]; if (k) { e.preventDefault(); key = [clamp(key[0] + k[0], -170, 170), clamp(key[1] + k[1], -135, 135)]; put(...key); } });
   const end = (q) => { o.close(); onDone({ q, tries: n }); };
-  function put(x, y) { if (!at || Math.hypot(at[0] - x, at[1] - y) > 1) n++; at = key = [x, y]; res = judgeSpot(M, x, y); o.say(res.L.map(([ok, s]) => `${ok ? '✅' : '❌'} ${s}`).join(' &nbsp; ')); o.set([[res.q > 0.85 ? '✅ Perfect. Leave it here' : '🛢️ Leave it here', () => end(res.q), true], ['🤷 Just leave it in camp', () => end(0)]]); }
+  function put(x, y) { if (!at || Math.hypot(at[0] - x, at[1] - y) > 1) n++; at = key = [x, y]; res = judgeSpot(M, x, y); o.say(res.L.map(([ok, s]) => `${ok ? '✅' : '❌'} ${s}`).join(' &nbsp; ')); o.set([[res.L.every((r) => r[0]) ? '✅ Perfect. Leave it here' : '🛢️ Leave it here', () => end(res.q), true], ['🤷 Just leave it in camp', () => end(0)]]); }
   o.cv.onpointerdown = (e) => { const [x, y] = o.at(e); put((x - W / 2) / S, (y - H / 2) / S); };
   o.loop((dt) => {
     t += dt; const g = o.g; g.fillStyle = '#33432a'; g.fillRect(0, 0, W, H); for (let i = 0; i < 160; i++) { g.fillStyle = i % 2 ? '#3b4c30' : '#2d3b25'; g.fillRect((i * 137) % W, (i * 89) % H, 9, 5); }
