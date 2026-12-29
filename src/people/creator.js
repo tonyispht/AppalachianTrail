@@ -13,6 +13,9 @@ import { POSE, PHYS } from './pose.js';
 import { SCULPT_GROUPS, sculptReady, fetchSculpt } from './sculpt.js';
 import { dressPack, buildPack, packSize } from './pack.js';
 import { sharedHiker, sameLook } from '../myhiker.js';
+import { SPIRITS, LAST, readSpirit, doneOf } from '../spirits.js';
+import { spiritCss, pickHtml, spiritBody } from '../spirit.js';
+import { Critter, readyBeast } from '../menagerie.js';
 import THUMBS from './thumbs.json';
 
 const CSS = `
@@ -85,7 +88,8 @@ const clone = (o) => JSON.parse(JSON.stringify(o));
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const feet = (m) => { const inch = Math.round(m / 0.0254); return `${Math.floor(inch / 12)}′ ${inch % 12}″ · ${Math.round(m * 100)} cm`; };
 
-export function openCreator({ look, pack, gear, Gear, onDone, tab: tab0, here, own }) {
+export function openCreator({ look, pack, gear, Gear, onDone, tab: tab0, here, own, spirit = readSpirit() }) {
+  spiritCss(); let spK = spirit.k || '', spirits = spirit, pet = null;
   if (!document.getElementById('creatorCss')) { const st = document.createElement('style'); st.id = 'creatorCss'; st.textContent = CSS; document.head.appendChild(st); }
   let L = K.modernise(clone(look)); L.pack ||= {}; L.tattoos ||= []; L.fx ||= {};
   let needCm = !L.cm;                                                // older saves: take the height they had and keep it from now on
@@ -94,7 +98,7 @@ export function openCreator({ look, pack, gear, Gear, onDone, tab: tab0, here, o
   root.innerHTML = `<div class="stage"><canvas></canvas><div class="busy">Tailoring…</div><div class="tag"></div>
       <div class="cams"><button data-cam="body" class="on">Body</button><button data-cam="face">Face</button><button data-cam="top">Top</button><button data-cam="legs">Legs</button><button data-cam="back">Pack</button><button data-anim="walk">▶ Walk</button><button data-anim="run">🏃</button></div></div>
     <div class="side"><div class="head"><h2>Your hiker</h2><button data-act="random" title="Surprise me">🎲 Random</button></div>
-      <div class="tabs">${['Hikers', 'Body', 'Face', 'Shape', 'Skin', 'Hair', 'Clothes', 'Extras', 'Pose', 'Pack', 'Tattoos', 'Studio'].map((t, i) => `<button data-tab="${t}" class="${t === (tab0 || 'Body') ? 'on' : ''}">${t}</button>`).join('')}</div>
+      <div class="tabs">${['Hikers', 'Spirit', 'Body', 'Face', 'Shape', 'Skin', 'Hair', 'Clothes', 'Extras', 'Pose', 'Pack', 'Tattoos', 'Studio'].map((t, i) => `<button data-tab="${t}" class="${t === (tab0 || 'Body') ? 'on' : ''}">${t}</button>`).join('')}</div>
       <div class="body"></div>
       <div class="ready"><p class="note">Tap a hiker to wear them, then change anything you like in the other tabs.</p>
         <div class="pics hp" title="Ready-made hikers"></div>
@@ -144,7 +148,10 @@ export function openCreator({ look, pack, gear, Gear, onDone, tab: tab0, here, o
       person.group.rotation.y += (want - person.group.rotation.y) * Math.min(1, dt * 6);
       person.update(dt, { speed: anim === 'walk' ? 1.35 : anim === 'run' ? 3 : 0, run: anim === 'run', load: tab === 'Pose' ? 0 : 0.3 });
     }
-    cam.position.set(pan.x, Math.max(0.05, camNow.y + pan.y), camNow.d); cam.lookAt(pan.x, camNow.ty + pan.y, 0);
+    // the spirit animal stands beside the hiker while you choose
+    { const k = tab === 'Spirit' ? spK : ''; if (pet && pet.kind !== k) { pet.dispose(); pet = null; } if (k && !pet && readyBeast(k)) { pet = new Critter(k); pet.kind = k; scene.add(pet.group); pet.t0 = 0; } if (pet) { pet.t0 += dt; spiritBody(pet, dt, { x: 0.78, z: 0.35, yaw: -0.35, speed: 0, ground: () => 0, pose: pet.beast.bird ? 'stand' : pet.t0 % 9 > 6 ? 'sit' : 'stand', camD: 3 }); pet.group.scale.setScalar(Math.min(1, pet.t0 * 3)); pan.sx = 0.34; } else pan.sx = 0; }
+    pan.at = (pan.at || 0) + ((pan.sx || 0) - (pan.at || 0)) * Math.min(1, dt * 5);
+    cam.position.set(pan.x, Math.max(0.05, camNow.y + pan.y), camNow.d); cam.lookAt(pan.x, camNow.ty + pan.y, 0); if (pan.at > 0.01) cam.position.x += pan.at;
     // the game's air would fog a close-up: clear it while drawing the stage
     for (const k of ['uMist', 'uHaze', 'uWet', 'uNight']) { saved[k] = ATM[k].value; ATM[k].value = k === 'uHaze' ? 1e-6 : 0; }
     renderer.render(scene, cam);
@@ -241,6 +248,7 @@ export function openCreator({ look, pack, gear, Gear, onDone, tab: tab0, here, o
   const made = (id) => (ITEMS[id]?.photo ? 'As made' : false), item = (pre, o) => ITEMS[pre + o?.kind], two = (id) => id && ((L.top.two && L.top.two !== 'none') || (L.top.pattern && L.top.pattern !== 'none'));
   function draw() {
     const m = L.sex === 'm', keep = {}, y = body.scrollTop, same = body.dataset.tab === tab; body.querySelectorAll('[data-strip]').forEach((e) => { keep[e.dataset.strip] = [e.scrollLeft, e.scrollTop]; }); body.dataset.tab = tab; $('.side').classList.toggle('pick', tab === 'Hikers');
+    if (tab === 'Spirit') { const q = SPIRITS[spK]; body.innerHTML = `<div class="sec" style="margin-top:4px">✨ Your spirit animal</div><p class="note">Choose the animal that walks with you. It asks for twelve trials, and they take many miles. When all are done, you can walk the trail as that animal, and other hikers see it.</p>${pickHtml(spirits, spK)}${q ? `<p class="note" style="color:${q.c};opacity:1"><b>${q.e} ${q.n}: ${q.v}.</b> ${q.say}</p><p class="note"><b>The trials:</b> ${q.t.slice(0, LAST).map((t) => `${t[2]} ${t[4]}`).join(' · ')}. And one more at the end.</p>` : ''}${spirits.k && spK !== spirits.k ? `<p class="note">Your ${SPIRITS[spirits.k].n} keeps its ${doneOf(spirits, spirits.k)} finished trials if you come back to it.</p>` : ''}`; }
     if (tab === 'Body') body.innerHTML = seg('Sex', 'sex', { m: 'Male', f: 'Female' }, 'sex') + slider('Age', 'age', 10, 85, 1, fmt.age) + slider('Height', 'cm', 120, 210, 1, fmt.h)
       + slider('Body size', 'size', 0, 1, 0.01, fmt.pct) + slider('Muscle', 'muscle', 0, 1, 0.01, fmt.mus)
       + slider('Biceps', 'bicep', -1, 1, 0.01, fmt.rel) + slider('Legs', 'legs', -1, 1, 0.01, fmt.rel)
@@ -449,8 +457,9 @@ export function openCreator({ look, pack, gear, Gear, onDone, tab: tab0, here, o
       box.innerHTML = '<p class="note">Made by members of the <a href="http://www.makehumancommunity.org/" target="_blank" rel="noopener">MakeHuman community</a> and shared under free licences (CC0, or <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC-BY</a>). Refitted, thinned and recoloured for this game.</p>' + Object.entries(by).sort((a, b) => b[1].length - a[1].length).map(([k, l]) => `<p><b>${esc(k.split('|')[0])}</b> (${esc(k.split('|')[1])}): ${l.map((r) => `<a href="${esc(r.url)}" target="_blank" rel="noopener">${esc(r.label)}</a>`).join(', ')}</p>`).join(''); box.dataset.done = 1; } catch { box.textContent = 'The list needs a connection. It is also in CREDITS-PEOPLE.md in the game’s repository.'; }
   }, true);
   root.querySelector('.io input').addEventListener('change', (e) => { const f = e.target.files[0]; e.target.value = ''; if (f) f.text().then(loadText); });
-  function close(result, dog, only) { cancelAnimationFrame(raf); removeEventListener('resize', resize); clearTimeout(timer); building++; person?.dispose(true); picRT?.dispose(); renderer.dispose(); renderer.forceContextLoss(); root.remove(); onDone(result, dog, only); }
+  function close(result, dog, only) { cancelAnimationFrame(raf); removeEventListener('resize', resize); clearTimeout(timer); building++; pet?.dispose(); person?.dispose(true); picRT?.dispose(); renderer.dispose(); renderer.forceContextLoss(); root.remove(); onDone(result, dog, only, spK); }
   root.addEventListener('click', (e) => {
+    const sp = e.target.closest('.spPick [data-sp]')?.dataset.sp; if (sp) { e.stopPropagation(); spK = sp; draw(); return; }
     const a = e.target.closest('[data-act]')?.dataset.act;
     if (a === 'random') { L = K.randomHiker(Math.floor(Math.random() * 1e6)).look; L.pack ||= {}; draw(); rebuild(); }
     if (a === 'resetface' || a === 'resetbody') { const keys = a === 'resetface' ? Object.values(K.FACE_SLIDERS).flat().map((x) => x[0]) : K.BODY_SLIDERS.map((x) => x[0]); for (const k of keys) delete L.fx?.[k]; draw(); rebuild(); }

@@ -92,9 +92,22 @@ export function makeSocial(scene, shelter, hour, groundH, seed = 1, friends = []
   // some evenings somebody has carried a ukulele all this way (Biscuit always has)
   const lute = eve ? queue.find((q) => q.id === 'biscuit') || (queue.length > 2 && R() < 0.45 ? queue[Math.floor(R() * queue.length)] : null) : null; if (lute) { lute.uke = true; lute.next = 4 + R() * 8; lute.bed = Math.max(lute.bed, 21.6); }
   const people = [];
+  // everybody has a place of their own, an arm's length from the next: campers turn up one by one, and one used to land on the seat you had taken (owner's report, 2026-12-29)
+  const ROOM = 0.95; let yours = null; const spot = (q) => { const w = world(q.lx, 0, q.lz); return { x: w.x, z: w.z }; };
+  function settle(q, others) {
+    const free = (p) => (!yours || Math.hypot(p.x - yours.x, p.z - yours.z) >= ROOM) && others.every((o) => { const s = o.home || spot(o); return Math.hypot(p.x - s.x, p.z - s.z) >= ROOM; }); if (free(spot(q))) return false;
+    const a0 = Math.atan2(q.lz - fireL.z, q.lx - fireL.x), was = [q.lx, q.lz]; for (const r of [1.8, 2.15, 2.75]) for (let k = 0; k < 25; k++) { const a = a0 + Math.ceil(k / 2) * (k % 2 ? 1 : -1) * 0.25; q.lx = fireL.x + Math.cos(a) * r; q.lz = fireL.z + Math.sin(a) * r; if (free(spot(q))) { q.face = Math.atan2(fireL.x - q.lx, fireL.z - q.lz); return true; } }
+    [q.lx, q.lz] = was; return false;
+  }
+  queue.forEach((q, i) => settle(q, queue.slice(0, i)));
+  // walkers go round the fire, the people sitting there and you
+  function round(g, me) { const f = world(fireL.x, 0, fireL.z); for (const [x, z, r] of [[f.x, f.z, 1.05], ...(yours ? [[yours.x, yours.z, 0.75]] : []), ...people.filter((o) => o !== me && o.state === 'fire').map((o) => [o.p.group.position.x, o.p.group.position.z, 0.7])]) { const dx = g.position.x - x, dz = g.position.z - z, d = Math.hypot(dx, dz); if (d < r && d > 1e-4) { const side = 0.6 * (r - d), k = r / d; g.position.x = x + dx * k - dz / d * side; g.position.z = z + dz * k + dx / d * side; } } }
   const evOf = (h) => (h >= 12 ? h : h + 24);                               // hours since noon, so midnight is 24
   return {
     group, tents, people, count: nPeople, eve,
+    places: () => [...queue.map(spot), ...people.map((o) => o.home)],
+    /** you sit here: whoever has, or was going to have, this place takes another */
+    clearOf(at) { yours = at; for (const q of queue) settle(q, [...people, ...queue.filter((o) => o !== q)]); for (const o of people) { if (!settle(o, [...people.filter((x) => x !== o), ...queue])) continue; o.home = spot(o); if (o.state === 'fire') { const g = o.p.group; g.position.set(o.home.x, groundH(o.home.x, o.home.z), o.home.z); g.rotation.y = yawG + o.face; } if (o.log) { o.log.dispose(); o.log = seatLog(group, { x: o.home.x, y: groundH(o.home.x, o.home.z), z: o.home.z, yaw: yawG + o.face }, o.p.height); } } },
     uke: () => people.some((o) => o.uke && o.state === 'fire'), encore() { for (const o of people) if (o.uke) o.next = 0; },
     tick(dt, t, night, hour = 20) {
       if (queue.length && (cool -= dt) <= 0) {                           // somebody already made is free to place; making a new one takes a moment, so those are spaced out
@@ -128,7 +141,7 @@ export function makeSocial(scene, shelter, hour, groundH, seed = 1, friends = []
             o.state = 'fire'; g.rotation.y = yawG + o.face;
           } else {
             v = 1.35; g.rotation.y = Math.atan2(dx, dz);
-            const st = Math.min(d, v * dt); g.position.x += dx / d * st; g.position.z += dz / d * st; g.position.y = groundH(g.position.x, g.position.z);
+            const st = Math.min(d, v * dt); g.position.x += dx / d * st; g.position.z += dz / d * st; if (d > 0.9) round(g, o); g.position.y = groundH(g.position.x, g.position.z);
           }
         }
         const plays = !!o.uke && !v && o.state === 'fire'; if (plays && tune && (o.next -= dt) <= 0) { const sec = tune(g.position); o.next = sec ? sec + 6 + Math.random() * 16 : 3; }

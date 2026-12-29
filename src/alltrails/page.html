@@ -81,6 +81,7 @@ dialog header div{margin-right:auto;min-width:0}dialog h2{margin:0;font-size:23p
 .pill{display:inline-block;border-radius:99px;padding:2px 10px;font-size:13px;background:var(--raise)}.pill.on{background:#1f4a2a;color:#c9f7cf}
 dl{display:grid;grid-template-columns:minmax(110px,36%) 1fr;gap:0;margin:0;font-size:14.5px}dt,dd{margin:0;padding:6px 0;border-bottom:1px solid var(--line)}dt{color:var(--dim)}dd{overflow-wrap:anywhere}
 .nums{display:grid;grid-template-columns:repeat(3,1fr);gap:12px 8px}.nums div{font-size:12.5px;color:var(--dim)}.nums b{display:block;font-size:20px;color:var(--ink);font-variant-numeric:tabular-nums}
+#repText{width:100%;box-sizing:border-box;min-height:110px;resize:vertical;border-radius:10px;border:1px solid var(--line);background:#0e1517;color:inherit;font-family:inherit;font-size:16px;line-height:1.45;padding:10px 12px;margin:8px 0}#rep .mine{white-space:pre-wrap;overflow-wrap:anywhere;border-left:3px solid var(--on);padding-left:12px;margin:6px 0}#rep .ready{flex-wrap:wrap}.wbar{display:inline-block;width:64px;height:8px;border-radius:4px;background:var(--line);overflow:hidden;vertical-align:middle}.wbar i{display:block;height:100%;background:#6fb7e8}.wbar.up i{background:#e8a24a}
 #repCount{background:#5a3320;border-color:#e76624;font-weight:700}#rep .said{font-size:17px;white-space:pre-wrap;overflow-wrap:anywhere;margin:6px 0 14px}#rep .shot{display:block;max-width:100%;max-height:52vh;border-radius:10px;margin:0 auto}#rep .big .shot{max-height:none;width:100%}#rep .acts{display:flex;flex-wrap:wrap;gap:8px;margin:14px 0 4px}#rep .acts>*{flex:1 1 130px;text-align:center}#rep .btn{background:var(--ink);color:var(--bg);font-weight:700;text-decoration:none;border-radius:8px;padding:9px 12px;font-size:13.5px}#rep pre{white-space:pre-wrap;overflow-wrap:anywhere;font-size:12.5px;margin:0;background:var(--bg);padding:10px;border-radius:8px}
 #gate{max-width:350px;margin:16vh auto 0;padding:0 18px;display:grid;gap:12px}#gate h1{font-size:22px;margin:0}#gate p{margin:0;color:var(--dim)}#gate input{padding:12px;border-radius:8px;border:1px solid var(--line);background:var(--panel)}#gate #gateErr{color:var(--bad);min-height:1.4em}
 @media(max-width:980px){.games{grid-template-columns:repeat(2,minmax(0,1fr))}.now{grid-template-columns:1fr}.three{grid-template-columns:1fr 1fr}}
@@ -127,6 +128,8 @@ dl{display:grid;grid-template-columns:minmax(110px,36%) 1fr;gap:0;margin:0;font-
   <div class="panel" id="trend"></div>
   <div class="bar"><h2>All hikers</h2><div class="seg"><input type="search" id="find" placeholder="Find a trail name" aria-label="Find a trail name"><select id="sort" aria-label="Sort hikers"><option value="seen">Last seen</option><option value="mile">Most miles</option><option value="name">Name</option><option value="don">Donors first</option></select></div></div>
   <div class="panel scroll" id="hikers"></div>
+  <h2>Body weight on Real Hikes</h2>
+  <div class="panel scroll" id="weights"></div>
   <h2>Latest activity</h2>
   <div class="panel" id="feed"></div>
   <h2>Who plays and how, last 30 days</h2>

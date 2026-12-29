@@ -7,6 +7,7 @@
 // Trails are compared one by one: changed on one side only = that side wins; walked on both = the player is asked. Never pick for them.
 import { TRAILS } from './trails.js';
 import { ABC, ask, esc, gather, get, line, read, real, dropParcel, seal, sendText, sum, swap, unseal, LOADED, LOOK, DEVICE, style } from './backup.js';
+import { readSpirit, mergeSpirit, writeSpirit } from './spirits.js';
 
 const KEY = 'trails-link', LEN = 25, EVERY = 5 * 60e3, BIG = 1.1e6, box = {};
 const put = (v) => { try { localStorage.setItem(KEY, JSON.stringify(v)); return true; } catch { return false; } };
@@ -40,6 +41,7 @@ function take(them, ids) {                                 // write the online s
   if (ids.length) swap(set);
   const L = get(LOOK); if (them.hiker && (them.hiker.t || 0) > (L?.t || 0)) try { localStorage.setItem(LOOK, JSON.stringify({ ...them.hiker, from: them.hiker.from || TRAILS[0].id })); } catch { /* next time */ }
   const done = { ...(get('trails-done') || {}) }; let d = 0; for (const id in them.done) if (!done[id]) { done[id] = them.done[id]; d = 1; } if (d) try { localStorage.setItem('trails-done', JSON.stringify(done)); } catch { /* next time */ }
+  if (them.spirit) writeSpirit(mergeSpirit(readSpirit(), them.spirit));
   if (ids.length) try { localStorage.setItem(LOADED, String(Date.now())); } catch { /* other tabs find out later */ }
   return ids.length;
 }

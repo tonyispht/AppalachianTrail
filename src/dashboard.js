@@ -71,7 +71,7 @@ function totals(h) {
   const s = h.stats || {}, some = (v, t) => (v ? `${n0(Math.round(v))} ${t}` : '');
   return join([`${Number(h.mile).toFixed(1)} miles made`, s.pos ? `at mile ${Number(s.pos).toFixed(1)}` : '', s.sec ? 'section hike' : '', `day ${h.days}`, h.finished ? 'finished' : '', STATES[h.mode], h.route && nice(h.route), h.type === 'fkt' ? 'FKT runner' : '',
     some(s.hiked, 'mi walked'), some(s.up, 'ft climbed'), some(s.walkH, 'h walking'), some(s.nights, 'nights'), some(s.shelters, 'shelters'), some(s.meals, 'meals'), some(s.drinks, 'drinks'),
-    some(s.falls, s.falls === 1 ? 'cliff fall' : 'cliff falls'), some(s.hospital, 'hospital'), some(s.privies, 'privies'), some(s.catholes, 'catholes'), some(s.yellow, 'mi yellow-blazed'), some(s.aqua, 'mi by canoe'), some(s.offMi, 'mi off trail'), some(s.noRush, 'No Rush visits'), some(s.zero, 'zero days'), some(s.selfies, 'selfies'), some(s.tunes, 'ukulele tunes'), some(s.hangs, 'good bear hangs'), some(s.raids, 'bear raids'), some(s.noro, 'times norovirus')]);
+    some(s.falls, s.falls === 1 ? 'cliff fall' : 'cliff falls'), some(s.hospital, 'hospital'), some(s.privies, 'privies'), some(s.catholes, 'catholes'), some(s.yellow, 'mi yellow-blazed'), some(s.aqua, 'mi by canoe'), some(s.offMi, 'mi off trail'), some(s.noRush, 'No Rush visits'), some(s.zero, 'zero days'), some(s.selfies, 'selfies'), some(s.tunes, 'ukulele tunes'), some(s.hangs, 'good bear hangs'), some(s.raids, 'bear raids'), some(s.noro, 'times norovirus'), s.bw && s.bw0 ? `body weight ${s.bw} lb (${s.bw >= s.bw0 ? '+' : '−'}${Math.abs(s.bw - s.bw0)} lb)` : '']);
 }
 
 function describe(e) {

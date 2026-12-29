@@ -20,6 +20,7 @@ export function makeWildlife({ scene, camera, groundH }) {
   return {
     clear: remove,
     get count() { return herd.length; },
+    near: (r) => herd.filter((a) => Math.hypot(a.g.position.x - camera.position.x, a.g.position.z - camera.position.z) < r),
     debugPlace(dist, side = 0, look = false) { for (const [i, a] of herd.entries()) { const h = camera.rotation.y; a.g.position.set(camera.position.x - Math.sin(h) * dist + Math.cos(h) * (side + i * 1.6), groundH(camera.position.x - Math.sin(h) * dist, camera.position.z - Math.cos(h) * dist), camera.position.z - Math.cos(h) * dist - Math.sin(h) * (side + i * 1.6)); a.g.rotation.y = h + 2.4; a.yaw = a.g.rotation.y; a.state = look ? 'look' : 'graze'; a.t = 99; } },
     force(heading, turkeys) { remove(); spawn(heading, 0, '', turkeys); },
     update(dt, t, c) {

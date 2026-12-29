@@ -1,4 +1,5 @@
 // Pace statistics and thru-hike estimates.
+import { weightHTML } from './bodyweight.js';
 import * as D from './data.js';
 import { secOf, goalOf, coveredMiles } from './section.js';
 
@@ -31,6 +32,7 @@ export function statsHTML(S, mile, hoursPerDay, sheltersTotal, done = mile) {
     (S.mode === 'peaceful' || S.type === 'fkt' ? '' : row('Trail legs', Math.round(Math.pow(Math.min(1, S.hiked / D.MI / 350), 2) * (3 - 2 * Math.min(1, S.hiked / D.MI / 350)) * 100) + '%')) + row('Shelters reached', `${S.visited.length} of ${sheltersTotal}`)
     + ((S.tpMi || 0) > 0.05 ? row('Jumped with Go to any mile', `${S.tpMi.toFixed(1)} mi`) : '') + ((S.yellow || 0) > 0.05 ? row('Yellow-blazed (rides, not hiked)', `${(S.yellow - (S.aqua || 0)).toFixed(1)} mi`) : '') + ((S.aqua || 0) > 0.05 ? row('Aqua-blazed (canoe)', `${S.aqua.toFixed(1)} mi`) : '')
     + ((S.offMi || 0) > 20 ? row('Exploring off the trail', `${(S.offMi / D.MI).toFixed(2)} mi`) : '') + (S.falls ? row('Helicopter rescues', S.falls) : '') + (S.drinks ? row('Drinks in town', Math.round(S.drinks)) : '') + (S.noRush ? row('Coffees with No Rush', S.noRush) : '') + (S.picnics ? row('Meals beside the trail', S.picnics) : '') + (S.washes ? row('Laundry in a creek', S.washes) : '') + (S.privies ? row('Privies visited', S.privies) : '') + (S.catholes ? row('Cat holes dug', S.catholes) : '');
+  h += weightHTML(S, row);
   if (!e) return h + `<h3>${sc ? 'Section' : 'Thru-hike'} estimate</h3><p>Walk a little and your average speed will appear here.</p>`;
   h += `<h3>${sc ? 'This section' : 'Whole trail'} at your average speed</h3>` +
     row('Average hiking speed', `${e.mph.toFixed(2)} mph`) +

@@ -6,11 +6,16 @@ import { ready, prepare } from './people/wardrobe.js';
 import { Kit, tentAt, mats } from './build.js';
 import { readyBeast, Critter, KINDS, POSES } from './menagerie.js';
 import { wingsOf } from './flight.js';
+import { spiritBody } from './spirit.js';
+import { SPIRITS } from './spirits.js';
+import { makeAura } from './spiritfx.js';
 import { sewPatch } from './donor.js';
 
 const SEE = 130, DROP = 190, MAX = 5, V = new THREE.Vector3(), hash = (t) => { let h = 7; for (const c of String(t)) h = (h * 31 + c.charCodeAt(0)) >>> 0; return h; };
 export const lookFor = (name) => randomHiker(100 + hash(name) % 9000).look;
 export function makeOthers({ scene, D, groundH, drawnH = groundH, camera }) {
+  // a player who walks as their spirit animal: it stands in for the person, so names, waving and hiking together stay as they are
+  function animal(kind) { const c = new Critter(kind), a = makeAura(scene, 60), G = c.group; return { group: G, height: (c.h + 0.32) * 1.75 / 2.02, gait: {}, critter: c, update(dt, o) { const p = G.position, y = G.rotation.y; spiritBody(c, dt, { x: p.x, z: p.z, yaw: y, speed: o.speed || 0, ground: drawnH, pose: o.speed ? 'stand' : 'sit', camD: camera.position.distanceTo(p) }); if (o.cheer && !c.a.call) c.act('call'); a.tick(dt, p.x, p.y, p.z, c.h, G.visible, SPIRITS[kind].c); }, dispose() { a.dispose(); c.dispose(); } }; }
   const live = new Map(), P = {}, A = {}, B = {}; let build = 0;
   function label(o) {
     const c = o.cv || (o.cv = document.createElement('canvas')), g = (c.width = 512, c.height = 128, c.getContext('2d')); g.textAlign = 'center'; g.font = '700 50px system-ui, sans-serif'; let n = (o.src.donor ? '💛 ' : '') + o.src.name; while (g.measureText(n).width > 400) n = n.slice(0, -2) + '…'; const w = Math.max(g.measureText(n).width, (g.font = '500 30px system-ui, sans-serif', g.measureText(o.src.sub || '').width)) + 60;
@@ -41,9 +46,10 @@ export function makeOthers({ scene, D, groundH, drawnH = groundH, camera }) {
         if (q.name) { if (o.text !== q.name + '|' + q.sub + '|' + !!q.donor) label(o); const G = o.c.group.position, k = Math.min(2.4, Math.max(0.4, cd * 0.075)); o.tag.position.set(G.x, G.y + KINDS[o.c.kind].h + 0.14 + k * 0.24, G.z); o.tag.scale.set(k * 2.5, k * 0.625, 1); o.tag.material.opacity = cd < 0.8 ? 0 : Math.min(1, (DROP - cd) / 40); }
       }
       for (const q of near) {
-        let o = live.get(q.id);
-        if (!o) { if (build > 0 || !q.look) continue; if (!ready(modernise(q.look))) { prepare(q.look); continue; } build = 0.5; o = { id: q.id, s: q.s, src: q, p: new Person(q.look, { res: 256, skinRes: 512, pack: { ...(q.pack || randomHiker(100 + hash(q.name) % 9000).pack), ...(q.look.pack?.poles === 'none' ? { poles: null } : {}) } }), yaw: null, ph: hash(q.id) % 7 }; o.key = JSON.stringify(q.look); scene.add(o.p.group); live.set(q.id, o); label(o); o.patch = !!q.donor; if (o.patch) sewPatch(o.p, true); { const was = o.p.onbuild, it = o; o.p.onbuild = () => { was?.(); if (it.patch) sewPatch(it.p, true); }; } }
-        o.src = q; if (o.text !== q.name + '|' + q.sub + '|' + !!q.donor) { if (!!q.donor !== !!o.patch) sewPatch(o.p, (o.patch = !!q.donor)); label(o); }
+        const sp = SPIRITS[q.spirit] && KINDS[q.spirit] ? q.spirit : ''; let o = live.get(q.id); if (o && o.spirit !== sp && (!sp || readyBeast(sp))) { free(q.id); o = null; }
+        if (!o && sp) { if (build > 0 || !readyBeast(sp)) continue; build = 0.5; o = { id: q.id, s: q.s, src: q, spirit: sp, p: animal(sp), yaw: null, ph: hash(q.id) % 7 }; scene.add(o.p.group); live.set(q.id, o); label(o); }
+        if (!o) { if (build > 0 || !q.look) continue; if (!ready(modernise(q.look))) { prepare(q.look); continue; } build = 0.5; o = { id: q.id, s: q.s, src: q, spirit: '', p: new Person(q.look, { res: 256, skinRes: 512, pack: { ...(q.pack || randomHiker(100 + hash(q.name) % 9000).pack), ...(q.look.pack?.poles === 'none' ? { poles: null } : {}) } }), yaw: null, ph: hash(q.id) % 7 }; o.key = JSON.stringify(q.look); scene.add(o.p.group); live.set(q.id, o); label(o); o.patch = !!q.donor; if (o.patch) sewPatch(o.p, true); { const was = o.p.onbuild, it = o; o.p.onbuild = () => { was?.(); if (it.patch) sewPatch(it.p, true); }; } }
+        o.src = q; if (o.text !== q.name + '|' + q.sub + '|' + !!q.donor) { if (!!q.donor !== !!o.patch && !o.spirit) sewPatch(o.p, (o.patch = !!q.donor)); label(o); }
         const gap = q.s - o.s; if (Math.abs(gap) > 60) o.s = q.s; const v = q.v > 0.05 ? q.v : 0, step = v * q.d * dt / D.stretchAt(o.s); o.s += step + (gap - step) * Math.min(1, dt * 0.5); const moving = Math.max(v, Math.min(2.2, Math.abs(gap) * 0.5) > 0.25 ? Math.min(2.2, Math.abs(gap) * 0.5) : 0);
         const at = spot(o, q.camp ? 3.4 : 0.95), G = o.p.group, dx = you.x - at.x, dz = you.z - at.z, dist = you.ghost ? 99 : Math.hypot(dx, dz), face = !moving && dist < 9 ? Math.atan2(dx, dz) : at.yaw + (q.camp ? 0.8 : 0); G.position.set(at.x, at.y, at.z); o.yaw = o.yaw === null ? face : o.yaw + Math.atan2(Math.sin(face - o.yaw), Math.cos(face - o.yaw)) * Math.min(1, dt * 4); G.rotation.y = o.yaw;
         o.p.update(dt, { speed: moving, grade: moving ? D.gradeAt(o.s) * q.d : 0, load: 0.3, cheer: o.popT > 2.6 ? 0.7 : 0, talk: !moving && dist < 6 && Math.sin(performance.now() / 900 + o.ph) > 0.3 });

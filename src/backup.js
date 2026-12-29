@@ -8,6 +8,7 @@
 import { deflateSync, inflateSync, strToU8, strFromU8 } from 'three/examples/jsm/libs/fflate.module.js';
 import { TRAILS, progress } from './trails.js';
 import { importBuild } from './people/looks.js';
+import { readSpirit, cleanSpirit, mergeSpirit, SPIRIT_KEY } from './spirits.js';
 
 const HEAD = 'HIKER1', UNDO = 'trails-undo';
 export const LOADED = 'trails-loaded', LOOK = 'trails-hiker', DEVICE = ['quality', 'autoQ', 'nextQ', 'tooMuch', 'gfx'];          // graphics belong to the device, not to the hiker
@@ -17,7 +18,7 @@ export const sum = (s) => { let h = 0x811c9dc5, g = 5381; for (let i = 0; i < s.
 
 /* ---------- making one ---------- */
 export function gather(photos) {
-  const b = { app: 'trail-games', kind: 'backup', v: 1, at: Date.now(), hiker: get(LOOK), done: get('trails-done') || {}, hikes: {} };
+  const b = { app: 'trail-games', kind: 'backup', v: 1, at: Date.now(), hiker: get(LOOK), done: get('trails-done') || {}, hikes: {} }; { const s = readSpirit(); if (s.k) b.spirit = s; }
   for (const t of TRAILS) {
     const h = get(t.id + '-hike-v1'); if (!isObj(h?.S) || !(h.S.hiked > 0.05 || h.S.name)) continue;
     const cfg = { ...h.cfg }; for (const k of DEVICE) delete cfg[k];
@@ -66,6 +67,7 @@ export function read(input) {
   const out = { at: +j.at || 0, hiker: null, done: {}, hikes: {} }, L = isObj(j.hiker) && look(j.hiker.look);
   if (L) out.hiker = { look: L, name: text(String(j.hiker.name || '')).slice(0, 24), from: TRAILS.some((t) => t.id === j.hiker.from) ? j.hiker.from : '', t: +j.hiker.t || 2 };
   for (const t of TRAILS) { const h = isObj(j.hikes) && hike(j.hikes[t.id]); if (h) out.hikes[t.id] = h; const d = isObj(j.done) && j.done[t.id]; if (isObj(d)) out.done[t.id] = { name: text(String(d.name || '')).slice(0, 24), at: +d.at || 0 }; }
+  if (isObj(j.spirit)) out.spirit = cleanSpirit(j.spirit);
   if (!out.hiker && !Object.keys(out.hikes).length) throw new Error('That backup is empty.'); return out;
 }
 
@@ -114,6 +116,7 @@ export function load(b, pick) {
     set[T.id + '-hike-v1'] = JSON.stringify({ S, cfg }); if (h.id) { set[T.id + '-visitor'] = h.id; set[T.id + '-board-hide'] = h.hide ? '1' : '0'; }
   }
   const done = { ...(get('trails-done') || {}) }; let d = 0; for (const id in b.done) if (!done[id] && (pick[id] || !b.hikes[id])) { done[id] = b.done[id]; d = 1; } if (d) set['trails-done'] = JSON.stringify(done);
+  if (b.spirit) set[SPIRIT_KEY] = JSON.stringify(mergeSpirit(readSpirit(), b.spirit));          // trials reached on either device count
   swap(set);
   for (const T of TRAILS) { const p = pick[T.id] && b.hikes[T.id]?.photos; if (!p || !Object.keys(p).length) continue; const have = { ...(get(T.id + '-hike-photos') || {}), ...p }, ids = Object.keys(have); while (ids.length > 30) delete have[ids.shift()]; try { localStorage.setItem(T.id + '-hike-photos', JSON.stringify(have)); } catch { note = 'Some photos did not fit on this device.'; } }
   return note;

@@ -102,6 +102,13 @@ export function makeAudio() {
     whoomp() { if (ctx) { tone(74, 26, 1.1, 0.5, 'sine'); burst(420, 0.5, 0.5, 0.45); } },
     rattle() { if (ctx) for (let i = 0; i < 34; i++) { const t = ctx.currentTime + i * 0.024, s = ctx.createBufferSource(), f = ctx.createBiquadFilter(), g = ctx.createGain(); s.buffer = noise; f.type = 'highpass'; f.frequency.value = 5200; const v = 0.5 * Math.min(1, i / 5) * (1 - i / 36); g.gain.setValueAtTime(v, t); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.018); s.connect(f).connect(g).connect(master); s.start(t, Math.random() * 2, 0.02); } },
     thud(v = 1) { if (ctx) { burst(140, 0.7, 0.35, 0.8 * v); tone(90, 40, 0.3, 0.35 * v, 'sine'); } },
+    // spirit trials: 0 = a trial done, 1 = the light gathers, 2 = the animal comes
+    fanfare(k) {
+      this.start(); if (!ctx || !on) return; const bell = (f, d, v = 0.16, l = 1.5) => { tone(f, f, l, v, 'sine', d, 0); tone(f * 2.01, f * 2, l * 0.6, v * 0.35, 'triangle', d, 0.2); tone(f * 3.02, f * 3, l * 0.35, v * 0.16, 'sine', d, -0.2); };
+      if (k === 1) { for (let i = 0; i < 14; i++) bell(196 * Math.pow(2, [0, 3, 7, 10, 12][i % 5] / 12 + Math.floor(i / 5)), i * 0.19, 0.03 + i * 0.006, 0.9); tone(55, 110, 2.7, 0.16, 'sine'); return; }
+      if (k === 2) { for (const f of [196, 293.7, 392, 493.9, 587.3, 784]) bell(f, 0, 0.12, 3.2); tone(98, 49, 2.2, 0.4, 'sine'); burst(3000, 0.4, 1.2, 0.18); [783.99, 987.77, 1174.7, 1567.98].forEach((f, i) => bell(f, 0.5 + i * 0.13, 0.08, 1.8)); return; }
+      [392, 523.25, 659.25, 783.99].forEach((f, i) => bell(f, 0.38 + i * 0.09, i === 3 ? 0.17 : 0.12, i === 3 ? 2 : 0.9));
+    },
     fall() { if (ctx) { burst(900, 0.5, 0.25, 0.4); burst(400, 0.6, 0.4, 0.5); } },
     drip() { if (ctx) tone(1500 + Math.random() * 1400, 700, 0.07, 0.03 + Math.random() * 0.03, 'sine', 0, Math.random() * 1.2 - 0.6); },
     step(rocky, wet = 0, snow = 0, run = false) { if (!ctx) return; if (wet > 0.35 && Math.random() < wet * 0.8) burst(2600 + Math.random() * 2400, 0.6, 0.18, 0.22 * wet); if (snd?.step(snow > 0.35 ? 'snow' : rocky ? 'gravel' : 'leaf', run)) return; burst(rocky ? 1700 + Math.random() * 900 : 650 + Math.random() * 500, 0.8, rocky ? 0.09 : 0.14, rocky ? 0.3 : 0.45); },
