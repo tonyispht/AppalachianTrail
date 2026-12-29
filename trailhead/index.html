@@ -1,0 +1,124 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Trailhead: play the Appalachian, Pacific Crest, Continental Divide and Florida Trail games</title>
+<meta name="description" content="Four of America’s long trails, mile for mile, free in your browser. See what is new, how real it is, and start walking.">
+<meta property="og:title" content="Trailhead: four long trails, free in your browser">
+<meta property="og:description" content="Play the Appalachian, Pacific Crest, Continental Divide and Florida Trail games, and see what is new.">
+<meta property="og:image" content="https://tonyispht.github.io/AppalachianTrail/trailhead/shots/share.jpg">
+<meta property="og:url" content="https://tonyispht.github.io/AppalachianTrail/trailhead/">
+<meta property="og:type" content="website">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#17352f">
+<link rel="icon" href="../assets/icon/icon-192.png">
+<link rel="preload" href="font.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="style.css">
+</head>
+<body data-trail="at">
+<a class="skip" href="#main">Skip to the page</a>
+<header class="hero" id="top">
+  <div class="photo" id="photo" role="img" aria-label=""></div>
+  <nav aria-label="This page">
+    <a class="brand" href="#top">Trailhead</a>
+    <span class="links"><a href="#new">What’s new</a><a href="#real">How real is it</a><a href="#progress">Progress</a><a href="#donate">Donate</a></span>
+  </nav>
+  <div class="pitch">
+    <h1>Hike a long trail, every mile of it</h1>
+    <p>Free games that run in your browser, on a phone or a computer. Nothing to install.</p>
+    <div class="trails" role="group" aria-label="Choose a trail" id="pick"></div>
+    <a class="play" id="play" href="../">Play</a>
+  </div>
+  <div class="ridge">
+    <output id="spot" for="profile"></output>
+    <svg id="profile" viewBox="0 0 1000 200" preserveAspectRatio="none" tabindex="0" role="slider" aria-label="Walk along the elevation profile" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><path id="land"></path></svg>
+    <i id="blaze" aria-hidden="true"></i>
+  </div>
+</header>
+
+<main id="main">
+<section class="about">
+  <div class="words">
+    <h2 id="aboutName"></h2>
+    <p class="lead" id="aboutText"></p>
+    <dl id="aboutFacts"></dl>
+    <p class="scale">The profile above is the real trail, one height every few miles. All four are drawn to the same scale. Yes, Florida is that flat.</p>
+  </div>
+  <figure><svg id="map" role="img" aria-label="Map of the United States with the four trails"></svg></figure>
+</section>
+
+<section class="ways">
+  <h2>Three ways to walk</h2>
+  <div class="three">
+    <div><h3>Peaceful Walk</h3><p>No hunger, no blisters, no bills. Go to any mile, choose the weather and enjoy the view.</p></div>
+    <div><h3>Real Hike</h3><p>Carry your food and water, look after your feet, and plan around the seasons. Bad choices put you in the hospital.</p></div>
+    <div><h3>Section Hike</h3><p>All the challenge of a Real Hike on one stretch, for when you do not have 2,000 miles in you.</p></div>
+  </div>
+  <p class="wide">Build your own hiker, bring a dog or a cat, camp anywhere, sign the shelter logbooks, and meet other players on the trail. Your hike is saved on your device and waits where you left it.</p>
+  <div class="strip" id="strip"></div>
+</section>
+
+<section class="new" id="new">
+  <div class="inner">
+    <div class="head"><h2>What’s new</h2><p>On a real trail, one painted blaze means keep going and two mean pay attention. It is the same here: a double blaze marks a big update.</p>
+    <div class="filter" role="group" aria-label="Show updates for" id="filter"></div></div>
+    <ol id="log"></ol>
+    <button class="more" id="older" hidden>Show older updates</button>
+  </div>
+</section>
+
+<section class="real" id="real">
+  <h2>How real is it?</h2>
+  <p class="lead">The aim is a trail that hikers recognize. So the land comes from surveys and maps instead of imagination, and anything invented is listed as invented.</p>
+  <div class="layers">
+    <figure><div id="realShot" class="frame"></div><figcaption id="realCap"></figcaption></figure>
+    <div>
+      <h3 id="realName"></h3>
+      <ul class="facts" id="facts"></ul>
+    </div>
+  </div>
+  <div class="two">
+    <div><h3>What is made up</h3><ul class="plain" id="made"></ul></div>
+    <div><h3>How it gets more accurate</h3><ul class="plain">
+      <li>Newer map and survey data replaces older data when it is better. In December the A.T. was rebuilt on laser survey ground.</li>
+      <li>Famous places are compared with photographs and written descriptions, then rebuilt to match.</li>
+      <li>Hikers who know a place report what is wrong with the “Report a problem” button in the game, so it can be fixed.</li>
+      <li>Rules follow real hiking: pack weight, climbing speed, shoe wear, seasons and water.</li>
+    </ul></div>
+  </div>
+  <p class="note">These are games, not navigation aids. Please do not plan a real hike with them.</p>
+  <details><summary>Where the data comes from</summary><p id="sources"></p></details>
+</section>
+
+<section class="progress" id="progress">
+  <h2>Where the games stand</h2>
+  <p class="lead">All four trails can be walked from end to end today. They are still in development and change most days.</p>
+  <div class="scroll"><table><thead><tr><th scope="col">Trail</th><th scope="col">Opened</th><th scope="col">Hikers on the leaderboard</th><th scope="col">Latest version</th><th></th></tr></thead><tbody id="stand"></tbody></table></div>
+  <div class="test"><h3>Testers wanted: hikers with a tracker</h3><p>The games can place a real hiker on the trail from the public page of a Garmin inReach (MapShare) or SPOT tracker. The feature is built, and now it needs testing by people who are really out there. If you have one of these trackers, open the 👥 panel in any of the games, paste your shared page and tell us how it went with “Report a problem”.</p></div>
+</section>
+
+<section class="donate" id="donate">
+  <div class="give">
+    <h2>Keep the trails open</h2>
+    <p class="lead">The games are free to play. If you enjoy the walk, chip in any amount to help keep them going.</p>
+    <a class="play" href="https://buymeacoffee.com/Tonyispht" target="_blank" rel="noopener">Donate on Buy Me a Coffee</a>
+    <dl class="gave" id="gave"></dl>
+    <p class="small" id="gaveNote"></p>
+  </div>
+  <div class="thanks">
+    <img src="shots/patch.webp" width="220" height="220" alt="The round Trail Supporter patch, with a dashed trail winding through green hills" loading="lazy">
+    <div><h3>What supporters get, on all four trails</h3>
+    <ul class="plain"><li>A supporter patch for your pack, and a 💛 by your name. You can turn it off.</li><li>The power to become any of 11 birds, fly anywhere and land in the trees. Your hike waits where you left it.</li></ul>
+    <p class="small">After donating, open “Donor rewards” in any of the games and type the email you donated with.</p></div>
+  </div>
+</section>
+</main>
+
+<footer>
+  <p>Made by Tony. An independent project, not run by the organizations that look after these trails. If the games make you want the real thing, visit the <a href="https://appalachiantrail.org">Appalachian Trail Conservancy</a>, <a href="https://www.pcta.org">Pacific Crest Trail Association</a>, <a href="https://cdtcoalition.org">Continental Divide Trail Coalition</a> or <a href="https://floridatrail.org">Florida Trail Association</a>.</p>
+  <p>© 2026 tonyispht. Free to play, all rights reserved. Lettering: National Park typeface (SIL Open Font License).</p>
+</footer>
+<script src="app.js"></script>
+</body>
+</html>

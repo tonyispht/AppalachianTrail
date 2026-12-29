@@ -8,6 +8,8 @@ GitHub Pages turned on, https://tonyispht.github.io/AppalachianTrail/
 
 **Choose your trail:** a button on the title screen (and in the ☰ menu) switches between the [Appalachian Trail](https://tonyispht.github.io/AppalachianTrail/), [Pacific Crest Trail](https://tonyispht.github.io/PCT/), [Continental Divide Trail](https://tonyispht.github.io/CDT/) and [Florida Trail](https://tonyispht.github.io/FloridaTrail/). Each trail keeps its own hike.
 
+**What's new, how real it is, and all four games in one place:** https://tonyispht.github.io/AppalachianTrail/trailhead/
+
 ## Your hiker
 
 - **Make yourself:** male or female, any age from 10 to 85, height, body size, muscle, skin tone, freckles, face shape and eye colour. Children get a child's build and older hikers grey and line with age.
