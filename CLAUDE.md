@@ -1,3 +1,9 @@
+# START HERE (2026-12-30): this address now serves Miles From Home
+- `index.html`, `sw.js` and `manifest.webmanifest` in this repo's root are **not built here any more**. They come from https://github.com/tonyispht/BornToLive (`miles/`, built from `trails/`, put here by `trails/deploy.mjs`). Read `CLAUDE.md` in that repo first.
+- This repo's `src/`, `data/` and `assets/` are still the trail itself: Miles From Home bundles `src/main.js` with edits at build time (`trails/build.mjs`, `walk.mjs`, `beauty.mjs` there) and loads `assets/` and `data/` from this address. Change the trail here, then rebuild and deploy from BornToLive, or players will not see it. A build-time edit whose text is gone stops the build with a clear message.
+- `npm run build` here makes only the earlier game, in `classic/index.html` (https://tonyispht.github.io/AppalachianTrail/classic/), and `offline.json`. It opens the same saved hike. Players reach it from the welcome message.
+- Saves, leaderboards, stats, donors, linked devices and backups use the same keys and server as before.
+
 # CLAUDE.md: map of the game, so you don't need to re-read the code
 
 Appalachian Trail first/third-person hiking game. Three.js, no framework, bundled by esbuild into ONE self-contained

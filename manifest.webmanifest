@@ -1,8 +1,8 @@
 {
  "id": "./",
- "name": "Appalachian Trail: A Thru-Hike",
- "short_name": "A.T. Hike",
- "description": "Walk all 2,197.9 miles of the Appalachian Trail.",
+ "name": "Miles From Home: Appalachian Trail",
+ "short_name": "Miles From Home",
+ "description": "Walk the Appalachian Trail and America’s other great long trails as a character you made yourself. Free, in your browser.",
  "start_url": "./",
  "scope": "./",
  "display": "fullscreen",
