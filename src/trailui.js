@@ -872,6 +872,7 @@ export function createTrail(G) {
       <label class="opt"><span>Start date</span><input id="pl_date" type="date" value="${o.start}"></label>
       <label class="opt"><span>${metric() ? 'Kilometres' : 'Miles'} per hiking day</span><input id="pl_mpd" type="number" min="${Math.round(6 * per('mi'))}" max="${Math.round(30 * per('mi'))}" value="${Math.round(o.mpd * per('mi'))}"></label>
       <label class="opt"><span>Zero days</span><select id="pl_zero">${[[0, 'None'], [7, 'One a week'], [10, 'One in ten days'], [14, 'One in two weeks']].map(([v, t]) => `<option value="${v}"${v === o.zeroEvery ? ' selected' : ''}>${t}</option>`).join('')}</select></label>
+      <p>📅 Today is <b>${J.fmtDate(date())}</b>, day ${day()} of your hike.</p>
       <p><b>${days.length} days</b>, finishing about ${J.fmtDate(days.at(-1).date)} ${days.at(-1).date.getUTCFullYear()} · ${((sec ? sec.b - sec.a : TOTAL) / days.filter((d) => d.miles).length).toFixed(1)} mi per walking day</p>
       ${warn.length ? `<p class="warn">${warn.join(' ')}</p>` : ''}
       <div class="choices"><button data-s="csv">⬇️ Download as a spreadsheet (CSV)</button>${st.plan ? '<button data-s="same">↺ Back to my hike’s own settings</button>' : ''}<button data-s="close">Close</button></div>

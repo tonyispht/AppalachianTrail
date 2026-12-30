@@ -1,6 +1,8 @@
 {
- "upto": "v2026.12.30.0029",
+ "upto": "v2026.12.30.1340",
  "updates": [
+  { "date": "2026-12-30", "title": "The calendar is right again", "trails": ["at", "pct", "cdt", "ft"],
+    "text": "A hiker wrote that after five nights out it was still the first day of the hike. Hikes that were held back like that now show the right day, and the itinerary planner tells you what day it is today." },
   { "date": "2026-12-29", "title": "More room for the view on a computer", "shot": "ui-onerow", "alt": "A hiker on the trail with the wave, talk and emoji buttons in one row above the status bar", "trails": ["at", "pct", "cdt", "ft"],
     "text": "A hiker asked for a tidier screen. When you meet somebody on the trail, the wave, talk and emoji buttons now share one row, so you see more of the woods." },
   { "date": "2026-12-29", "title": "Easier to read on the trail", "shot": "ui-readable", "phone": 1, "alt": "A hiker in the desert, with large status icons and a solid elevation map along the bottom of the screen", "trails": ["at", "pct", "cdt", "ft"],
