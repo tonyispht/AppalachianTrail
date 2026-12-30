@@ -50,7 +50,7 @@ main>section{padding:clamp(56px,8vw,110px) var(--pad)}
 #map .hit{fill:none;stroke:transparent;stroke-width:30;cursor:pointer}#map text{font:600 17px "National Park",sans-serif;fill:var(--ink);pointer-events:none}#map text.on{fill:var(--bloom);font-weight:800}
 .ways{background:var(--spruce);color:#fff}
 .ways h2{max-width:none}.three{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:28px clamp(24px,4vw,64px);margin:34px 0}
-.three p{margin-top:8px;color:#d5e2dd}.wide{max-width:44em;color:#d5e2dd}
+.ways .three{grid-template-columns:repeat(auto-fit,minmax(min(100%,230px),1fr))}.three p{margin-top:8px;color:#d5e2dd}.wide{max-width:44em;color:#d5e2dd}
 .strip{display:grid;grid-template-columns:2fr 1fr 1fr;grid-auto-rows:clamp(150px,17vw,250px);gap:10px;margin-top:44px}
 .strip figure{position:relative;overflow:hidden;border-radius:4px;margin:0}.strip figure:first-child{grid-row:span 2}.strip img{width:100%;height:100%;object-fit:cover;display:block}
 .strip figcaption{position:absolute;left:0;right:0;bottom:0;padding:34px 14px 10px;font-size:16px;font-weight:600;line-height:1.25;background:linear-gradient(transparent,rgba(9,24,20,.82))}

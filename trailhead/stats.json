@@ -1,7 +1,23 @@
 {
  "asOf": "2026-12-30",
  "live": true,
- "donations": { "since": "2026-12-25", "count": 4, "people": 4, "total": 60, "currency": "USD" },
- "hikers": { "at": 184, "pct": 88, "cdt": 21, "ft": 5 },
- "versions": { "at": "v2026.12.30.1340", "pct": "v2026.12.30.1340", "cdt": "v2026.12.30.1340", "ft": "v2026.12.30.1340" }
+ "donations": {
+  "since": "2026-12-25",
+  "count": 4,
+  "people": 4,
+  "total": 60,
+  "currency": "USD"
+ },
+ "hikers": {
+  "at": 204,
+  "pct": 88,
+  "cdt": 21,
+  "ft": 5
+ },
+ "versions": {
+  "at": "v2026.12.30.1603",
+  "pct": "v2026.12.30.1603",
+  "cdt": "v2026.12.30.1603",
+  "ft": "v2026.12.30.1603"
+ }
 }
