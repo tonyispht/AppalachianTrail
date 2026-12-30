@@ -1975,23 +1975,24 @@ function drawProfile() {
   if (!w) return;
   if (c.width !== Math.round(w * pr) || c.height !== Math.round(h * pr)) { c.width = Math.round(w * pr); c.height = Math.round(h * pr); }
   const g = c.getContext('2d'); g.setTransform(pr, 0, 0, pr, 0, 0); g.clearRect(0, 0, w, h);
-  g.fillStyle = 'rgba(12,22,15,.55)'; g.beginPath(); g.roundRect(0, 0, w, h, 10); g.fill();
+  const big = h > 55, fs = big ? 13 : 11.5; g.fillStyle = 'rgba(10,18,13,.86)'; g.beginPath(); g.roundRect(0, 0, w, h, 10); g.fill(); g.save(); g.clip();
   const a = S.s - 1 * D.MI * dir(), b = S.s + 6 * D.MI * dir(), N = 140, ys = [];
   for (let i = 0; i <= N; i++) { const s = a + (b - a) * i / N; ys.push(D.eleAt(clamp(s, 0, D.TOTAL_M))); }
   let lo = Math.min(...ys), hi = Math.max(...ys); const pad = Math.max(0, 180 - (hi - lo)) / 2; lo -= pad; hi += pad;
-  const X = (s) => (s - a) / (b - a) * w, Y = (e) => h - 6 - (e - lo) / (hi - lo) * (h - 22);
+  const X = (s) => (s - a) / (b - a) * w, Y = (e) => h - 6 - (e - lo) / (hi - lo) * (h - fs - 14);
   g.beginPath(); g.moveTo(0, h);
   ys.forEach((e, i) => g.lineTo(i / N * w, Y(e))); g.lineTo(w, h); g.closePath();
-  const gr = g.createLinearGradient(0, 0, 0, h); gr.addColorStop(0, 'rgba(190,200,110,.8)'); gr.addColorStop(1, 'rgba(70,100,50,.35)'); g.fillStyle = gr; g.fill();
-  g.font = '10px system-ui'; g.fillStyle = '#f3efe2';
+  const gr = g.createLinearGradient(0, 0, 0, h); gr.addColorStop(0, 'rgba(176,196,92,1)'); gr.addColorStop(1, 'rgba(74,108,52,.95)'); g.fillStyle = gr; g.fill();
+  g.beginPath(); ys.forEach((e, i) => g.lineTo(i / N * w, Y(e))); g.strokeStyle = '#f0f4c4'; g.lineWidth = big ? 2 : 1.6; g.stroke(); g.restore();
+  g.font = `600 ${fs}px system-ui`; g.fillStyle = '#f3efe2';
   for (const sh of SHELTERS) {
     const s = sh.m * D.MI; if ((s - a) / (b - a) < 0 || (s - a) / (b - a) > 1) continue;
     const x = X(s), y = Y(D.eleAt(s));
-    g.fillStyle = '#ffd36a'; g.beginPath(); g.moveTo(x - 4, y - 3); g.lineTo(x, y - 10); g.lineTo(x + 4, y - 3); g.fill();
+    g.fillStyle = '#ffd36a'; g.beginPath(); g.moveTo(x - 5, y - 2); g.lineTo(x, y - 11); g.lineTo(x + 5, y - 2); g.closePath(); g.strokeStyle = '#1a2415'; g.lineWidth = 2; g.stroke(); g.fill();
   }
-  g.fillStyle = '#ff6a4a'; g.beginPath(); g.arc(X(S.s), Y(D.eleAt(S.s)), 4, 0, 7); g.fill();
-  g.fillStyle = 'rgba(243,239,226,.85)'; g.textAlign = 'left'; g.fillText(say(`${Math.round(hi * 3.28084).toLocaleString()} ft`), 6, 12);
-  g.textAlign = 'right'; g.fillText(metric() ? 'next 10 km →' : 'next 6 miles →', w - 6, 12);
+  g.fillStyle = '#ff6a4a'; g.beginPath(); g.arc(X(S.s), Y(D.eleAt(S.s)), big ? 6 : 5, 0, 7); g.strokeStyle = '#fff'; g.lineWidth = 2; g.fill(); g.stroke();
+  g.fillStyle = '#fffbe9'; g.textAlign = 'left'; g.fillText(say(`${Math.round(hi * 3.28084).toLocaleString()} ft`), 7, fs + 2);
+  g.textAlign = 'right'; g.fillText(metric() ? 'next 10 km →' : 'next 6 miles →', w - 7, fs + 2);
 }
 
 // FKT clock: moving time plus every stop, against the records

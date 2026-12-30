@@ -109,7 +109,8 @@ select,input[type=range]{font:inherit;background:#1c2c20;color:#f3efe2;border:1p
 #bar{height:5px;margin:4px 0 2px}#barLabel{font-size:10.5px;opacity:.8}
 #next{font-size:11px;margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;opacity:.92}
 #bottom{gap:4px}
-#profile{height:38px;max-width:300px;opacity:.7}
+#profile{height:46px;max-width:340px;opacity:1}      /* solid and bigger, a player could not read it (2026-12-29) */
+@media (min-width:900px) and (min-height:521px){#profile{height:66px;max-width:480px}}
 #chips{gap:3px}#chips span{font-size:11px;padding:1px 6px;background:rgba(14,26,18,.5)}
 #ctrl{gap:4px;flex-wrap:nowrap}
 #ctrl button{white-space:nowrap;padding:5px 8px;font-size:13px;min-width:0;background:rgba(14,26,18,.5)}
@@ -123,13 +124,13 @@ select,input[type=range]{font:inherit;background:#1c2c20;color:#f3efe2;border:1p
 @media (orientation:landscape) and (max-height:560px){
   #bottom{display:grid;grid-template-columns:auto 1fr auto;grid-template-areas:"chips . ." "profile . ctrl";align-items:end;gap:4px 8px}
   #chips{grid-area:chips;flex-direction:column;align-items:flex-start;justify-content:flex-start}
-  #profile{grid-area:profile;width:210px;height:34px;align-self:end}
+  #profile{grid-area:profile;width:230px;height:42px;align-self:end}
   #ctrl{grid-area:ctrl;justify-content:flex-end}
   #top{right:auto;width:min(420px,46vw)}
   #right{position:fixed;right:max(10px,env(safe-area-inset-right));top:max(6px,env(safe-area-inset-top));font-size:10.5px}
   #line1{justify-content:flex-start}
   #next{white-space:normal;line-height:1.35}
-  #steer .stcol{margin-left:104px;flex-direction:row-reverse;align-items:flex-end}      /* clear of the energy, water and food chips */
+  #steer .stcol{margin-left:118px;flex-direction:row-reverse;align-items:flex-end}      /* clear of the energy, water and food chips */
   #devBtn{top:calc(env(safe-area-inset-top) + 74px);right:calc(max(8px,env(safe-area-inset-right)) + 70px)}
 }
 #title .ver{position:absolute;right:max(10px,env(safe-area-inset-right));bottom:max(8px,env(safe-area-inset-bottom));opacity:.55;font-size:11px}
@@ -205,14 +206,14 @@ body.cine #watchBar{opacity:0}
 body:has(#beastBox:not(.hidden)) :is(#beastBar,#visitBar){display:none}
 /* the pill (animal or visiting) shares its spot: upright, ↩ Trail and the waves stack above it; sideways, ↩ Trail sits beside it */
 /* where things are on the lower half (2026-12-24, owner's wish): ◀ ▶ in the corners with the round buttons above them on both sides, ↩ Trail and the words in the middle; in the air the stick is in the middle. --b = the edge, --up = clear of the bottom row, --r = the stick, --a = the arrows */
-body{--b:max(8px,env(safe-area-inset-bottom));--up:112px;--r:0px;--a:70px}body.air{--r:86px;--a:0px}
+body{--b:max(8px,env(safe-area-inset-bottom));--up:142px;--r:0px;--a:70px}body.air{--up:112px;--r:86px;--a:0px}@media (min-width:900px) and (min-height:521px){body{--up:176px}body.air{--up:112px}}
 #steer{bottom:calc(var(--b) + var(--up));align-items:flex-end}#ctrl button,#beastBar button{touch-action:none}
 #stick.rest{left:50%!important;right:auto;bottom:calc(var(--b) + var(--up));width:76px;height:76px;margin:0 0 0 -38px}
 #stBack,#visitBar,#waveBar{bottom:calc(var(--b) + var(--up) + var(--r))}#stBack{padding:8px 16px}
 body.roam #visitBar,body.roam #waveBar{bottom:calc(var(--b) + var(--up) + var(--r) + 48px)}body:has(#visitBar:not(.hidden)) #waveBar{bottom:calc(var(--b) + var(--up) + var(--r) + 40px)}body.roam:has(#visitBar:not(.hidden)) #waveBar{bottom:calc(var(--b) + var(--up) + var(--r) + 88px)}
 #waveBar{width:min(calc(100vw - 156px),420px)}#flyTag{bottom:calc(var(--b) + var(--up) + var(--r) + 90px)}
 #beastBar{left:0;right:0;transform:none;width:auto;max-width:none;bottom:calc(var(--b) + var(--up) + var(--a));display:grid;grid-template-columns:auto 1fr auto;gap:8px 0;padding:0 max(14px,env(safe-area-inset-right)) 0 max(14px,env(safe-area-inset-left));pointer-events:none}#beastBar button{pointer-events:auto;width:54px;height:54px;font-size:23px}#beastBar button:nth-child(odd){grid-column:1}#beastBar button:nth-child(even){grid-column:3}
-@media (orientation:landscape) and (max-height:520px){body{--b:max(6px,env(safe-area-inset-bottom));--up:50px;--a:60px}#steer .stcol:first-child{flex-direction:row-reverse;align-items:flex-end}#steer .stcol:last-child{margin-left:0;flex-direction:row;align-items:flex-end}#beastBar{padding-left:calc(max(10px,env(safe-area-inset-left)) + 104px);gap:6px;grid-auto-flow:dense;grid-template-columns:auto auto 1fr auto auto}#beastBar button{width:44px;height:44px;font-size:20px}#beastBar button:nth-child(4n+1){grid-column:1}#beastBar button:nth-child(4n+2){grid-column:4}#beastBar button:nth-child(4n+3){grid-column:2}#beastBar button:nth-child(4n){grid-column:5}}
+@media (orientation:landscape) and (max-height:520px){body{--b:max(6px,env(safe-area-inset-bottom));--up:50px;--a:60px}body.air{--up:50px}#steer .stcol:first-child{flex-direction:row-reverse;align-items:flex-end}#steer .stcol:last-child{margin-left:0;flex-direction:row;align-items:flex-end}#beastBar{padding-left:calc(max(10px,env(safe-area-inset-left)) + 118px);gap:6px;grid-auto-flow:dense;grid-template-columns:auto auto 1fr auto auto}#beastBar button{width:44px;height:44px;font-size:20px}#beastBar button:nth-child(4n+1){grid-column:1}#beastBar button:nth-child(4n+2){grid-column:4}#beastBar button:nth-child(4n+3){grid-column:2}#beastBar button:nth-child(4n){grid-column:5}}
 body.cine #waveBar,body.town #waveBar{opacity:0;pointer-events:none}
 #tour{position:fixed;inset:0;z-index:15;pointer-events:none}
 #tour .sh{position:fixed;background:rgba(4,8,5,.62);pointer-events:auto}#tour.asking .sh,#tour.asking .ring{display:none!important}
@@ -245,12 +246,12 @@ body.clean > *:not(#view):not(#fade):not(#whiteout):not(#cleanTip){opacity:0!imp
 #sheet .gobar button,#sheet>.choices:last-child:has(>button:only-child) button{width:100%;min-height:50px;font-size:17px;font-weight:700}
 /* in the air the middle belongs to the bird: name and height go to the strip under the progress bar, ↩ Trail above the left buttons (owner, 2026-12-24) */
 #chips .stat{display:flex;gap:3px;flex-wrap:wrap;justify-content:center;width:100%}
-#chips .meters{display:flex;gap:2px;pointer-events:auto;cursor:pointer;background:rgba(10,18,13,.6);border:1px solid rgba(240,232,200,.16);border-radius:10px;padding:3px 4px 4px;box-sizing:border-box;max-width:100%}
-#chips .mt{flex:0 0 34px;min-width:0;text-align:center;border-radius:5px}#chips .mt b{display:flex;align-items:center;justify-content:center;gap:1px;font:600 10px/14px system-ui,sans-serif;font-variant-numeric:tabular-nums;white-space:nowrap}#chips .mt i{font-style:normal;font-size:10px}
+#chips .meters{display:flex;gap:2px;pointer-events:auto;cursor:pointer;background:rgba(10,18,13,.84);border:1px solid rgba(240,232,200,.3);border-radius:10px;padding:3px 4px 4px;box-sizing:border-box;max-width:100%}
+#chips .mt{flex:0 0 34px;min-width:0;text-align:center;border-radius:5px}#chips .mt b{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;font:700 11.5px/13px system-ui,sans-serif;font-variant-numeric:tabular-nums;white-space:nowrap}#chips .mt i{font-style:normal;font-size:18px;line-height:21px}
 #chips .mt u{display:block;height:4px;margin:1px 2px 0;border-radius:2px;background:rgba(255,255,255,.2);overflow:hidden}#chips .mt u.no{visibility:hidden}#chips .mt s{display:block;height:100%;border-radius:2px;background:#8fce5a}#chips .mt.mid s{background:#ffc93c}#chips .mt.bad s{background:#ff6a4a}#chips .mt.mid b{color:#ffe08a}#chips .mt.bad{background:rgba(150,50,28,.75);animation:mtp 1.4s ease-in-out infinite}#chips .mt.bad b{color:#fff}@keyframes mtp{50%{background:rgba(150,50,28,.25)}}
-@media (max-width:374px){#chips .meters{gap:1px;padding:3px 2px 4px}#chips .mt{flex-basis:29px}#chips .mt b{font-size:9px}#chips .mt i{font-size:9px}}
-@media (orientation:landscape) and (max-height:520px){#chips .meters{display:grid;grid-template-columns:repeat(2,44px);gap:3px 3px}#chips .stat{flex-direction:column;align-items:flex-start;width:auto}}
-@media (min-width:900px) and (min-height:521px){#chips .mt{flex-basis:46px}#chips .mt b,#chips .mt i{font-size:12px;line-height:16px}}
+@media (max-width:374px){#chips .meters{gap:1px;padding:3px 2px 4px}#chips .mt{flex-basis:29px}#chips .mt b{font-size:10.5px}#chips .mt i{font-size:16px}}
+@media (orientation:landscape) and (max-height:520px){#chips .meters{display:grid;grid-template-columns:repeat(2,50px);gap:3px 3px}#chips .mt b{flex-direction:row;gap:3px}#chips .mt i{font-size:15px;line-height:17px}#chips .stat{flex-direction:column;align-items:flex-start;width:auto}}
+@media (min-width:900px) and (min-height:521px){#chips .mt{flex-basis:54px}#chips .mt b{font-size:14.5px;line-height:17px}#chips .mt i{font-size:24px;line-height:28px}#chips .mt u{height:5px}}
 body.air :is(#next,#chips,#barLabel,#profile,#right){display:none}
 body.air #visitBar,body.air.roam #visitBar{bottom:auto;top:calc(env(safe-area-inset-top) + var(--air,46px));left:auto;right:max(10px,env(safe-area-inset-right));transform:none}
 body.air #flyTag{white-space:pre;line-height:1.25;bottom:auto;top:calc(env(safe-area-inset-top) + var(--air,46px) + 2px);left:max(10px,env(safe-area-inset-left));transform:none}

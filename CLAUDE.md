@@ -467,3 +467,7 @@ This replaces anything older above about plant levels, `lod`, `ground` and autom
 - `S.lampM` 0 off, 1 low, 2 medium, 3 high (`BEAM`). It burns only in the dark, out on the trail, on a Real Hike (`lampTick`). Empty or missing: no light and `darkPace()` 0.65. A Peaceful Walk may change the brightness, nothing runs out.
 - `#lampBtn` (key B) stands left of the full screen button and shows only while it is dark. Charging: 🎒 pack, 🔌 at any camp or shelter, an hour in town (small things) or longer for the power bank. **Any night indoors must call `G.field.plugIn()`.**
 - **Phone**: 0.4% an hour in the pocket, 0.2 asleep, 10% for a freezing night outside the sleeping bag. It was 1.3, 0.5 and 30, and a player lost half a charge without touching it.
+
+## Easy to read: elevation map and status bar (2026-12-29, a player's request; same in all four games)
+- `#profile` is drawn nearly solid (`drawProfile`: dark ground .86, solid hill, bright ridge line, ringed dot) and never gets a CSS opacity below 1. In `meters()` the icon stands above its number; sideways phones keep it beside the number.
+- **The bottom stack is taller now: `--up` (142px upright, 176px on a computer, 50px sideways, 112px in the air) keeps the arrows and round buttons above it.** Change the bar's height and `--up` together.

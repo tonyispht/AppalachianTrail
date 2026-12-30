@@ -1,6 +1,8 @@
 {
- "upto": "v2026.12.29.2202",
+ "upto": "v2026.12.30.0003",
  "updates": [
+  { "date": "2026-12-29", "title": "Easier to read on the trail", "shot": "ui-readable", "phone": 1, "alt": "A hiker in the desert, with large status icons and a solid elevation map along the bottom of the screen", "trails": ["at", "pct", "cdt", "ft"],
+    "text": "A hiker told us the elevation map was hard to see, so it is solid and larger now, with a bright ridge line and a clear dot where you are. The icons for energy, food, water and the rest are bigger too." },
   { "date": "2026-12-29", "big": 1, "title": "Headlamps that need charging", "shot": "at-headlamp", "alt": "A hiker at night among fireflies, with a headlamp beam lighting the trail ahead", "trails": ["at", "pct", "cdt", "ft"],
     "text": "Your headlamp has a battery of its own now. Pick one of four, switch between low, medium and high, and charge it from a power bank or in town before it goes dark on you.",
     "more": ["Power banks from 5,000 to 26,800 mAh, each with its own weight", "Big power banks take hours to fill in town", "Your phone lasts much longer in your pocket"] },

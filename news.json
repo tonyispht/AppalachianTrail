@@ -1,5 +1,12 @@
 [
  {
+  "at": "v2026.12.30.0000",
+  "items": [
+   "👀 The elevation map is solid, larger and much easier to read",
+   "🔎 The icons on the status bar are about twice as big on phones held upright and on computers"
+  ]
+ },
+ {
   "at": "v2026.12.29.2202",
   "items": [
    "🔦 Headlamps run on a battery now: four to choose from, with low, medium and high",
