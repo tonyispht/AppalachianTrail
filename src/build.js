@@ -275,7 +275,7 @@ const KINDS = {
   van: { W: 2.0, roof: 2.12, sill: 0.36, ax: [1.62, -1.55], wr: 0.36, top: [[2.62, 0.76], [2.58, 1.06], [2.3, 1.16], [1.86, 1.24], [1.1, 2.04], [0.7, 2.12], [-2.3, 2.1], [-2.52, 1.9], [-2.58, 1.2], [-2.6, 0.7]], belt: [1.2, 1.22], glass: [1.86, 1.1, -2.6, -2.6], pillars: [0.55, -0.6, -1.7], rack: true }
 };
 const evalP = (P, z) => { let i = 1; while (i < P.length - 1 && P[i][0] > z) i++; const [z0, y0] = P[i - 1], [z1, y1] = P[i]; return lerp(y0, y1, clamp((z - z0) / (z1 - z0), 0, 1)); };
-function carBody(K, kind, col, lod) {
+function carBody(K, kind, col, lod, open) {      // open: 1 or -1 = the front side window on that side (+x or -x) is rolled down
   const T = KINDS[kind], nose = T.top[0][0], tail = T.top[T.top.length - 1][0], cut = new Set(T.top.map((p) => p[0])); for (const p of T.pillars) { cut.add(p + 0.05); cut.add(p - 0.05); }
   for (const a of T.ax) for (let i = 0, n = lod ? 4 : 9; i <= n; i++) cut.add(+(a + Math.cos(i / n * Math.PI) * (T.wr + 0.075)).toFixed(3)); if (!lod) for (let z = nose; z > tail; z -= 0.17) cut.add(+z.toFixed(3));
   let Z = [...cut].filter((z) => z <= nose && z >= tail).sort((a, b) => b - a); Z = Z.filter((z, i) => !i || Z[i - 1] - z > 0.012);
@@ -290,6 +290,7 @@ function carBody(K, kind, col, lod) {
   for (let i = 0; i < S.length - 1; i++) for (const s of [0, 1]) for (let j = 0; j < nv - 1; j++) {
     const a = (i * 2 + s) * nv + j, b = a + 2 * nv, z = inG(Z[i], Z[i + 1]), mid = (Z[i] + Z[i + 1]) / 2, pil = T.pillars.some((q) => Math.abs(mid - q) < 0.05); let k = 'p';
     if (j === 4 && !pil && (z === 3 || (z === 1 && mid < T.glass[0] - 0.16) || (z === 2 && kind !== 'van' && mid > T.glass[3] + 0.12)) && !(kind === 'van' && mid < 0.5 && mid > -1.7 && lod)) k = 'g'; if (j >= 5 && (z === 1 || z === 2)) k = 'g';
+    if (open && k === 'g' && j === 4 && (s ? -1 : 1) === open && mid > T.pillars[0]) continue;
     faces[k].push(...(s ? [a, a + 1, b, a + 1, b + 1, b] : [a, b, a + 1, a + 1, b, b + 1]));
   }
   for (const [e, f] of [[0, 1], [S.length - 1, 0]]) for (const s of [0, 1]) for (let j = 1; j < nv - 1; j++) { const o = (e * 2 + s) * nv; faces.p.push(...((s ^ f) ? [o, o + j + 1, o + j] : [o, o + j, o + j + 1])); }   // close nose and tail
@@ -302,8 +303,8 @@ function wheel(K, x, z, r, lod) {
   K.add('paint', new THREE.LatheGeometry(prof, n), 0x141517, x, r, z, 0, 0, Math.PI / 2); K.cyl('chrome', 0x5d6166, r * 0.63, r * 0.63, 0.05, x + s * 0.045, r, z, n, 0, Math.PI / 2); K.cyl('chrome', 0xc4c8cc, r * 0.17, r * 0.2, 0.05, x + s * 0.085, r, z, lod ? 6 : 12, 0, Math.PI / 2);
   if (!lod) for (let i = 0; i < 5; i++) { const a = i / 5 * Math.PI * 2; K.box('chrome', 0xc4c8cc, 0.03, r * 0.48, 0.055, x + s * 0.082, r + Math.cos(a) * r * 0.36, z + Math.sin(a) * r * 0.36, 0, a); } if (!lod) K.add('chrome', new THREE.TorusGeometry(r * 0.61, 0.012, 5, 26), 0xc4c8cc, x + s * 0.09, r, z, Math.PI / 2);
 }
-export function carAt(K, col, kind = 'sedan', lod = 0) {
-  if (kind === true) kind = 'pickup'; if (!kind) kind = 'sedan'; const { T, sec, nose, tail } = carBody(K, kind, col, lod), hw = T.W / 2, L = nose - tail;
+export function carAt(K, col, kind = 'sedan', lod = 0, open = 0) {
+  if (kind === true) kind = 'pickup'; if (!kind) kind = 'sedan'; const { T, sec, nose, tail } = carBody(K, kind, col, lod, open), hw = T.W / 2, L = nose - tail;
   K.box('paint', 0x0b0c0d, T.W * 0.8, 0.42, L - 0.5, 0, T.sill + 0.24, (nose + tail) / 2); for (const z of T.ax) { K.box('paint', 0x08090a, T.W * 0.86, T.wr + 0.02, T.wr * 2.1, 0, T.wr + 0.12, z); for (const s of [-1, 1]) wheel(K, s * (hw - 0.115), z, T.wr, lod); }
   const at = (z, k) => { const S = sec(z); return S[k]; }, nb = T.top[1][1], tb = evalP(T.top, tail + 0.05), n = nose - 0.02, big = kind === 'van' || kind === 'pickup';
   K.box('paint', 0x101214, T.W * (big ? 0.62 : 0.5), big ? 0.24 : 0.13, 0.05, 0, nb - (big ? 0.22 : 0.13), n); K.box('paint', 0x15171a, T.W * 0.8, 0.14, 0.07, 0, T.sill + 0.22, n - 0.01); if (!lod) for (let i = 0; i < (big ? 4 : 2); i++) K.box('chrome', 0xb9bdc2, T.W * (big ? 0.6 : 0.48), 0.014, 0.06, 0, nb - (big ? 0.31 : 0.16) + i * 0.06, n + 0.004);

@@ -20,6 +20,7 @@ import { loadScans } from './flora.js';
 import * as BUILD from './build.js';
 import { makeHikers } from './hikers.js';
 import { Critter, KINDS, readyBeast } from './menagerie.js';
+import { dexter } from './vanfolk.js';
 import { makeSpirit, spiritBody } from './spirit.js';
 import { makeFlight, isBird, flyOf } from './flight.js';
 import { makeRush } from './rush.js';
@@ -1556,10 +1557,10 @@ function selfieShot(sign) { if (spiritNow() && self && !sign?.pal) return spirit
   const friend = sign?.pal, pal = friend?.group, palWas = pal && [pal.position.clone(), pal.rotation.y]; if (pal) sign = null;                       // pal: somebody who stands beside you in the picture
   if (!player) return null; const G = player.group, U = post.mat.uniforms, was = [camera.position.clone(), camera.quaternion.clone(), camera.aspect, camera.fov, G.visible, U.expo.value, U.shaft.value, U.dof.value, SEE.uSee.value, G.position.clone(), G.rotation.y, player.gait.sit]; let out = null;
   try {
-    let f, x = G.position.x, z = G.position.z; if (sign) { f = sign.yaw; x = sign.x + Math.sin(f) * 0.7 - Math.cos(f) * 1.16; z = sign.z + Math.cos(f) * 0.7 + Math.sin(f) * 1.16; } else { const v = camera.getWorldDirection(new THREE.Vector3()); f = Math.atan2(-v.x, -v.z); }
+    let f, x = G.position.x, z = G.position.z; if (sign) { f = sign.yaw; const g = (sign.gap || 1.16) * (sign.flip ? -1 : 1); x = sign.x + Math.sin(f) * 0.7 - Math.cos(f) * g; z = sign.z + Math.cos(f) * 0.7 + Math.sin(f) * g; } else { const v = camera.getWorldDirection(new THREE.Vector3()); f = Math.atan2(-v.x, -v.z); }
     const y = groundH(x, z), h = player.height || 1.75, fx = Math.sin(f), fz = Math.cos(f); G.visible = true; G.position.set(x, y, z); G.rotation.y = f; player.gait.sit = 0; for (let i = 0; i < 3; i++) player.update(0.02, { speed: 0, selfie: 1, gaze: [0, 0] }); G.updateMatrixWorld(true);
     if (pal) { const a = x + fz * 0.62 - fx * 0.12, b = z - fx * 0.62 - fz * 0.12; pal.position.set(a, groundH(a, b), b); pal.rotation.y = f - 0.5; for (let i = 0; i < 3; i++) friend.update(0.02, { speed: 0 }); pal.updateMatrixWorld(true); }
-    camera.position.set(x + fx * 1.12 - fz * 0.2, Math.max(y + h * 0.99, groundH(x + fx * 1.12, z + fz * 1.12) + 0.5), z + fz * 1.12 + fx * 0.2); { const side = sign ? 0.54 : pal ? 0.36 : 0.14; camera.lookAt(x + fz * side, y + h * (sign ? 0.8 : 0.86), z - fx * side); } camera.aspect = farCam.aspect = 4 / 3; camera.fov = farCam.fov = 62; if (nightNow > 0.5) U.expo.value *= 3; U.shaft.value = U.dof.value = 0; SEE.uSee.value = 3.4; SEE.uSeeP.value.set(x, y + 1.3, z);
+    const lt = sign?.flip ? -0.2 : 0.2; camera.position.set(x + fx * 1.12 - fz * lt, Math.max(y + h * 0.99, groundH(x + fx * 1.12, z + fz * 1.12) + 0.5), z + fz * 1.12 + fx * lt); { const side = sign ? (sign.side || 0.54) * (sign.flip ? -1 : 1) : pal ? 0.36 : 0.14; camera.lookAt(x + fz * side, y + h * (sign ? 0.8 : 0.86), z - fx * side); } camera.aspect = farCam.aspect = 4 / 3; camera.fov = farCam.fov = 62; if (nightNow > 0.5) U.expo.value *= 3; U.shaft.value = U.dof.value = 0; SEE.uSee.value = 3.4; SEE.uSeeP.value.set(x, y + 1.3, z);
     camera.updateProjectionMatrix(); camera.updateMatrixWorld(); farCam.updateProjectionMatrix(); farCam.position.copy(camera.position); farCam.quaternion.copy(camera.quaternion); farCam.updateMatrixWorld(); post.render(scene, camera, farScene, farCam, nightNow);
     const c = document.createElement('canvas'); c.width = 480; c.height = 360; c.getContext('2d').drawImage(renderer.domElement, 0, 0, 480, 360); out = c.toDataURL('image/jpeg', 0.78);
   } catch (e) { console.warn('selfie', e); }
@@ -2486,7 +2487,7 @@ async function boot() {
   flakeMat.map = T.dot; flakeMat.size = 0.075;
   trail = createTrail({
     D, scene, world, toast, setWalking, save, washRow: (e) => breaks.row(e), washDue: (e) => breaks.due(e), field, wave: () => { cheerT = 1.8; if (spiritNow()) spiritCall(); }, selfie: (sign) => selfieShot(sign), walkingNow: () => walking, wash: () => breaks.wash(), passTime(h) { const x = S.hour + h; if (x >= 24) S.day++; S.hour = x % 24; },
-    get S() { return S; }, townScene(t) {
+    get S() { return S; }, where: () => { const q = townScene?.stand || P; return { x: q.x, y: groundH(q.x, q.z) + 1.55, z: q.z }; }, townScene(t) {
       townScene = t; yawOff = pitchOff = 0; tcam.zoom = 1; tcam.px = tcam.pz = 0; document.body.classList.toggle('town', !!t);
       let b = $('peekBtn'); if (!b) { b = document.createElement('button'); b.id = 'peekBtn'; document.body.appendChild(b); const ev = $('event'), place = () => { const peek = ev.classList.contains('peek') || !ev.offsetHeight; b.style.bottom = peek ? '' : `calc(${ev.offsetHeight}px + max(8px, env(safe-area-inset-bottom)) + 8px)`; }; b.onclick = () => { const p = ev.classList.toggle('peek'); b.textContent = p ? '🗨️ Menu' : '👀 Look around'; place(); }; b._place = place; if (window.ResizeObserver) new ResizeObserver(place).observe(ev); }
       $('event').classList.remove('peek'); b.textContent = '👀 Look around'; if (b._place) b._place();
@@ -2508,7 +2509,7 @@ async function boot() {
   fontanaLake = makeFontanaLake({ scene, world });
   bridges = makeBridges({ scene, D, groundH, world, getS: () => S.s, getDir: () => dir() });
   creeks = makeCreeks({ scene, D, groundH, world, getS: () => S.s, getDir: () => dir(), points: [...trail.points.filter((e) => e.kind === 'water' && e.src === 'stream' && !e.big), ...trail.points.brooks.filter((e) => !e.big)], falls: D.META.vistas.filter(([, n]) => /falls|cascade/i.test(n || '')), dotTex: T.dot });
-  await lp(90, 'Waking the wildlife…'); BEAST.warmBeasts(S.dog?.kind, DOGS[S.dog?.kind]);
+  await lp(90, 'Waking the wildlife…'); BEAST.warmBeasts(S.dog?.kind, DOGS[S.dog?.kind]); try { dexter(); } catch (e) { console.warn(e); }
   wildlife = makeWildlife({ scene, camera, groundH });
   smallWild = makeSmallWild({ scene, camera, world, creeks, drawnH, audio, path: (a) => { const s = S.s + a * dir(); if (s < 5 || s > D.TOTAL_M - 5) return null; const q = D.pathPos(s, {}), b = D.pathPos(s + 2 * dir(), {}), l = Math.hypot(b.x - q.x, b.z - q.z) || 1; return { x: q.x, z: q.z, fx: (b.x - q.x) / l, fz: (b.z - q.z) / l }; }, plop: (x, z, d) => audio.animal('aplop', 1, 0.6 * Math.min(1, 6 / (4 + d)), 0, 0),
     saw(k, fact) { spirit?.saw(k); const n = (S.seen ||= {}); if (n[k] || beastNow() || watchNow()) return true; if (toastT > 0 || mode !== 'hike') return false; n[k] = 1; toast(`${KINDS[k].e} ${KINDS[k].n}`, fact, 5); return true; } });

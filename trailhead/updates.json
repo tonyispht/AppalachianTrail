@@ -1,6 +1,35 @@
 {
- "upto": "v2026.12.31.0245",
+ "upto": "v2026.12.31.1330",
  "updates": [
+  {
+   "date": "2026-12-31",
+   "title": "Your screen, your way",
+   "big": 1,
+   "shot": "hide-buttons",
+   "phone": 1,
+   "alt": "The card for moving and hiding buttons, with a few buttons crossed out",
+   "trails": [
+    "at",
+    "pct",
+    "cdt",
+    "ft"
+   ],
+   "text": "Hide any button you do not use, bring them all back with one tap, or reset everything. The control stick can be switched off too.",
+   "more": [
+    "A new Screen tab in the menu holds buttons, stick and camera.",
+    "The menu is a little larger and easier to read.",
+    "How to play now shows the stick, how to change the screen and how to report a problem.",
+    "The picture in a problem report now shows your buttons and bars too."
+   ]
+  },
+  {
+   "date": "2026-12-31",
+   "title": "Dexter wants to be petted",
+   "trails": [
+    "at"
+   ],
+   "text": "Miss Janet now sits at the open window of her van, and her dog Dexter has his head out. Walk up and pet him, and take a selfie with the two of them."
+  },
   {
    "date": "2026-12-30",
    "title": "Buttons go right to the edge",

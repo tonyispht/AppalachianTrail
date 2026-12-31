@@ -116,8 +116,13 @@ function stickers() {
   return stickerTex;
 }
 // her van, wherever she has parked it: the van in the middle, nose along +z, chairs and cooler in front of it
-export function janetVan() {
-  const g = new THREE.Group(), K = new Kit(11); K.frame.identity(); carAt(K, 0xf2f2ec, 'van'); K.box('cloth', 0x3a5a2e, 0.75, 0.42, 1.0, 0.1, 2.35, -0.5, 0.2); K.box('cloth', 0x8a3a2e, 0.6, 0.34, 0.8, -0.2, 2.32, -1.6, -0.2);
+// side: where the hiker stands (+1 = +x, -1 = -x). That window is down; behind it the front seats, and room for Miss Janet and Dexter (janetvan.js)
+export function janetVan(side = 1) {
+  const g = new THREE.Group(), K = new Kit(11); K.frame.identity(); carAt(K, 0xf2f2ec, 'van', 0, side); K.box('cloth', 0x3a5a2e, 0.75, 0.42, 1.0, 0.1, 2.35, -0.5, 0.2); K.box('cloth', 0x8a3a2e, 0.6, 0.34, 0.8, -0.2, 2.32, -1.6, -0.2);
+  { const s = side, grey = 0x4a4d50, dark = 0x1b1d1f; K.box('cloth', 0x8d8f8c, 1.5, 0.03, 1.0, 0, 2.04, 0.62); K.box('paint', dark, 1.7, 0.03, 1.5, 0, 0.84, 0.95); K.box('cloth', grey, 1.66, 1.2, 0.04, 0, 1.44, 0.2);      // roof lining, floor, what hangs behind the seats
+    K.box('paint', dark, 0.04, 0.4, 1.5, -s * 0.86, 1.02, 0.95); for (const z of [0.56, 1.5]) K.box('paint', dark, 0.05, 0.86, 0.07, -s * 0.8, 1.62, z, 0, z > 1 ? -0.5 : 0);      // the far door; its window lets the woods show
+    for (const q of [1, -1]) { K.box('cloth', 0x6b6a62, 0.5, 0.16, 0.52, q * 0.42, 0.93, 0.62); K.box('cloth', 0x6b6a62, 0.5, 0.72, 0.13, q * 0.42, 1.3, 0.34, 0, -0.16); }
+    K.box('paint', 0x2a2c2e, 1.62, 0.22, 0.34, 0, 1.13, 1.66); K.box('paint', 0x15171a, 0.05, 0.05, 0.92, s * 0.955, 1.215, 1.06); }
   for (const q of [1, -1]) { const m = new THREE.Mesh(new THREE.PlaneGeometry(3.3, 0.62), atmo(new THREE.MeshStandardMaterial({ map: stickers(), roughness: 0.45, polygonOffset: true, polygonOffsetFactor: -2 }), 'sign')); m.position.set(q * 1.012, 0.86, -0.1); m.rotation.y = q * Math.PI / 2; g.add(m); }
   K.box('paint', 0x2f6fb0, 0.95, 0.42, 0.5, 0, 0.23, 3.35, 0.12); K.box('paint', 0xf0f0ea, 0.98, 0.1, 0.53, 0, 0.48, 3.35, 0.12); K.prop('chair', 1.15, 0.02, 3.7, -0.35, 1); K.prop('chair', -1.15, 0.02, 3.75, 0.4, 1); K.prop('carton', 0.05, 0.53, 3.35, 0.4, 0.55);
   K.build(mats(), g); return g;

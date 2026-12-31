@@ -4,6 +4,7 @@
 // Without a signal, or when the server is down, a report waits in IndexedDB (never localStorage: a picture is too big for it) and goes out by itself later.
 // Everything that is sent is listed for the player under "What gets sent". Never add adminKey, the save or anything about where they really are.
 import { startReplies } from './replies.js';
+import { paintUi } from './uishot.js';
 const KINDS = [['stuck', '🪤 I’m stuck'], ['looks', '👀 Looks wrong'], ['controls', '👆 Buttons or controls'], ['lost', '💾 Lost progress'], ['slow', '🐢 Slow or crashes'], ['idea', '💡 Idea'], ['other', 'Something else']];
 const SAY = { stuck: 'Where are you stuck, and what have you tried?', looks: 'What looks wrong? Circle it on the picture if that helps.', controls: 'Which button, and what did it do?', lost: 'What went missing, and when did you last see it?', slow: 'When does it get slow or stop?', idea: 'What would you love to see?', other: 'Tell us what happened.' };
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
@@ -49,7 +50,7 @@ const CSS = `#reportBox{position:fixed;inset:0;z-index:22;overflow:auto;-webkit-
 // X: api, site, skip (never send), shot() = canvas of the 3D view, info() = plain facts, toast, close(), owner(), ready(), go(mile, label, hour, weather)
 export function startReport(X) {
   let last = null, lastAt = 0;
-  const snap = () => { if (X.skip) return; try { last = X.shot(); lastAt = Date.now(); } catch { last = null; } };
+  const snap = () => { if (X.skip) return; try { last = X.shot(); lastAt = Date.now(); } catch { last = null; } if (last) try { last = paintUi(last); } catch (e) { note(`report picture: ${e.message}`); } };
   const facts = () => { let f = {}; try { f = X.info() || {}; } catch (e) { note(`report info: ${e.message}`); } let v = ''; try { v = document.querySelector('meta[name="game-version"]')?.content || ''; } catch { /* none */ }
     return { ...f, v, screen: `${innerWidth}x${innerHeight} @${Math.round((devicePixelRatio || 1) * 100) / 100}`, ua: navigator.userAgent.slice(0, 200), app: matchMedia('(display-mode: standalone)').matches, open: Math.round(performance.now() / 60000), errors: errors.map((e) => `${e.t}${e.n > 1 ? ` (x${e.n})` : ''} at ${e.at}s`) }; };
   const replies = startReplies({ api: X.api, visitor: X.visitor, skip: X.skip, soon: X.soon, write: (label) => { last = null; open(`About ${label}: `); } });

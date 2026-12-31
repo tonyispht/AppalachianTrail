@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import { atmo, ATM } from './sky.js';
 import { pads, nearest } from './world.js';
 import { buildDepot, buildShop, janetVan } from './depot.js';
+import { vanFolk } from './vanfolk.js';
 import { carMesh, CAR, Kit, mats, win, doorway } from './build.js';
 import { drive } from './traffic.js';
 import { roadsAt, buildingsAt, cached } from './osm.js';
@@ -69,7 +70,7 @@ function realBuilding(K, q, y, h, seed, road) {
   q.forEach((a, i) => { const b = q[(i + 1) % q.length], l = Math.hypot(b.x - a.x, b.z - a.z); if (l < 0.3) return; const s = sg > 0 ? 1 : -1, nx = s * (b.z - a.z) / l, nz = -s * (b.x - a.x) / l, yaw = Math.atan2(nx, nz); K.box(wall, col, l, H + 2.4, 0.25, (a.x + b.x) / 2 - nx * 0.125, y + (H + 2.4) / 2 - 1.6, (a.z + b.z) / 2 - nz * 0.125, yaw); K.box('paint', 0xe9e4d6, l + 0.2, 0.18, 0.4, (a.x + b.x) / 2 - nx * 0.1, y + H + 0.86, (a.z + b.z) / 2 - nz * 0.1, yaw); if (l > 2.4) side(a.x, a.z, b.x, b.z, nx, nz, nx * (near.x - cx) + nz * (near.z - cz) > nd * 0.7); });
 }
 
-export function makeRoads({ scene, D, groundH, world, getS, getDir, crossText, hasDepot, vanAt }) {
+export function makeRoads({ scene, D, groundH, world, getS, getDir, crossText, hasDepot, vanAt, you }) {
   const live = new Map(), STEP = 9, NSTEP = 20;      // each way: 20 steps of 9 m = 180 m of road
   const hash = (v) => Math.abs(Math.floor(v * 100000)) % 9973;
   const SMOOTH = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
@@ -239,14 +240,14 @@ export function makeRoads({ scene, D, groundH, world, getS, getDir, crossText, h
       depot.path = sp.slice(ci, depot.at + 1).map((q, k) => { const [nx, nz] = nrm(ci + k), o = side * 3.7 * Math.min(1, k / 2.5); return { x: q.x + nx * o, z: q.z + nz * o, y: groundH(q.x + nx * o, q.z + nz * o) + 0.05 }; }).concat([{ x: depot.stand.x, z: depot.stand.z, y: depot.stand.y }]);   // the road walk from the crossing to the door
     }
     if (van) {             // nose towards the trail, the camp chairs in front of it
-      van.g = janetVan(); van.g.position.set(van.x, groundH(van.x, van.z), van.z); van.g.rotation.y = Math.atan2(van.ux, van.uz);
-      scene.add(van.g); van.g.updateMatrixWorld(true);
+      const side = Math.sign(van.ox * van.uz - van.oz * van.ux) || 1; van.g = janetVan(side); van.g.position.set(van.x, groundH(van.x, van.z), van.z); van.g.rotation.y = Math.atan2(van.ux, van.uz);
+      scene.add(van.g); van.g.updateMatrixWorld(true); van.folk = vanFolk(van.g, side); van.g.userData.you = you?.() || null;
     }
     const away = () => { const q = D.pathPos(getS(), {}), R = (world.q?.r || 100) + 40; for (let i = 0; i < sp.length; i += 3) if (Math.hypot(sp[i].x - q.x, sp[i].z - q.z) < R) return false; return true; };      // out of sight, so its banks can go
     return { away, mesh, post, added, depot, van, bgroup, real: !!real, tried: !!cached('r', lat, lon, 260)?.length, cars: [], next: 3 + Math.random() * 6, p, curve, len };
   }
   function drop(o) {
-    o.depot?.dispose(); if (o.van) { scene.remove(o.van.g); o.van.g.traverse((m) => m.geometry?.dispose()); } scene.remove(o.bgroup); o.bgroup.traverse((m) => m.geometry?.dispose());
+    o.depot?.dispose(); if (o.van) { o.van.folk.dispose(); scene.remove(o.van.g); o.van.g.traverse((m) => m.geometry?.dispose()); } scene.remove(o.bgroup); o.bgroup.traverse((m) => m.geometry?.dispose());
     scene.remove(o.mesh, o.post); o.mesh.geometry.dispose();
     for (const c of o.cars) scene.remove(c.g);
     for (const q of o.added) { const i = pads.indexOf(q); if (i >= 0) pads.splice(i, 1); }
@@ -267,7 +268,7 @@ export function makeRoads({ scene, D, groundH, world, getS, getDir, crossText, h
       }
       for (const [e, o] of live) {
         const near = Math.abs((e.s - s) * d) < 14;
-        o.depot?.tick(ATM.uNight.value);
+        o.depot?.tick(ATM.uNight.value); if (o.van) { o.van.g.userData.you = you?.() || null; o.van.folk.tick(dt); }
         o.next -= dt;
         if (o.next <= 0 && !near && o.cars.length < 3 && !small(e)) {
           const dirn = Math.random() < 0.5 ? 1 : -1, c = car(CAR[Math.floor(Math.random() * CAR.length)]);
