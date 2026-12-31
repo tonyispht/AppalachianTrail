@@ -1,5 +1,6 @@
 // Small living details: falling leaves and petals, butterflies, birds crossing, canopy drips, breath in the cold,
 // footprints, lightning and rainbows. Everything is cheap (a few instanced quads and sprites).
+import { makeBolt } from './bolt.js';
 import * as THREE from 'three';
 import { ATM } from './sky.js';
 import { clamp, lerp, noise2, rng } from './util.js';
@@ -93,9 +94,10 @@ export function makeFx({ scene, camera, groundH, audio, dotTex }) {
   /* ---------- lightning and rainbows ---------- */
   let strikeT = 12, flashSeq = [], flashT = 0, rainPrev = 0, rbT = 0, thunderAt = [];
 
-  function strike() {
-    flashSeq = [1, 0.05, 0.75, 0.1, 0.45, 0, 0.2]; flashT = 0;
-    thunderAt.push({ t: 0.4 + Math.random() * 3.2 });
+  const bolt = makeBolt({ scene, camera, groundH }); let near = 1;
+  function strike(yaw, dist) {
+    const d = bolt.strike(yaw, dist); near = Math.max(0.35, 1.25 - d / 3200); flashSeq = [1, 0.12, 0.8, 0.3, 0.6, 0.15, 0.35, 0.1]; flashT = 0;
+    thunderAt.push({ t: d / 343 });      // light first, then the sound of it
   }
 
   function clear() { pCount = 0; pIdx = 0; lastS = null; prints.count = 0; fly.items.length = 0; birds.items.length = 0; }
@@ -222,7 +224,7 @@ export function makeFx({ scene, camera, groundH, audio, dotTex }) {
     }
     if (flashSeq.length) {
       flashT += dt; const i = Math.floor(flashT / 0.07);
-      ATM.uFlash.value = i < flashSeq.length ? flashSeq[i] * (1 - ATM.uNight.value * 0.1) : 0;
+      ATM.uFlash.value = i < flashSeq.length ? flashSeq[i] * near * (1 - ATM.uNight.value * 0.1) : 0; bolt.show(i < flashSeq.length ? flashSeq[i] : 0);
       if (i >= flashSeq.length) flashSeq = [];
     } else ATM.uFlash.value = 0;
     for (let i = thunderAt.length - 1; i >= 0; i--) { thunderAt[i].t -= dt; if (thunderAt[i].t <= 0) { audio?.thunder(); thunderAt.splice(i, 1); } }

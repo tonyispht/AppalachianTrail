@@ -43,7 +43,7 @@ export function logbook(mile) {
 }
 
 // encounters are tied to places, so each stretch of trail holds the same surprises on every visit
-const rate = { hiker: [6.5, 0.75], magic: [27, 0.7], fork: [22, 0.6], bear: [31, 0.6], moose: [24, 0.6] };
+const rate = { hiker: [6.5, 0.75], magic: [18, 0.7], fork: [22, 0.6], bear: [31, 0.6], moose: [24, 0.6] };
 export function encounters(total) {
   const out = [];
   Object.entries(rate).forEach(([kind, [every, chance]], ki) => {

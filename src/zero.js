@@ -18,7 +18,7 @@ export function restDay(S, { eat = false, wet = true } = {}) {
   const real = S.mode !== 'peaceful', before = S.food; if (eat && real) U.eat(S, Math.min(MEALS_LB, S.food), 0);
   if (eat || !real) S.meals = (S.meals || 0) + 3;
   if (real && !wet) S.water = Math.max(0, S.water - DRINK);
-  U.rest(S, 45); S.sick = Math.max(0, (S.sick || 0) - 15); S.wet = 0; S.parch = S.spent = S.chill = 0; S.zeroDays = (S.zeroDays || 0) + 1;
+  U.rest(S, 45); S.sick = Math.max(0, (S.sick || 0) - 25); S.wet = S.tentWet = S.damp = 0; S.hang = S.buzz = 0; S.fresh = 12; S.parch = S.spent = S.chill = 0; S.zeroDays = (S.zeroDays || 0) + 1;
   relieved(S); return before - S.food;
 }
 /** a day spent beside a toilet (or a good tree) does not end with an accident on the first mile */

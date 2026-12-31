@@ -1,6 +1,61 @@
 {
- "upto": "v2026.12.31.2206",
+ "upto": "v2026.12.31.2306",
  "updates": [
+  {
+   "date": "2026-12-31",
+   "title": "Lightning you can see",
+   "big": 1,
+   "shot": "lightning",
+   "phone": 1,
+   "alt": "A branching lightning bolt strikes a ridge at night in front of a hiker with a headlamp",
+   "trails": [
+    "at",
+    "pct",
+    "cdt",
+    "ft"
+   ],
+   "text": "In a thunderstorm, bolts now strike the ridges and light up the land. Count the seconds: the thunder comes as late as it would outside."
+  },
+  {
+   "date": "2026-12-31",
+   "title": "More trail magic",
+   "big": 1,
+   "shot": "trail-magic",
+   "phone": 1,
+   "alt": "A hiker finds a table, a cooler and a host with burgers beside the trail",
+   "trails": [
+    "at",
+    "pct",
+    "cdt",
+    "ft"
+   ],
+   "text": "Six kinds now, with the people who bring it: burgers off a grill, homemade cookies, fresh fruit, coffee and a place to charge, and a chair with warm water for your feet.",
+   "more": [
+    "It turns up a little more often too."
+   ]
+  },
+  {
+   "date": "2026-12-31",
+   "title": "What you carry matters more",
+   "trails": [
+    "at",
+    "pct",
+    "cdt",
+    "ft"
+   ],
+   "text": "Your pack counts against your own body weight. Run too long and you lose your breath for a while. A zero day dries your gear and gives you fresh legs. New gear: gaiters, bug protection, electrolytes, sleep comforts and a satellite messenger."
+  },
+  {
+   "date": "2026-12-31",
+   "title": "The privy, before you set off",
+   "trails": [
+    "at",
+    "pct",
+    "cdt",
+    "ft"
+   ],
+   "text": "In the morning at a shelter you can now use the privy before you leave, after breakfast too. A player found this one."
+  },
   {
    "date": "2026-12-31",
    "title": "Cat holes, dug for real",

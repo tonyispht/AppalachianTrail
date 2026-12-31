@@ -8,9 +8,12 @@ export const weight = (S) => (S.slack ? 5 + Math.min(S.food, 2) : G.totals(S).lb
 export const shoeWear = (S) => 1 + Math.max(0, (S.shoeMi || 0) - 400) / 250;                                      // worn-out shoes rub
 // every pound counts (owner's rule, 2026-12-26): 22 lb is an ordinary pack = 100%; lighter is a little easier, heavier costs more and more
 const over = (S) => Math.max(8, weight(S)) - 22;
-export const packSpeed = (S) => { const o = over(S); return Math.max(0.3, 1 - o * (o < 0 ? 0.004 : 0.008)); };
-export const packDrain = (S) => { const o = over(S); return 1 + o * (o < 0 ? 0.01 : 0.015) + Math.max(0, o - 10) ** 2 * 0.0002; };
-export const speedFactor = (S) => packSpeed(S) * (1 - S.blisters * 0.0038) * (dry(S) ? 0.65 : 1) * (S.sick > 0 ? 0.75 : 1) * (S.noro > 0 ? 0.6 : 1);
+// the same pack is not the same for everybody: past a fifth of your own weight every pound counts for more (owner, 2026-12-31)
+export const share = (S) => (S.bw ? weight(S) / S.bw : 0);
+const heavy = (S) => clamp(share(S) - 0.2, 0, 0.5);
+export const packSpeed = (S) => { const o = over(S); return Math.max(0.3, (1 - o * (o < 0 ? 0.004 : 0.008)) * (1 - 0.6 * heavy(S))); };
+export const packDrain = (S) => { const o = over(S); return 1 + o * (o < 0 ? 0.01 : 0.015) + Math.max(0, o - 10) ** 2 * 0.0002 + 1.2 * heavy(S); };
+export const speedFactor = (S) => packSpeed(S) * (S.fresh > 0 ? 1.03 : 1) * (1 - S.blisters * 0.0038) * (dry(S) ? 0.65 : 1) * (S.sick > 0 ? 0.75 : 1) * (S.noro > 0 ? 0.6 : 1);
 // hiker hunger: the share of what you burn that your body asks you to eat. Three quarters at first (everybody loses weight in the first weeks), nearly all of it
 // from about 420 miles on; a bit more when you have grown thin, less when you are heavier than you were. The balance is in bodyweight.js
 const settled = (S) => { const k = clamp(((S.hiked || 0) / 1609.344 - 120) / 300, 0, 1); return k * k * (3 - 2 * k); };
@@ -29,8 +32,8 @@ export const drainFactor = (S) => (1 + lean(S) * 2.5) * packDrain(S) * (1 + 0.9 
 // miles just walked; grade is positive uphill in the direction of travel
 export function walk(S, miles, grade, tempF, wet) {
   { const use = miles * 0.22 * (tempF > 75 ? 1.5 : tempF < 45 ? 0.75 : 1) * (grade > 0.08 ? 1.3 : 1), b = Math.min(belly(S), use); S.belly = belly(S) - b; S.water = clamp(S.water - use + b, 0, cap(S)); }
-  S.moleskin = Math.max(0, (S.moleskin || 0) - miles);
-  const rub = shoeWear(S) * 0.55 * (weight(S) / 25) ** 1.5 * (wet > 0.4 ? 1.8 : 1) * (grade < -0.12 ? 1.7 : 1) * (S.moleskin > 0 ? 0.3 : 1) * (grade < -0.12 && G.lacks(S, 'poles') ? 1.35 : 1);
+  S.moleskin = Math.max(0, (S.moleskin || 0) - miles); if (S.fresh > 0) S.fresh = Math.max(0, S.fresh - miles); if (tempF > 75 && G.has(S, 'salts')) S.energy = Math.min(100, S.energy + miles * 0.25);
+  const rub = shoeWear(S) * 0.55 * (weight(S) / 25) ** 1.5 * (wet > 0.4 ? 1.8 : 1) * (grade < -0.12 ? 1.7 : 1) * (S.moleskin > 0 ? 0.3 : 1) * (grade < -0.12 && G.lacks(S, 'poles') ? 1.35 : 1) * (G.has(S, 'gaiters') ? 0.85 : 1);
   S.sick = Math.max(0, (S.sick || 0) - miles);
   S.blisters = clamp(S.blisters + miles * rub, 0, 100);
 }

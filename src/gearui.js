@@ -53,7 +53,7 @@ export function gearHTML(S, { days, msg, mode } = {}) {
 
 export function summary(S) {
   const t = G.totals(S);
-  return `<b>${t.lb.toFixed(1)} lb</b> base weight · <b>$${Math.round(t.cost).toLocaleString()}</b> · ${t.n} item${t.n === 1 ? '' : 's'}<br><small>With food and water: ${U.weight(S).toFixed(1)} lb · walking speed ${Math.round(U.speedFactor(S) * 100)}%</small>`;
+  return `<b>${t.lb.toFixed(1)} lb</b> base weight (${G.classOf(t.lb)}) · <b>$${Math.round(t.cost).toLocaleString()}</b> · ${t.n} item${t.n === 1 ? '' : 's'}<br><small>With food and water: ${U.weight(S).toFixed(1)} lb ${U.share(S) ? ` (${Math.round(U.share(S) * 100)}% of your body weight)` : ''} · walking speed ${Math.round(U.speedFactor(S) * 100)}%</small>`;
 }
 
 // show the gear list in the sheet; `open(html)` paints it and returns the table of button actions

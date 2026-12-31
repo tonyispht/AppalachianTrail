@@ -7,20 +7,25 @@ export const ITEMS = [
     ['eno', 'ENO DoubleNest kit', 67, 235], ['blackbird', 'Warbonnet Blackbird kit', 42, 305], ['hennessy', 'Hennessy Ultralite Backpacker', 33.6, 240]]],
   ['bag', 'Sleep', 'Sleeping bag or quilt', 'Without it, cold nights leave you tired.', [['down', 'Down bag', 32, 300], ['quilt', 'Down quilt', 20, 250], ['synth', 'Synthetic bag', 52, 55]]],
   ['pad', 'Sleep', 'Sleeping pad', 'Without it, you wake a bit stiff.', [['air', 'Inflatable pad', 16, 160], ['foam', 'Foam pad', 14, 25]]],
+  ['comfort', 'Sleep', 'Sleep comforts', 'You rest better on a short night.', [['plugs', 'Earplugs and eye mask', 0.6, 8], ['pillow', 'Inflatable pillow', 2.5, 40], ['liner', 'Silk bag liner', 4.5, 65]]],
   ['stove', 'Kitchen', 'Stove and fuel', 'Without it you cold soak. A canister or a bottle of alcohol lasts about eleven hot dinners; a wood burner needs dry sticks.', [['gas', 'Gas canister stove', 14, 55], ['alcohol', 'Alcohol stove', 6, 15], ['wood', 'Wood burner', 7, 20]]],
   ['pot', 'Kitchen', 'Pot', '', [['ti', 'Small pot', 5, 30], ['big', 'Big pot', 14, 15]]],
   ['spoon', 'Kitchen', 'Spoon', '', [['spoon', 'Long spoon', 1, 5]]],
   ['knife', 'Kitchen', 'Knife', '', [['small', 'Small knife', 2, 20], ['fixed', 'Fixed blade', 7, 50]]],
+  ['salts', 'Water', 'Electrolytes', 'Hot miles tire you less.', [['tabs', 'Electrolyte tablets', 2, 9], ['mix', 'Drink mix sticks', 5, 14]]],
   ['filter', 'Water', 'Water treatment', 'Without it, trail water can upset your stomach. A squeeze or pump filter is ruined if it freezes: sleep with it on cold nights.', [['squeeze', 'Squeeze filter', 3, 40], ['drops', 'Chemical drops', 3, 15], ['uv', 'UV pen', 5, 100], ['pump', 'Pump filter', 12, 90]]],
   ['rain', 'Clothes', 'Rain gear', 'Without it, cold rain tires you faster.', [['jacket', 'Rain jacket', 9, 130], ['poncho', 'Poncho', 8, 15], ['bags', 'Trash bag', 2, 1]]],
   ['warm', 'Clothes', 'Warm layer', 'Without it, cold miles tire you faster.', [['puffy', 'Puffy jacket', 11, 200], ['fleece', 'Fleece', 14, 30]]],
   ['hat', 'Clothes', 'Hat and gloves', 'Without them, freezing miles tire you faster.', [['set', 'Hat and gloves', 5, 25]]],
   ['clothes', 'Clothes', 'Spare clothes', '', [['set', 'Spare set', 16, 60], ['socks', 'Just socks', 4, 18]]],
   ['camp', 'Feet', 'Camp shoes', 'With them, your feet recover more overnight.', [['sandal', 'Sandals', 12, 30], ['foam', 'Foam clogs', 10, 15]]],
+  ['gaiters', 'Feet', 'Gaiters', 'Keep grit out of your shoes: fewer blisters.', [['trail', 'Trail gaiters', 1.3, 28]]],
   ['poles', 'Feet', 'Trekking poles', 'Without them, steep descents rub your feet more.', [['alu', 'Aluminium poles', 18, 90], ['carbon', 'Carbon poles', 13, 180], ['stick', 'A found stick', 20, 0]]],
   ['lamp', 'Safety', 'Headlamp', 'Recharges by USB. A bigger battery burns longer. With an empty one, or none at all, nights are dark and you walk slowly. Charge it from a power bank or in town.', [['lamp', 'Rechargeable headlamp (1,250 mAh)', 3, 40], ['nu25', 'Nitecore NU25 UL (650 mAh)', 1.6, 37], ['spot', 'Black Diamond Spot 400 (1,500 mAh)', 2.5, 55], ['actik', 'Petzl Actik Core (1,250 mAh)', 3.1, 88]]],
   ['aid', 'Safety', 'First aid kit', 'Weight only. Moleskin is counted separately.', [['kit', 'Small kit', 6, 25]]],
   ['bear', 'Safety', 'Bear protection', 'A canister stops raids. A hang bag lets you hang food.', [['hang', 'Hang bag and cord', 5, 30], ['can', 'Bear canister', 40, 80]]],
+  ['bugs', 'Safety', 'Bug protection', 'Fewer ticks, and flies and mosquitoes leave you alone.', [['spray', 'Bug spray', 4, 10], ['net', 'Head net and spray', 5, 18], ['treated', 'Permethrin-treated clothes', 1, 35]]],
+  ['beacon', 'Safety', 'Satellite messenger', 'If it goes badly wrong, help comes sooner: a shorter stay in hospital.', [['mini', 'Pocket satellite messenger', 3.5, 350]]],
   ['trowel', 'Safety', 'Trowel and toilet kit', '', [['kit', 'Trowel kit', 4, 15]]],
   ['map', 'Finding your way', 'Map or guidebook', 'A map or phone lets you check at junctions.', [['map', 'Maps and guidebook', 6, 35]]],
   ['phone', 'Finding your way', 'Phone', 'Takes photos and shows the map, for as long as the battery lasts. Cold drains it faster.', [['phone', 'Smartphone', 7, 300]]],
@@ -51,7 +56,7 @@ const BY = Object.fromEntries(ITEMS.map((i) => [i.id, i]));
 export const BOTTLE = { oz: 1.5, cost: 2 };                    // empty containers, per litre of capacity
 export const CAPS = [0.5, 1, 1.5, 2, 3, 4, 5, 6];
 // Hiking without a backpack: only what fits in pockets and a hip belt comes along, plus one bottle and a few pounds of food.
-export const PACKLESS_OK = new Set(['filter', 'rain', 'warm', 'hat', 'lamp', 'aid', 'map', 'phone', 'power', 'camera', 'notebook', 'uke', 'poles', 'knife', 'spoon', 'trowel']);
+export const PACKLESS_OK = new Set(['filter', 'rain', 'warm', 'hat', 'lamp', 'aid', 'map', 'phone', 'power', 'camera', 'notebook', 'uke', 'poles', 'knife', 'spoon', 'trowel', 'bugs', 'beacon', 'gaiters', 'salts', 'comfort']);
 export const PACKLESS_WATER = 1, PACKLESS_FOOD = 5;
 
 // a preset is a list of items, each optionally with a variant: "id" or "id:variant"
@@ -84,6 +89,7 @@ export function ensure(S) {
 }
 const variant = (id, g) => BY[id].variants.find((v) => v[0] === g.v) || BY[id].variants[0];
 export const ozOf = (S, id) => S.gear[id]?.oz ?? variant(id, S.gear[id])[2];
+export const classOf = (lb) => (lb < 10 ? 'ultralight' : lb < 20 ? 'lightweight' : lb < 30 ? 'traditional' : 'heavy');      // by base weight, as hikers say it
 export const costOf = (S, id) => S.gear[id]?.cost ?? variant(id, S.gear[id])[3];
 export const variantName = (S, id) => variant(id, S.gear[id])[1];
 export const has = (S, id) => !!S.gear?.[id]?.on;

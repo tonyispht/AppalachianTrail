@@ -37,6 +37,7 @@ export function makeAudio() {
     if (p) { p.pan.value = pan; o.connect(g).connect(p).connect(master); } else o.connect(g).connect(master);
     o.start(t); o.stop(t + dur + 0.02);
   }
+  let pantT = 0.2, pantIn = false;
   function burst(freq, q, dur, vol) {
     const t = ctx.currentTime, s = ctx.createBufferSource(), f = ctx.createBiquadFilter(), g = ctx.createGain();
     s.buffer = noise; f.type = 'bandpass'; f.frequency.value = freq; f.Q.value = q;
@@ -59,6 +60,8 @@ export function makeAudio() {
     volume(v) { if (v > 0) { on = true; vol = Math.min(1, v); } else on = false; apply(true); },
     get vol() { return on ? vol : 0; },
     get on() { return on; },
+    // hard breathing: in, out, slower as it settles
+    pant(dt, k) { if (!ctx || !k) { pantT = 0.2; return; } if ((pantT -= dt) > 0) return; pantIn = !pantIn; pantT = pantIn ? 0.42 : 0.62 - 0.12 * k; burst(pantIn ? 1500 : 900, 0.8, pantIn ? 0.3 : 0.42, (pantIn ? 0.05 : 0.08) * (0.5 + 0.5 * k)); },
     thunder(delay = 0) {                                       // a low roll that fades away
       if (!ctx || snd?.thunder(delay)) return;
       const t = ctx.currentTime + delay, s = ctx.createBufferSource(), f = ctx.createBiquadFilter(), g = ctx.createGain();
