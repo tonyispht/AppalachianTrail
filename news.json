@@ -1,5 +1,13 @@
 [
  {
+  "at": "v2026.12.31.1652",
+  "items": [
+   "🥾 Smoother walking: the game no longer stands still for a moment when a shelter comes near or falls behind",
+   "🌲 The woods ahead now grow bit by bit while you walk, so there are fewer small stutters, on all four trails",
+   "🌳 Fixed: trees no longer turn up or grow in front of you while you walk"
+  ]
+ },
+ {
   "at": "v2026.12.31.1558",
   "items": [
    "🥾 Smoother walking: the game no longer stands still for a moment when a shelter comes near or falls behind",

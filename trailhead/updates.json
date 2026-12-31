@@ -1,5 +1,5 @@
 {
- "upto": "v2026.12.31.1558",
+ "upto": "v2026.12.31.1652",
  "updates": [
   {
    "date": "2026-12-31",
@@ -10,7 +10,7 @@
     "cdt",
     "ft"
    ],
-   "text": "The game no longer stands still for a moment when a shelter comes near or falls behind you, and the woods ahead grow bit by bit while you walk, so there are fewer small stutters."
+   "text": "The game no longer stands still for a moment when a shelter comes near or falls behind you, and the woods ahead grow bit by bit while you walk, so there are fewer small stutters. Trees no longer turn up in front of you on the way."
   },
   {
    "date": "2026-12-31",
