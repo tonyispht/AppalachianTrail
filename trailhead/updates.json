@@ -1,6 +1,25 @@
 {
- "upto": "v2026.12.31.1717",
+ "upto": "v2026.12.31.1725",
  "updates": [
+  {
+   "date": "2026-12-31",
+   "title": "A badge for those who fix the trail",
+   "big": 1,
+   "shot": "badge-honor",
+   "phone": 1,
+   "alt": "A hiker's blue pack with two patches: the supporter patch and the Trail Maintenance Badge of Honor, a shield with a crossed shovel and axe",
+   "trails": [
+    "at",
+    "pct",
+    "cdt",
+    "ft"
+   ],
+   "text": "Send 20 problem reports, on any of the four trails, and the Trail Maintenance Badge of Honor goes on your pack.",
+   "more": [
+    "Reports you have already sent count too.",
+    "See how many you have under Report a problem."
+   ]
+  },
   {
    "date": "2026-12-31",
    "title": "New things to say",
