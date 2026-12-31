@@ -242,6 +242,7 @@ function trunkR(v) { const a = []; const P = v.lods[0][0].geo.attributes.positio
 const wildBiome = (x, z, mi) => { const n = nearest(x, z, 600); return n ? ownBiome(n.s / D.MI, D.trueY(n.y), D.latOf(z)) : biomeAt(mi, D.trueY(demXZ(x, z)), D.latOf(z)).replace('bald', 'hardwood'); };
 // something that never moves: three need not work out its place again every frame
 const fixed = (m) => { m.updateMatrix(); m.matrixAutoUpdate = false; m.matrixWorldNeedsUpdate = true; return m; };
+const markTint = (x, z) => { const a = hash2(Math.round(x * 7), Math.round(z * 7)), b = hash2(Math.round(x * 7) + 5, Math.round(z * 7)); return [0.78 + a * 0.4, 0.82 + a * 0.2 + b * 0.16, 0.8 + b * 0.22]; };      // a marked tree always has the same color, close by and as a picture far off
 export class World {
   constructor(scene, farScene, T, renderer, quality) {
     this.scene = scene; this.farScene = farScene;
@@ -591,7 +592,10 @@ export class World {
       stand(n, x, h - 0.05, z, d, R() * 7, s * (d < 3 ? 0.75 : 1), s, (R() - 0.5) * 0.08, lean);
     });
 
-    if (outer === 2) return;
+    // the marked trees stand in the far patches too (as pictures): before this they shrank into the ground past 30 m and grew out of it as you came near (AT-16)
+    const markAt = (p, q) => { const l = Math.hypot(q.x - p.x, q.z - p.z) || 1, fx = (q.x - p.x) / l, fz = (q.z - p.z) / l, u = Math.round(p.s / 4), lat = (hash2(u, 9) < 0.5 ? -1 : 1) * 1.55, x = p.x + fx * 2 - fz * lat, z = p.z + fz * 2 + fx * lat, gc = cls(x, z); return onPad(x, z, 0.2) ? null : { x, z, h: groundH(x, z), open: gc < 0 ? open : gc !== 0 }; };
+    const farMarks = () => { if (!zone?.hunt) for (let k = 0; k < pts.length - 1; k++) { const p = pts[k]; if (Math.round(p.s / 4) % 16 || p.x < x0 || p.x >= x0 + CH || p.z < z0 || p.z >= z0 + CH || onRoad(p.x, p.z)) continue; const m = markAt(p, pts[k + 1]); if (m && !m.open) add('trunk', m.x, m.h - 0.05, m.z, 0, 1, 1, 0, 0, markTint(m.x, m.z)); } };
+    if (outer === 2) return farMarks();
     // evergreens carry the winter woods: thickest in the south
     const lat = D.latOf(z0), south = lat < 38.5, middle = lat < 42;
     if (bio === 'hardwood' && south && !sec.trees) TREES.hardwood = [['spruce', 0.12], ...TREES.hardwood];
@@ -626,7 +630,7 @@ export class World {
       stand(n, x, h - 0.05, z, d, R() * 7, s, s, 0, 0);
     });
 
-    if (outer) return;                                                      // (everything above draws its random numbers in the same order either way)
+    if (outer) return farMarks();                                                      // (everything above draws its random numbers in the same order either way)
     if (mid < 0.2) SHRUBS.bald = [['laurel', 0.34], ['greenrhodo', 0.22], ['bush', 0.08]];       // Springer's summit is ringed with laurel
     const COVER = {
       hardwood: [['galax', south ? 0.22 : 0.08], ['evfern', 0.12], ['herb', south ? 0.26 : 0.32], ['fern', 0.2], ['grass', 0.22]], laurel: [['herb', 0.28], ['fern', 0.2], ['grass', 0.3]],
@@ -745,9 +749,8 @@ export class World {
         add('rock', x, h + 0.2, z, 0, 0.55, 0.6, 0, 0, rock.tint);
         add('blaze', x + Math.sin(heading) * 0.56, h + 0.45, z + Math.cos(heading) * 0.56, heading, 1, 1, 0, 0, [1, 1, 1]);
       } else if (u % 16 === 0) {
-        const side = hash2(u, 9) < 0.5 ? -1 : 1, [x, h, z] = at(2, side * 1.55), gc = cls(x, z), open = gc < 0 ? open0 : gc !== 0;
-        if (onPad(x, z, 0.2)) continue;
-        add(open ? 'post' : 'trunk', x, h - 0.05, z, 0, 1);
+        const m = markAt(p, q); if (!m) continue; const { x, h, z, open } = m;
+        add(open ? 'post' : 'trunk', x, h - 0.05, z, 0, 1, 1, 0, 0, open ? undefined : markTint(x, z));
         add('blaze', x + Math.sin(heading) * (open ? 0.085 : 0.17), h + 1.4, z + Math.cos(heading) * (open ? 0.085 : 0.17), heading, 1, 1, 0, 0, [1, 1, 1]);
       }
       if (zone?.hunt) for (const side of [-1, 1]) for (let i = 0; i < 3; i++) {

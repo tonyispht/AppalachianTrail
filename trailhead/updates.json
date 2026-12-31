@@ -1,6 +1,36 @@
 {
- "upto": "v2026.12.31.1725",
+ "upto": "v2026.12.31.1856",
  "updates": [
+  {
+   "date": "2026-12-31",
+   "title": "A small thank-you",
+   "big": 1,
+   "shot": "donation-thanks",
+   "phone": 1,
+   "alt": "A hiker on a sunny forest trail, with a small message: Someone donated. Thank you!",
+   "trails": [
+    "at",
+    "pct",
+    "cdt",
+    "ft"
+   ],
+   "text": "When somebody donates to the game, everybody on the trail sees a small thank-you and hears two soft bells.",
+   "more": [
+    "Never a name or an amount.",
+    "Turn it off in the menu under Donation notices."
+   ]
+  },
+  {
+   "date": "2026-12-31",
+   "title": "Marked trees stand still",
+   "trails": [
+    "at",
+    "pct",
+    "cdt",
+    "ft"
+   ],
+   "text": "The trees that carry the trail's marker no longer grow out of the ground as you come near. You also see them from farther off."
+  },
   {
    "date": "2026-12-31",
    "title": "A badge for those who fix the trail",
