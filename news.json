@@ -1,5 +1,11 @@
 [
  {
+  "at": "v2026.12.31.0245",
+  "items": [
+   "✥ Move the buttons: the wave and talk bar and the line about what is ahead now go right to the edge of the screen. No more empty space around them"
+  ]
+ },
+ {
   "at": "v2026.12.31.0225",
   "items": [
    "🌿 Bushes, ferns and grass move when you walk through them, and swing back behind you",

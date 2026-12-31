@@ -1,6 +1,17 @@
 {
- "upto": "v2026.12.31.0225",
+ "upto": "v2026.12.31.0245",
  "updates": [
+  {
+   "date": "2026-12-30",
+   "title": "Buttons go right to the edge",
+   "trails": [
+    "at",
+    "pct",
+    "cdt",
+    "ft"
+   ],
+   "text": "When you move the buttons, the wave and talk bar and the line about what is ahead no longer have empty space around them, so they fit anywhere on the screen."
+  },
   {
    "date": "2026-12-30",
    "title": "Plants move when you walk through them",
