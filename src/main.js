@@ -1617,7 +1617,7 @@ $('viewBtn').onclick = () => setView(cfg.view === 'third' ? 'first' : 'third');
 watchUnits(() => { drawProfile.dirty = true; if (started || $('mile').textContent) hud(); });
 $('hsSel').onchange = (e) => { cfg.hs = +e.target.value; toast('Hiking speed', HSPEEDS.find((p) => p[0] === cfg.hs)?.[1] || '', 3); save(); };
 $('viewSel').onchange = (e) => setView(e.target.value);
-makeFps($('fpsSel'));
+makeFps($('fpsSel'), () => QNAME[cfg.quality] + (cfg.autoQ ? ' (Auto)' : ''));
 startGratitude({ sel: $('gaveSel'), skip: TEST || TRAILER, sound: () => audio.thanks(), free: () => started && mode === 'hike' && !document.querySelector('.modal:not(.hidden),#reportBox,#replyBox,#donorBox,#stwBox') });      // a tiny thank-you when somebody donates
 $('cineSel').onchange = (e) => { cfg.cine = +e.target.value; lastInput = t; save(); toast('Cinematic camera', cfg.cine ? 'drifting shots start after a quiet spell' : 'off', 3); };
 // one hiker for all four trails (src/myhiker.js): put on the newest one, or keep this one for the others
@@ -2368,7 +2368,7 @@ function step(dt) {
   camera.updateMatrixWorld(); speedLook(dt, third);
   farCam.position.copy(camera.position); farCam.quaternion.copy(camera.quaternion); farCam.updateMatrixWorld();
 
-  if (active) { active.tick(t, night); active.social?.tick(dt, t, night, S.hour); }
+  if (active) { active.tick(t, night); active.social?.tick(dt, t, night, S.hour, Math.abs(active.s - S.s) < 45); }
   spirit?.tick(dt); hikers?.tick(dt, night, mode === 'title' || mode === 'finish' || !!TRAILER); if (cheerT > 0) cheerT -= dt;
   lookOut(dt); sightTick(dt); trail.tick(t, dt);
   for (const o of sites.values()) o.tick(t, night);

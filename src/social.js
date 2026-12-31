@@ -88,7 +88,7 @@ export function makeSocial(scene, shelter, hour, groundH, seed = 1, friends = []
     const a = (i / nPeople) * Math.PI * 2 + R() * 0.5, r = 1.5 + R() * 0.5, lx = fireL.x + Math.cos(a) * r, lz = fireL.z + Math.sin(a) * r;
     queue.push({ id: 20 + Math.floor(R() * 40), lx, lz, face: Math.atan2(fireL.x - lx, fireL.z - lz), phase: R() * 6.28, bed: 19.6 + R() * 4.4, wake: 30.2 + R() * 1.3, tent: i < tents.length ? tents[i] : null });
   }
-  friends.forEach((id, i) => { const a = 0.7 + i * 1.3, lx = fireL.x + Math.cos(a) * 2.15, lz = fireL.z + Math.sin(a) * 2.15; queue.unshift({ id, lx, lz, face: Math.atan2(fireL.x - lx, fireL.z - lz), phase: R() * 6.28, bed: 21.5, wake: 30.2, tent: tents[tents.length - 1 - i] || null }); });     // your tramily
+  friends.forEach((id, i) => { const a = 0.7 + i * 1.3, lx = fireL.x + Math.cos(a) * 2.15, lz = fireL.z + Math.sin(a) * 2.15; queue.unshift({ id, mate: 1, lx, lz, face: Math.atan2(fireL.x - lx, fireL.z - lz), phase: R() * 6.28, bed: 21.5, wake: 30.2, tent: tents[tents.length - 1 - i] || null }); });     // your tramily
   // some evenings somebody has carried a ukulele all this way (Biscuit always has)
   const lute = eve ? queue.find((q) => q.id === 'biscuit') || (queue.length > 2 && R() < 0.45 ? queue[Math.floor(R() * queue.length)] : null) : null; if (lute) { lute.uke = true; lute.next = 4 + R() * 8; lute.bed = Math.max(lute.bed, 21.6); }
   const people = [];
@@ -109,9 +109,12 @@ export function makeSocial(scene, shelter, hour, groundH, seed = 1, friends = []
     /** you sit here: whoever has, or was going to have, this place takes another */
     clearOf(at) { yours = at; for (const q of queue) settle(q, [...people, ...queue.filter((o) => o !== q)]); for (const o of people) { if (!settle(o, [...people.filter((x) => x !== o), ...queue])) continue; o.home = spot(o); if (o.state === 'fire') { const g = o.p.group; g.position.set(o.home.x, groundH(o.home.x, o.home.z), o.home.z); g.rotation.y = yawG + o.face; } if (o.log) { o.log.dispose(); o.log = seatLog(group, { x: o.home.x, y: groundH(o.home.x, o.home.z), z: o.home.z, yaw: yawG + o.face }, o.p.height); } } },
     uke: () => people.some((o) => o.uke && o.state === 'fire'), encore() { for (const o of people) if (o.uke) o.next = 0; },
-    tick(dt, t, night, hour = 20) {
-      if (queue.length && (cool -= dt) <= 0) {                           // somebody already made is free to place; making a new one takes a moment, so those are spaced out
-        const q = queue.shift();
+    /** here: you have arrived. Until then your hiking partners walk with you (moments.js), and there is only one body of each: seated here as well, they floated along the trail sitting, without a pack (AT-20) */
+    tick(dt, t, night, hour = 20, here = true) {
+      if (!here) for (let i = people.length - 1; i >= 0; i--) { const o = people[i]; if (!o.mate) continue; people.splice(i, 1); o.p.stow(false); o.p.gait.sit = 0; holdUke(o.p, false); o.log?.dispose(); o.p.group.removeFromParent(); o.p.group.visible = true; const { p, home, state, sits, log, ...q } = o; queue.push(q); }
+      const turn = here ? 0 : queue.findIndex((q) => !q.mate);
+      if (queue.length && turn >= 0 && (cool -= dt) <= 0) {                           // somebody already made is free to place; making a new one takes a moment, so those are spaced out
+        const q = queue.splice(turn, 1)[0];
         try {
           if (!built(q.id)) { const f = typeof q.id === 'number' ? spare() : null; if (f !== null) q.id = f; else cool = 1.6; }
           const p = hiker(q.id); if (people.some((x) => x.p === p)) return;

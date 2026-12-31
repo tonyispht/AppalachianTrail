@@ -1,6 +1,31 @@
 {
- "upto": "v2026.12.31.1856",
+ "upto": "v2026.12.31.1955",
  "updates": [
+  {
+   "date": "2026-12-31",
+   "title": "FPS and graphics level",
+   "shot": "fps-level",
+   "phone": 1,
+   "alt": "A hiker above the trees, with a small counter that says 51 FPS, High (Auto)",
+   "trails": [
+    "at",
+    "pct",
+    "cdt",
+    "ft"
+   ],
+   "text": "The FPS counter now also shows your graphics level, and (Auto) when the game picks it for you. Switch it on in the menu under Show FPS."
+  },
+  {
+   "date": "2026-12-31",
+   "title": "Your hiking partners keep their packs on",
+   "trails": [
+    "at",
+    "pct",
+    "cdt",
+    "ft"
+   ],
+   "text": "Friends who hike with you no longer float along sitting down when you come near a shelter. They walk with you, sit down at the fire once you are there, and get up when you go."
+  },
   {
    "date": "2026-12-31",
    "title": "A small thank-you",
