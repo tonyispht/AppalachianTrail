@@ -24,7 +24,11 @@ const G = GAMES.map((g) => ({ ...g, live: g.live || g.api, T: DATA.trails[g.id],
 const byId = (id) => G.find((g) => g.id === id);
 
 /* ---------- loading ---------- */
-const call = async (g, path, o = {}) => { const r = await fetch(`${g.api}/api/admin/${path}`, { ...o, headers: { Authorization: `Bearer ${key}` } }); let b = {}; try { b = await r.json(); } catch { /* not json */ } if (!r.ok) throw new Error(b.error || `error ${r.status}`); return b; };
+const call = async (g, path, o = {}, left = 2) => {      // a server that stumbles (its first request after a pause was cut off) is asked again twice before anything is said; only for reading (2026-12-31)
+  const again = async () => { await new Promise((r) => setTimeout(r, left > 1 ? 900 : 2500)); return call(g, path, o, left - 1); }, read = !o.method || o.method === 'GET'; let r;
+  try { r = await fetch(`${g.api}/api/admin/${path}`, { ...o, headers: { Authorization: `Bearer ${key}` } }); } catch (e) { if (read && left > 0) return again(); throw e; }
+  let b = {}; try { b = await r.json(); } catch { /* not json */ } if (r.status >= 500 && read && left > 0) return again(); if (!r.ok) throw new Error(b.error || `error ${r.status}`); return b;
+};
 async function load(g, board) {
   if (g.busy) return; g.busy = true;
   try {
@@ -232,7 +236,7 @@ $('#repCount').onclick = () => { box2 = 'open'; reports(); $('#reports').scrollI
 /* ---------- donors (all four games, kept by the AI Showcase server) ---------- */
 let don = null, donAt = 0, donT = 0; const donSay = (t) => { $('#donSay').textContent = t; }, showcase = G[0];
 async function donors(now) {
-  if (!now && Date.now() - donAt < 55000) return; donAt = Date.now(); let no = ''; for (let i = 0; i < 3; i++) { try { don = await call(showcase, 'donors'); no = ''; break; } catch (e) { no = e.message; if (/key/i.test(no)) break; await new Promise((r) => setTimeout(r, 1500 * (i + 1))); } }      // a hiccup of the server passes by itself: two more tries before anything is said (2026-12-31)
+  if (!now && Date.now() - donAt < 55000) return; donAt = Date.now(); let no = ''; try { don = await call(showcase, 'donors'); } catch (e) { no = e.message; }
   if (no) { clearTimeout(donT); donT = setTimeout(() => donors(true), 10000); }      // and the next look comes in ten seconds, not a minute
   if (!don) { set($('#donList'), `<p class="warn">Could not load donors (${esc(no)}). Trying again soon.</p>`); return; } const seen = Math.max(don.test, don.live);
   $('#donLink').textContent = !don.linked ? 'Buy Me a Coffee: not connected yet' : seen ? `Buy Me a Coffee: connected, last heard ${ago(seen)}` : 'Buy Me a Coffee: secret saved, waiting for the first event'; const hk = don.rows.filter((r) => r.state === 'on').flatMap((r) => r.hikes || []); DON.ids = new Set(hk.map((h) => `${h.site}:${h.cid}`)); DON.names = new Set(hk.filter((h) => !nameless(h.name)).map((h) => dkey({ id: h.site }, h.name))); paint(); reports(); if (!donors.once) { donors.once = 1; $('#donSetup').open = !don.linked; }

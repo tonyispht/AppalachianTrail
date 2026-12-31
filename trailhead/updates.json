@@ -1,6 +1,33 @@
 {
- "upto": "v2026.12.31.1955",
+ "upto": "v2026.12.31.2055",
  "updates": [
+  {
+   "date": "2026-12-31",
+   "title": "Wait out the rain",
+   "big": 1,
+   "shot": "rain-shelter",
+   "phone": 1,
+   "alt": "A hiker sits on the edge of a log shelter while rain falls",
+   "trails": [
+    "at",
+    "ft"
+   ],
+   "text": "When it rains at a shelter you can sit down inside and wait, half an hour at a time, until it eases. A player asked for it.",
+   "more": [
+    "You dry off and rest a little while you wait."
+   ]
+  },
+  {
+   "date": "2026-12-31",
+   "title": "Safer roads and a hot tub",
+   "trails": [
+    "at",
+    "pct",
+    "cdt",
+    "ft"
+   ],
+   "text": "On a road you walk on the shoulder and cars drive round you. The way back to the trail no longer leads over a cliff. And in Hot Springs on the A.T. you can soak in the mineral water."
+  },
   {
    "date": "2026-12-31",
    "title": "FPS and graphics level",

@@ -244,7 +244,7 @@ export function makeRoads({ scene, D, groundH, world, getS, getDir, crossText, h
       scene.add(van.g); van.g.updateMatrixWorld(true); van.folk = vanFolk(van.g, side); van.g.userData.you = you?.() || null;
     }
     const away = () => { const q = D.pathPos(getS(), {}), R = (world.q?.r || 100) + 40; for (let i = 0; i < sp.length; i += 3) if (Math.hypot(sp[i].x - q.x, sp[i].z - q.z) < R) return false; return true; };      // out of sight, so its banks can go
-    return { away, mesh, post, added, depot, van, bgroup, real: !!real, tried: !!cached('r', lat, lon, 260)?.length, cars: [], next: 3 + Math.random() * 6, p, curve, len };
+    return { away, mesh, post, added, depot, van, bgroup, real: !!real, tried: !!cached('r', lat, lon, 260)?.length, cars: [], next: 3 + Math.random() * 6, p, curve, len, sp, W, e };
   }
   function drop(o) {
     o.depot?.dispose(); if (o.van) { o.van.folk.dispose(); scene.remove(o.van.g); o.van.g.traverse((m) => m.geometry?.dispose()); } scene.remove(o.bgroup); o.bgroup.traverse((m) => m.geometry?.dispose());
@@ -256,6 +256,11 @@ export function makeRoads({ scene, D, groundH, world, getS, getDir, crossText, h
   return {
     reset() { for (const o of live.values()) drop(o); live.clear(); },              // the ground is being laid again: roads are rebuilt on it
     depotOf: (e) => live.get(e)?.depot || null, vanOf: (e) => live.get(e)?.van || null,
+    // how far to the left of the path the shoulder is, where the trail runs along a paved road here (q: the path, f: the way you walk). 0 where it only crosses one
+    shoulder(q, fx, fz) {
+      let b = null; for (const o of live.values()) { if (!o.sp || small(o.e)) continue; const n = o.sp; for (let i = 0; i < n.length - 1; i++) { const A = n[i], B = n[i + 1]; if (Math.abs(A.x - q.x) > 14 || Math.abs(A.z - q.z) > 14) continue; const dx = B.x - A.x, dz = B.z - A.z, l = Math.hypot(dx, dz) || 1, u = Math.max(0, Math.min(1, ((q.x - A.x) * dx + (q.z - A.z) * dz) / (l * l))), cx = A.x + dx * u, cz = A.z + dz * u, d = Math.hypot(q.x - cx, q.z - cz); if (d < o.W / 2 + 0.6 && (!b || d < b.d)) b = { d, cx, cz, c: Math.abs(dx * fx + dz * fz) / l, W: o.W }; } }
+      return !b || b.c < 0.86 ? 0 : Math.max(0, Math.min(7, b.W / 2 + 0.5 - ((q.x - b.cx) * fz - (q.z - b.cz) * fx)));
+    },
     hit(ray) { for (const [e, o] of live) { if (!o.depot) continue; o.depot.roots.forEach((g) => g.updateMatrixWorld(true)); const h = ray.intersectObjects(o.depot.roots, true); if (h.length && h[0].distance < 170) return e; } return null; },
     tick(dt, points) {
       const s = getS(), d = getDir();
@@ -277,11 +282,11 @@ export function makeRoads({ scene, D, groundH, world, getS, getDir, crossText, h
           o.next = 7 + Math.random() * 14;
         }
         for (let i = o.cars.length - 1; i >= 0; i--) {
-          const c = o.cars[i], at = (d) => { const t = Math.max(0, Math.min(1, (c.u + c.dirn * d) / o.len)), P = o.curve.getPointAt(t), T = o.curve.getTangentAt(t); return [P.x - T.z * c.lane, P.z + T.x * c.lane]; };
+          const c = o.cars[i], at = (d) => { const t = Math.max(0, Math.min(1, (c.u + c.dirn * d) / o.len)), P = o.curve.getPointAt(t), T = o.curve.getTangentAt(t); return [P.x - T.z * (c.lane + (c.side || 0)), P.z + T.x * (c.lane + (c.side || 0))]; };
           let free = 1e9; for (const q of o.cars) if (q !== c && q.dirn === c.dirn && Math.abs(q.lane - c.lane) < 1) { const f = (q.u - c.u) * c.dirn; if (f > 0) free = Math.min(free, f); }
           c.u += c.dirn * drive(c, dt, at, free) * dt;                      // brakes for hikers and pets
           if (c.u < 3 || c.u > o.len - 3) { scene.remove(c.g); o.cars.splice(i, 1); continue; }
-          const t = c.u / o.len, P = o.curve.getPointAt(t), T = o.curve.getTangentAt(t), x = P.x - T.z * c.lane, z = P.z + T.x * c.lane;
+          const t = c.u / o.len, P = o.curve.getPointAt(t), T = o.curve.getTangentAt(t), x = P.x - T.z * (c.lane + (c.side || 0)), z = P.z + T.x * (c.lane + (c.side || 0));
           c.g.rotation.y = Math.atan2(T.x * c.dirn, T.z * c.dirn);
           c.g.position.set(x, groundH(x, z) + 0.05, z);
         }

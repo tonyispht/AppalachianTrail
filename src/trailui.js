@@ -350,7 +350,8 @@ export function createTrail(G) {
         [`🍽️ All-you-can-eat buffet (${usd(18)})`, () => { if (!pay(18)) return hub('Not enough cash.'); lk = 'meal'; st.energy = 100; st.meals++; st.bonusKcal = (st.bonusKcal || 0) + 3000; G.passTime(1.3); G.eat('buffet'); note(`Hit the all-you-can-eat buffet in ${name}. The staff looked worried.`); hub('Four plates of fried chicken, mac and cheese, greens, cornbread and a pudding you could not identify. The staff look worried.'); }],
         [toiletLabel(), () => { useToilet(); G.passTime(0.15); hub(st.soil ? 'Better. Now for those clothes: a hostel has laundry.' : TOILET[Math.floor(Math.random() * TOILET.length)]); }],
         ...G.field.town({ hub, pay, usd, name }),
-        ['🛏️ Hostel or motel', () => lodging()],
+        ['🛏️ Hostel or motel (shower and laundry included)', () => lodging()],
+        ...(e.m === 275 ? [[`♨️ Soak in the mineral hot tub (${usd(20)})`, () => { if (!pay(20)) return hub('Not enough cash for the baths.'); G.passTime(1); U.rest(st, 14); st.smell = Math.min(st.smell || 0, 8); st.chill = 0; st.wet = 0; st.energy = Math.min(100, st.energy + 15); note('Soaked in the hot mineral water at Hot Springs, right beside the French Broad River.'); hub('An hour in a wooden tub by the river, up to your chin in hot mineral water. Three hundred miles come out of your legs.'); }]] : []),
         ...moments.town(e, T, { hub, pay, usd, name, cap }),
         ...(T.janet ? [['🚐 Visit Miss Janet’s (trail angel)', () => janets()]] : []),
         ...(T.outfit ? [[`🏬 ${esc(T.outfit[0])}`, () => outfitter()]] : []),
@@ -897,5 +898,5 @@ export function createTrail(G) {
     sacts = { csv: () => download('AT itinerary.csv', 'text/csv', toCSV(days)), same: () => { S().plan = null; G.save(); planner(); }, close: closeSheet };
   }
 
-  return { sections, dixie, roadHere, tapWild, meet, townHere, waterHere, openWater: (e, walking) => atWater(e, true, walking), depotOf: (e) => roads.depotOf(e), fest, moments, tapTown, openTown, next, fire, tick, refresh, reset, turn, focus, setup, packSheet, logbook, journal, planner, snapshot, selfie: (t) => selfie(t), note, ahead: ahead2, day, date, temp, season, sun, prog, dir, points, water, ask, done };
+  return { sections, dixie, roadHere, tapWild, meet, townHere, waterHere, openWater: (e, walking) => atWater(e, true, walking), depotOf: (e) => roads.depotOf(e), shoulder: (q, fx, fz) => roads.shoulder(q, fx, fz), fest, moments, tapTown, openTown, next, fire, tick, refresh, reset, turn, focus, setup, packSheet, logbook, journal, planner, snapshot, selfie: (t) => selfie(t), note, ahead: ahead2, day, date, temp, season, sun, prog, dir, points, water, ask, done };
 }

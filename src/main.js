@@ -40,7 +40,7 @@ import { openAnyMile, moveHike } from './anymile.js';
 import { countDays } from './days.js';
 import { makeFps } from './fps.js';
 import { startGratitude } from './gratitude.js';
-import { zeroPlan, restDay, zeroLine, MEALS_LB, DRINK } from './zero.js';
+import { relieved, zeroPlan, restDay, zeroLine, MEALS_LB, DRINK } from './zero.js';
 import { makeEase } from './ease.js';
 import { onFoot, carInWay, besideCar, cars } from './traffic.js';
 import { wakeRow, wakeSay, restOf } from './wake.js';
@@ -619,6 +619,7 @@ function roamWalk(dt) {
     if (no) { setWalking(false); toast(no, 'turn around or tap ↩ Trail', 3); return; }
   }
   if (!afloat && drop1 > 1 && drop4 > 4.3 && beastNow()) { setWalking(false); birdNow() ? toast('Cliff edge', 'time to fly: tap 🪽', 3) : toast('Cliff edge', 'even a bear would stop here', 3); return; }
+  if (!afloat && drop1 > 1 && drop4 > 4.3 && roam.auto && !beastNow()) { setWalking(false); backToPath(); return toast('🥾 The long way round', 'there was a cliff between you and the trail, so you walked around it', 6); }      // ↩ Trail walks straight home: it went over the edge by itself (AT-24)
   if (!afloat && drop1 > 1 && drop4 > 4.3) return startFall(fx, fz, h0);                  // over the edge
   if (slope > 1.35 && (!swimOn || hAt(1.5) > wade.y + 0.9)) { setWalking(false); toast(swimOn ? 'Nowhere to climb out' : 'Too steep to climb', swimOn ? 'swim along to a lower bank' : 'find another way up', 3); return; }
   const slope6 = (hAt(6) - h0) / 6;                                               // judge the pace by the lie of the land over a few strides, not every bump (the off-trail ground is bumpy)
@@ -684,7 +685,7 @@ function collapse(kind) {
   const intro = wild ? wild.intro : cold ? 'You stop shivering, which is the bad sign. Your hands will not work and the snow looks like a good place to lie down. Another hiker finds you slumped against a tree, wraps you in a bivy and gets you down to the road for an ambulance.' : thirst ? 'Your vision greys out and your legs fold. You wake up on your back with strangers crouched over you. A day hiker found you and called 911; EMS carried you out to the road.'
     : 'You stop being able to think straight, then the trail tilts and goes dark. You come to with a section hiker shouting your name. They flag down the rescue squad and you are driven off the mountain.';
   trail.note(`${wild ? wild.log : cold ? 'Hypothermia in the storm' : thirst ? 'Collapsed from dehydration' : 'Passed out from exhaustion'} near mile ${m}. ${days} day${days > 1 ? 's' : ''} in hospital.`);
-  field.plugIn(); S.zeros += days; S.day += days; S.hour = 8; S.energy = 70; S.water = Math.min(1, U.cap(S)); S.parch = S.spent = S.chill = S.hunger = 0; S.wet = 0; S.smell = S.soil = S.dirty = S.damp = 0; S.buzz = 0; S.hang = 0; S.cash = Math.max(0, (S.cash || 0) - bill);
+  field.plugIn(); S.zeros += days; S.day += days; S.hour = 8; relieved(S); S.energy = 70; S.water = Math.min(1, U.cap(S)); S.parch = S.spent = S.chill = S.hunger = 0; S.wet = 0; S.smell = S.soil = S.dirty = S.damp = 0; S.buzz = 0; S.hang = 0; S.cash = Math.max(0, (S.cash || 0) - bill);
   let left = days;
   const draw = () => {
     $('event').innerHTML = `<h2>${wild ? wild.head : `🚑 ${cold ? 'Hypothermia' : 'You passed out'}`}</h2><p>${intro}</p><p>${why}</p><p>${bill ? `Hospital co-pay: $${bill}. ` : ''}${calm ? 'They keep you <b>one night</b> and send you back to the trail in the morning with a leaflet about wildlife.' : `The doctor says <b>${days} days</b> of rest and proper meals before you hike again.`}</p><p id="recov">Recovering: day <b>${days - left}</b> of ${days}</p>
@@ -776,7 +777,7 @@ function rescueDone() {
     };
   };
   mode = 'event'; draw();
-  field.plugIn(); S.zeros += days; S.day += days; S.hour = 7.5; S.hunger = 0; S.energy = peace ? 100 : 75; S.cash = Math.max(0, (S.cash || 0) - bill); S.wet = 0; S.blisters = 0; S.buzz = 0; S.hang = 0;
+  field.plugIn(); S.zeros += days; S.day += days; S.hour = 7.5; relieved(S); S.water = Math.max(S.water, Math.min(2, U.cap(S))); S.hunger = 0; S.energy = peace ? 100 : 75; S.cash = Math.max(0, (S.cash || 0) - bill); S.wet = 0; S.blisters = 0; S.buzz = 0; S.hang = 0;
   trail.note(peace ? 'Airlifted out after a fall. Back on the trail the next morning.' : `Airlifted out after a fall. ${days} days in recovery before I could hike again.`);
   if (!peace) { const iv = setInterval(() => { left--; if (left <= 0) { clearInterval(iv); left = 0; } draw(); }, 700); }
   save();
@@ -1179,7 +1180,7 @@ function arrivePanel() {
   $('arrive').innerHTML = `<h2>${sh.n}</h2><p>Mile ${sh.m.toFixed(1)} · ${sh.e.toLocaleString()} ft · ${D.stateAt(sh.m)}${sh.off ? ' · off the A.T. on a side trail' : ''}</p>${field.notice()}
     <p>${nx ? `Next: <b>${nx.n}</b>, ${gap.toFixed(1)} miles on${e ? ` (about ${fmtHours(gap / e.mph)} of hiking)` : ''}.` : 'The last shelter on your hike.'}</p>
     <p>⚡${Math.round(S.energy)}% · 💧${S.water.toFixed(1)} L · 🥪${S.food.toFixed(1)} lb · ${clockText(S.hour)} · ${Math.round(tempNow)}°F</p>
-    <div class="choices">${S.type === 'fkt' ? '<button data-act="fnap">😴 Power nap (90 min)</button><button data-act="fsleep">🛌 Sleep 3 hours</button><button data-act="eat">🥪 Eat and continue</button>' : '<button data-act="sleep">🏕️ Stay the night</button><button data-act="cook">🍳 Eat, cook or make coffee</button>'}${S.type !== 'fkt' ? '<button data-act="fire">🔥 Hang out by the fire</button><button data-act="zero">🛋️ Take a zero day</button>' : ''}${canSwap(S) ? '<button data-act="swap">🤝 Trade shelters with a hiker</button>' : ''}${pizzaBtn()}
+    <div class="choices">${S.type === 'fkt' ? '<button data-act="fnap">😴 Power nap (90 min)</button><button data-act="fsleep">🛌 Sleep 3 hours</button><button data-act="eat">🥪 Eat and continue</button>' : '<button data-act="sleep">🏕️ Stay the night</button><button data-act="cook">🍳 Eat, cook or make coffee</button>'}${S.type !== 'fkt' ? '' + (wetOut() ? '<button data-act="dry">🌧️ Sit inside until it eases (30 min)</button>' : '') + '<button data-act="fire">🔥 Hang out by the fire</button><button data-act="zero">🛋️ Take a zero day</button>' : ''}${canSwap(S) ? '<button data-act="swap">🤝 Trade shelters with a hiker</button>' : ''}${pizzaBtn()}
     ${trail.moments.buttons(sh)}<div class="pair"><button data-act="book">📖 Logbook</button><button data-act="fill">💧 Fill water</button>${washBtn()}<button data-act="wear">👕 Clothes</button>${active?.privy ? '<button data-act="privy">🚽 Privy</button>' : ''}${field.rows()}</div>
     <button data-act="pass">🥾 ${S.water >= U.cap(S) - 0.05 ? 'Pass it by' : 'Walk on'}</button></div>`;
 }
@@ -1207,6 +1208,7 @@ $('arrive').addEventListener('click', (ev) => {
   if (field.act(act)) return;
   if (act === 'fnap' || act === 'fsleep') { const h = act === 'fnap' ? 1.5 : 3; S.fktStop = (S.fktStop || 0) + h; S.hour = (S.hour + h) % 24; S.energy = Math.min(100, S.energy + (act === 'fnap' ? 22 : 55)); toast(act === 'fnap' ? 'Power nap' : 'Three hours of sleep', fktLine(), 5); arrivePanel(); return; }
   if (act === 'fire') { fireChat(); return; }
+  if (act === 'dry') { sitOut(); return; }
   if (act === 'swap') { swapPanel(); return; }
   if (act.startsWith('sw:')) { swapGo(...act.split(':').slice(1)); return; }
   if (act === 'cook') { kitchen(); return; }
@@ -1268,7 +1270,7 @@ $('camp').addEventListener('click', (ev) => {
   if (ev.target.id !== 'campGo' || !camp || camp.leaving) return;
   if (camp.type === 'sleep' && !camp.sleeping) { camp.sleeping = true; camp.t = 0; ev.target.disabled = true; $('wakeRow')?.remove(); $('campPre')?.remove(); $('campNo')?.remove(); camp.night = rollNight(); startMice(camp.night); $('campText').textContent = camp.night.sleepLine || 'Sleeping… the stars wheel over the ridge.'; return; }
   if (camp.type === 'eat') U.eat(S, 0.5, 55);
-  if (camp.type === 'fire') { camp.leaving = true; $('fade').style.opacity = 1; setTimeout(() => { if (active) active.lit = false; camp = null; mode = 'hike'; show('camp', false); show('hud'); $('fade').style.opacity = 0; save(); }, 600); return; }
+  if (camp.type === 'fire' || camp.type === 'dry') { camp.leaving = true; $('fade').style.opacity = 1; setTimeout(() => { if (active) active.lit = false; camp = null; mode = 'hike'; show('camp', false); show('hud'); $('fade').style.opacity = 0; save(); }, 600); return; }
   leaveCamp();
 });
 // Cooking at the shelter: you stay, eat what you like, then decide whether to sleep or walk on.
@@ -1293,6 +1295,18 @@ function cookItem(k) {
   addHours(m.hrs); toast(Food.foodOf(k).n.replace(/^\S+\s/, ''), clockText(S.hour), 2.5); save();
   kitchen(m.say);
 }
+// sitting out the rain on the edge of the shelter floor, half an hour at a time (a player's wish, AT-24)
+const wetOut = () => Math.max(rainNow(), snowNow()) > 0.12, LEANTO = new Set(['lean', 'smokies', 'shenandoah', 'newengland', 'ski']);
+function drySeat() { if (!LEANTO.has(active.style) || !active.dims) return null; const G = active.G, c = Math.cos(G.rotation.y), s = Math.sin(G.rotation.y), lx = active.dims.W2 * 0.22, lz = active.dims.Dp / 2 + 0.12; return { x: G.position.x + lx * c + lz * s, z: G.position.z - lx * s + lz * c, y: G.position.y + 0.55 - (player?.height || 1.75) * 0.245, yaw: G.rotation.y }; }
+const DRIP = ['Rain drums on the roof. You are dry, and you have nowhere to be.', 'Water runs off the eaves in a long, uneven curtain.', 'You wring out your socks and hang them on a nail. It is mostly for show.', 'You read what forty other hikers wrote in the logbook about the rain.', 'A mouse looks at you, looks at the weather, and goes back in.', 'You eat one gummy bear at a time to make it last.'];
+function sitOut() {
+  show('arrive', false); $('bottom').style.visibility = ''; mode = 'camp'; camp = { type: 'dry', t: 0, from: S.hour, seat: drySeat(), n: 0 }; yawOff = pitchOff = 0; show('hud', false); show('camp'); drier();
+}
+function drier() {
+  camp.n++; addHours(0.5); S.wet = (S.wet || 0) * 0.55; U.rest(S, 3); S.energy = Math.min(100, S.energy + 3); const over = !wetOut();
+  $('camp').innerHTML = `<h2>${over ? '🌤️ It has eased off' : '🌧️ Out of the rain'}</h2><p id="campText">${over ? 'The drumming thins to a drip, and then you can hear birds again.' : DRIP[(camp.n + S.day) % DRIP.length]} (${clockText(S.hour)})</p><div class="choices">${over ? '' : '<button id="campDry">🌧️ Wait another half hour</button>'}<button id="campBack">🏕️ Back to the shelter</button><button id="campGo">🥾 Hit the trail</button></div>`; save();
+}
+$('camp').addEventListener('click', (ev) => { if (ev.target.id === 'campDry' && camp?.type === 'dry' && !camp.leaving) drier(); });
 function fireChat() {
   S.done[active.data.m] = 1; show('arrive', false); $('bottom').style.visibility = '';
   mode = 'camp'; camp = { type: 'fire', t: 0, from: S.hour, hours: 1 }; yawOff = pitchOff = 0; active.lit = true; show('hud', false); show('camp');
@@ -1312,7 +1326,7 @@ $('camp').addEventListener('click', (ev) => {
   $('campText').textContent = m.say + ` (${clockText(S.hour)})`; save();
 });
 $('camp').addEventListener('click', (ev) => {
-  if (ev.target.id !== 'campBack' || !camp || camp.type !== 'fire' || camp.leaving) return;
+  if (ev.target.id !== 'campBack' || !camp || !['fire', 'dry'].includes(camp.type) || camp.leaving) return;
   camp = null; mode = 'arrive'; $('bottom').style.visibility = 'hidden'; show('camp', false); show('hud'); show('arrive'); arrivePanel(); save();
 });
 $('camp').addEventListener('click', (ev) => {
@@ -1709,6 +1723,13 @@ function speedLook(dt, third) {
 }
 // put somebody who cannot fly back on the path
 function backToPath() { farOut = 0; noRoam(); D.pathPos(S.s, P); heading = dirAt(S.s); yawOff = 0; playerYaw = null; rebase(); warm(); }
+// where the trail follows a road you walk on its left shoulder, facing the cars, not down the middle (AT-24). laneK: metres to the left of the path; it comes and goes at a walk
+let laneK = 0, laneD = 1;
+function keepLeft(dt) {
+  if (dir() !== laneD) { laneD = dir(); laneK = -laneK; } if (roam || farOut || fall) { laneK = 0; return; }
+  const a = dirAt(S.s), fx = -Math.sin(a), fz = -Math.cos(a), want = started && !trailerOn ? trail.shoulder(P, fx, fz) : 0, q = Math.max(1.3, walking ? curSpeed * 0.8 : 0) * dt; laneK += clamp(want - laneK, -q, q); if (Math.abs(laneK) < 0.02) return;
+  const y = groundH(P.x, P.z); P.x += fz * laneK; P.z -= fx * laneK; P.y += groundH(P.x, P.z) - y;
+}
 function waterNow() { if (beastNow() || watchNow() || mode !== 'hike' || !started || fall || bath) return null; const by = creeks ? creeks.nearest(P.x, P.z).dist : 99; if (!roam) return trail.waterHere() || (by < 6 ? trail.waterHere(16, true) : null); return by < 4 ? trail.waterHere(400, true) : null; }
 $('stBack').onclick = () => { if (!roam || mode !== 'hike') return; if (flight.air) { flight.goHome(); return toast('Flying back to the trail', 'steer to do something else', 4); } const near = nearest(roam.x, roam.z, 400); if (!near || near.d > 212) { backToPath(); return toast('Back on the trail', 'you were a long way out', 4); } roam.auto = true; roam.drunk = 0; setWalking(true); toast('Heading back to the trail', 'follow your nose', 3); };
 $('mile').onclick = () => { cfg.mini = !cfg.mini; $('hud').classList.toggle('mini', cfg.mini); drawProfile.dirty = true; save(); };
@@ -2126,6 +2147,7 @@ function step(dt) {
 
   // where are we
   D.pathPos(S.s, P);
+  keepLeft(dt);
   if (Math.hypot(P.x, P.z) > 3500 && !flight.air && !farOut || roam && Math.hypot(roam.x, roam.z) > 9000 && flight.mode !== 'land') { const away = flight.air || farOut; rebase(); if (away && roam) { P.x = roam.x; P.z = roam.z; world.update(P.x, P.z, S.s, 12); } else { D.pathPos(S.s, P); warm(); } }
   if (fall) { P.x = fall.x; P.z = fall.z; P.y = groundH(fall.x, fall.z); }
   else if (roam) { P.x = roam.x; P.z = roam.z; P.y = groundH(roam.x, roam.z); }
@@ -2239,7 +2261,7 @@ function step(dt) {
       swimK += ((swimOn ? 1 : 0) - swimK) * Math.min(1, dt * 3); if (swimK < 0.004) swimK = 0; if (swimK === 0 && !bathSpot) { player.group.updateMatrixWorld(true); swimHip = player.bones.hips.getWorldPosition(lampP).y - player.group.position.y; }
       if (swimK > 0) { const sy = swimSurf(), fl = player.gait.fl || 0; gy = lerp(gy, Math.max(gy, lerp(sy - 0.8 * Hh, sy - 0.1 - swimHip, fl)), smooth(0, 1, swimK)); } }
     const cooks = mode === 'arrive' && !!active?.wild && !!$('arrive').querySelector('[data-act^="k:"]');          // cooking at your own camp
-    const TS = townWalk ? townWalk.cur : bathSpot || townScene?.stand || (mode === 'camp' && active ? active.seat || campSeat() : cooks ? active.seat : null);
+    const TS = townWalk ? townWalk.cur : bathSpot || townScene?.stand || (mode === 'camp' && active ? camp?.seat || active.seat || campSeat() : cooks ? active.seat : null);
     // at camp the pack comes off; once you settle in you sit on the log, with a mug while you eat
     const rest = !!bathSpot?.sit && !townWalk, home = atCamp() || rest, sits = rest || (home && (mode === 'camp' || cooks) && !!TS), hold = rest ? bathSpot.hold : 'mug', ukeOn = rest && hold === 'uke', mugOn = sits && !ukeOn && (rest ? !!hold : cooks || camp?.type === 'eat'); { const off = home || (!!bathSpot?.off && !townWalk); if (off || player.stowed) player.stow(off); } if (sits !== (player.sat || false)) { player.sat = sits; player.gait.sit = sits ? 1 : 0; if (sits) playerYaw = null; }
     const lean = !TS && !roam && !fall ? Math.sin(t * 0.7) * 0.45 * wob : 0;          // weaving across the trail
