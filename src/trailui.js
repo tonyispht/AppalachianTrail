@@ -33,6 +33,7 @@ import { makeRoads } from './roads.js';
 import { SNAP, ROADS } from './crossings.js';
 import { keep } from './store.js';
 import ROADX from '../data/roads.json';
+import { vansOf, up as vanUp, atVan } from './janetvan.js';
 import FEAT from '../data/features.json';
 import { meetWild } from './wildmeet.js';
 import { DOGS, petWords } from './dog.js';
@@ -50,7 +51,7 @@ const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&l
 const row = (a, b) => `<div class="row"><span>${a}</span><b>${b}</b></div>`;
 const LEVEL = ['limited resupply', 'partial resupply', 'full resupply'], FOOD_CAP = [4, 8, 14];
 const SKIP_CALM = new Set(['bear', 'moose', 'fork', 'snake']);
-const STANDOFF = { town: 11, hiker: 3.2, magic: 3.4, fork: 4.5, bear: 12, moose: 17, piece: 8, snake: 2.9, forage: 2.6, crew: 5 };
+const STANDOFF = { town: 11, hiker: 3.2, magic: 3.4, fork: 4.5, bear: 12, moose: 17, piece: 8, snake: 2.9, forage: 2.6, crew: 5, van: 5 };
 
 const TEST_NAMES_OFF = /[?&#]test\b/.test(location.href) && !/[?&]names\b/.test(location.search);      // the test page may start without one
 export function createTrail(G) {
@@ -706,14 +707,18 @@ export function createTrail(G) {
       }]] : [])
     ]);
   }
-  const HANDLE = { water: atWater, town: atTown, hiker: atHiker, magic: atMagic, fork: atFork, bear: atBear, moose: atMoose, piece: (e) => (e.line ? atLine(e) : moments.has(e.id) ? moments.handle(e) : atPiece(e, { S, calm, ask, done, note, G, season, MI })), snake: (e) => moments.encounter(e), forage: (e) => moments.encounter(e), crew: (e) => moments.encounter(e) };
+  // Miss Janet's van (janetvan.js): one possible stop at every crossing; it is one only where the van really stands
+  const vanPts = roadOnly.map((r) => ({ kind: 'van', m: r.m, s: r.s, name: r.name, road: r })), all = [...points, ...vanPts], stopsAt = () => all;
+  const usdV = (n) => (calm() ? 'free' : `$${Math.round(n)}`);
+  const vanStop = (e) => { const v = roads.vanOf(e.road); if (!v) return done(); atVan({ G, S, ask, done, note, selfie, calm, dir, bag: () => bagOf(), esc, usd: usdV }, e, { x: v.x + v.ox * 1.25, z: v.z + v.oz * 1.25, yaw: Math.atan2(v.ox, v.oz) }); };
+  const HANDLE = { van: vanStop, water: atWater, town: atTown, hiker: atHiker, magic: atMagic, fork: atFork, bear: atBear, moose: atMoose, piece: (e) => (e.line ? atLine(e) : moments.has(e.id) ? moments.handle(e) : atPiece(e, { S, calm, ask, done, note, G, season, MI })), snake: (e) => moments.encounter(e), forage: (e) => moments.encounter(e), crew: (e) => moments.encounter(e) };
 
   // the first thing within `move` metres of walking: how far to go before stopping for it
   function next(move) {
     const s = S().s, d = dir();
     let best = null;
-    for (const e of points) {
-      if ((calm() && SKIP_CALM.has(e.kind)) || (Math.abs(e.s - s) < move + 60 && moments.offSeason(e))) continue;
+    for (const e of stopsAt()) {
+      if ((e.kind === 'van' && !roads.vanOf(e.road)) || (calm() && SKIP_CALM.has(e.kind)) || (Math.abs(e.s - s) < move + 60 && moments.offSeason(e))) continue;
       const ahead = (e.s - s) * d, stop = STANDOFF[e.kind] || 0;
       if (ahead > move + 20 || ahead <= stop - 6 || (stop === 0 && ahead <= 1e-6)) continue;
       if (stop && S().past[key(e)]) continue;
@@ -724,7 +729,7 @@ export function createTrail(G) {
   }
   const moments = makeMoments({ G, S, ask, done, note, calm, MI, date, esc, snapshot, selfie: (text) => selfie(text), sheet, setSacts: (o) => { sacts = o; }, closeSheet, dir, HIKERS: C.HIKERS, points, prog, total: TOTAL, leave, fade: (e) => { const o = objs.get(e); if (o) o.gone = 1; }, crossings: () => [...roadPts] });
   points.brooks = brooks.map(([m, name, src, c]) => ({ kind: 'water', m, name, src, s: m * MI, ...mapped(c) }));      // little unnamed runs: drawn, but no stop
-  const roads = makeRoads({ scene, D, groundH, world: G.world, getS: () => S().s, getDir: () => dir(), crossText: (e) => (TOWNS[e.m]?.cross || e.name).replace(/\s*·.*/, ''), hasDepot: (e) => (TOWNS[e.m] ? (TOWNS[e.m].depot ? 'depot' : (TOWNS[e.m].name || e.name)) : null) });
+  const roads = makeRoads({ scene, D, groundH, world: G.world, getS: () => S().s, getDir: () => dir(), crossText: (e) => (TOWNS[e.m]?.cross || e.name).replace(/\s*·.*/, ''), hasDepot: (e) => (TOWNS[e.m] ? (TOWNS[e.m].depot ? 'depot' : (TOWNS[e.m].name || e.name)) : null), vanAt: (e) => e.kind === 'road' && vanUp(S()) && vansOf(roadOnly, S().wseed).has(e) });
   const roadPts = [...points.filter((e) => e.kind === 'town' && e.m !== 471), ...roadOnly].sort((a, b) => a.s - b.s);
   const townD = points.find((e) => e.kind === 'town' && e.m === 471);
   fest = makeFestival({ G, S, ask, done, note, calm, MI, dateRaw, esc, snapshot, hikers: C.HIKERS, tag: (back) => moments.tagRow(back), shops: () => atTown(townD, true) });
@@ -788,6 +793,7 @@ export function createTrail(G) {
   }
   // a tap on an animal: how close it came to one (screen metres are worked out by `near`), then its menu
   function tapWild(near) {
+    for (const e of vanPts) { if (Math.abs(e.s - S().s) > 60) continue; const v = roads.vanOf(e.road); if (v && near(v.g.position, 1.2, 40)) { G.setWalking(false); S().past[key(e)] = 1; vanStop(e); return true; } }
     for (const [e, o] of objs) if (SKIP_CALM.has(e.kind) && e.kind !== 'fork' && !o.leaving && o.g[0] && near(o.g[0].o.position, { bear: 0.6, moose: 1.1, snake: 0.1 }[e.kind], 32)) { G.setWalking(false); S().past[key(e)] = 1; HANDLE[e.kind](e); return true; }
     return false;
   }
@@ -797,6 +803,7 @@ export function createTrail(G) {
   const turn = () => { for (const o of objs.values()) drop(o); objs.clear(); };
   // where to look while stopped in front of something
   function focus() {
+    for (const e of vanPts) if (Math.abs(e.s - S().s) < 12) { const v = roads.vanOf(e.road); if (v) return { x: v.x, z: v.z }; }
     for (const [e, o] of objs) if (Math.abs(e.s - S().s) < 20 && !o.leaving && e.kind !== 'fork' && e.kind !== 'snake' && e.kind !== 'piece') { const m = o.g[0].o; return { x: m.position.x, z: m.position.z }; }
     return null;
   }

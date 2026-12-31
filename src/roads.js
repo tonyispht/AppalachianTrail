@@ -3,7 +3,7 @@
 import * as THREE from 'three';
 import { atmo, ATM } from './sky.js';
 import { pads, nearest } from './world.js';
-import { buildDepot, buildShop } from './depot.js';
+import { buildDepot, buildShop, janetVan } from './depot.js';
 import { carMesh, CAR, Kit, mats, win, doorway } from './build.js';
 import { drive } from './traffic.js';
 import { roadsAt, buildingsAt, cached } from './osm.js';
@@ -69,7 +69,7 @@ function realBuilding(K, q, y, h, seed, road) {
   q.forEach((a, i) => { const b = q[(i + 1) % q.length], l = Math.hypot(b.x - a.x, b.z - a.z); if (l < 0.3) return; const s = sg > 0 ? 1 : -1, nx = s * (b.z - a.z) / l, nz = -s * (b.x - a.x) / l, yaw = Math.atan2(nx, nz); K.box(wall, col, l, H + 2.4, 0.25, (a.x + b.x) / 2 - nx * 0.125, y + (H + 2.4) / 2 - 1.6, (a.z + b.z) / 2 - nz * 0.125, yaw); K.box('paint', 0xe9e4d6, l + 0.2, 0.18, 0.4, (a.x + b.x) / 2 - nx * 0.1, y + H + 0.86, (a.z + b.z) / 2 - nz * 0.1, yaw); if (l > 2.4) side(a.x, a.z, b.x, b.z, nx, nz, nx * (near.x - cx) + nz * (near.z - cz) > nd * 0.7); });
 }
 
-export function makeRoads({ scene, D, groundH, world, getS, getDir, crossText, hasDepot }) {
+export function makeRoads({ scene, D, groundH, world, getS, getDir, crossText, hasDepot, vanAt }) {
   const live = new Map(), STEP = 9, NSTEP = 20;      // each way: 20 steps of 9 m = 180 m of road
   const hash = (v) => Math.abs(Math.floor(v * 100000)) % 9973;
   const SMOOTH = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
@@ -181,6 +181,13 @@ export function makeRoads({ scene, D, groundH, world, getS, getDir, crossText, h
     const added = [{ x: p.x, z: p.z, y: p.y, r: Math.min(6, W * 0.7), road: true }, bench];
     for (let i = 0; i < sp.length; i += 2) added.push({ x: sp[i].x, z: sp[i].z, y: sp[i].y, r: W / 2 + 1.6, clear: true, road: true });   // no trees on the road
     const depot = hasDepot?.(e) === 'depot' ? buildDepot({ scene, sp, ci, groundH, pads, added }) : hasDepot?.(e) ? buildShop({ scene, sp, ci, groundH, pads, added, name: hasDepot(e) }) : null;     // the Troutdale Depot, or a storefront, stands beside this road
+    // Miss Janet's van pulls off beside the road, a few steps from the trail, wherever the ground is most level
+    let van = null; if (vanAt?.(e)) {
+      let bc = 1e9; const lim = (u, i) => sp[Math.max(1, Math.min(sp.length - 2, ci + u * i))];
+      for (const u of [-1, 1]) for (const i of [2, 3, 4]) for (const s of [-1, 1]) { const j = Math.max(1, Math.min(sp.length - 2, ci + u * i)), C = lim(u, i), A = sp[j - 1], B = sp[j + 1], l = Math.hypot(B.x - A.x, B.z - A.z) || 1, ux = (B.x - A.x) / l, uz = (B.z - A.z) / l, nx = -uz * s, nz = ux * s, off = W / 2 + 1.5, x = C.x + nx * off, z = C.z + nz * off, n = nearest(x, z, 30), c = Math.abs(groundH(x + nx * 1.5, z + nz * 1.5) - C.y) + Math.max(0, 7 - (n ? n.d : 30)) * 3 + i * 0.25; if (c < bc) { bc = c; const f = (p.x - x) * ux + (p.z - z) * uz > 0 ? 1 : -1; van = { x, z, y: C.y, ux: ux * f, uz: uz * f, ox: -nx, oz: -nz }; } }
+      const v = van; added.push({ x: v.x, z: v.z, y: 0, r: 5.5, clear: true, road: true }, { x: v.x, z: v.z, shape(x, z, h) { const q = Math.hypot(x - v.x, z - v.z); if (q > 16) return h; const wide = Math.min(11, Math.max(3, Math.abs(h - v.y) * 2)), n = nearest(x, z, 12), g = v.y + (h - v.y) * SMOOTH(4.6, 4.6 + wide, q); return n ? h + (g - h) * SMOOTH(2, 6, n.d) : g; },
+        block(x, z, nx, nz) { const a = Math.abs((nx - v.x) * v.ux + (nz - v.z) * v.uz), b = Math.abs((nx - v.x) * v.uz - (nz - v.z) * v.ux); return a < 2.9 && b < 1.3 && Math.hypot(nx - v.x, nz - v.z) < Math.hypot(x - v.x, z - v.z) ? 'The van is in the way' : null; } });
+    }
     added.splice(added.indexOf(bench), 1); added.push(bench);           // the road bed is applied last so nothing (depot lot, crossing pad) raises a bump on it
     // the town's real buildings (OpenStreetMap footprints), kept clear of the road, the trail and the hand-built storefront
     const bgroup = new THREE.Group(); const bl = cached('b', lat, lon, 320);
@@ -231,11 +238,15 @@ export function makeRoads({ scene, D, groundH, world, getS, getDir, crossText, h
       const [kx, kz] = nrm(depot.at), side = Math.sign((depot.stand.x - sp[depot.at].x) * kx + (depot.stand.z - sp[depot.at].z) * kz) || 1;
       depot.path = sp.slice(ci, depot.at + 1).map((q, k) => { const [nx, nz] = nrm(ci + k), o = side * 3.7 * Math.min(1, k / 2.5); return { x: q.x + nx * o, z: q.z + nz * o, y: groundH(q.x + nx * o, q.z + nz * o) + 0.05 }; }).concat([{ x: depot.stand.x, z: depot.stand.z, y: depot.stand.y }]);   // the road walk from the crossing to the door
     }
+    if (van) {             // nose towards the trail, the camp chairs in front of it
+      van.g = janetVan(); van.g.position.set(van.x, groundH(van.x, van.z), van.z); van.g.rotation.y = Math.atan2(van.ux, van.uz);
+      scene.add(van.g); van.g.updateMatrixWorld(true);
+    }
     const away = () => { const q = D.pathPos(getS(), {}), R = (world.q?.r || 100) + 40; for (let i = 0; i < sp.length; i += 3) if (Math.hypot(sp[i].x - q.x, sp[i].z - q.z) < R) return false; return true; };      // out of sight, so its banks can go
-    return { away, mesh, post, added, depot, bgroup, real: !!real, tried: !!cached('r', lat, lon, 260)?.length, cars: [], next: 3 + Math.random() * 6, p, curve, len };
+    return { away, mesh, post, added, depot, van, bgroup, real: !!real, tried: !!cached('r', lat, lon, 260)?.length, cars: [], next: 3 + Math.random() * 6, p, curve, len };
   }
   function drop(o) {
-    o.depot?.dispose(); scene.remove(o.bgroup); o.bgroup.traverse((m) => m.geometry?.dispose());
+    o.depot?.dispose(); if (o.van) { scene.remove(o.van.g); o.van.g.traverse((m) => m.geometry?.dispose()); } scene.remove(o.bgroup); o.bgroup.traverse((m) => m.geometry?.dispose());
     scene.remove(o.mesh, o.post); o.mesh.geometry.dispose();
     for (const c of o.cars) scene.remove(c.g);
     for (const q of o.added) { const i = pads.indexOf(q); if (i >= 0) pads.splice(i, 1); }
@@ -243,7 +254,7 @@ export function makeRoads({ scene, D, groundH, world, getS, getDir, crossText, h
   const asked = new Set();
   return {
     reset() { for (const o of live.values()) drop(o); live.clear(); },              // the ground is being laid again: roads are rebuilt on it
-    depotOf: (e) => live.get(e)?.depot || null,
+    depotOf: (e) => live.get(e)?.depot || null, vanOf: (e) => live.get(e)?.van || null,
     hit(ray) { for (const [e, o] of live) { if (!o.depot) continue; o.depot.roots.forEach((g) => g.updateMatrixWorld(true)); const h = ray.intersectObjects(o.depot.roots, true); if (h.length && h[0].distance < 170) return e; } return null; },
     tick(dt, points) {
       const s = getS(), d = getDir();

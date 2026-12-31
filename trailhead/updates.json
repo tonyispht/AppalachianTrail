@@ -1,6 +1,59 @@
 {
- "upto": "v2026.12.30.1603",
+ "upto": "v2026.12.31.0131",
  "updates": [
+  {
+   "date": "2026-12-30",
+   "title": "Miss Janet’s van is on the move",
+   "shot": "janet-van",
+   "phone": 1,
+   "alt": "A white van covered in stickers beside a forest road, with camp chairs and a blue cooler in front",
+   "trails": [
+    "at"
+   ],
+   "text": "The famous trail angel’s big old van now turns up at trailheads and forest service roads all along the Appalachian Trail, at different places on every hike. A cold drink, a camp chair, a bag for the trail, or a ride to a store and back to the same spot."
+  },
+  {
+   "date": "2026-12-30",
+   "title": "Smoother walking",
+   "trails": [
+    "at",
+    "pct",
+    "cdt",
+    "ft"
+   ],
+   "text": "Less to draw in every picture, and far fewer pauses when other hikers turn up. The hiker card no longer holds everything up.",
+   "more": [
+    "On a computer the walking stick is small and out of the way. The keys W A S D walk"
+   ]
+  },
+  {
+   "date": "2026-12-30",
+   "title": "Miles walked today",
+   "shot": "miles-today",
+   "phone": 1,
+   "alt": "The top of the screen: mile 630, and under it 11.4 miles today",
+   "trails": [
+    "at",
+    "pct",
+    "cdt",
+    "ft"
+   ],
+   "text": "Right under your mile you now see how far you have come since this morning. A player asked for it."
+  },
+  {
+   "date": "2026-12-30",
+   "title": "Your hiker files work again",
+   "shot": "hiker-file",
+   "phone": 1,
+   "alt": "Two hikers standing by a campfire at night, one of them just brought in from a file",
+   "trails": [
+    "at",
+    "pct",
+    "cdt",
+    "ft"
+   ],
+   "text": "A hiker file saved in the earlier games opens in Miles From Home, with every mile, all the gear, the journal and the photos. Tap the three dots by the fire, then Open a hiker file."
+  },
   {
    "date": "2026-12-30",
    "title": "Miles From Home",

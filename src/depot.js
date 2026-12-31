@@ -115,6 +115,13 @@ function stickers() {
   stickerTex = new THREE.CanvasTexture(c); stickerTex.colorSpace = THREE.SRGBColorSpace; stickerTex.anisotropy = 4;
   return stickerTex;
 }
+// her van, wherever she has parked it: the van in the middle, nose along +z, chairs and cooler in front of it
+export function janetVan() {
+  const g = new THREE.Group(), K = new Kit(11); K.frame.identity(); carAt(K, 0xf2f2ec, 'van'); K.box('cloth', 0x3a5a2e, 0.75, 0.42, 1.0, 0.1, 2.35, -0.5, 0.2); K.box('cloth', 0x8a3a2e, 0.6, 0.34, 0.8, -0.2, 2.32, -1.6, -0.2);
+  for (const q of [1, -1]) { const m = new THREE.Mesh(new THREE.PlaneGeometry(3.3, 0.62), atmo(new THREE.MeshStandardMaterial({ map: stickers(), roughness: 0.45, polygonOffset: true, polygonOffsetFactor: -2 }), 'sign')); m.position.set(q * 1.012, 0.86, -0.1); m.rotation.y = q * Math.PI / 2; g.add(m); }
+  K.box('paint', 0x2f6fb0, 0.95, 0.42, 0.5, 0, 0.23, 3.35, 0.12); K.box('paint', 0xf0f0ea, 0.98, 0.1, 0.53, 0, 0.48, 3.35, 0.12); K.prop('chair', 1.15, 0.02, 3.7, -0.35, 1); K.prop('chair', -1.15, 0.02, 3.75, 0.4, 1); K.prop('carton', 0.05, 0.53, 3.35, 0.4, 0.55);
+  K.build(mats(), g); return g;
+}
 export function buildShop({ scene, sp, ci, groundH, pads, added, name }) {
   // where along the road, and on which side: never up against the trail, then on level ground, by choice uphill
   const n = sp.length; let bs = -1e9, at = 0, ox = 0, oz = 0;
