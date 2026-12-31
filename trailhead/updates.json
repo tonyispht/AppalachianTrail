@@ -1,6 +1,17 @@
 {
- "upto": "v2026.12.31.1330",
+ "upto": "v2026.12.31.1533",
  "updates": [
+  {
+   "date": "2026-12-31",
+   "title": "Smoother walking",
+   "trails": [
+    "at",
+    "pct",
+    "cdt",
+    "ft"
+   ],
+   "text": "The game no longer stands still for a moment when a shelter comes near or falls behind you, and the woods ahead grow bit by bit while you walk, so there are fewer small stutters."
+  },
   {
    "date": "2026-12-31",
    "title": "Your screen, your way",
