@@ -1,5 +1,18 @@
 [
  {
+  "at": "v2026.12.31.0225",
+  "items": [
+   "🌿 Bushes, ferns and grass move when you walk through them, and swing back behind you",
+   "🔢 The version number on the loading screen and in the menu now changes with every update, so you can see that you have the newest one"
+  ]
+ },
+ {
+  "at": "v2026.12.31.0206",
+  "items": [
+   "🔢 The version number on the loading screen and in the menu now changes with every update, so you can see that you have the newest one"
+  ]
+ },
+ {
   "at": "v2026.12.31.0131",
   "items": [
    "🚀 Smoother walking on every device: less to draw, and far fewer pauses when other hikers turn up",

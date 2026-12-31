@@ -1,6 +1,31 @@
 {
- "upto": "v2026.12.31.0131",
+ "upto": "v2026.12.31.0225",
  "updates": [
+  {
+   "date": "2026-12-30",
+   "title": "Plants move when you walk through them",
+   "shot": "plants-move",
+   "phone": 1,
+   "alt": "A hiker with a blue pack pushing through a flowering azalea, its branches leaning away",
+   "trails": [
+    "at",
+    "pct",
+    "cdt",
+    "ft"
+   ],
+   "text": "Bushes, ferns and grass lean away as you push through, and swing back behind you."
+  },
+  {
+   "date": "2026-12-30",
+   "title": "See which version you have",
+   "trails": [
+    "at",
+    "pct",
+    "cdt",
+    "ft"
+   ],
+   "text": "The version number on the loading screen and in the menu now changes with every update, so it is easy to see that you have the newest game."
+  },
   {
    "date": "2026-12-30",
    "title": "Miss Janet’s van is on the move",
