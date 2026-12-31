@@ -100,6 +100,7 @@ export function makeAudio() {
       if (Math.abs(k - (this._rk || 0)) < 0.004) return; this._rk = k; this._ru[0].frequency.setTargetAtTime(260 + k * 1150, ctx.currentTime, 0.12); this._ru[1].gain.setTargetAtTime(k * k * 0.75, ctx.currentTime, 0.12);
     },
     whoomp() { if (ctx) { tone(74, 26, 1.1, 0.5, 'sine'); burst(420, 0.5, 0.5, 0.45); } },
+    thanks() { if (ctx) [[784, 0], [1174.7, 0.16]].forEach(([f, d]) => { const t = ctx.currentTime + 0.03 + d; for (const [k, v] of [[1, 0.05], [2.76, 0.012]]) { const o = ctx.createOscillator(), g = ctx.createGain(); o.type = 'sine'; o.frequency.value = f * k; g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(v, t + 0.012); g.gain.exponentialRampToValueAtTime(0.0001, t + 1.1 / k); o.connect(g).connect(master); o.start(t); o.stop(t + 1.2); } }); },      // two small bells: somebody donated
     rattle() { if (ctx) for (let i = 0; i < 34; i++) { const t = ctx.currentTime + i * 0.024, s = ctx.createBufferSource(), f = ctx.createBiquadFilter(), g = ctx.createGain(); s.buffer = noise; f.type = 'highpass'; f.frequency.value = 5200; const v = 0.5 * Math.min(1, i / 5) * (1 - i / 36); g.gain.setValueAtTime(v, t); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.018); s.connect(f).connect(g).connect(master); s.start(t, Math.random() * 2, 0.02); } },
     thud(v = 1) { if (ctx) { burst(140, 0.7, 0.35, 0.8 * v); tone(90, 40, 0.3, 0.35 * v, 'sine'); } },
     // spirit trials: 0 = a trial done, 1 = the light gathers, 2 = the animal comes

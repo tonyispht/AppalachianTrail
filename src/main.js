@@ -39,6 +39,7 @@ import { buildShelter } from './shelter.js';
 import { openAnyMile, moveHike } from './anymile.js';
 import { countDays } from './days.js';
 import { makeFps } from './fps.js';
+import { startGratitude } from './gratitude.js';
 import { zeroPlan, restDay, zeroLine, MEALS_LB, DRINK } from './zero.js';
 import { makeEase } from './ease.js';
 import { onFoot, carInWay, besideCar, cars } from './traffic.js';
@@ -1617,6 +1618,7 @@ watchUnits(() => { drawProfile.dirty = true; if (started || $('mile').textConten
 $('hsSel').onchange = (e) => { cfg.hs = +e.target.value; toast('Hiking speed', HSPEEDS.find((p) => p[0] === cfg.hs)?.[1] || '', 3); save(); };
 $('viewSel').onchange = (e) => setView(e.target.value);
 makeFps($('fpsSel'));
+startGratitude({ sel: $('gaveSel'), skip: TEST || TRAILER, sound: () => audio.thanks(), free: () => started && mode === 'hike' && !document.querySelector('.modal:not(.hidden),#reportBox,#replyBox,#donorBox,#stwBox') });      // a tiny thank-you when somebody donates
 $('cineSel').onchange = (e) => { cfg.cine = +e.target.value; lastInput = t; save(); toast('Cinematic camera', cfg.cine ? 'drifting shots start after a quiet spell' : 'off', 3); };
 // one hiker for all four trails (src/myhiker.js): put on the newest one, or keep this one for the others
 const HERE = 'at', sharing = !TEST && !TRAILER && !PREVIEW;

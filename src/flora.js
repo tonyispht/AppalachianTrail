@@ -197,6 +197,7 @@ export function makeFlora(covers = new Set()) {
   add('poplar', tree(hardwood, { ...HW, h: 26, rad: 0.33, crown: 0.6, spread: 3.2, limbs: 10, up0: 0.35, up1: 1.15, spray: 1.2, lean: 0.2, gnarl: 0.18, stubs: 5, flare: 0.5 }, 'bark', 'maple', [25]), T, true);
   add('hickory', tree(hardwood, { ...HW, h: 21, rad: 0.25, crown: 0.52, spread: 2.9, limbs: 11, up0: 0.25, up1: 1.1, spray: 1.08, lean: 0.35, gnarl: 0.35, stubs: 6, flare: 0.5 }, 'bark', 'beech', [35]), T, true);
   add('ybirch', tree(hardwood, { ...HW, h: 17, rad: 0.24, crown: 0.4, spread: 3.3, limbs: 11, up0: 0.35, up1: 1.05, spray: 0.98, gnarl: 0.6, flare: 1.0 }, 'barkPale', 'birch', [45]), T, true);
+  { const [W, L] = hardwood({ ...HW, h: 17, rad: 0.17, crown: 0.6, spread: 2.2, limbs: 9, up0: 0.5, up1: 1.1, spray: 1, lean: 0, gnarl: 0, stubs: 0, flare: 0.35 }, 74); add('trunk', [[[[W[0], 'bark'], [L[0], 'oak']], [[W[1], 'bark'], [L[1], 'oak']]]], T, true); }     // the blazed tree beside the tread: straight, no twigs in your face. A leafy tree like those above, so it must stay among them (bake.broad)
   add('sapling', tree(hardwood, { ...HW, h: 6.6, rad: 0.065, crown: 0.3, spread: 1.5, limbs: 9, up0: 0.25, up1: 0.95, spray: 0.6, lean: 0.9, gnarl: 0.45, subs: 2.2, dense: 5, flare: 0.4, stubs: 1 }, 'bark', 'beechKeep', [51]), [18, 46], true);
   const bush = (o, leaf, seeds) => seeds.map((s) => { const [W, L] = shrub(o, s); return [[[W[0], 'bark'], [L[0], leaf]], [[W[1], 'bark'], [L[1], leaf]]]; }), B = [13, 44];
   add('azalea', bush({ stems: 6, r: 0.9, h: 2.0, stem: 0.024, sprays: 8, spray: 0.6, t0: 0.35 }, 'azalea', [84]), B, true);
@@ -211,7 +212,6 @@ export function makeFlora(covers = new Set()) {
   add('pole', tree(hardwood, { ...HW, h: 18, rad: 0.18, crown: 0.66, spread: 2.0, limbs: 8, up0: 0.5, up1: 1.15, spray: 0.95, lean: 0.5, stubs: 9, flare: 0.5 }, 'bark', 'oak', [71]), T, true);
   { const [W] = conifer({ ...CF, h: 11, rad: 0.17, wide: 0.4, from: 0.98, dead: 4.5 }, 72); add('snag', [[[[W[0], 'barkPale'], [W[0].dead, 'barkPale']], [[W[1], 'barkPale']]]], T, true); }
   add('krumm', tree(conifer, { ...CF, h: 2.0, rad: 0.07, wide: 1.25, from: 0.02, gap: 0.17, n: 6, dead: 0 }, 'barkFir', 'needle', [73]), [16, 60], true);
-  { const [W, L] = hardwood({ ...HW, h: 17, rad: 0.17, crown: 0.6, spread: 2.2, limbs: 9, up0: 0.5, up1: 1.1, spray: 1, lean: 0, gnarl: 0, stubs: 0, flare: 0.35 }, 74); add('trunk', [[[[W[0], 'bark'], [L[0], 'oak']], [[W[1], 'bark'], [L[1], 'oak']]]], [26, 80]); }     // the blazed tree beside the tread: straight, no twigs in your face
   add('rhodo', bush({ stems: 7, r: 1.6, h: 5.2, stem: 0.075, sprays: 11, spray: 0.82, t0: 0.42, arch: true }, 'rhodo', [81]), [18, 60], true);
   add('laurel', bush({ stems: 6, r: 0.95, h: 1.9, stem: 0.035, sprays: 9, spray: 0.56, t0: 0.3 }, 'laurel', [82, 83]), B, true);
   add('greenrhodo', bush({ stems: 6, r: 1.05, h: 2.0, stem: 0.045, sprays: 8, spray: 0.74, t0: 0.32 }, 'rhodo', [87, 88]), B, true);
