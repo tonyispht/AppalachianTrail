@@ -40,6 +40,7 @@ import { openAnyMile, moveHike } from './anymile.js';
 import { countDays } from './days.js';
 import { makeFps } from './fps.js';
 import { startGratitude } from './gratitude.js';
+import { makeHole, makeDig, censor, makeView } from './cathole.js';
 import { relieved, zeroPlan, restDay, zeroLine, MEALS_LB, DRINK } from './zero.js';
 import { makeEase } from './ease.js';
 import { onFoot, carInWay, besideCar, cars } from './traffic.js';
@@ -1014,25 +1015,31 @@ function catHole() {
   const n = nearest(roam.x, roam.z, 400), d = n ? n.d : 0, sp = here3(), yaw = roam.yaw + Math.PI;
   const go = async () => {
     const trowel = Gear.has(S, 'trowel') || !Gear.counts(S);
-    bathSpot = { ...sp, yaw, squat: 0.75, dig: true };
+    const kind = trowel ? 'trowel' : 'stick', fx = Math.sin(yaw), fz = Math.cos(yaw), hx = sp.x - fx * 0.05, hz = sp.z - fz * 0.05, hole = makeHole(scene, hx, hz, yaw, groundH), scratch = () => audio.step(false, 0, ATM.uSnow.value, false);
+    // kneeling behind it to dig, then a step forward to squat over it. The pack comes off for all of this
+    const back = { x: hx - fx * 0.56, z: hz - fz * 0.56 }; back.y = groundH(back.x, back.z); const sec = trowel ? 6 : 9; let work = makeDig(scene, hole, yaw, kind, sec, scratch);
+    bathSpot = { ...back, yaw, squat: 0.86, dig: true, off: true, work, turn: 2.15 };
     bathPanel('💩 Digging', `<p>${trowel ? 'You dig a hole six to eight inches deep with your trowel.' : 'No trowel. You scrape a hole with a stick and the heel of your boot. It takes a while.'}</p>`);
-    await bathWait(trowel ? 3 : 5); addHours(trowel ? 0.08 : 0.2);
-    const hole = new THREE.Group(), dirt = new THREE.MeshStandardMaterial({ color: 0x4a3524, roughness: 1 });
-    const pit = new THREE.Mesh(new THREE.CircleGeometry(0.13, 14), new THREE.MeshBasicMaterial({ color: 0x150d07 })); pit.rotation.x = -Math.PI / 2; pit.position.y = 0.02; hole.add(pit);
-    const pile = new THREE.Mesh(new THREE.SphereGeometry(0.18, 10, 6, 0, Math.PI * 2, 0, Math.PI / 2), dirt); pile.scale.set(1, 0.45, 1); pile.position.set(0.32, 0, 0.1); hole.add(pile);
-    const hx = sp.x - Math.sin(yaw) * 0.05, hz = sp.z - Math.cos(yaw) * 0.05; hole.position.set(hx, groundH(hx, hz), hz); scene.add(hole);
-    bathPanel('💩 A proper cat hole', '<p>Six inches deep, well off the trail. Now for the main event.</p>', [['squat', '🧎 Squat over the cat hole']]);
-    await new Promise((r) => { bath.choice = r; });
-    bathSpot = { ...sp, yaw, squat: 1 };
-    bathPanel('💩 …', `<p>${pick(['You squat over the hole, knees creaking. The birds keep singing. So does your stomach.', 'Squatting over a cat hole: the most honest moment on the trail.', 'Thighs burning, you balance over the hole and admire a nearby fern.'])}</p>`);
-    await bathWait(4); addHours(0.12); S.poo = 0; S.pee = Math.min(S.pee, 10);
+    await bathWait(sec); addHours(trowel ? 0.08 : 0.2); work.dispose(); hole.set(1);
+    bathSpot = { ...back, yaw, off: true };
+    bathPanel('💩 A proper cat hole', '<p>Six inches deep, well off the trail. Now for the main event.</p>', [['squat', '🧎 Squat over the cat hole'], ['view', '🏞️ Go, and take in the view']]);
+    const how = await new Promise((r) => { bath.choice = r; });
+    if (how === 'view') {
+      const film = makeView({ ...sp, y: groundH(sp.x, sp.z) }, yaw, (x, z) => LAND.midH(D.latOf(z), D.lonOf(x)), groundH); bathSpot = { ...sp, yaw, squat: 1, off: true, hide: true, film }; show('event', false); document.body.classList.add('catview');
+      await new Promise((r) => { bath.film = r; }); document.body.classList.remove('catview'); bathSpot = { ...sp, yaw, squat: 1, off: true }; S.energy = Math.min(100, S.energy + 2);
+      if (!S.catView) { S.catView = 1; trail.note('Dug a cat hole with a better view than most hotels.'); }
+    } else {
+      bathSpot = { ...sp, yaw, squat: 1, off: true };
+      bathPanel('💩 …', `<p>${pick(['You squat over the hole, knees creaking. The birds keep singing. So does your stomach.', 'Squatting over a cat hole: the most honest moment on the trail.', 'Thighs burning, you balance over the hole and admire a nearby fern.'])}</p>`);
+      await bathWait(5);
+    }
+    addHours(0.12); S.poo = 0; S.pee = Math.min(S.pee, 10);
     const tp = Gear.has(S, 'trowel') || !Gear.counts(S);
     bathPanel('💩 Done', `<p>${tp ? 'Toilet paper goes in a zip bag to pack out. Leave No Trace.' : 'No TP. You pick a big, soft leaf, checking very carefully that it is not poison ivy.'}</p>`, [['cover', '🪏 Fill it in and cover it']]);
     await new Promise((r) => { bath.choice = r; });
-    bathSpot = { ...sp, yaw, squat: 0.7, dig: true }; await bathWait(2);
-    pit.visible = false; pile.scale.set(1.2, 0.3, 1.2); pile.position.set(0, 0, 0);
-    const stick = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.015, 0.4, 5), dirt); stick.position.set(0.02, 0.18, 0); stick.rotation.z = 0.15; hole.add(stick);
-    bathMarks.push(hole); if (bathMarks.length > 6) { const o = bathMarks.shift(); o.removeFromParent(); }
+    work = makeDig(scene, hole, yaw, kind, 3, scratch, true); bathSpot = { ...back, yaw, squat: 0.86, dig: true, off: true, work, turn: 2.15 }; await bathWait(3.4); work.dispose(); hole.fill(1);
+    const mark = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.015, 0.4, 5), hole.dirt); mark.position.set(0.02, 0.18, 0); mark.rotation.z = 0.15; hole.group.add(mark);
+    bathMarks.push(hole.group); if (bathMarks.length > 6) { const o = bathMarks.shift(); o.removeFromParent(); }
     S.catholes = (S.catholes || 0) + 1; bathSpot = null;
     bathEnd(bath.after); toast('Covered and disguised', 'with a stick standing in it, so nobody digs there again', 4);
   };
@@ -1047,8 +1054,16 @@ $('event').addEventListener('click', (ev) => {
   if (k === 'pee') return void pee();
   if (k === 'cat') return void (roam && catHole());
   if (k === 'anyway') { S.lnt = (S.lnt || 0) + 1; trail.note('Dug a cat hole too close to the trail. Sorry, Leave No Trace.'); return void bath.go(); }
-  if ((k === 'squat' || k === 'cover') && bath.choice) { const r = bath.choice; bath.choice = null; r(); }
+  if ((k === 'squat' || k === 'cover' || k === 'view') && bath.choice) { const r = bath.choice; bath.choice = null; r(k); }
 });
+// the film of the view (cathole.js): the camera is its own; a tap or a key ends it
+let filmFov = 0; const filmEnd = () => { if (bathSpot?.film && bathSpot.film.t > 1.2) bathSpot.film.stop = true; }; addEventListener('pointerdown', filmEnd, true); addEventListener('keydown', filmEnd, true);
+function filmTick(dt) {
+  if (bathSpot?.turn !== undefined) { if (drag) delete bathSpot.turn; else { const e = Math.atan2(Math.sin(bathSpot.turn - yawOff), Math.cos(bathSpot.turn - yawOff)); yawOff += e * Math.min(1, dt * 2.4); pitchOff += (-0.12 - pitchOff) * Math.min(1, dt * 2.4); lastInput = t; if (Math.abs(e) < 0.03) delete bathSpot.turn; } }      // round to the front, where there is something to see
+  const f = bathSpot?.film; if (!f) { if (filmFov) { camera.fov = filmFov; camera.updateProjectionMatrix(); filmFov = 0; $('fade').style.opacity = 0; } return; }
+  if (!filmFov) { filmFov = camera.fov; camera.fov = innerWidth < innerHeight ? 64 : 48; camera.updateProjectionMatrix(); } f.step(dt, camera, (v) => { $('fade').style.opacity = v; }); if ((f.done() || f.stop) && bath?.film) { const r = bath.film; bath.film = null; r(); }
+}
+const blurNow = (third) => { const b = bathSpot, on = third && b && b.squat >= 1 && !b.film && !b.hide && !townWalk; censor(on ? b : null, player?.height || 1.75, camera, $('view')); };
 function bathTick(dt) {
   breaks.frame(dt); field.frame();
   if (!bath) return;
@@ -2290,7 +2305,9 @@ function step(dt) {
     const reach = clamp((1.9 - Math.abs(yawOff)) / 0.6, 0, 1), fresh = drag || t - lastInput < 6 ? 1 : 0, gwK = mode === 'hike' ? reach * fresh : 0;
     const gwY = trailerOn ? 0 : clamp(yawOff, -1.3, 1.3) * gwK, gwP = trailerOn ? 0 : clamp(pitchOff, -0.6, 0.6) * gwK, gk = Math.min(1, dt * 7);
     gazeY += (gwY - gazeY) * gk; gazeP += (gwP - gazeP) * gk;
-    if (third) player.update(dt, { swim: swimOn ? 1 : 0, cheer: cheerT > 0.4 ? 0.75 : 0, gaze: [gazeY, gazeP], speed: fall ? 0 : townWalk ? townWalk.v || 3.4 : moving ? Math.min(curSpeed, 6) : 0, run: running && moving, grade: roam ? (roam.slope || 0) / D.VEX : D.gradeAt(S.s) * dir(), load: clamp((U.weight(S) - 15) / 30, 0, 1), talk: mode === 'event' && !townWalk && !bath, sit: sits ? 1 : 0, play: ukeOn ? 1 : 0, ...(mugOn ? { coffee: hold === 'mug' ? sipOf(t) : biteOf(t) } : {}), squat: !townWalk && bathSpot?.squat || 0, dig: !!bathSpot?.dig });
+    bathSpot?.work?.aim(dt);
+    if (third) player.update(dt, { swim: swimOn ? 1 : 0, cheer: cheerT > 0.4 ? 0.75 : 0, gaze: [gazeY, gazeP], speed: fall ? 0 : townWalk ? townWalk.v || 3.4 : moving ? Math.min(curSpeed, 6) : 0, run: running && moving, grade: roam ? (roam.slope || 0) / D.VEX : D.gradeAt(S.s) * dir(), load: clamp((U.weight(S) - 15) / 30, 0, 1), talk: mode === 'event' && !townWalk && !bath, sit: sits ? 1 : 0, play: ukeOn ? 1 : 0, ...(mugOn ? { coffee: hold === 'mug' ? sipOf(t) : biteOf(t) } : {}), squat: !townWalk && bathSpot?.squat || 0, dig: !!bathSpot?.dig, reach: bathSpot?.work?.reach });
+    bathSpot?.work?.show(player, third);
     if (ukeOn || player.uke?.visible) holdUke(player, ukeOn && third);
     if (mugOn || player.mug?.visible) holdMug(player, mugOn && third, t, hold || 'mug');
     if (third) {
@@ -2383,6 +2400,7 @@ function step(dt) {
   miceTick(dt);
   if (fall) fallTick(dt);
   if (rescue) rescueTick(dt);
+  filmTick(dt); blurNow(cfg.view === 'third');
   if (noRush) noRushTick(dt);
   if (trailerOn && trailerCam) { camera.position.set(...trailerCam.eye); camera.lookAt(...trailerCam.at); }
   if (TEST && window.__cam) { camera.position.set(...window.__cam.eye); camera.lookAt(...window.__cam.at); }   // test-only free camera (world coordinates)

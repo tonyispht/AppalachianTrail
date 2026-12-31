@@ -66,6 +66,11 @@ export class Gait {
     this.tips = [new THREE.Vector3(), new THREE.Vector3()];
   }
   // st: { speed (m/s along the ground), run (bool), grade, load (0..1), talk }
+  // bend shoulder and elbow until the hand is at a place in the world (a few rounds of turning each joint towards it)
+  reach(s, at, k = 1) {
+    const B = this.p.bones, hand = B['hand.' + s], w = (this.rw ||= { a: new THREE.Vector3(), b: new THREE.Vector3(), c: new THREE.Vector3(), q: new THREE.Quaternion(), u: new THREE.Quaternion(), v: new THREE.Quaternion() });
+    for (let n = 0; n < 7; n++) for (const name of ['forearm.', 'upperarm.']) { const b = B[name + s]; hand.updateWorldMatrix(true, false); b.getWorldPosition(w.a); hand.getWorldPosition(w.b).sub(w.a).normalize(); w.c.copy(at).sub(w.a).normalize(); w.q.setFromUnitVectors(w.b, w.c); if (k < 1) w.q.slerp(w.u.identity(), 1 - k); b.parent.getWorldQuaternion(w.u); w.v.copy(w.u).invert(); b.quaternion.premultiply(w.u).premultiply(w.q).premultiply(w.v); }
+  }
   update(dt, st = {}) {
     const B = this.B, sp = st.speed || 0, run = !!st.run && sp > 0.3, h = this.legLen;
     this.t += dt;
@@ -143,12 +148,12 @@ export class Gait {
         B['shin.' + s].quaternion.slerp(axisQ(qa, X, 128 * R), q);
         B['foot.' + s].quaternion.slerp(axisQ(qa, X, -16 * R), q);
         B['upperarm.' + s].quaternion.slerp(this.arm[s].hang.clone().premultiply(axisQ(qa, X, -55 * R)), q);
-        const dig = st.dig && s === 'R' ? Math.sin(this.t * 7) * 0.5 : 0;
-        B['forearm.' + s].quaternion.slerp(axisQ(qa, this.arm[s].elbowAxis, (-70 + dig * 40) * R).multiply(this.arm[s].foreFix), q);
+        B['forearm.' + s].quaternion.slerp(axisQ(qa, this.arm[s].elbowAxis, -70 * R).multiply(this.arm[s].foreFix), q);
       }
       hips.position.y -= q * h * 0.56; hips.position.z -= q * h * 0.08;
-      B.spine1.quaternion.slerp(new THREE.Quaternion().setFromEuler(new THREE.Euler(24 * R, 0, 0)), q * 0.8);
-      B.neck.quaternion.slerp(new THREE.Quaternion().setFromEuler(new THREE.Euler(-18 * R + (st.dig ? 20 * R : 0), 0, 0)), q * 0.7);
+      B.spine1.quaternion.slerp(new THREE.Quaternion().setFromEuler(new THREE.Euler((st.dig ? 40 : 24) * R, 0, 0)), q * 0.8);
+      B.neck.quaternion.slerp(new THREE.Quaternion().setFromEuler(new THREE.Euler(-18 * R + (st.dig ? 26 * R : 0), 0, 0)), q * 0.7);
+      if (st.dig && st.reach) this.reach('R', st.reach, q);      // the hand goes where the tool is
     }
     // sitting in a chair: thighs forward, shins down, hips lowered until the feet are flat on the ground; the right arm can hold a mug
     this.sit = (this.sit || 0) + ((st.sit || 0) - (this.sit || 0)) * Math.min(1, dt * 4);

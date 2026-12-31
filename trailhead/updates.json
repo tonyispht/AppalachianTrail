@@ -1,6 +1,35 @@
 {
- "upto": "v2026.12.31.2055",
+ "upto": "v2026.12.31.2206",
  "updates": [
+  {
+   "date": "2026-12-31",
+   "title": "Cat holes, dug for real",
+   "big": 1,
+   "shot": "cat-hole",
+   "phone": 1,
+   "alt": "A hiker squats in the woods behind a well-placed blur",
+   "trails": [
+    "at",
+    "pct",
+    "cdt",
+    "ft"
+   ],
+   "text": "Your hiker digs the hole with a trowel, or with a stick if there is none in the pack. Then you can take in the view: a short film of the land around you.",
+   "more": [
+    "A blur keeps things private."
+   ]
+  },
+  {
+   "date": "2026-12-31",
+   "title": "The right weight",
+   "trails": [
+    "at",
+    "pct",
+    "cdt",
+    "ft"
+   ],
+   "text": "Your hiker now weighs on the trail what you made them weigh, also on a hike that has already begun. A player found this one."
+  },
   {
    "date": "2026-12-31",
    "title": "Wait out the rain",
