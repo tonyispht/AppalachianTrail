@@ -1,6 +1,17 @@
 {
- "upto": "v2026.12.31.1652",
+ "upto": "v2026.12.31.1717",
  "updates": [
+  {
+   "date": "2026-12-31",
+   "title": "New things to say",
+   "trails": [
+    "at",
+    "pct",
+    "cdt",
+    "ft"
+   ],
+   "text": "The hikers you pass have 23 new sayings, sent in by a player. One of them has seen a sasquatch."
+  },
   {
    "date": "2026-12-31",
    "title": "Smoother walking",

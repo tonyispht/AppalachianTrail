@@ -27,19 +27,19 @@ export function patchArt() {
   g.lineWidth = 2; for (let i = 0; i < 210; i++) { const a = i / 210 * T; g.strokeStyle = i % 2 ? 'rgba(255,226,150,.5)' : 'rgba(80,50,8,.38)'; g.beginPath(); g.moveTo(C + Math.cos(a) * 224, C + Math.sin(a) * 224); g.lineTo(C + Math.cos(a + 0.025) * 249, C + Math.sin(a + 0.025) * 249); g.stroke(); }      // the stitched rim
   return (art = c);
 }
-let mat = null; const V = new THREE.Vector3(), O = new THREE.Vector3(), Q = new THREE.Vector3(), inv = new THREE.Matrix4();
+const mats = {}; const V = new THREE.Vector3(), O = new THREE.Vector3(), Q = new THREE.Vector3(), inv = new THREE.Matrix4();
 // sews the patch on the back of a hiker's pack, following its surface (or takes it off)
-export function sewPatch(person, on) {
-  const pack = person?.pack; if (!pack) return; const was = pack.getObjectByName('donor-patch'); if (was) { was.removeFromParent(); was.geometry.dispose(); } if (!on) return;
-  pack.updateWorldMatrix(true, true); inv.copy(pack.matrixWorld).invert(); const box = new THREE.Box3(), b = new THREE.Box3(), M = new THREE.Matrix4(), ms = [];
-  pack.traverse((o) => { if (!o.isMesh || !o.geometry?.attributes.position || o.isSkinnedMesh) return; ms.push(o); if (!o.geometry.boundingBox) o.geometry.computeBoundingBox(); box.union(b.copy(o.geometry.boundingBox).applyMatrix4(M.multiplyMatrices(inv, o.matrixWorld))); }); if (box.isEmpty()) return;
-  const w = box.max.x - box.min.x, h = box.max.y - box.min.y, cx = (box.min.x + box.max.x) / 2, R = Math.min(0.058, w * 0.2), ray = new THREE.Raycaster(), scale = pack.getWorldScale(new THREE.Vector3()).z || 1;
+export function sewPatch(person, on, { name = 'donor-patch', art: paint = patchArt, at: [FY, FX] = [[0.66, 0.56, 0.74, 0.46, 0.36], [0, -0.16, 0.16]], size = 0.058 } = {}) {
+  const pack = person?.pack; if (!pack) return; const was = pack.getObjectByName(name); if (was) { was.removeFromParent(); was.geometry.dispose(); } if (!on) return;
+  pack.updateWorldMatrix(true, true); inv.copy(pack.matrixWorld).invert(); const box = new THREE.Box3(), b = new THREE.Box3(), M = new THREE.Matrix4(), ms = [], taken = [];
+  pack.traverse((o) => { if (!o.isMesh || !o.geometry?.attributes.position || o.isSkinnedMesh || /-patch$/.test(o.name)) { if (/-patch$/.test(o.name) && o.userData.at) taken.push(o.userData.at); return; } ms.push(o); if (!o.geometry.boundingBox) o.geometry.computeBoundingBox(); box.union(b.copy(o.geometry.boundingBox).applyMatrix4(M.multiplyMatrices(inv, o.matrixWorld))); }); if (box.isEmpty()) return;
+  const w = box.max.x - box.min.x, h = box.max.y - box.min.y, cx = (box.min.x + box.max.x) / 2, R = Math.min(size, w * 0.2), ray = new THREE.Raycaster(), scale = pack.getWorldScale(new THREE.Vector3()).z || 1;
   const back = (x, y) => { O.set(x, y, box.min.z - 0.3).applyMatrix4(pack.matrixWorld); V.set(x, y, box.min.z).applyMatrix4(pack.matrixWorld).sub(O).normalize(); ray.set(O, V); ray.far = (box.max.z - box.min.z + 0.4) * scale; const q = ray.intersectObjects(ms, false)[0]; return q ? Q.copy(q.point).applyMatrix4(inv).z : null; };
-  let best = null; for (const fy of [0.66, 0.56, 0.74, 0.46, 0.36]) for (const fx of [0, -0.16, 0.16]) { const x = cx + fx * w, y = box.min.y + fy * h, z = [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1]].map(([a, c]) => back(x + a * R, y + c * R)); if (z.some((v) => v === null)) continue; const s = Math.max(...z) - Math.min(...z) + Math.abs(fx) * 0.02 + Math.abs(fy - 0.6) * 0.02; if (!best || s < best.s) best = { s, x, y, z: z[0], lo: Math.min(...z) }; } if (!best) return;
+  let best = null; for (const fy of FY) for (const fx of FX) { const x = cx + fx * w, y = box.min.y + fy * h; if (taken.some(([a, c, r]) => Math.hypot(a - x, c - y) < (r + R) * 1.05)) continue; const z = [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1]].map(([a, c]) => back(x + a * R, y + c * R)); if (z.some((v) => v === null)) continue; const s = Math.max(...z) - Math.min(...z) + Math.abs(fx) * 0.02 + Math.abs(fy - FY[0]) * 0.02; if (!best || s < best.s) best = { s, x, y, z: z[0], lo: Math.min(...z) }; } if (!best) return;
   const N = 8, geo = new THREE.PlaneGeometry(R * 2, R * 2, N, N), p = geo.attributes.position; for (let i = 0; i < p.count; i++) { const x = best.x + p.getX(i), y = best.y + p.getY(i), d = Math.hypot(p.getX(i), p.getY(i)) > R * 1.12 ? null : back(x, y), z = d === null ? best.z : Math.max(best.lo - 0.012, Math.min(best.z + 0.02, d)); p.setXYZ(i, x, y, z - 0.004); }
   const uv = geo.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setX(i, 1 - uv.getX(i)); geo.index.array.reverse(); geo.computeVertexNormals();      // seen from behind
-  if (!mat) { const t = new THREE.CanvasTexture(patchArt()); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; t.userData.shared = true; mat = new THREE.MeshStandardMaterial({ map: t, alphaTest: 0.5, roughness: 0.85, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }); }
-  const m = new THREE.Mesh(geo, mat); m.name = 'donor-patch'; pack.add(m);
+  if (!mats[name]) { const t = new THREE.CanvasTexture(paint()); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; t.userData.shared = true; mats[name] = new THREE.MeshStandardMaterial({ map: t, alphaTest: 0.5, roughness: 0.85, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }); }
+  const m = new THREE.Mesh(geo, mats[name]); m.name = name; m.userData.at = [best.x, best.y, R]; pack.add(m);
 }
 
 /* ---------- the panel ---------- */

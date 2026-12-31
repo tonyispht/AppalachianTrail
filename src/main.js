@@ -30,6 +30,7 @@ import { startOffline, showOffline } from './offline.js';
 import { startReport } from './report.js';
 import { balance, startWeight, weightLine, weightStats } from './bodyweight.js';
 import { startDonor, isDonor, patchOn, sewPatch } from './donor.js';
+import { startSteward, sewBadge } from './steward.js';
 import { startNewver } from './newver.js';
 import { named } from './trailname.js';
 import * as BEAST from './beast.js';
@@ -337,11 +338,11 @@ function ensurePlayer(force) {
   const old = player, low = cfg.quality === 'low';
   const fine = cfg.quality === 'high' || cfg.quality === 'ultra';
   player = new Person(S.look, { pack: spec, lamp, res: low ? 256 : 512, skinRes: low ? 512 : 1024, div: low ? 2 : 1, skinDiv: low ? 4 : fine ? 1 : 2 });
-  player.onbuild = () => { if (S.tag && player.pack) hangTag(player.pack, S.tag); if (patchOn()) sewPatch(player, true); breaks.hang(player); };
+  player.onbuild = () => { if (S.tag && player.pack) hangTag(player.pack, S.tag); if (patchOn()) sewPatch(player, true); sewBadge(player); breaks.hang(player); };
   // a rebuilt model takes over the old one's place at once (it used to be hidden for a frame: a flash)
   if (old) { player.group.visible = old.group.visible; player.group.position.copy(old.group.position); player.group.rotation.copy(old.group.rotation); } else player.group.visible = false;
   scene.add(player.group);
-  if (S.tag && player.pack) hangTag(player.pack, S.tag); if (patchOn()) sewPatch(player, true); breaks.hang(player);
+  if (S.tag && player.pack) hangTag(player.pack, S.tag); if (patchOn()) sewPatch(player, true); sewBadge(player); breaks.hang(player);
   if (old) old.dispose();
 }
 // the numbered tag thru-hikers hang on their packs: a small rounded triangle on a cord
@@ -1751,8 +1752,10 @@ const doingNow = () => [mode !== 'hike' && mode, ...['event', 'arrive', 'camp'].
 const report = startReport({ api: (TEST && new URLSearchParams(location.search).get('net')?.match(/^http:\/\/127\.0\.0\.1:\d+$/)?.[0]) || 'https://ai-showcase-api.tonyispht.workers.dev', site: 'appalachian', visitor: 'at-visitor', skip: (TEST && !/[?&]net=/.test(location.search)) || TRAILER, shot: shotNow, toast, owner: isOwner, close: () => { reportClosed?.(); reportClosed = null; },
   info: () => ({ trail: 'Appalachian Trail', owner: isOwner(), q: `${cfg.quality}${cfg.autoQ ? ' (auto)' : ''}, picture ${Math.round(resK * 100)}%`, view: cfg.view, ...(started ? { name: S.name || '', cid: S.cid || '', mile: Math.round(mile() * 100) / 100, place: D.stateAt(mile()), clock: `day ${trail.day()}, ${clockText(S.hour)}`, hour: Math.round(S.hour * 100) / 100, hike: `${S.mode === 'peaceful' ? 'Peaceful Walk' : 'Real Hike'}, ${S.route}${S.type === 'fkt' ? ', record attempt' : ''}`, hiked: Math.round((S.hiked || 0) / D.MI * 10) / 10, wx: wxWord(), doing: doingNow(), ...(S.bw && S.mode !== 'peaceful' ? { weight: weightLine(S) } : {}) } : { doing: 'title page' }) }),
   ready: () => started && mode === 'hike' && !TRAILER, go: (mi, label, hour, w) => { if (!hikers.visit(mi * D.MI, label, null, true, true)) return; if (hour !== null) S.hour = hour; if (w) S.vwx = w; hud(); } });
+// the badge for 20 problem reports (steward.js)
+startSteward({ changed: () => { if (player) sewBadge(player); }, free: () => started && mode === 'hike' && !document.getElementById('reportBox') && !document.getElementById('replyBox') && !document.querySelector('.modal:not(.hidden)'), test: TEST });
 // donor rewards: the panel (anything with data-donor), the patch and the birds (hikers.js)
-let donorClosed = null; const donor = startDonor({ api: (TEST && new URLSearchParams(location.search).get('donor')?.match(/^http:\/\/127\.0\.0\.1:\d+$/)?.[0]) || 'https://ai-showcase-api.tonyispht.workers.dev', started: () => started, who: () => (started && !S.visit && !S.fest && S.cid && S.name ? { site: 'appalachian', cid: S.cid, name: S.name, mile: Math.round(mile() * 10) / 10 } : null), fly: () => hikers?.zoo(), changed: () => { sewPatch(player, patchOn()); hikers?.net.rejoin(); }, lost: () => hikers?.grounded(), close: () => { donorClosed?.(); donorClosed = null; } });
+let donorClosed = null; const donor = startDonor({ api: (TEST && new URLSearchParams(location.search).get('donor')?.match(/^http:\/\/127\.0\.0\.1:\d+$/)?.[0]) || 'https://ai-showcase-api.tonyispht.workers.dev', started: () => started, who: () => (started && !S.visit && !S.fest && S.cid && S.name ? { site: 'appalachian', cid: S.cid, name: S.name, mile: Math.round(mile() * 10) / 10 } : null), fly: () => hikers?.zoo(), changed: () => { sewPatch(player, patchOn()); sewBadge(player); hikers?.net.rejoin(); }, lost: () => hikers?.grounded(), close: () => { donorClosed?.(); donorClosed = null; } });
 document.addEventListener('click', (e) => { if (!e.target.closest?.('[data-donor]')) return; const was = walking; closeAll(); setWalking(false); donorClosed = () => { if (was) setWalking(true); }; donor.open(); }); $('birdBtn').onclick = () => hikers?.zoo(); $('birdGo').onclick = () => { setWalking(false); hikers?.goBird(); };
 // the flying lesson (tutorial.js): offered the first time you are a bird, and always in ☰ > How to fly
 let wantFly = false; $('flyHow').onclick = () => { closeAll(); if (mode !== 'hike') return toast('Finish what you are doing first', 'then open the menu again', 4); if (birdNow()) return tour.start('fly'); wantFly = true; hikers?.goBird(); };

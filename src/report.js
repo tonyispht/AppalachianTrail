@@ -53,13 +53,13 @@ export function startReport(X) {
   const snap = () => { if (X.skip) return; try { last = X.shot(); lastAt = Date.now(); } catch { last = null; } if (last) try { last = paintUi(last); } catch (e) { note(`report picture: ${e.message}`); } };
   const facts = () => { let f = {}; try { f = X.info() || {}; } catch (e) { note(`report info: ${e.message}`); } let v = ''; try { v = document.querySelector('meta[name="game-version"]')?.content || ''; } catch { /* none */ }
     return { ...f, v, screen: `${innerWidth}x${innerHeight} @${Math.round((devicePixelRatio || 1) * 100) / 100}`, ua: navigator.userAgent.slice(0, 200), app: matchMedia('(display-mode: standalone)').matches, open: Math.round(performance.now() / 60000), errors: errors.map((e) => `${e.t}${e.n > 1 ? ` (x${e.n})` : ''} at ${e.at}s`) }; };
-  const replies = startReplies({ api: X.api, visitor: X.visitor, skip: X.skip, soon: X.soon, write: (label) => { last = null; open(`About ${label}: `); } });
+  const replies = startReplies({ api: X.api, site: X.site, visitor: X.visitor, skip: X.skip, soon: X.soon, write: (label) => { last = null; open(`About ${label}: `); } });
   function open(first = '') {
     const pic0 = last && Date.now() - lastAt < 10 * 60e3 ? last : null, info = facts(), key = crypto.randomUUID ? crypto.randomUUID() : 'r' + Date.now().toString(36) + Math.random().toString(36).slice(2, 14) + Math.random().toString(36).slice(2, 14);
     let pic = pic0, strokes = [], pen = false, kind = '', busy = false, fps = 0;
     if (!document.getElementById('reportCss')) { const s = document.createElement('style'); s.id = 'reportCss'; s.textContent = CSS; document.head.appendChild(s); }
     document.getElementById('reportBox')?.remove(); const el = document.createElement('div'); el.id = 'reportBox'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-label', 'Report a problem');
-    el.innerHTML = `<div class="in"><header><h2>🐞 Report a problem</h2><button data-r="x" aria-label="Close">✕</button></header><div class="old"></div>
+    el.innerHTML = `<div class="in"><header><h2>🐞 Report a problem</h2><button data-r="x" aria-label="Close">✕</button></header><div class="old"></div><div class="stw"></div>
       <div class="pic"></div><div class="row"><button data-r="pen" aria-pressed="false">✏️ Circle it</button><button data-r="undo" hidden>↩ Undo</button><button data-r="file">🖼️ Use my own picture</button><button data-r="no">No picture</button></div><input type="file" accept="image/*" hidden>
       <label id="rk">What is it about?</label><div class="row" role="group" aria-labelledby="rk">${KINDS.map(([k, t]) => `<button data-k="${k}" aria-pressed="false">${t}</button>`).join('')}</div>
       <label for="rt">What went wrong?</label><textarea id="rt" maxlength="1000" placeholder="${SAY.other}"></textarea>
@@ -94,7 +94,7 @@ export function startReport(X) {
       if (r === 'x' && !busy) shut(); else if (r === 'pen') setPen(!pen); else if (r === 'undo') { strokes.pop(); draw(); b.hidden = !strokes.length; } else if (r === 'no') { pic = null; paint(); } else if (r === 'file') $('input[type=file]').click(); else if (r === 'send') send();
     });
     $('input[type=file]').onchange = async (e) => { const f = e.target.files[0]; e.target.value = ''; if (!f) return; try { pic = await fromFile(f); paint(); say(''); } catch { say('That picture could not be opened.'); } };
-    document.body.appendChild(el); paint(); replies.fill(el.querySelector('.old')); if (typeof first === 'string' && first) $('#rt').value = first; $('[data-r=x]').focus({ preventScroll: true });
+    document.body.appendChild(el); paint(); replies.fill(el.querySelector('.old'), el.querySelector('.stw')); if (typeof first === 'string' && first) $('#rt').value = first; $('[data-r=x]').focus({ preventScroll: true });
     { let n = 0, t0 = 0; const tick = (t) => { t0 ||= t; n++; if (t - t0 < 1500) requestAnimationFrame(tick); else fps = Math.round((n - 1) * 1000 / (t - t0)); }; requestAnimationFrame(tick); }
   }
   if (!X.skip) { const tell = (id) => X.toast('🐞 Your report arrived', `number ${id}, thank you`, 5); setTimeout(() => flush(tell), 9000); addEventListener('online', () => setTimeout(() => flush(tell), 1500)); }

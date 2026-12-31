@@ -1,5 +1,13 @@
 [
  {
+  "at": "v2026.12.31.1717",
+  "items": [
+   "💬 Hikers you pass have 23 new things to say, sent in by a player. Watch out for sasquatch!",
+   "🌳 Fixed: trees no longer turn up or grow in front of you while you walk",
+   "🥾 Smoother walking: the game no longer stands still for a moment when a shelter comes near or falls behind"
+  ]
+ },
+ {
   "at": "v2026.12.31.1652",
   "items": [
    "🥾 Smoother walking: the game no longer stands still for a moment when a shelter comes near or falls behind",
