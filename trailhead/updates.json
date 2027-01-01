@@ -1,6 +1,21 @@
 {
- "upto": "v2027.01.01.0627",
+ "upto": "v2027.01.01.0644",
  "updates": [
+  {
+   "date": "2027-01-01",
+   "title": "Dance anywhere",
+   "big": 1,
+   "shot": "dance",
+   "phone": 1,
+   "alt": "A hiker dances with both hands up on a wooden footbridge",
+   "trails": [
+    "at",
+    "pct",
+    "cdt",
+    "ft"
+   ],
+   "text": "On a bridge, on a summit, in the rain. Stand still, tap the dancer and pick one of eight moves, from the twist to the robot, with music if you like. Hikers near you see you dance."
+  },
   {
    "date": "2027-01-01",
    "title": "Long hair, real beards",

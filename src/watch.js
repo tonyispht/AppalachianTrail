@@ -21,7 +21,7 @@ export function makeWatch(X, N) {
     if (d > 3) { if (p.at - w.idle > 3e5) put('🚶', `Moving again after ${Math.round((p.at - w.idle) / 6e4)} min in one place`); w.idle = p.at; } w.at = p.at; w.s = p.s;
   }
   function paint() {
-    const on = !!id(); if (on !== shown) { shown = on; document.body.classList.toggle('watch', on); bar.classList.toggle('hidden', !on); } if (!on) { text = ''; return; } const p = N.players.get(id()), n = w?.name || X.S().visit.who, h = `<span>👁 <b>${esc(n)}</b><small>${p ? `${p.st === 2 ? '⛺ at camp' : p.v > 0.05 ? `${(p.v * MPH).toFixed(1)} mph` : 'standing'} · ${{ 1: 'Real', 2: 'Peaceful', 3: 'Record' }[p.hm] || 'old version'}` : N.online ? 'looking for them…' : 'connecting…'}</small></span>
+    const on = !!id(); if (on !== shown) { shown = on; document.body.classList.toggle('watch', on); bar.classList.toggle('hidden', !on); } if (!on) { text = ''; return; } const p = N.players.get(id()), n = w?.name || X.S().visit.who, h = `<span>👁 <b>${esc(n)}</b><small>${p ? `${p.st === 2 ? '⛺ at camp' : p.st >= 3 ? '🕺 dancing' : p.v > 0.05 ? `${(p.v * MPH).toFixed(1)} mph` : 'standing'} · ${{ 1: 'Real', 2: 'Peaceful', 3: 'Record' }[p.hm] || 'old version'}` : N.online ? 'looking for them…' : 'connecting…'}</small></span>
       <button data-w="next" aria-label="Next hiker" title="Next hiker">⏭</button><button data-w="log" aria-label="What they did" class="${w?.flags ? 'bad' : ''}">📋${w?.flags ? ' ' + w.flags : ''}</button><button data-w="four" aria-label="Watch four hikers at once" title="Watch four at once">▦</button><button data-w="pet" aria-label="Spawn an animal">🐾</button><button data-w="stop">✕ Stop</button>`; if (h !== text) { text = h; bar.innerHTML = h; }
   }
   function draw() {

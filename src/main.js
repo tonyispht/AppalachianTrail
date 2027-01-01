@@ -20,6 +20,7 @@ import { loadScans } from './flora.js';
 import * as BUILD from './build.js';
 import { makeHikers } from './hikers.js';
 import { makeSlow } from './slow.js';
+import { makeDance } from './dance.js';
 import { Critter, KINDS, readyBeast } from './menagerie.js';
 import { dexter } from './vanfolk.js';
 import { makeSpirit, spiritBody } from './spirit.js';
@@ -1817,10 +1818,13 @@ function waterNow() { if (beastNow() || watchNow() || mode !== 'hike' || !starte
 $('stBack').onclick = () => { if (!roam || mode !== 'hike') return; if (flight.air) { flight.goHome(); return toast('Flying back to the trail', 'steer to do something else', 4); } const near = nearest(roam.x, roam.z, 400); if (!near || near.d > 212) { backToPath(); return toast('Back on the trail', 'you were a long way out', 4); } roam.auto = true; roam.drunk = 0; setWalking(true); toast('Heading back to the trail', 'follow your nose', 3); };
 $('mile').onclick = () => { cfg.mini = !cfg.mini; $('hud').classList.toggle('mini', cfg.mini); drawProfile.dirty = true; save(); };
 // ☰ > World > Slow down for: what fast viewing (2x, 4x) drops to 1x for, picked from a list (slow.js)
+// the moves of the club at home, anywhere on the trail (dance.js)
+let dance = null; const mayDance = () => mode === 'hike' && started && !beastNow() && !spiritNow() && !watchNow() && !flight.air && !townWalk && !swimOn && wade.depth <= 0.12 && !fall && !rescue && !bath && !clean && !walking && curSpeed < 0.3;
 let sightK = 0, slow = null;
 function sightTick(dt) { sightK = !slow || cfg.pace <= 1 || mode !== 'hike' || !walking || flight.flying ? 0 : slow.tick(dt); }
 const paceNow = () => (sightK ? 1 : cfg.pace);
 slow = makeSlow({ D, cfg, S: () => S, P: () => P, dir, passers: () => passers?.live || [], small: () => smallWild?.live || [], herd: () => wildlife?.near?.(26) || [], hawks: () => raptors?.live || [], flies: () => fx?.flies || [], box: $('anyBox'), show: () => show('anyBox'), closeAll, save, toast, label: $('sightBtn') }); $('sightBtn').onclick = () => slow.open();
+dance = makeDance({ free: mayDance, hold: () => { closeAll(); setWalking(false); curSpeed = 0; }, face: (v) => { yawOff = v ? 2.75 : 0; pitchOff = v ? -0.04 : 0; }, loud: () => (audio.on ? audio.vol : 0), toast }); $('danceBtn').onclick = () => dance.toggle();
 // look left, look right, and back: 👀 beside a road (a player's wish, 2026-12-29). Drivers do stop for hikers; this shows what is coming
 let glance = null; const CARS_SEE = 95;
 function lookBoth() { if (glance || mode !== 'hike') return; if (walking) setWalking(false); glance = { t: 0, y: yawOff, p: pitchOff }; }
@@ -2334,7 +2338,7 @@ function step(dt) {
     if (w.d >= w.len) { townWalk = null; w.cb(); }
   }
   // you, and the camera behind you
-  const third = (cfg.view === 'third' || !!watchNow()) && (mode !== 'camp' || (atCamp() && !!(active.wild || (!camp?.sleeping && camp?.type !== 'sleep')))) && !!player;          // at camp you see yourself, until you lie down
+  const third = (cfg.view === 'third' || !!watchNow() || !!dance?.mv) && (mode !== 'camp' || (atCamp() && !!(active.wild || (!camp?.sleeping && camp?.type !== 'sleep')))) && !!player;          // at camp you see yourself, until you lie down
   if (player) {
     let gy = groundH(P.x, P.z); const moving = (walking && mode === 'hike') || !!townWalk;
     { const Hh = player.height || 1.75, was = swimOn; swimOn = !townWalk && !bathSpot && !townScene && !fall && !rescue && !beastNow() && (mode === 'hike' || mode === 'event') && wade.depth > Hh * (swimOn ? 0.66 : 0.75);      // over your chest: your feet leave the bottom
@@ -2344,7 +2348,7 @@ function step(dt) {
     const cooks = mode === 'arrive' && !!active?.wild && !!$('arrive').querySelector('[data-act^="k:"]');          // cooking at your own camp
     const TS = townWalk ? townWalk.cur : bathSpot || townScene?.stand || (mode === 'camp' && active ? camp?.seat || active.seat || campSeat() : cooks ? active.seat : null);
     // at camp the pack comes off; once you settle in you sit on the log, with a mug while you eat
-    const rest = !!bathSpot?.sit && !townWalk, home = atCamp() || rest, tuck = tucked(), sits = rest || (home && !tuck && (mode === 'camp' || cooks) && !!TS), hold = rest ? bathSpot.hold : 'mug', ukeOn = rest && hold === 'uke', mugOn = sits && !ukeOn && (rest ? !!hold : cooks || camp?.type === 'eat'); { const off = home || (!!bathSpot?.off && !townWalk); if (off || player.stowed) player.stow(off); } if (sits !== (player.sat || false)) { player.sat = sits; player.gait.sit = sits ? 1 : 0; if (sits) playerYaw = null; }
+    const rest = !!bathSpot?.sit && !townWalk, home = atCamp() || rest, tuck = tucked(), sits = rest || (home && !tuck && (mode === 'camp' || cooks) && !!TS), hold = rest ? bathSpot.hold : 'mug', ukeOn = rest && hold === 'uke', mugOn = sits && !ukeOn && (rest ? !!hold : cooks || camp?.type === 'eat'); { const off = home || (!!bathSpot?.off && !townWalk) || !!dance?.mv; if (off || player.stowed) player.stow(off); } if (sits !== (player.sat || false)) { player.sat = sits; player.gait.sit = sits ? 1 : 0; if (sits) playerYaw = null; }
     const lean = !TS && !roam && !fall ? Math.sin(t * 0.7) * 0.45 * wob : 0;          // weaving across the trail
     player.group.position.set(TS ? TS.x : P.x + Math.cos(heading) * lean, TS ? TS.y : fall ? fall.y : gy + jumpY, TS ? TS.z : P.z - Math.sin(heading) * lean);
     const face = mode === 'event' && trail.focus();
@@ -2372,7 +2376,7 @@ function step(dt) {
     const gwY = trailerOn ? 0 : clamp(yawOff, -1.3, 1.3) * gwK, gwP = trailerOn ? 0 : clamp(pitchOff, -0.6, 0.6) * gwK, gk = Math.min(1, dt * 7);
     gazeY += (gwY - gazeY) * gk; gazeP += (gwP - gazeP) * gk;
     bathSpot?.work?.aim(dt);
-    if (third) player.update(dt, { swim: swimOn ? 1 : 0, cheer: cheerT > 0.4 ? 0.75 : 0, gaze: [gazeY, gazeP], speed: fall ? 0 : townWalk ? townWalk.v || 3.4 : bathSpot?.v ? bathSpot.v : moving ? Math.min(curSpeed, 6) : 0, run: running && moving, grade: roam ? (roam.slope || 0) / D.VEX : D.gradeAt(S.s) * dir(), load: clamp((U.weight(S) - 15) / 30, 0, 1), talk: mode === 'event' && !townWalk && !bath && !bathSpot, sit: sits ? 1 : 0, play: ukeOn ? 1 : 0, ...(mugOn ? { coffee: hold === 'mug' ? sipOf(t) : biteOf(t) } : {}), squat: !townWalk && bathSpot?.squat || 0, dig: !!bathSpot?.dig, bed: tuck && (active.kind === 'hammock' ? 2 : 1), reach: bathSpot?.work?.reach, reachL: bathSpot?.work?.reachL });
+    if (third) player.update(dt, { swim: swimOn ? 1 : 0, dance: dance?.mv || '', beat: dance?.beat || 0, cheer: cheerT > 0.4 ? 0.75 : 0, gaze: [gazeY, gazeP], speed: fall ? 0 : townWalk ? townWalk.v || 3.4 : bathSpot?.v ? bathSpot.v : moving ? Math.min(curSpeed, 6) : 0, run: running && moving, grade: roam ? (roam.slope || 0) / D.VEX : D.gradeAt(S.s) * dir(), load: clamp((U.weight(S) - 15) / 30, 0, 1), talk: mode === 'event' && !townWalk && !bath && !bathSpot, sit: sits ? 1 : 0, play: ukeOn ? 1 : 0, ...(mugOn ? { coffee: hold === 'mug' ? sipOf(t) : biteOf(t) } : {}), squat: !townWalk && bathSpot?.squat || 0, dig: !!bathSpot?.dig, bed: tuck && (active.kind === 'hammock' ? 2 : 1), reach: bathSpot?.work?.reach, reachL: bathSpot?.work?.reachL });
     bathSpot?.work?.show(player, third);
     if (tuck && !self) { active.tuck(player.group, player.height || 1.75); abed = true; } else if (abed) { abed = false; player.group.rotation.set(0, playerYaw || 0, 0); }
     if (ukeOn || player.uke?.visible) holdUke(player, ukeOn && third);
@@ -2476,7 +2480,7 @@ function step(dt) {
   farCam.position.copy(camera.position); farCam.quaternion.copy(camera.quaternion); farCam.updateMatrixWorld();
 
   if (active) { active.tick(t, night); active.social?.tick(dt, t, night, S.hour, Math.abs(active.s - S.s) < 45); }
-  spirit?.tick(dt); hikers?.tick(dt, night, mode === 'title' || mode === 'finish' || !!TRAILER); if (cheerT > 0) cheerT -= dt;
+  dance?.tick(dt); spirit?.tick(dt); hikers?.tick(dt, night, mode === 'title' || mode === 'finish' || !!TRAILER); if (cheerT > 0) cheerT -= dt;
   lookOut(dt); sightTick(dt); trail.tick(t, dt);
   for (const o of sites.values()) o.tick(t, night);
   // shadows follow the hiker
@@ -2659,7 +2663,7 @@ async function boot() {
   spirit = makeSpirit({ box: $('boardBox'), S: () => S, scene, audio, toast, note: (x) => trail.note(x), closeAll, show: () => show('boardBox'), panel: () => !$('boardBox').classList.contains('hidden') && !!$('boardBox').querySelector('.spT'), track, url: GAME_URL, trail: 'Appalachian Trail', short: HERE, owner: isOwner, sharing: !TEST && !TRAILER && !PREVIEW, name: () => S.name, call: spiritCall, shot: (w, h) => (spiritNow() && (self ||= readyBeast(spiritNow()) ? newSelf(spiritNow()) : null) ? spiritShot(w, h) : portrait()),
     changed() { if (started) save(); }, at() { const on = !!self && !beastNow(), g = on ? self.group : player?.group; return { x: g ? g.position.x : P.x, y: g ? g.position.y : 0, z: g ? g.position.z : P.z, h: on ? self.h : (player?.height || 1.75), shown: on && g.visible }; },
     env: () => (!started || mode === 'title' || TRAILER || S.visit || S.fest ? null : { hour: S.hour, rise: sunNow.rise, set: sunNow.set, night: nightNow, rain: rainA, fog: fogNow, temp: tempNow, lb: U.weight(S), run: running, grade: roam ? 0 : D.gradeAt(S.s) * dir(), stand: mode === 'hike' && !walking && !townWalk && !bath && !fall && !rescue, wild: !!active?.wild, town: !!townScene, day: trail.day() }) });
-  hikers = makeHikers({ spirit: spiritNow, bornBird, donorCheck: () => donor.check(true), audio: { ready: (n) => { audio.start(); audio.snd?.ready(n); }, animal: audio.animal }, act: (n) => self?.act(n), flight: () => flight, flyDo, airborne: (pose) => { if (!birdNow()) return {}; const F = flight.F; return { air: 1, v: flight.air ? Math.min(40, Math.max(0, F.alt) / 10) : 0, st: !flight.air ? pose : flight.perched ? 7 : F.air.soar ? 6 : 5 }; }, stop: () => setWalking(false), place: () => { const q = D.pathPos(S.s, {}), a = D.pathPos(Math.max(0, S.s - 2), {}), b = D.pathPos(Math.min(D.TOTAL_M, S.s + 2), {}), l = Math.hypot(b.x - a.x, b.z - a.z) || 1, fx = (b.x - a.x) / l, fz = (b.z - a.z) / l, yw = (self?.group.rotation.y ?? 0) - Math.atan2(fx, fz); return { o: roam ? (P.x - q.x) * -fz + (P.z - q.z) * fx : dir() * 0.9, y: Math.atan2(Math.sin(yw), Math.cos(yw)) }; }, S: () => S, scene, groundH, drawnH, camera, toast, save, closeAll, show, jump: (s) => { settle(); jump(s); hud(); }, mode: () => mode, pos: () => P, dir, clock: () => clockText(S.hour), canGo: () => !camp && !S.fest && (!roam || birdNow()) && (mode === 'hike' || mode === 'arrive'),
+  hikers = makeHikers({ dancing: () => dance?.sign || 0, spirit: spiritNow, bornBird, donorCheck: () => donor.check(true), audio: { ready: (n) => { audio.start(); audio.snd?.ready(n); }, animal: audio.animal }, act: (n) => self?.act(n), flight: () => flight, flyDo, airborne: (pose) => { if (!birdNow()) return {}; const F = flight.F; return { air: 1, v: flight.air ? Math.min(40, Math.max(0, F.alt) / 10) : 0, st: !flight.air ? pose : flight.perched ? 7 : F.air.soar ? 6 : 5 }; }, stop: () => setWalking(false), place: () => { const q = D.pathPos(S.s, {}), a = D.pathPos(Math.max(0, S.s - 2), {}), b = D.pathPos(Math.min(D.TOTAL_M, S.s + 2), {}), l = Math.hypot(b.x - a.x, b.z - a.z) || 1, fx = (b.x - a.x) / l, fz = (b.z - a.z) / l, yw = (self?.group.rotation.y ?? 0) - Math.atan2(fx, fz); return { o: roam ? (P.x - q.x) * -fz + (P.z - q.z) * fx : dir() * 0.9, y: Math.atan2(Math.sin(yw), Math.cos(yw)) }; }, S: () => S, scene, groundH, drawnH, camera, toast, save, closeAll, show, jump: (s) => { settle(); jump(s); hud(); }, mode: () => mode, pos: () => P, dir, clock: () => clockText(S.hour), canGo: () => !camp && !S.fest && (!roam || birdNow()) && (mode === 'hike' || mode === 'arrive'),
     ready: () => started && mode !== 'title' && !TRAILER && !!S.name, nearShelter: (m) => { let b = null; for (const h of SHELTERS) if (Math.abs(h.m - m) < 3 && (!b || Math.abs(h.m - m) < Math.abs(b.m - m))) b = h; return b?.n; }, wave: () => { cheerT = 1.8; if (spiritNow()) spiritCall(); }, self: () => (player?.group.visible ? player.group.position : null) }); $('hud').classList.toggle('mini', !!cfg.mini); setView(cfg.view === 'first' ? 'first' : 'third');
   $('quality').value = cfg.autoQ ? 'auto' : cfg.quality; $('cineSel').value = String(cfg.cine ? 1 : 0); $('weather').value = cfg.weather; $('dayLen').value = cfg.dayLen; $('hpd').value = cfg.hpd;
   $('hsSel').innerHTML = HSPEEDS.map(([v, n]) => `<option value="${v}">${n}</option>`).join(''); $('hsSel').value = cfg.hs;
