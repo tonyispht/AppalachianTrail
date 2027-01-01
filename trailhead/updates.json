@@ -1,6 +1,21 @@
 {
- "upto": "v2027.01.01.0523",
+ "upto": "v2027.01.01.0627",
  "updates": [
+  {
+   "date": "2027-01-01",
+   "title": "Long hair, real beards",
+   "big": 1,
+   "shot": "swept-back",
+   "phone": 1,
+   "alt": "A hiker with long black hair swept back and a full beard",
+   "trails": [
+    "at",
+    "pct",
+    "cdt",
+    "ft"
+   ],
+   "text": "New in the editor: long hair combed back from the forehead, a natural full beard with its moustache, and a green trail pack. And all the big bushy beards now end in soft tips."
+  },
   {
    "date": "2026-12-31",
    "title": "Slow down for what you love",

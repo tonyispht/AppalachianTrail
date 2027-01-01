@@ -1,6 +1,6 @@
 // Service worker of Miles From Home, the same in all four trail folders (trails/deploy.mjs in the BornToLive repo puts it there). The page comes from the network first,
 // so an update arrives as soon as there is a connection, and from the phone when there is none. Everything with a stamp in its name or address never changes: the phone first.
-const VERSION = 'v2027.01.01.0523', GAME = 'miles-game-5a7d0b2cee', KEEP = ["ea168729e8","4f191a1821","b168a20aa3","db482fd995"], HERE = new URL('./', self.location).pathname, PAGE = 'miles-page' + HERE, DATA = 'miles-data';
+const VERSION = 'v2027.01.01.0627', GAME = 'miles-game-3028db87fa', KEEP = ["ea168729e8","4f191a1821","b168a20aa3","db482fd995"], HERE = new URL('./', self.location).pathname, PAGE = 'miles-page' + HERE, DATA = 'miles-data';
 const put = (e, name, k, r) => { if (r.status === 200) { const c2 = r.clone(); e.waitUntil(caches.open(name).then((c) => c.put(k, c2)).catch(() => {})); } return r; };
 self.addEventListener('install', (e) => e.waitUntil((async () => { const c = await caches.open(PAGE); const r = await fetch(HERE, { cache: 'no-cache' }); if (r.ok) await c.put(HERE, r); await self.skipWaiting(); })()));
 self.addEventListener('activate', (e) => e.waitUntil((async () => {
