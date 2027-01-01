@@ -1,6 +1,58 @@
 {
- "upto": "v2027.01.01.0205",
+ "upto": "v2027.01.01.0303",
  "updates": [
+  {
+   "date": "2026-12-31",
+   "title": "While you were away",
+   "big": 1,
+   "shot": "while-away",
+   "phone": 1,
+   "alt": "A card in the game lists what is new since the last visit",
+   "trails": [
+    "at",
+    "pct",
+    "cdt",
+    "ft"
+   ],
+   "text": "If the game was updated since you last played, a card by the campfire tells you what is new. Once, and then it lets you hike."
+  },
+  {
+   "date": "2026-12-31",
+   "title": "Letters from home",
+   "trails": [
+    "at",
+    "pct",
+    "cdt",
+    "ft"
+   ],
+   "text": "Your other saved hikers write to you now and then. The letter waits in the next town. Everything at home is fine. Do not ask about the kitchen."
+  },
+  {
+   "date": "2026-12-31",
+   "title": "The trail fund",
+   "big": 1,
+   "shot": "trail-fund",
+   "phone": 1,
+   "alt": "The trail fund at home: 400 of 1,000 dollars saved",
+   "trails": [
+    "at",
+    "pct",
+    "cdt",
+    "ft"
+   ],
+   "text": "At home you can now save for the trail. Pick a goal, put money in, or let a share of every pay go straight into the fund. It comes along when you leave."
+  },
+  {
+   "date": "2026-12-31",
+   "title": "Change your pace, your way",
+   "trails": [
+    "at",
+    "pct",
+    "cdt",
+    "ft"
+   ],
+   "text": "When you change your hiking speed in the middle of a hike, you choose: only from here on, or as if you had walked like that from the start. Asked for by a player."
+  },
   {
    "date": "2026-12-31",
    "title": "Stick out a thumb",

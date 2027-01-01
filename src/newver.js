@@ -11,7 +11,7 @@ export function startNewver(skip, save) {
     if (busy || document.hidden || navigator.onLine === false || Date.now() - last < 50e3) return; last = Date.now();
     try { const r = await fetch('sw.js?t=' + last, { cache: 'no-store' }), v = r.ok && (await r.text()).match(RE)?.[0]; if (v && v > mine) { if (v !== found) { found = v; news = await whatsNew(); } show(); } } catch { /* no signal: ask again later */ }
   }
-  async function whatsNew() { try { const r = await fetch('news.json?t=' + last, { cache: 'no-store' }), L = r.ok ? await r.json() : []; return L.filter((x) => x.at > mine).sort((a, b) => (a.at < b.at ? 1 : -1)).flatMap((x) => x.items).filter((t) => typeof t === 'string').slice(0, 30); } catch { return []; } }
+  async function whatsNew() { try { const r = await fetch('news.json?t=' + last, { cache: 'no-store' }), L = r.ok ? await r.json() : []; const read = new Set(L.filter((x) => x.at <= mine).flatMap((x) => x.items)); return [...new Set(L.filter((x) => x.at > mine).sort((a, b) => (a.at < b.at ? 1 : -1)).flatMap((x) => x.items).filter((t) => typeof t === 'string' && !read.has(t)))].slice(0, 30); } catch { return []; } }
   const list = (all) => { const n = all ? news.length : news.length > 4 ? 3 : 4, more = news.length - n; return news.length ? `<ul>${news.slice(0, n).map((t) => `<li>${esc(t)}</li>`).join('')}</ul>${more > 0 ? `<button data-n="more">＋ ${more} more</button>` : ''}` : ''; };
   function show() {
     if (box || busy || Date.now() < quiet) return;
@@ -23,7 +23,7 @@ export function startNewver(skip, save) {
     if (busy) return; busy = true; const small = box.querySelector('small'), b = box.querySelector('[data-n=go]'); b.disabled = true; b.textContent = '…'; small.textContent = 'Getting it…'; let why = 'No connection. Try again soon';
     try {
       const r = await fetch('./', { cache: 'reload' }), copy = r.clone(), v = r.ok && (await r.text()).match(RE)?.[0];
-      if (v && v > mine) { try { for (const k of await caches.keys()) { const c = await caches.open(k); if (await c.match('./')) await c.put('./', copy.clone()); } } catch { /* no offline copy to renew */ } save(); location.reload(); return; }
+      if (v && v > mine) { try { for (const k of await caches.keys()) { const c = await caches.open(k); if (await c.match('./')) await c.put('./', copy.clone()); } } catch { /* no offline copy to renew */ } try { localStorage.setItem('mfh-seen', v); } catch { /* private window */ } save(); location.reload(); return; }          // they just read the list: not again after the refresh
       why = 'Almost there. Try again in a minute';          // the server is still handing out the old page
     } catch { /* said below */ }
     busy = false; b.disabled = false; b.textContent = 'Refresh'; small.textContent = why;

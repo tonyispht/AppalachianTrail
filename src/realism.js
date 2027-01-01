@@ -2,6 +2,7 @@
 // The same file in all four trail games. X is the context made in main.js.
 import * as THREE from 'three';
 import * as Ache from './ache.js';
+import { sendOne, openIt } from './letters.js';
 const cl = (v, a, b) => Math.max(a, Math.min(b, v)), pick = (L) => L[Math.floor(Math.random() * L.length)], h01 = (a, b) => { const v = Math.sin(a * 127.1 + b * 311.7) * 43758.5453; return v - Math.floor(v); };
 export const WORN = 400, BOX = 52, BOX_LATE = 64;
 
@@ -116,10 +117,13 @@ export function makeRealism(X) {
     if (k === null || k > L.length || (k === L.length && s.mail.some((x) => x.shoes))) return X.save(); if (k === L.length) { if ((s.cash || 0) < 140) return boxes('Not enough cash for shoes.'); s.cash -= 140; s.mail.push({ to: (L[1] || L[0]).to, shoes: 1 }); return boxes('Same model, same size. Future You says thanks.'); }
     const p = L[k], i = s.mail.findIndex((x) => x.to === p.to && x.food); if (i >= 0) { s.mail.splice(i, 1); s.cash += cost; return boxes('Unpacked again. You eat one cookie.'); } if ((s.cash || 0) < cost) return boxes('Not enough cash for that one.'); s.cash -= cost; s.mail.push({ to: p.to, food: 8, home: 1 }); return boxes(pick(['Noodles, nut butter, and one sock with a note in it.', 'Four days of food, and a cookie that will not survive.', 'You write “HOLD FOR HIKER” on every side, twice.']));
   }
-  function mail(dt) { if ((mailT -= dt) > 0) return; mailT = 6; const s = X.S(); if (!s.mail?.length || !X.quiet()) return; for (const x of s.mail) if (!x.told) { const p = X.towns().find((q) => q.to === x.to); if (p && p.mi < 14 && p.mi > 1) { x.told = 1; const wd = X.date().getUTCDay(); X.toast(`📮 ${x.shoes ? 'New shoes wait' : 'A box waits'} in ${p.name}`, wd === 6 ? 'the post office is closed tomorrow: it is Sunday' : 'the post office is open 9 to 4:30, and never on Sunday', 8); return; } } }
+  function mail(dt) { if ((mailT -= dt) > 0) return; mailT = 6; const s = X.S(), T = X.towns(), ml = s.hiked / 1609.344; sendOne(s, ml, T, X.friends()); { const p = s.post, q = p?.at != null && T.find((z) => z.to === p.at); if (q && q.mi < 9 && !p.told && X.quiet()) { p.told = 1; X.toast(`✉️ A letter waits in ${q.name}`, `from ${p.from}. Ask for it when you get to town`, 7); return; } if (p?.at != null && !q) { p.at = null; p.told = 0; p.next = ml + 20; } }          // walked past it: it goes back
+    if (!s.mail?.length || !X.quiet()) return; for (const x of s.mail) if (!x.told) { const p = X.towns().find((q) => q.to === x.to); if (p && p.mi < 14 && p.mi > 1) { x.told = 1; const wd = X.date().getUTCDay(); X.toast(`📮 ${x.shoes ? 'New shoes wait' : 'A box waits'} in ${p.name}`, wd === 6 ? 'the post office is closed tomorrow: it is Sunday' : 'the post office is open 9 to 4:30, and never on Sunday', 8); return; } } }
   let stretchT = -99; function stretch() { const s = X.S(); stretchT = abs(); X.pass(0.17); Ache.heal(s, 9); return 'You hug a tree with one leg behind you. A day hiker takes a photo.'; }
   return {
-    eyes, walk, boxes, tick(dt, ok) { eyes.tick(dt, ok); if (ok) mail(dt); }, reset() { eyes.reset(); top = null; }, hitch: (o) => thumbOut(X, o), again() { const s = X.S(); s.ibuN = Ache.TABS; },
+    pick: X.choose, eyes, walk, boxes, tick(dt, ok) { eyes.tick(dt, ok); if (ok) mail(dt); }, reset() { eyes.reset(); top = null; }, hitch: (o) => thumbOut(X, o), again() { const s = X.S(); s.ibuN = Ache.TABS; },
+    /** a letter from home, if one waits in this town */
+    townRows(m, hub) { const s = X.S(), p = s.post; if (p?.at == null || p.at !== m) return []; return [[`✉️ Open the letter from ${p.from}`, () => { const from = p.from, l = openIt(s, s.hiked / 1609.344, s.name || 'you'); p.told = 0; if (s.mode !== 'peaceful') s.energy = Math.min(100, s.energy + 8); X.note(`A letter from ${from}: “${l.body}”`); X.save(); hub(`✉️ ${l.text}<br><br>${l.body}<br><br><i>${l.sign}</i>`); }]]; },
     rows(row) { const s = X.S(); if (!real() || !s.ache) return ''; const L = Object.entries(Ache.PARTS).filter(([k]) => s.ache[k] >= 20).map(([k, [, n]]) => `${n.toLowerCase()} ${Ache.word(s.ache[k])}`); return `${L.length ? row('Body', L.join(', ') + (Ache.numb(s) ? ' (ibuprofen working)' : '')) : ''}${s.mail?.length ? row('In the mail', `${s.mail.length} ${s.mail.length > 1 ? 'boxes' : 'box'}`) : ''}`; },
     acts() {
       const s = X.S(), L = []; if (!real()) return L; if (X.has('aid') && Ache.canTake(s)) L.push({ label: `💊 Take ibuprofen (${s.ibuN ?? Ache.TABS} left)`, go: () => { Ache.take(s); return 'With food and water, as the packet says. It takes the edge off for about six hours. It does not fix anything.'; } });

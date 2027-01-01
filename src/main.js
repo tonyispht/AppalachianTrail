@@ -122,7 +122,7 @@ const fresh = () => ({ said: [], s: 0, hiked: 0, walkSec: 0, hikerSec: 0, restSe
   name: '', route: 'nobo', leg: 1, back: false, retraced: 0, start: J.DEFAULT_START.nobo, mpd: 16, gear: null, custom: [], waterCap: 3, gearFx: true, sick: 0, water: 3, food: 8, blisters: 0, moleskin: 0, kits: 2, zeros: 0, zeroDays: 0, met: {}, past: {}, journal: [], logs: {}, look: null, mode: 'challenge', type: 'hiker', cash: 1500, cash0: 1500, fktStop: 0, fkt: null, bw: 0, bw0: 0, bwT: null, bwFood: 0, bonusKcal: 0, bwShown: 0, bwMark: 0, dog: null, dogOut: false, boxes: {}, swap: null, plan: null, sec: null, secs: [], legsMark: 0,
   pee: 15, poo: 10, gutP: 0, gutB: 0, needT: null, wLast: 3, fLast: 8, needMark: {}, eatDay: 0, eatN: {}, privies: 0, catholes: 0, lnt: 0, soil: 0, dirty: 0, damp: 0, washes: 0, picnics: 0,
   mice: 0, buzz: 0, buzzT: null, buzzPeak: 0, hang: 0, stumbleMi: 0, yellow: 0, aqua: 0, skips: [], offMi: 0, falls: 0, noRush: 0, parch: 0, spent: 0, chill: 0, collapses: 0, dares: 0, cid: '',
-  batt: 100, lamp: 100, lampM: 2, lampSaid: 0, bank: 200, fuel: 100, filterIce: 0, tentWet: 0, noro: 0, noroIn: 0, noroSafe: 0, noroN: 0, pantry: null, pantryAt: 0, states: [], tunes: 0, hangs: 0, ache: null, ibuT: 0, ibuN: 12, slips: 0, spiders: 0, dryAt: null, acheSaid: null, layerT: -99, hhSaid: 0 });
+  batt: 100, lamp: 100, lampM: 2, lampSaid: 0, bank: 200, fuel: 100, filterIce: 0, tentWet: 0, noro: 0, noroIn: 0, noroSafe: 0, noroN: 0, pantry: null, pantryAt: 0, states: [], tunes: 0, hangs: 0, ache: null, ibuT: 0, ibuN: 12, slips: 0, spiders: 0, dryAt: null, acheSaid: null, layerT: -99, post: null, hhSaid: 0 });
 let S = fresh(), started = false, townScene = null, townWalk = null;
 const tcam = { zoom: 1, px: 0, pz: 0 };                       // free camera outside a shop: zoom and pan
 const inTown = () => !!townScene && mode !== 'hike' && !townWalk && !bathSpot;
@@ -1706,7 +1706,12 @@ $('turn').onclick = () => { audio.start(); turnAround(); };
 $('runBtn').onclick = () => { audio.start(); if (flight.flying) return flyDo('boost'); setRunning(!running); if (running && !walking && !flight.air) setWalking(true); };
 $('viewBtn').onclick = () => setView(cfg.view === 'third' ? 'first' : 'third');
 watchUnits(() => { drawProfile.dirty = true; if (started || $('mile').textContent) hud(); });
-$('hsSel').onchange = (e) => { cfg.hs = +e.target.value; toast('Hiking speed', HSPEEDS.find((p) => p[0] === cfg.hs)?.[1] || '', 3); save(); };
+$('hsSel').onchange = async (e) => {
+  const was = cfg.hs, name = (v) => HSPEEDS.find((p) => p[0] === v)?.[1] || ''; cfg.hs = +e.target.value; save(); const walked = S.day - 1 - (S.zeroDays || 0), d = walked - Math.round(walked * was / cfg.hs), k0 = S.hiked > 20 * D.MI && walked >= 3 && d && mode === 'hike' && !S.visit && !S.fest && S.type !== 'fkt'; if (!k0) return toast('Hiking speed', name(cfg.hs), 3);
+  // the days behind you: as they were, or as if you had always walked like this (a player's wish, AT-29)
+  closeAll(); const n = Math.abs(d), k = await realism?.pick('🥾 ' + name(cfg.hs), `<p>You have hiked for ${S.day - 1} days at “${name(was).replace(/ \(.*/, '')}”. What about those?</p>`, ['👣 Keep them. Only change from here on', `📅 As if from the start: ${n} day${n > 1 ? 's' : ''} ${d > 0 ? 'earlier' : 'later'} in the year`]);
+  if (k === 1) { S.day = Math.max(1, S.day - d); S.dayAt = S.day; for (const q of ['needT', 'bwT', 'buzzT', 'noroSafe', 'ibuT', 'layerT', 'washAt', 'tickOn']) if (S[q] > 0) S[q] = Math.max(0, S[q] - d * 24); if (S.lymeAt) S.lymeAt = Math.max(1, S.lymeAt - d); save(); hud(); toast('📅 ' + J.fmtDate(trail.date()), `day ${J.trailDay(S, mile(), D.META.total)}. Your miles stay the same`, 6); } else toast('Hiking speed', name(cfg.hs) + ', from here on', 4);
+};
 $('viewSel').onchange = (e) => setView(e.target.value);
 makeFps($('fpsSel'), () => QNAME[cfg.quality] + (cfg.autoQ ? ' (Auto)' : ''));
 startGratitude({ sel: $('gaveSel'), skip: TEST || TRAILER, sound: () => audio.thanks(), free: () => started && mode === 'hike' && !document.querySelector('.modal:not(.hidden),#reportBox,#replyBox,#donorBox,#stwBox') });      // a tiny thank-you when somebody donates
@@ -2613,7 +2618,7 @@ async function boot() {
     }
   });
   await lp(78, 'Filling the shelters…');
-  realism = makeRealism({ S: () => S, P: () => P, D, scene, camera, dir, toast, save, note: (x) => trail.note(x), drawnH: (x, z) => world.drawnH(x, z), has: (k) => Gear.has(S, k), lb: () => U.weight(S), share: () => U.share(S), legs: () => legsOf(S), roam: () => !!roam, night: () => nightNow, lamp: () => field.light(), beam: () => S.lampM ?? 2, pass: (h) => addHours(h), date: () => trail.date(), phone: () => Gear.has(S, 'phone') && S.batt > 2, pet: () => !!S.dog && !S.dogOut,
+  realism = makeRealism({ S: () => S, P: () => P, D, scene, camera, dir, toast, save, note: (x) => trail.note(x), drawnH: (x, z) => world.drawnH(x, z), has: (k) => Gear.has(S, k), lb: () => U.weight(S), share: () => U.share(S), legs: () => legsOf(S), roam: () => !!roam, night: () => nightNow, lamp: () => field.light(), beam: () => S.lampM ?? 2, pass: (h) => addHours(h), date: () => trail.date(), phone: () => Gear.has(S, 'phone') && S.batt > 2, pet: () => !!S.dog && !S.dogOut, friends: () => (window.__btl?.pals?.others?.() || []).map((c) => String(c.n || '').replace(/[<>&"]/g, '')).filter(Boolean),
     sky: () => ({ rain: rainA, snow: snowA, temp: tempNow, wind: WXN.wind || 0 }), quiet: () => started && mode === 'hike' && !bath && !townWalk && !townScene && !fall && !rescue && !clean && !trailerOn && !beastNow() && !flight.air && !watchNow() && !S.visit && !S.fest, gainAhead: (m) => D.eleAt(clamp(S.s + dir() * m, 0, D.TOTAL_M)) - D.eleAt(S.s), slip: () => audio.blip?.('thud'),
     towns: () => trail.points.filter((e) => e.kind === 'town' && (e.s - S.s) * dir() > 0).sort((a, b) => (a.s - b.s) * dir()).map((e) => ({ to: e.m, name: e.name.replace(/<[^>]*>/g, ''), mi: Math.abs(e.s - S.s) / D.MI })),
     choose: (title, html, L) => new Promise((ok) => { if (bath || mode !== 'hike') return ok(null); bathStart(); bathPanel(title, html, L.map((x, i) => ['cg:' + i, x])); bath.game = (k) => { bathEnd(); ok(+k.slice(3)); }; }),
