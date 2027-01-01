@@ -1,6 +1,17 @@
 {
- "upto": "v2027.01.01.0303",
+ "upto": "v2027.01.01.0329",
  "updates": [
+  {
+   "date": "2026-12-31",
+   "title": "A smaller headlamp button",
+   "trails": [
+    "at",
+    "pct",
+    "cdt",
+    "ft"
+   ],
+   "text": "The headlamp button is now a small square with a bar for the battery. It no longer sits on top of other buttons."
+  },
   {
    "date": "2026-12-31",
    "title": "While you were away",
