@@ -42,7 +42,7 @@ void main(){
   vec3 V = cameraPosition - vW; float dist = length(V); V /= dist;
   vec2 p = vW.xz; float k = 1.0/(1.0 + dist*0.012);                       // ripples smooth out with distance
   float a = wv(p), b = wv(p + vec2(0.18,0.0)), c = wv(p + vec2(0.0,0.18));
-  float swell = cs_n(p*0.05 + uWindDir*uTime*0.1) - 0.5, patch_ = cs_n(p*0.009 + uWindDir*uTime*0.02);
+  float swell = cs_n(p*0.05 + uWindAt*0.1) - 0.5, patch_ = cs_n(p*0.009 + uWindAt*0.02);
   float amp = (0.5 + uWind*0.7) * mix(0.45, 1.2, patch_);
   vec2 rip = vec2(0.0); float froth = 0.0; { vec2 u; float w = ripIn(p, u); if (w > 0.001) { vec4 r = ripAt(u); rip = r.xy*w; froth = smoothstep(0.35,1.0,r.z)*w; } }      // living ripples close to you
   vec3 N = normalize(vec3((a-b)*1.5*amp*k + swell*0.03 + rip.x, 1.0, (a-c)*1.5*amp*k + swell*0.03 + rip.y));

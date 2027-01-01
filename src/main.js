@@ -264,15 +264,16 @@ flakeGeo.setAttribute('position', new THREE.BufferAttribute(flakePos, 3));
 const flakeMat = new THREE.PointsMaterial({ size: 0.045, color: 0xffffff, transparent: true, opacity: 0.85, depthWrite: false });
 const flakes = new THREE.Points(flakeGeo, flakeMat); flakes.frustumCulled = false; flakes.visible = false; scene.add(flakes);
 // `amt` 0..1 = how hard it snows, `biz` 0..1 = blizzard: more flakes, blown sideways by the wind, bigger and wilder
+const flown = { t: 0, x: 0, y: 0, z: 0, a: 0, b: 0 };      // how far the snow has blown so far
 function fallSnow(t, amt, biz = 0) {
   flakes.visible = amt > 0.02; if (!flakes.visible) return;
   const c = camera.position, wrap = (v) => ((v + 9) % 18 + 18) % 18 - 9, n = Math.min(FLAKES, Math.floor(1400 * amt + 5000 * biz));
-  const wd = ATM.uWindDir.value, drift = t * (0.35 * amt + 9 * biz), sway = 0.4 + 1.1 * biz, fast = 1 + 0.9 * biz;
+  const wd = ATM.uWindDir.value, q = flown, dt = Math.min(0.1, Math.max(0, t - q.t)), drift = dt * (0.35 * amt + 9 * biz), sway = 0.4 + 1.1 * biz; q.t = t; q.x += wd.x * drift; q.z += wd.y * drift; q.y += dt * (1 + 0.9 * biz) * 0.11; q.a += dt * (0.8 + biz); q.b += dt * (0.6 + biz);
   for (let i = 0; i < n; i++) {
-    const d = flk[i], k = i * 3, y = ((d[1] - t * d[3] * 0.11 * fast) % 11 + 11) % 11;
-    flakePos[k] = c.x + wrap(d[0] + wd.x * drift + Math.sin(t * (0.8 + biz) + i) * sway - c.x);
+    const d = flk[i], k = i * 3, y = ((d[1] - q.y * d[3]) % 11 + 11) % 11;
+    flakePos[k] = c.x + wrap(d[0] + q.x + Math.sin(q.a + i) * sway - c.x);
     flakePos[k + 1] = c.y - 4 + y;
-    flakePos[k + 2] = c.z + wrap(d[2] + wd.y * drift + Math.cos(t * (0.6 + biz) + i) * sway - c.z);
+    flakePos[k + 2] = c.z + wrap(d[2] + q.z + Math.cos(q.b + i) * sway - c.z);
   }
   flakeMat.size = 0.075 + 0.07 * biz; flakeMat.opacity = 0.85 + 0.1 * biz;
   flakeGeo.setDrawRange(0, n); flakeGeo.attributes.position.needsUpdate = true;
@@ -2290,7 +2291,7 @@ function step(dt) {
   const windA = FORCE.wind ?? clamp(0.2 + 0.2 * noise2(t * 0.025, 4.1) + 0.5 * rainA + 0.25 * snowA + 0.6 * blizA + 0.3 * WXN.wind + (open ? 0.3 : 0) - fogNow * 0.12 * (1 - blizA), 0.08, 1);
   ATM.uWind.value = windA;
   const wa = 0.9 + 0.55 * Math.sin(S.day * 0.7 + 1.3) + 0.25 * Math.sin(t * 0.02);
-  ATM.uWindDir.value.set(Math.cos(wa), Math.sin(wa));
+  ATM.uWindDir.value.set(Math.cos(wa), Math.sin(wa)); ATM.uGust.value += dt * (0.8 + windA * 1.3); ATM.uWindAt.value.addScaledVector(ATM.uWindDir.value, dt);
   const sunK = clamp(sunUp * 2.5, 0, 1) * (1 - night) * (1 - storm) * (1 - fogNow * 0.8);
   ATM.uDapple.value = open || lastBio === 'snow' ? 0 : sunK * 0.85;
   ATM.uGlow.value = sunK * (open ? 0.12 : 0.42); if (!open) lights.hemi.intensity *= 1 + 0.3 * (1 - night);
@@ -2553,7 +2554,7 @@ function step(dt) {
   if (post.volOn) {                                               // Ultra: volumetric fog. Thin by day, thick and golden when the sun is low, thick in mist, calmer in the open and at night.
     const V = post.volMat.uniforms, golden = 1 - smooth(0.04, 0.4, sunUp), woods = lastBio === 'sprucefir' || lastBio === 'rhodo' || lastBio === 'hardwood' || lastBio === 'laurel';
     V.dens.value = 0.7 * (0.0026 + 0.005 * golden * (1 - night) + fogNow * 0.012 + rainA * 0.003 + snowA * 0.002 + blizA * 0.008) * (1 - night * 0.55) * (open ? 0.6 : 1) * (woods ? 1.15 : 1);
-    V.baseY.value = groundH(P.x, P.z) - 1; V.hScale.value = 34 + fogNow * 40 + golden * 20; V.clock.value = t; V.wind.value.copy(ATM.uWindDir.value);
+    V.baseY.value = groundH(P.x, P.z) - 1; V.hScale.value = 34 + fogNow * 40 + golden * 20; V.clock.value = 1; V.wind.value.copy(ATM.uWindAt.value);
     V.sunDir.value.copy(lights.dir);
     const lc = lights.sun.color, hc = ATM.uHorizon.value, ak = 0.17 * (1 - night * 0.85) * (1 - rainA * 0.3);
     V.sunCol.value.set(lc.r, lc.g, lc.b).multiplyScalar(lights.sun.intensity * 0.24 * (1 - fogNow * 0.5));

@@ -15,7 +15,7 @@ float wv(vec2 p){ return cs_n(p*0.9 + vec2(uTime*0.55,uTime*0.2))*0.5 + cs_n(p*2
 void main(){
   vec3 V = cameraPosition - vW; float dist = length(V); V /= dist;
   vec2 p = vW.xz; float k = 1.0/(1.0 + dist*0.012);                       // ripples smooth out with distance
-  float a = wv(p), b = wv(p + vec2(0.18,0.0)), c = wv(p + vec2(0.0,0.18)), calm = 0.18 + 0.82*smoothstep(0.35,0.65,cs_n(p*0.013 + uWindDir*uTime*0.02)) , am = (0.35 + 1.5*uWind)*calm;
+  float a = wv(p), b = wv(p + vec2(0.18,0.0)), c = wv(p + vec2(0.0,0.18)), calm = 0.18 + 0.82*smoothstep(0.35,0.65,cs_n(p*0.013 + uWindAt*0.02)) , am = (0.35 + 1.5*uWind)*calm;
   vec2 sl = vec2(a-b, a-c)*1.5*k*am; float foam = 0.0;
   { vec2 u; float w = ripIn(p, u); if (w > 0.001) { vec4 r = ripAt(u); sl += r.xy*w; foam = smoothstep(0.35,1.0,r.z)*w; } }
   vec3 N = normalize(vec3(sl.x, 1.0, sl.y)); float F = 0.02 + 0.98*pow(1.0 - max(dot(N,V),0.0), 5.0); vec3 R = reflect(-V, N); R.y = abs(R.y) + 0.01;

@@ -16,7 +16,8 @@ export const ATM = {
   uWet: { value: 0 }, uPool: { value: 0 }, uRain: { value: 0 },
   uFall: { value: 0 }, uFresh: { value: 0 }, uBare: { value: 0 }, uSnow: { value: 0 }, uBloom: { value: 0 }, uCloud: { value: 1 },
   // wind (strength 0..1, direction on the ground plane), lightning flash, rainbow, cloud shadows, valley cloud sea, leaf-gap light
-  uWind: { value: 0.3 }, uWindDir: { value: new THREE.Vector2(0.8, 0.6) }, uFlash: { value: 0 }, uRainbow: { value: 0 },
+  uWind: { value: 0.3 }, uWindDir: { value: new THREE.Vector2(0.8, 0.6) }, uGust: { value: 0 }, uWindAt: { value: new THREE.Vector2() },      // the last two: how far the gusts and the wind have come so far. Never multiply uTime by the wind: after hours of play every small change is a jump
+  uFlash: { value: 0 }, uRainbow: { value: 0 },
   uCloudSh: { value: 0 }, uInv: { value: 0 }, uInvY: { value: -9999 }, uDapple: { value: 0 },
   // detail: 0 low .. 1 .. 2 Ultra; how far the detail levels stretch; where the sun's shadow map ends; 1 in the woods, 0 in the open; shared noise
   uDet: { value: 1 }, uLodK: { value: 1 }, uShR: { value: 32 }, uForest: { value: 1 }, uGlow: { value: 0 }, tNoise: { value: noiseTex() },
@@ -25,7 +26,7 @@ export const ATM = {
 
 export const SKY_GLSL = `
 uniform vec3 uSunDir, uSunCol, uHorizon, uZenith, uAir; uniform float uHaze, uMist, uMistY, uNight, uTime, uWet, uPool, uRain, uFall, uFresh, uBare, uSnow, uBloom, uCloud;
-uniform float uWind, uFlash, uRainbow, uCloudSh, uInv, uInvY, uDapple, uUltra, uDet, uForest, uShR, uGlow; uniform vec2 uWindDir; uniform highp sampler2D tNoise;
+uniform float uWind, uFlash, uRainbow, uCloudSh, uInv, uInvY, uDapple, uUltra, uDet, uForest, uShR, uGlow; uniform vec2 uWindDir, uWindAt; uniform highp sampler2D tNoise;
 float cs_h(vec2 p){ return textureLod(tNoise, (floor(p)+0.5)/256.0, 0.0).r; }
 float cs_n(vec2 p){ vec2 i=floor(p),f=fract(p); f=f*f*(3.-2.*f); i=mod(i,256.); return textureLod(tNoise, (i+f+0.5)/256.0, 0.0).r; }
 float cloudField(vec2 p){ return cs_n(p)*0.62 + cs_n(p*2.3+7.1)*0.38; }
@@ -43,7 +44,7 @@ vec3 skyBase(vec3 d){
 vec3 atmosphere(vec3 col, vec3 wp, vec3 cam){
   vec3 v = wp - cam; float dist = length(v); vec3 d = v/max(dist,1e-3);
   if (uCloudSh > 0.001 && dist > 50.0) {                       // drifting cloud shadows on the far hills
-    float cf = cloudField(wp.xz/1100.0 + uWindDir*uTime*0.0016);
+    float cf = cloudField(wp.xz/1100.0 + uWindAt*0.0016);
     col *= 1.0 - uCloudSh*smoothstep(0.5,0.72,cf)*smoothstep(50.0,450.0,dist)*0.55;
   }
   float h = 1.0 - exp(-dist*uHaze);
@@ -55,7 +56,7 @@ vec3 atmosphere(vec3 col, vec3 wp, vec3 cam){
   vec3 mc = mix(uHorizon, vec3(1.0)*dot(uHorizon,vec3(0.33)), 0.5)*1.08 + uSunCol*pow(max(dot(d,uSunDir),0.0),6.0)*0.6*(1.0-uNight);
   col = mix(col, mc, m);
   if (uInv > 0.001) {                                          // sea of cloud filling the valleys below the ridge
-    float top = uInvY + (cs_n(wp.xz/260.0 + uWindDir*uTime*0.004) - 0.5)*34.0;
+    float top = uInvY + (cs_n(wp.xz/260.0 + uWindAt*0.004) - 0.5)*34.0;
     float below = smoothstep(top + 6.0, top - 26.0, wp.y);
     float thick = clamp(dist/320.0, 0.0, 1.0);
     float tex = 0.86 + 0.14*cs_n(wp.xz/90.0 + 3.0);
@@ -130,7 +131,7 @@ export function makeSky() {
       float s = dot(v,uSunDir);
       c += uSunCol*smoothstep(0.99975,0.99988,s)*14.0*(1.0-uNight)*(1.0-uRain);
       if(v.y>0.0){
-        vec2 p = v.xz/(v.y+0.12)*1.3 + uWindDir*uTime*0.005;
+        vec2 p = v.xz/(v.y+0.12)*1.3 + uWindAt*0.005;
         float f = fbm(p + fbm(p*1.7)*0.9);
         float cl = mix(smoothstep(0.46,0.78,f)*smoothstep(0.0,0.1,v.y), 1.0, uRain*0.9);
         // second sample leaning toward the sun: the sun-facing side of each cloud is lit, the far side and the base are in shade
@@ -149,7 +150,7 @@ export function makeSky() {
         cc = mix(cc, (uHorizon*0.55+uZenith*0.25)*(0.55+0.7*f), uRain);
         c = mix(c, cc, cl*mix(0.82*uCloud,1.0,uRain));
         // high, thin wisps
-        vec2 q = vec2(v.x*0.7, v.z*2.6)/(v.y+0.3)*2.2 + uWindDir*uTime*0.008;
+        vec2 q = vec2(v.x*0.7, v.z*2.6)/(v.y+0.3)*2.2 + uWindAt*0.008;
         float wisp = smoothstep(0.55,0.95,fbm(q))*smoothstep(0.05,0.3,v.y)*(1.0-uRain)*(1.0-uNight)*0.32*uCloud;
         c = mix(c, mix(lit, vec3(1.0), 0.4), wisp);
       }

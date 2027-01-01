@@ -1,6 +1,31 @@
 {
- "upto": "v2027.01.01.0644",
+ "upto": "v2027.01.01.1354",
  "updates": [
+  {
+   "date": "2027-01-01",
+   "title": "Birds at home",
+   "big": 1,
+   "shot": "birdhome",
+   "alt": "A bald eagle sits on a branch high in the jungle",
+   "trails": [
+    "at",
+    "pct",
+    "cdt",
+    "ft"
+   ],
+   "text": "Every bird of the trail now lives at home too. Become an eagle, an owl or a cardinal in the jungle, fly over the treetops, call, and land on real branches. Friends who play with you see the bird."
+  },
+  {
+   "date": "2027-01-01",
+   "title": "Calm treetops after hours of play",
+   "trails": [
+    "at",
+    "pct",
+    "cdt",
+    "ft"
+   ],
+   "text": "A player saw the treetops shake after a long hike. The longer you played, the harder they shook. Now they sway softly all day, and so do the sun patches, cloud shadows and blowing snow."
+  },
   {
    "date": "2027-01-01",
    "title": "Dance anywhere",
