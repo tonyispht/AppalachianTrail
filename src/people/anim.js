@@ -155,6 +155,16 @@ export class Gait {
       B.neck.quaternion.slerp(new THREE.Quaternion().setFromEuler(new THREE.Euler(-18 * R + (st.dig ? 26 * R : 0), 0, 0)), q * 0.7);
       if (st.dig && st.reach) this.reach('R', st.reach, q);      // the hand goes where the tool is
     } else if (st.reach) this.reach('R', st.reach, this.arK = Math.min(1, (this.arK || 0) + dt * 4)); else this.arK = 0;      // standing: throwing a line over a limb
+    // in bed, on your back: hands folded on the belly, toes pointed inside the bag
+    if (st.bed) {
+      const c = (this.bedP ||= new THREE.Vector3());
+      if (st.bed === 2) { for (const s of ['L', 'R']) B['thigh.' + s].quaternion.copy(axisQ(qa, X, -21 * R)); B.spine1.quaternion.setFromEuler(new THREE.Euler(17 * R, 0, 0)); B.spine3.quaternion.setFromEuler(new THREE.Euler(12 * R, 0, 0)); }      // a hammock bends you in the middle
+      for (const s of ['L', 'R']) {
+        const sg = s === 'L' ? 1 : -1; B['foot.' + s].quaternion.copy(axisQ(qa, X, 48 * R));
+        B['upperarm.' + s].quaternion.copy(this.arm[s].hang); B['forearm.' + s].quaternion.copy(axisQ(qa, this.arm[s].elbowAxis, -75 * R).multiply(this.arm[s].foreFix));
+        hips.updateWorldMatrix(true, false); this.reach(s, hips.localToWorld(c.set(sg * 0.075, s === 'L' ? 0.2 : 0.16, 0.125)));
+      }
+    }
     // sitting in a chair: thighs forward, shins down, hips lowered until the feet are flat on the ground; the right arm can hold a mug
     this.sit = (this.sit || 0) + ((st.sit || 0) - (this.sit || 0)) * Math.min(1, dt * 4);
     const qs = this.sit;

@@ -82,6 +82,7 @@ export function buildWild(scene, world, site, o) {
   clears.push(...own); world.refresh(own.map((c) => ({ ...c, reach: c.r + 14 })));          // the ferns and brush make way; the ground and the trees stay as they are
 
   // the bed itself: drawn again whenever another kind or colour is picked
+  let bag = null;          // where the sleeping bag lies inside it, head at -z
   const paint = (bed) => {
     for (const c of [...G.children]) { G.remove(c); c.geometry?.dispose(); } const K = new Kit(seed);
     if (ground) {
@@ -92,7 +93,7 @@ export function buildWild(scene, world, site, o) {
       for (const [p, [x, z]] of q.ties) { const w = G.localToWorld(new THREE.Vector3(x, 0, z)), g = groundH(w.x, w.z) - site.y; if (g < p[1]) rope(K, 'cloth', 0xd8d2b8, 0.004, p, [x, g, z], 3); }
       const bl = G.worldToLocal(new THREE.Vector3(stand.x, 0, stand.z)), side = Math.sign(bl.z) || 1, bx = -site.l / 2 + 0.1, bz = side * (site.a.r + 0.2), bw = G.localToWorld(new THREE.Vector3(bx, 0, bz)); if (!(waterAt(bw.x, bw.z).depth > 0)) backpack(K, 0x35506a, bx, groundH(bw.x, bw.z) - site.y + 0.02, bz, side > 0 ? 0 : Math.PI, -0.12);
     }
-    K.build(bedMats(), G);
+    bag = K.bagAt || null; K.build(bedMats(), G);
   }; paint(o.bed);
   scene.add(G);
   const F = makeFire(null, !!spot), fire = F.group, fp = spot || at(tent ? 1.9 : 0.9, tent ? -0.6 : -0.3), fw = waterAt(fp.x, fp.z); fire.position.set(fp.x, Math.max(H(fp.x, fp.z), fw.depth > 0 ? fw.y : -1e9) + 0.02, fp.z); let lamp = null;
@@ -101,7 +102,13 @@ export function buildWild(scene, world, site, o) {
 
   const view = { eye, at: aim }, M = bedMats();
   return {
-    wild: true, kind: site.kind, site, seat, log, restyle: paint, stand: { ...stand, yaw: Math.atan2(-(site.x - stand.x), -(site.z - stand.z)) + ((stand.x - site.x) * sx + (stand.z - site.z) * sz > 0 ? -0.5 : 0.5) }, fireOk: !!spot, s: site.s, G, fire, flames: F.flames, light: F.light, mine: G, privy: null, social: null, lit: false,
+    wild: true, kind: site.kind, site, seat, log, restyle: paint,
+    // in bed: on your back in the bag, feet to the door. Puts the hiker's group there (h: how tall)
+    tuck(g, h) {
+      const ham = !ground, m = new THREE.Matrix4(); G.updateMatrixWorld(true);
+      if (ham) m.makeRotationY(-Math.PI / 2).setPosition(0, -0.95, 0); else if (bag) m.copy(bag); else m.makeTranslation(-0.05, 0.03, 0);
+      m.premultiply(G.matrixWorld).multiply(new THREE.Matrix4().makeRotationX(-Math.PI / 2).setPosition(0, ham ? 0 : 0.13, ham ? h * 0.53 : h - 0.96)); m.decompose(g.position, g.quaternion, new THREE.Vector3());
+    }, stand: { ...stand, yaw: Math.atan2(-(site.x - stand.x), -(site.z - stand.z)) + ((stand.x - site.x) * sx + (stand.z - site.z) * sz > 0 ? -0.5 : 0.5) }, fireOk: !!spot, s: site.s, G, fire, flames: F.flames, light: F.light, mine: G, privy: null, social: null, lit: false,
     data: { n: `camp in the woods, mile ${o.mile.toFixed(1)}`, m: o.mile, e: o.ele, k: 'own', off: 0 },
     views: { arrive: { at: aim }, sleep: view, eat: view },
     // the whole camp from outside: what to look at (between the bed and the fire), how much of it to each side, and the clearest way to look from
@@ -112,3 +119,7 @@ export function buildWild(scene, world, site, o) {
     dispose() { log.dispose(); scene.remove(G, fire); for (const r of [G, fire]) r.traverse((q) => q.geometry?.dispose()); M.tent.emissiveIntensity = 0; for (const c of own) { const i = clears.indexOf(c); if (i >= 0) clears.splice(i, 1); } world.refresh(own.map((c) => ({ ...c, reach: c.r + 14 }))); }
   };
 }
+
+// what the card says once you have crawled in
+const IN = { tent: 'Zipped in, boots by the door.', hammock: 'In your hammock, swaying a little.', tarp: 'Under the tarp, snug in your bag.', bivy: 'Zipped up to your nose.', cowboy: 'In your bag, looking straight up at the sky.' };
+export const inBed = (kind, fire) => `${IN[kind] || IN.tent} ${fire ? (kind === 'tent' || kind === 'bivy' ? 'The fire crackles outside.' : 'The fire crackles.') : 'Not a sound but the woods.'}`;

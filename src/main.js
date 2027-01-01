@@ -48,7 +48,7 @@ import { relieved, zeroPlan, restDay, zeroLine, MEALS_LB, DRINK } from './zero.j
 import { makeEase } from './ease.js';
 import { onFoot, carInWay, besideCar, cars } from './traffic.js';
 import { wakeRow, wakeSay, restOf } from './wake.js';
-import { tentSpot, hammockSpot, buildWild } from './wildcamp.js';
+import { tentSpot, hammockSpot, buildWild, inBed } from './wildcamp.js';
 import { canSwap, traders, quote, deals, trade } from './swap.js';
 import { BEDS, bedOf, keepBed, bedName, bedNight, bedEditor, wideOf, useRenderer } from './bed.js';
 import { makeSocial, isEvening, CHAT, fireTalk } from './social.js';
@@ -989,7 +989,7 @@ function bathroom(after) {
     ${roam ? ` You are ${Math.round(d)} m off the trail.` : ''} Leave No Trace: pee and dig cat holes at least 200 ft (about 60 m, 70 big steps) from the trail, water and camp.</p>`, [
     ...(pv ? [['privy', `🚽 Use the privy${pv.far ? ` (${Math.round(pv.far)} m side trail)` : ''}`]] : []),
     ['pee', roam ? '🌲 Pee behind a tree' : '🌲 Step off the trail to pee'],
-    ['cat', roam ? `💩 Dig a cat hole${d < 60 ? ' (too close to the trail)' : ''}` : '💩 Dig a cat hole (go off the trail first)', !roam],
+    ['cat', roam ? `💩 Dig a cat hole${byCamp() ? ', well away from camp' : d < 60 ? ' (too close to the trail)' : ''}` : '💩 Dig a cat hole (go off the trail first)', !roam],
     ...(breaks.canChange() ? [['br:change', '👕 Change into your spare clothes']] : []),
     ['back', '⬅️ Never mind']
   ]);
@@ -1017,16 +1017,47 @@ async function pee() {
     const nx = tz / l * side, nz = -tx / l * side; spot = { x: P.x + nx * 7, z: P.z + nz * 7 }; spot.y = groundH(spot.x, spot.z);
     bathPanel('🌲 Off the trail', '<p>You step off the trail and look for a good tree.</p>');
     await bathWalk([from, spot]); yaw = Math.atan2(nx, nz);
+  } else if (byCamp()) {
+    const c = active.site, T = world.standing(c.x, c.z, 22).filter((w) => w.r > 0.12 && Math.hypot(w.x - c.x, w.z - c.z) > 9 && !(waterAt(w.x, w.z).depth > 0)).sort((a, b) => Math.hypot(a.x - from.x, a.z - from.z) - Math.hypot(b.x - from.x, b.z - from.z))[0], a = T ? Math.atan2(T.x - from.x, T.z - from.z) : roam.yaw + 0.6, l = T ? Math.max(4, Math.hypot(T.x - from.x, T.z - from.z) - T.r - 0.7) : 12;
+    spot = { x: from.x + Math.sin(a) * l, z: from.z + Math.cos(a) * l }; spot.y = groundH(spot.x, spot.z); yaw = a; bathPanel('🌲 Away from camp', '<p>You pick a tree well away from the tent.</p>'); await bathWalk([from, spot]);
   } else yaw = playerYaw ?? 0;
   bathSpot = { ...spot, yaw };
   bathPanel('🌲 Ahh', `<p>${pick(TREE_LINE)}</p>`);
   await bathWait(2.5); addHours(0.05); S.pee = 0;
-  if (!roam) { bathSpot = null; await bathWalk([spot, from]); }
+  if (!roam || spot !== from) { bathSpot = null; await bathWalk([spot, from]); }
   bathEnd(bath.after);
 }
+// from a camp of your own you go a good way into the woods first, out of sight of the tent, the fire and the trail, and walk back when done
+const byCamp = () => !!active?.wild && !!roam && Math.hypot(P.x - active.site.x, P.z - active.site.z) < 45;
+const putAt = (q) => { roam = q; P.x = q.x; P.z = q.z; P.y = groundH(q.x, q.z); heading = q.yaw; playerYaw = camY = null; yawOff = pitchOff = 0; world.update(P.x, P.z, S.s, 1); world.update(P.x, P.z, S.s, 25); world.compose(P.x, P.z); shadowT = 0; };
+const bathFade = (v) => { $('fade').style.opacity = v; return bathWait(0.7); };
+async function intoWoods() {
+  const home = roam, c = active.site, from = here3(); let b = null, bq = 1e9;
+  for (const r of [64, 76, 88]) for (let i = 0; i < 24; i++) {
+    const a = i * Math.PI / 12, x = c.x + Math.sin(a) * r, z = c.z + Math.cos(a) * r, n = nearest(x, z, 260); if (!n || n.d > 215) continue;
+    const g = groundH(x, z), q = Math.max(0, 60 - n.d) * 0.3 + (waterAt(x, z).depth > 0.01 ? 60 : 0) + Math.abs(g - groundH(c.x, c.z)) * 0.5 + Math.abs(groundH(x + 1, z) - g) * 9 + Math.abs(groundH(x, z + 1) - g) * 9 + r * 0.02; if (q < bq) { bq = q; b = { x, z, a }; }
+  }
+  if (!b) return null;
+  const way = (x, z, m) => { const q = { x: x + Math.sin(b.a) * m, z: z + Math.cos(b.a) * m }; q.y = groundH(q.x, q.z); return q; };
+  // round the tent, not through it
+  const s = [-1, 1].map((k) => way(c.x + Math.cos(b.a) * 3.4 * k, c.z - Math.sin(b.a) * 3.4 * k, 0)).sort((p, q) => Math.hypot(p.x - from.x, p.z - from.z) - Math.hypot(q.x - from.x, q.z - from.z))[0], ahead = (from.x - c.x) * Math.sin(b.a) + (from.z - c.z) * Math.cos(b.a) > 1, out = ahead ? [from, way(from.x, from.z, 9)] : [from, s, way(s.x, s.z, 9)];
+  // and round the fire
+  const f = active.fire.position; for (let i = out.length - 1; i > 0; i--) { const p = out[i - 1], q = out[i], l = Math.hypot(q.x - p.x, q.z - p.z) || 1, dx = (q.x - p.x) / l, dz = (q.z - p.z) / l, u = (f.x - p.x) * dx + (f.z - p.z) * dz, o = (f.x - p.x) * dz - (f.z - p.z) * dx; if (u > 0.3 && u < l && Math.abs(o) < 1.4) { const k = o > 0 ? -1.6 : 1.6, w = { x: f.x + dz * k, z: f.z - dx * k }; w.y = groundH(w.x, w.z); out.splice(i, 0, w); } }
+  bathPanel('🌲 Into the woods', `<p>Seventy big steps from camp, trail and water. You take the ${Gear.has(S, 'trowel') ? 'trowel' : 'long way round the ferns'} and go.</p>`);
+  await bathWalk(out); bathSpot = { ...out[out.length - 1], yaw: b.a }; await bathFade(1);
+  // a clear bit of ground there, no trunk within reach
+  putAt({ ...home, x: b.x, z: b.z, yaw: b.a + Math.PI }); let best = null, q0 = -1;
+  for (let i = 0; i < 40; i++) { const r = Math.sqrt(i) * 0.8, a = i * 2.4, x = b.x + Math.sin(a) * r, z = b.z + Math.cos(a) * r; if (waterAt(x, z).depth > 0.01) continue; const q = Math.min(2.2, ...world.standing(x, z, 4).map((w) => Math.hypot(w.x - x, w.z - z) - w.r)) - r * 0.03; if (q > q0) { q0 = q; best = { x, z }; } }
+  if (best) putAt({ ...roam, ...best }); addHours(0.05); bathSpot = { ...here3(), yaw: b.a, off: true }; await bathFade(0);
+  return async () => {
+    bathSpot = { ...here3(), yaw: b.a + Math.PI }; await bathFade(1); putAt(home); addHours(0.05); bathPanel('🏕️ Back to camp', '<p>Clean hands first. Then the rest of the day.</p>');
+    townWalk = null; bathSpot = null; const w = bathWalk([...out].reverse()); $('fade').style.opacity = 0; await w;
+  };
+}
 function catHole() {
-  const n = nearest(roam.x, roam.z, 400), d = n ? n.d : 0, sp = here3(), yaw = roam.yaw + Math.PI;
+  const camped = byCamp(), n = nearest(roam.x, roam.z, 400), d = n ? n.d : 0; let sp = here3(), yaw = roam.yaw + Math.PI, back2 = null;
   const go = async () => {
+    if (camped) { back2 = await intoWoods(); sp = here3(); yaw = roam.yaw + Math.PI; }
     const trowel = Gear.has(S, 'trowel') || !Gear.counts(S);
     const kind = trowel ? 'trowel' : 'stick', fx = Math.sin(yaw), fz = Math.cos(yaw), hx = sp.x - fx * 0.05, hz = sp.z - fz * 0.05, hole = makeHole(scene, hx, hz, yaw, groundH), scratch = () => audio.step(false, 0, ATM.uSnow.value, false);
     // kneeling behind it to dig, then a step forward to squat over it. The pack comes off for all of this
@@ -1054,10 +1085,10 @@ function catHole() {
     work = makeDig(scene, hole, yaw, kind, 3, scratch, true); bathSpot = { ...back, yaw, squat: 0.86, dig: true, off: true, work, turn: 2.15 }; await bathWait(3.4); work.dispose(); hole.fill(1);
     const mark = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.015, 0.4, 5), hole.dirt); mark.position.set(0.02, 0.18, 0); mark.rotation.z = 0.15; hole.group.add(mark);
     bathMarks.push(hole.group); if (bathMarks.length > 6) { const o = bathMarks.shift(); o.removeFromParent(); }
-    S.catholes = (S.catholes || 0) + 1; bathSpot = null;
+    S.catholes = (S.catholes || 0) + 1; if (back2) await back2(); bathSpot = null;
     bathEnd(bath.after); toast('Covered and disguised', 'with a stick standing in it, so nobody digs there again', 4);
   };
-  if (d < 60) bathPanel('💩 Too close', `<p>You are only ${Math.round(d)} m (${Math.round(d * 3.28)} ft) from the trail. Leave No Trace says at least 200 ft, away from water and camp too. Steer a bit further into the woods.</p>`, [['anyway', '🙈 Dig here anyway'], ['back', '⬅️ Go further']]);
+  if (d < 60 && !camped) bathPanel('💩 Too close', `<p>You are only ${Math.round(d)} m (${Math.round(d * 3.28)} ft) from the trail. Leave No Trace says at least 200 ft, away from water and camp too. Steer a bit further into the woods.</p>`, [['anyway', '🙈 Dig here anyway'], ['back', '⬅️ Go further']]);
   else go();
   bath.go = go;
 }
@@ -1238,7 +1269,7 @@ $('arrive').addEventListener('click', (ev) => {
   if (act === 'book') { trail.logbook(active.data); return; }
   if (trail.moments.act(act, active.data, arrivePanel)) return;
   if (act === 'wear') { creator(() => {}, 'Clothes'); return; }
-  if (act === 'privy') { panelAway(); bathroom(panelBack); return; }
+  if (act === 'privy') { panelAway(); mode = 'event'; bathroom(panelBack); return; }
   if (act === 'wash') { washBtn(); panelAway(); breaks.wash(panelBack); return; }
   if (act === 'fill') { waterPanel(); return; }
   if (act.startsWith('w:')) { drinkHere(act.slice(2)); return; }
@@ -1263,7 +1294,7 @@ $('arrive').addEventListener('click', (ev) => {
     yawOff = pitchOff = 0; active.lit = act === 'sleep';
     if (act !== 'sleep') { camp.hours = 0.4; S.meals++; }
     show('hud', false); show('camp');
-    $('camp').innerHTML = act === 'sleep' ? `<h2>A night at ${active.data.n}</h2><p id="campText">${active.wild && !active.fireOk ? 'Boots off. Not a sound but the woods.' : 'Boots off. The fire crackles.'}</p><div class="choices"><button id="campGo">Go to sleep</button></div>`
+    $('camp').innerHTML = act === 'sleep' ? `<h2>A night at ${active.data.n}</h2><p id="campText">${active.wild ? inBed(active.kind, active.fireOk) : `${active.wild && !active.fireOk ? 'Boots off. Not a sound but the woods.' : 'Boots off. The fire crackles.'}`}</p><div class="choices"><button id="campGo">Go to sleep</button></div>`
       : `<h2>Lunch at ${active.data.n}</h2><p id="campText">${S.food > 0 ? (!Food.noFlame(S) ? 'A hot lunch off the stove, tortillas and cold spring water.' : 'Cold-soaked noodles, peanut butter and cold spring water.') : 'Your food bag is empty. Water will have to do.'}</p><div class="choices"><button id="campGo">Shoulder the pack</button></div>`;
     if (act === 'sleep') wakeRow($('campGo').parentNode, { cfg, now: S.hour, rise: sunNow.rise, clock: clockText, real: S.mode !== 'peaceful', onset: (h) => { camp.hours = h; } });
     if (act === 'sleep') beforeBed();
@@ -1360,7 +1391,7 @@ function fireChat() {
 }
 $('camp').addEventListener('click', (ev) => { if (ev.target.id === 'campWear') creator(() => {}, 'Clothes'); });
 // the privy before you set off, after breakfast too (report AT-28)
-$('camp').addEventListener('click', (ev) => { if (ev.target.id !== 'campPrivy' || !camp || camp.leaving || camp.type !== 'done') return; show('camp', false); bathroom(() => { mode = 'camp'; show('camp'); }); });
+$('camp').addEventListener('click', (ev) => { if (ev.target.id !== 'campPrivy' || !camp || camp.leaving || camp.type !== 'done') return; show('camp', false); mode = 'event'; bathroom(() => { mode = 'camp'; show('camp'); }); });
 $('camp').addEventListener('click', (ev) => {
   const mk = ev.target.dataset?.mk; if (!mk || !camp || camp.type !== 'done') return;
   const m = Food.eatFood(S, mk, { wet: cookWet(), temp: tempNow }); if (!m) { toast('Not enough food', 'for that', 2.5); return; }
@@ -1922,6 +1953,8 @@ const tpan = (dx, dy) => {                                       // slide the to
 };
 // at camp you look at the whole place from outside: drag goes round it, two fingers (or the wheel) go nearer and further
 const ccam = { zoom: 1, of: null, k: 0.25 };
+// crawled in for the night at a camp of your own: in the bag, not on the log. On a zero day you are up and about till dark
+let abed = false; const tucked = () => mode === 'camp' && camp?.type === 'sleep' && !!active?.wild && !(camp.zero && ATM.uNight.value < 0.5);
 const atCamp = () => !!active && (mode === 'camp' || (mode === 'arrive' && !!active.wild)) && !townWalk && !bathSpot;
 const zoomCam = (k) => { if (atCamp()) ccam.zoom = clamp(ccam.zoom * k, 0.3, 2.2); else cfg.camDist = clamp(cfg.camDist * k, 1.4, mode === 'arrive' ? 14 : 8); };
 function campOrbit() {
@@ -2296,7 +2329,7 @@ function step(dt) {
     if (w.d >= w.len) { townWalk = null; w.cb(); }
   }
   // you, and the camera behind you
-  const third = (cfg.view === 'third' || !!watchNow()) && (mode !== 'camp' || (atCamp() && !camp?.sleeping && !!(active.wild || camp?.type !== 'sleep'))) && !!player;          // at camp you see yourself, until you lie down
+  const third = (cfg.view === 'third' || !!watchNow()) && (mode !== 'camp' || (atCamp() && !!(active.wild || (!camp?.sleeping && camp?.type !== 'sleep')))) && !!player;          // at camp you see yourself, until you lie down
   if (player) {
     let gy = groundH(P.x, P.z); const moving = (walking && mode === 'hike') || !!townWalk;
     { const Hh = player.height || 1.75, was = swimOn; swimOn = !townWalk && !bathSpot && !townScene && !fall && !rescue && !beastNow() && (mode === 'hike' || mode === 'event') && wade.depth > Hh * (swimOn ? 0.66 : 0.75);      // over your chest: your feet leave the bottom
@@ -2306,7 +2339,7 @@ function step(dt) {
     const cooks = mode === 'arrive' && !!active?.wild && !!$('arrive').querySelector('[data-act^="k:"]');          // cooking at your own camp
     const TS = townWalk ? townWalk.cur : bathSpot || townScene?.stand || (mode === 'camp' && active ? camp?.seat || active.seat || campSeat() : cooks ? active.seat : null);
     // at camp the pack comes off; once you settle in you sit on the log, with a mug while you eat
-    const rest = !!bathSpot?.sit && !townWalk, home = atCamp() || rest, sits = rest || (home && (mode === 'camp' || cooks) && !!TS), hold = rest ? bathSpot.hold : 'mug', ukeOn = rest && hold === 'uke', mugOn = sits && !ukeOn && (rest ? !!hold : cooks || camp?.type === 'eat'); { const off = home || (!!bathSpot?.off && !townWalk); if (off || player.stowed) player.stow(off); } if (sits !== (player.sat || false)) { player.sat = sits; player.gait.sit = sits ? 1 : 0; if (sits) playerYaw = null; }
+    const rest = !!bathSpot?.sit && !townWalk, home = atCamp() || rest, tuck = tucked(), sits = rest || (home && !tuck && (mode === 'camp' || cooks) && !!TS), hold = rest ? bathSpot.hold : 'mug', ukeOn = rest && hold === 'uke', mugOn = sits && !ukeOn && (rest ? !!hold : cooks || camp?.type === 'eat'); { const off = home || (!!bathSpot?.off && !townWalk); if (off || player.stowed) player.stow(off); } if (sits !== (player.sat || false)) { player.sat = sits; player.gait.sit = sits ? 1 : 0; if (sits) playerYaw = null; }
     const lean = !TS && !roam && !fall ? Math.sin(t * 0.7) * 0.45 * wob : 0;          // weaving across the trail
     player.group.position.set(TS ? TS.x : P.x + Math.cos(heading) * lean, TS ? TS.y : fall ? fall.y : gy + jumpY, TS ? TS.z : P.z - Math.sin(heading) * lean);
     const face = mode === 'event' && trail.focus();
@@ -2314,7 +2347,7 @@ function step(dt) {
     playerYaw = playerYaw === null ? wantYaw : playerYaw + Math.atan2(Math.sin(wantYaw - playerYaw), Math.cos(wantYaw - playerYaw)) * Math.min(1, dt * 4);
     player.group.rotation.y = playerYaw + (TS ? 0 : sway * 3);
     player.group.rotation.x = fall ? fall.roll : 0;
-    player.group.visible = third && !(rescue && rescue.aboard) && !(bathSpot?.hide && !townWalk) && !watchNow();
+    player.group.visible = third && !(tuck && (self || active.kind === 'bivy')) && !(rescue && rescue.aboard) && !(bathSpot?.hide && !townWalk) && !watchNow();
     { const bk = beastNow() || spiritNow(), F = flight.F; if (self && self.kind !== bk) { self.dispose(); self = null; } if (bk && !self && (beastNow() || readyBeast(bk))) { self = new Critter(bk); scene.add(self.group); }
       if (self && !beastNow()) {          // your spirit animal: the same hiker in another body
         const G = player.group, bed = mode === 'camp' && !cooks, v = townWalk ? townWalk.v || 3.4 : moving ? Math.min(curSpeed, 11) : 0, has = (n) => self.k.poses.includes(n); self.group.visible = G.visible; G.visible = false;
@@ -2334,8 +2367,9 @@ function step(dt) {
     const gwY = trailerOn ? 0 : clamp(yawOff, -1.3, 1.3) * gwK, gwP = trailerOn ? 0 : clamp(pitchOff, -0.6, 0.6) * gwK, gk = Math.min(1, dt * 7);
     gazeY += (gwY - gazeY) * gk; gazeP += (gwP - gazeP) * gk;
     bathSpot?.work?.aim(dt);
-    if (third) player.update(dt, { swim: swimOn ? 1 : 0, cheer: cheerT > 0.4 ? 0.75 : 0, gaze: [gazeY, gazeP], speed: fall ? 0 : townWalk ? townWalk.v || 3.4 : moving ? Math.min(curSpeed, 6) : 0, run: running && moving, grade: roam ? (roam.slope || 0) / D.VEX : D.gradeAt(S.s) * dir(), load: clamp((U.weight(S) - 15) / 30, 0, 1), talk: mode === 'event' && !townWalk && !bath, sit: sits ? 1 : 0, play: ukeOn ? 1 : 0, ...(mugOn ? { coffee: hold === 'mug' ? sipOf(t) : biteOf(t) } : {}), squat: !townWalk && bathSpot?.squat || 0, dig: !!bathSpot?.dig, reach: bathSpot?.work?.reach });
+    if (third) player.update(dt, { swim: swimOn ? 1 : 0, cheer: cheerT > 0.4 ? 0.75 : 0, gaze: [gazeY, gazeP], speed: fall ? 0 : townWalk ? townWalk.v || 3.4 : moving ? Math.min(curSpeed, 6) : 0, run: running && moving, grade: roam ? (roam.slope || 0) / D.VEX : D.gradeAt(S.s) * dir(), load: clamp((U.weight(S) - 15) / 30, 0, 1), talk: mode === 'event' && !townWalk && !bath, sit: sits ? 1 : 0, play: ukeOn ? 1 : 0, ...(mugOn ? { coffee: hold === 'mug' ? sipOf(t) : biteOf(t) } : {}), squat: !townWalk && bathSpot?.squat || 0, dig: !!bathSpot?.dig, bed: tuck && (active.kind === 'hammock' ? 2 : 1), reach: bathSpot?.work?.reach });
     bathSpot?.work?.show(player, third);
+    if (tuck && !self) { active.tuck(player.group, player.height || 1.75); abed = true; } else if (abed) { abed = false; player.group.rotation.set(0, playerYaw || 0, 0); }
     if (ukeOn || player.uke?.visible) holdUke(player, ukeOn && third);
     if (mugOn || player.mug?.visible) holdMug(player, mugOn && third, t, hold || 'mug');
     if (third) {

@@ -237,7 +237,7 @@ const sq = (a, p) => Math.sign(a) * Math.abs(a) ** p;
 // a mummy bag lying along z, head toward -z, on a foam pad
 export function sleepingBag(K, col, x, y, z, ry = 0) {
   col = new THREE.Color(col).multiplyScalar(0.8).offsetHSL(0, -0.15, 0).getHex();
-  const R = K.R, m = at4(x, y, z, ry), dk = new THREE.Color(col).multiplyScalar(0.45), puff = 0.9 + R() * 0.25; const saved = K.frame.clone(); K.frame.multiply(m);
+  const R = K.R, m = at4(x, y, z, ry), dk = new THREE.Color(col).multiplyScalar(0.45), puff = 0.9 + R() * 0.25; const saved = K.frame.clone(); K.frame.multiply(m); K.bagAt = K.frame.clone();          // where you will lie
   K.box('cloth', R() < 0.5 ? 0xb9a12e : 0x5d6870, 0.52, 0.025, 1.84, 0, 0.012, 0); for (let i = 0; i < 12; i++) K.box('cloth', R() < 0.5 ? 0xa8922a : 0x55606a, 0.51, 0.012, 0.07, 0, 0.03, -0.85 + i * 0.154);
   const wid = (u) => (u < 0.1 ? 0.14 + u * 1.1 : u < 0.3 ? 0.25 + (u - 0.1) * 0.35 : 0.32 - (u - 0.3) * 0.17) ;
   K.loft('cloth', col, 40, 14, (u, v) => { const a = v * Math.PI * 2, b = 1 + 0.09 * Math.abs(Math.sin(u * 15 * Math.PI)) - 0.05, cap = Math.sqrt(Math.max(0, 1 - Math.max(0, (u - 0.94) / 0.06) ** 2)) * Math.sqrt(Math.min(1, 0.02 + u / 0.03)), w = wid(u) * b * (0.3 + 0.7 * cap), h = cap * (0.085 + 0.05 * Math.sin(Math.min(1, u * 1.15) * Math.PI) + (u > 0.88 ? 0.05 : 0)) * puff * b; return [sq(Math.cos(a), 0.8) * w + Math.sin(u * 5 + col) * 0.02, 0.04 + h + sq(Math.sin(a), 0.75) * h, -0.93 + u * 1.86]; });

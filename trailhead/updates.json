@@ -1,6 +1,32 @@
 {
- "upto": "v2027.01.01.0031",
+ "upto": "v2027.01.01.0113",
  "updates": [
+  {
+   "date": "2026-12-31",
+   "title": "Really going to bed",
+   "big": 1,
+   "shot": "hammock-night",
+   "phone": 1,
+   "alt": "A hiker lies in a hammock with hands folded, the campfire burning below",
+   "trails": [
+    "at",
+    "pct",
+    "cdt",
+    "ft"
+   ],
+   "text": "Crawl in for the night and your hiker lies down in the tent, in the hammock, or in a sleeping bag under the stars, while the fire burns low."
+  },
+  {
+   "date": "2026-12-31",
+   "title": "Fixed: the invisible morning hiker",
+   "trails": [
+    "at",
+    "pct",
+    "cdt",
+    "ft"
+   ],
+   "text": "If you went to the bathroom after waking up at your own camp, you could not see yourself. Fixed. You also walk a good way from your tent and fire before you dig now, as Leave No Trace asks."
+  },
   {
    "date": "2026-12-31",
    "title": "Light your own stove",
