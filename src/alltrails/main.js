@@ -50,7 +50,7 @@ async function pulse(g) {
 async function mail(g) {
   if (Date.now() - (g.mailAt || 0) < 25000) return; g.mailAt = Date.now();
   try { const m = await call(g, 'reports'), top = m.rows[0]?.id || 0; if (g.mail && top > g.mailTop) ding(true); g.mail = m; g.mailTop = top; g.mailError = ''; } catch (e) { g.mailError = e.message; }
-  reports(); title();
+  reports(); title(); fixes();
 }
 
 /* ---------- live positions ---------- */
@@ -196,10 +196,22 @@ function reports() {
   const all = allReports(), n = { open: G.reduce((a, g) => a + (g.mail?.open || 0), 0), fixed: all.filter((r) => r.state === 'fixed').length }, list = all.filter((r) => box2 === 'all' || r.state === box2), bad = G.filter((g) => g.mailError);
   $('#repCount').hidden = !n.open; $('#repCount').textContent = `🐞 ${n.open} open`;
   set($('#repSpan'), [['open', `Open (${n.open})`], ['fixed', 'Fixed'], ['all', 'All']].map(([k, t]) => `<button data-box="${k}" aria-pressed="${box2 === k}">${t}</button>`).join(''));
-  set($('#repList'), `${list.length ? `<ul class="people">${list.slice(0, moreReports).map((r) => `<li><button class="person" data-rep="${r.g.id}:${r.id}">${bz(r.g)}<span><b>${esc(r.text.slice(0, 140) || KIND[r.kind])}</b><br><span class="dim small">${esc(join([KIND[r.kind], who2(r) + (gave(r.g, r.info.name, r.info.cid) ? ' 💛' : ''), r.info.mile != null && `mile ${Number(r.info.mile).toFixed(1)}`, r.pic && '📷']))}</span></span><em>${esc(r.label)}<br>${ago(r.at)}${r.state === 'fixed' ? '<br>✓ fixed' : ''}${r.reply ? r.seen_at ? '<br>💬 read' : '<br>💬 answered' : ''}</em></button></li>`).join('')}</ul>${list.length > moreReports ? `<button data-morerep style="margin-top:10px">Show more (${list.length - moreReports} left)</button>` : ''}`
+  set($('#repList'), `${list.length ? `<ul class="people">${list.slice(0, moreReports).map((r) => `<li><button class="person" data-rep="${r.g.id}:${r.id}">${bz(r.g)}<span><b>${esc(r.text.slice(0, 140) || KIND[r.kind])}</b><br><span class="dim small">${esc(join([KIND[r.kind], who2(r) + (gave(r.g, r.info.name, r.info.cid) ? ' 💛' : ''), r.info.mile != null && `mile ${Number(r.info.mile).toFixed(1)}`, r.pic && '📷']))}</span></span><em>${esc(r.label)}<br>${ago(r.at)}${r.state === 'fixed' ? '<br>✓ fixed' : ''}${r.reply ? r.seen_at ? '<br>💬 read' : '<br>💬 answered' : busyFix(fixOf(r)) ? '<br>⏳ Claude' : fixOf(r)?.state === 'fixed' ? '<br>🛠️ look' : fixOf(r)?.state === 'ask' ? '<br>❓ Claude' : ''}</em></button></li>`).join('')}</ul>${list.length > moreReports ? `<button data-morerep style="margin-top:10px">Show more (${list.length - moreReports} left)</button>` : ''}`
     : `<p class="dim" style="margin:0">${!G.some((g) => g.mail) ? 'Loading…' : box2 === 'open' ? 'Nothing open. Reports that players send with “Report a problem” show up here.' : 'Nothing here yet.'}</p>`}${bad.length ? `<p class="warn" style="margin-top:8px">Could not load reports from ${esc(bad.map((g) => g.short).join(', '))}. Trying again soon.</p>` : ''}`);
 }
 // ready-made beginnings of an answer: a tap puts one in the box, to be changed as you like
+/* ---------- a report goes to Claude with one tap, the result comes back here (owner, 2027-01-01). Nothing is asked of Claude until he taps ---------- */
+let FIX = null, fixAt = 0; const extra = new Map(), fixOf = (r) => FIX?.rows.find((x) => x.label === r.label), busyFix = (x) => x?.state === 'sent' && Date.now() - x.at < 3 * 3600e3;
+async function fixes(now) {
+  if (!now && Date.now() - fixAt < 25000) return; fixAt = Date.now(); try { FIX = await call(showcase, 'fix'); } catch { return; }
+  for (const r of allReports()) { const x = fixOf(r), k = `${r.g.id}:${r.id}`; if (x?.draft && !r.reply && !drafts.has(k) && x.state !== 'sent') drafts.set(k, x.draft); }      // Claude's answer waits in the box, for the owner to change and send
+  $('#fixLink').textContent = FIX.linked ? 'Claude is connected: open a report and tap “Fix with Claude”' : 'Connect Claude, to fix reports with one tap'; $('#fixOff').hidden = !FIX.linked; reports(); report();
+}
+const fixBox = (r) => { const x = fixOf(r), k = `${r.g.id}:${r.id}`, watch = x?.url ? ` <a target="_blank" rel="noopener" href="${esc(x.url)}">Open the chat</a>` : '', send = (t) => `<label class="small" for="fixSay">Anything Claude should know? <span class="dim">You can leave this empty</span></label><input type="text" id="fixSay" maxlength="1000" value="${esc(extra.get(k) || '')}" placeholder="For example: same as AT-32"><div class="acts"><button data-fix="1">🛠️ ${t}</button></div>`;
+  if (!FIX) return ''; if (!FIX.linked) return '<h3>Fix with Claude</h3><p class="dim small">Not connected yet. The steps are below the list of reports.</p>';
+  if (busyFix(x)) return `<h3>Fix with Claude</h3><p>⏳ Claude has been on it since ${esc(when(x.at))}. You get an alert when it is done.${watch}</p>`;
+  if (!x || x.state === 'sent') return `<h3>Fix with Claude</h3>${x ? `<p class="warn">No result came back.${watch}</p>` : ''}${send(x ? 'Try again' : 'Fix with Claude')}`;
+  return `<h3>${x.state === 'fixed' ? '✓ Claude fixed it' : x.state === 'ask' ? '❓ Claude has a question' : 'Claude did not change anything'}</h3><p class="mine">${esc(x.note)}</p><p class="dim small">${esc(join([when(x.done_at), x.version && `live in ${x.version}`]))}${watch}</p>${x.draft && !r.reply ? '<p class="small">Claude’s answer to the player is in the box below. Change it as you like, then send it.</p>' : ''}<details><summary>Send it to Claude again</summary>${send('Send again')}</details>`; };
 const READY = [['🙏 Thanks', 'Thank you for writing! '], ['✓ Fixed', 'Thank you for the report! This is fixed now. Refresh the game to get the new version. '], ['💡 Good idea', 'Thank you, that is a good idea. I put it on my list. '], ['❓ Tell me more', 'Thank you for the report! Could you tell me a little more? What did you tap just before it happened? ']], drafts = new Map();
 function report() {
   const el = $('#rep'), r = opened && allReports().find((x) => x.g.id === opened.g && x.id === opened.id); if (!r) { if (el.open) el.close(); return; }
@@ -208,6 +220,7 @@ function report() {
     <p class="said">${esc(r.text) || '<span class="dim">No words, only the kind of problem.</span>'}</p>
     ${r.pic ? (img === undefined ? '<p class="dim">Loading the picture…</p>' : img ? `<a href="#" data-big aria-label="Make the picture bigger or smaller"><img class="shot" alt="Picture sent with the report" src="${img}"></a>` : '<p class="dim">The picture is no longer kept.</p>') : ''}
     <div class="acts">${go ? `<a class="btn" target="_blank" rel="noopener" href="${r.g.url}#report=${Number(f.mile).toFixed(2)},${f.hour ?? ''},${esc(f.wx || '')},${esc(r.label)}">🥾 Go there</a>` : ''}<button data-set="${r.state === 'fixed' ? 'open' : 'fixed'}">${r.state === 'fixed' ? '↩ Open again' : '✓ Mark fixed'}</button><button data-set="delete">🗑 Delete</button></div>
+    ${fixBox(r)}
     <h3>Your answer</h3>${r.reply ? `<p class="mine">${esc(r.reply)}</p><p class="dim small">Sent ${esc(when(r.reply_at))}. ${r.seen_at ? `✓ Read by the player ${esc(when(r.seen_at))}.` : 'Not read yet: it shows the next time they open this game on the same device.'}</p>` : ''}
     <div class="seg ready" role="group" aria-label="Ready-made beginnings">${READY.map(([t], i) => `<button data-ready="${i}">${t}</button>`).join('')}</div>
     <textarea id="repText" maxlength="1500" aria-label="Your answer" placeholder="${r.reply ? 'Write a new answer. It takes the place of the one above.' : 'The player reads this inside the game.'}"></textarea>
@@ -215,7 +228,7 @@ function report() {
     ${go ? '<p class="dim small">Go there opens the game at this mile, hour and weather. Start or continue your hike, and use ↩ My hike to come back.</p>' : ''}
     <h3>Who and where</h3>${dd([['Player', who2(r) + (f.owner ? ' (you)' : '') + (gave(r.g, f.name, f.cid) ? ' 💛 donated' : '')], ['Reports sent', r.sent ? `${r.sent} on this trail${r.sent >= 20 ? ' · 🛠️ Badge of Honor' : ''}` : ''], ['Answer to', r.contact], ['Mile', f.mile != null ? Number(f.mile).toFixed(2) : ''], ['Area', f.place], ['Game time', f.clock], ['Weather', f.wx], ['Hike', f.hike], ['Miles walked', f.hiked], ['Body weight', f.weight], ['Doing', f.doing], ['Sent', when(r.at)]])}
     <h3>Their device</h3>${dd([['Game version', f.v], ['Graphics', f.q], ['Frames a second', f.fps || ''], ['Screen', f.screen], ['Installed as an app', f.app === true ? 'yes' : ''], ['Game open for', f.open != null ? `${f.open} min` : ''], ['Browser', f.ua]])}
-    <h3>Errors the game noted</h3>${Array.isArray(f.errors) && f.errors.length ? `<pre>${esc(f.errors.join('\n'))}</pre>` : '<p class="dim">None.</p>'}`); { const T = $('#repText'); if (T && T.value !== (drafts.get(id) || '')) T.value = drafts.get(id) || ''; if (T) T.oninput = () => drafts.set(id, T.value); }
+    <h3>Errors the game noted</h3>${Array.isArray(f.errors) && f.errors.length ? `<pre>${esc(f.errors.join('\n'))}</pre>` : '<p class="dim">None.</p>'}`); { const T = $('#repText'); if (T && T.value !== (drafts.get(id) || '')) T.value = drafts.get(id) || ''; if (T) T.oninput = () => drafts.set(id, T.value); const Y = $('#fixSay'); if (Y) { if (Y.value !== (extra.get(id) || '')) Y.value = extra.get(id) || ''; Y.oninput = () => extra.set(id, Y.value); } }
 }
 async function openReport(gid, id) {
   opened = { g: gid, id }; $('#rep').__h = ''; report(); if (!$('#rep').open) $('#rep').showModal(); $('#rep').scrollTop = 0; const k = `${gid}:${id}`, r = allReports().find((x) => x.g.id === gid && x.id === id);
@@ -223,14 +236,20 @@ async function openReport(gid, id) {
 }
 $('#rep').addEventListener('close', () => { opened = null; });
 document.addEventListener('click', async (e) => {
-  if (e.target === $('#rep')) return $('#rep').close(); const b = e.target.closest?.('[data-rep],[data-box],[data-morerep],[data-close2],[data-set],[data-big],[data-ready],[data-answer]'); if (!b) return; const d = b.dataset;
+  if (e.target === $('#rep')) return $('#rep').close(); const b = e.target.closest?.('[data-rep],[data-box],[data-morerep],[data-close2],[data-set],[data-big],[data-ready],[data-answer],[data-fix]'); if (!b) return; const d = b.dataset;
   if (d.rep) { const [g, id] = d.rep.split(':'); openReport(g, +id); } else if (d.box) { box2 = d.box; moreReports = 12; reports(); } else if (d.morerep !== undefined) { moreReports += 30; reports(); } else if (d.close2 !== undefined) $('#rep').close(); else if (d.big !== undefined) { e.preventDefault(); b.classList.toggle('big'); }
   else if (d.ready !== undefined) { const T = $('#repText'); T.value = READY[d.ready][1] + T.value; T.dispatchEvent(new Event('input')); T.focus(); T.setSelectionRange(T.value.length, T.value.length); }
   else if (d.answer !== undefined && opened) { const g = byId(opened.g), id = opened.id, T = $('#repText'), text = d.answer === 'x' ? '' : T.value.trim(); if (!text && d.answer !== 'x') return T.focus(); b.disabled = true;
     try { await call(g, 'reports/reply', { method: 'POST', body: JSON.stringify({ id, text, fixed: d.answer === '1' }) }); drafts.delete(`${opened.g}:${id}`); g.mailAt = 0; await mail(g); report(); } catch (x) { alert(`That did not work: ${x.message}`); } b.disabled = false; }
+  else if (d.fix && opened) { const r = allReports().find((x) => x.g.id === opened.g && x.id === opened.id), k = `${opened.g}:${opened.id}`; if (!r) return; b.disabled = true; b.textContent = 'Starting Claude…';
+    const { cid, contact, ...info } = r.info, img = pics.get(k) || '';      // no address or hiker number goes along: Claude does not need them
+    try { await call(showcase, 'fix/send', { method: 'POST', body: JSON.stringify({ label: r.label, say: extra.get(k) || '', img, report: { trail: r.g.name, kind: KIND[r.kind], text: r.text, sent: new Date(r.at).toISOString(), ...info } }) }); extra.delete(k); drafts.delete(k); } catch (x) { alert(`That did not work: ${x.message}`); } $('#rep').__h = ''; await fixes(true); report(); }
   else if (d.set && opened) { const g = byId(opened.g), id = opened.id; if (d.set === 'delete' && !confirm('Delete this report and its picture? This cannot be undone.')) return; b.disabled = true;
     try { await call(g, 'reports/set', { method: 'POST', body: JSON.stringify({ id, state: d.set }) }); g.mailAt = 0; await mail(g); if (d.set === 'open') report(); else $('#rep').close(); } catch (x) { alert(`That did not work: ${x.message}`); b.disabled = false; } }
 });
+const fixSay = (s) => { $('#fixMsg').textContent = s; };
+$('#fixForm').onsubmit = async (e) => { e.preventDefault(); try { await call(showcase, 'fix/link', { method: 'POST', body: JSON.stringify({ url: $('#fixUrl').value.trim(), token: $('#fixTok').value.trim() }) }); $('#fixUrl').value = $('#fixTok').value = ''; fixSay('Connected. Open a report and tap “Fix with Claude”.'); await fixes(true); } catch (x) { fixSay(`That did not work: ${x.message}`); } };
+$('#fixOff').onclick = async () => { if (!confirm('Disconnect Claude from your reports?')) return; try { await call(showcase, 'fix/link', { method: 'POST', body: '{}' }); fixSay('Disconnected.'); await fixes(true); } catch (x) { fixSay(`That did not work: ${x.message}`); } };
 $('#repCount').onclick = () => { box2 = 'open'; reports(); $('#reports').scrollIntoView({ block: 'start' }); };
 
 /* ---------- donors (all four games, kept by the AI Showcase server) ---------- */

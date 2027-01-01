@@ -1,6 +1,28 @@
 {
- "upto": "v2027.01.01.1354",
+ "upto": "v2027.01.01.1504",
  "updates": [
+  {
+   "date": "2027-01-01",
+   "title": "Made for the Steam Deck",
+   "trails": [
+    "at",
+    "pct",
+    "cdt",
+    "ft"
+   ],
+   "text": "The direction pad and the arrow keys walk now, like W A S D. A controller works as well: a light push of the left stick walks, a full push runs, and the right stick looks around. A switch in the menu gives the keys back to the camera."
+  },
+  {
+   "date": "2027-01-01",
+   "title": "A clear view of the trail",
+   "trails": [
+    "at",
+    "pct",
+    "cdt",
+    "ft"
+   ],
+   "text": "Messages like “Bald eagle” used to sit in the middle of the screen. Now they are small and see-through at the edge. You can still move or hide them in the menu."
+  },
   {
    "date": "2027-01-01",
    "title": "Birds at home",
