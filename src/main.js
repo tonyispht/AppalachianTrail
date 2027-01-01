@@ -2687,6 +2687,7 @@ async function boot() {
     fire: (on) => { if (active) active.lit = on; }, freecam: (eye, at) => { trailerCam = eye ? { eye, at } : null; },
     fullscreen: () => { if (!document.fullscreenElement) toggleFull(); }, audioStart: () => audio.start()
   };
+  if (window.__pane) window.__pane.eye = { ...tapi, shot: shotNow };      // one of the owner's four views
   if (TRAILER || TEST) trailer = makeTrailer(tapi);
   const kickoff = () => { audio.start(); };     // (full screen is asked for when the hike starts: asking on the title tap resized the page and ate the tap)
   const goFull = () => { if (!TEST && matchMedia('(pointer: coarse)').matches && !document.fullscreenElement) toggleFull(); };

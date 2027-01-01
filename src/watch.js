@@ -6,7 +6,7 @@ export const FAST = 45;          // m/s along the trail line: running downhill a
 
 // X: hikers.js' X plus { esc, others, start(p) puts you in the sandbox, home() }; N = net.js
 export function makeWatch(X, N) {
-  const $ = (id) => document.getElementById(id), bar = $('watchBar'), box = $('watchBox'), MI = 1609.344; let w = null, text = '', lost = 0, shown = false;
+  const $ = (id) => document.getElementById(id), bar = $('watchBar'), box = $('watchBox'), MI = 1609.344; let wish = '', wait = 0; try { wish = sessionStorage.getItem('mfh-watch') || ''; } catch { /* no storage */ } let w = null, text = '', lost = 0, shown = false;
   const id = () => X.S().visit?.watch || '', esc = X.esc, fresh = (p) => ({ id: p.id, name: p.name, since: Date.now(), at: p.at, s: p.s, top: 0, go: 0, gone: 0, flags: 0, log: [], hm: p.hm || 0, idle: p.at });
   const put = (e, t, bad) => { w.log.unshift({ t: Date.now(), e, x: t, bad }); if (w.log.length > 60) w.log.pop(); if (bad) w.flags++; if (!box.classList.contains('hidden')) draw(); };
   function start(p) { if (!N.isOwner() || !p || p.b) return; const was = id(); if (!X.start(p, was)) return; w = fresh(p); lost = 0; text = ''; put('👁', `Started watching at mile ${(p.s / MI).toFixed(1)}`); paint(); X.toast(`👁 Watching ${esc(p.name)}`, 'they are not told, and nobody can see you', 5); }
@@ -35,10 +35,11 @@ export function makeWatch(X, N) {
   box.addEventListener('click', (e) => { const k = e.target.closest('button')?.dataset.ask; if (k) { X.closeAll(); start(N.players.get(k)); } });
   window.__watchName = (n) => { const p = [...N.players.values()].find((q) => !q.b && q.name === n); if (p) start(p); else X.toast(`${esc(n)} is not on the shared trail`, 'they may be on the title screen or hiking offline', 5); };
   // one of the owner's four views (four/): the page around it says whom to follow
-  if (window.__pane) window.__pane.api = { go: (k) => { const p = N.players.get(k); if (p) start(p); return !!p; }, who: () => { const p = N.players.get(id()); return p && { id: p.id, name: p.name, s: p.s, v: p.v, st: p.st, hm: p.hm || 0, shown: !!X.others.at('p:' + p.id), ...(w?.id === p.id ? { since: w.since, gone: w.gone, top: w.top, flags: w.flags, log: w.log } : {}) }; } };
+  if (window.__pane) window.__pane.api = { pets: () => X.pets(), S: () => X.S(), go: (k) => { const p = N.players.get(k); if (p) start(p); return !!p; }, who: () => { const p = N.players.get(id()); return p && { id: p.id, name: p.name, s: p.s, v: p.v, st: p.st, hm: p.hm || 0, shown: !!X.others.at('p:' + p.id), ...(w?.id === p.id ? { since: w.since, gone: w.gone, top: w.top, flags: w.flags, log: w.log } : {}) }; } };
   return { start, ask, paint, id, heard(p, x) { if (w && p?.id === id()) put('💬', `“${x}”`); }, get info() { return w; },
     // keep up with them; true while watching
     tick(dt) {
+      if (wish && N.online && N.isOwner() && !window.__pane) { const p = [...N.players.values()].find((q) => !q.b && q.name === wish); if (p || (wait += dt) > 20) { wish = ''; try { sessionStorage.removeItem('mfh-watch'); } catch { /* fine */ } p ? start(p) : X.toast('They have left the trail', '', 4); } }
       if (!id()) { if (shown) paint(); if (w) w = null; return false; } const p = N.players.get(id()), st = X.S(); if (!p) { if (window.__pane) { if (N.online) window.__pane.lost += dt; return true; } if ((lost += dt) > (N.online ? 9 : 40)) { const n = st.visit.who; lost = 0; X.closeAll(); X.home(); X.toast(`${esc(n)} left the trail`, 'you are back on your own hike', 6); } paint(); return true; }
       lost = 0; if (window.__pane) window.__pane.lost = 0; w ||= fresh(p); w.name = p.name; check(p); const o = X.others.at('p:' + p.id), want = o?.s ?? p.s; if ((st.route !== 'sobo') !== p.d > 0) { st.route = p.d > 0 ? 'nobo' : 'sobo'; st.back = false; }
       if (Math.abs(p.s - st.s) > 400) X.jump(p.s); else st.s += (want - st.s) * (o ? 1 : Math.min(1, dt * 2)); paint(); return true;

@@ -8,7 +8,8 @@ const pace = (k) => (KINDS[k].g === 'snake' ? 0.45 : KINDS[k].g ? 0.3 : KINDS[k]
 export function makeSpawn(X, N) {
   const pets = [], box = document.getElementById('spawnBox'); let seq = 0, where = 'near', how = 'roam', sent = '', last = 0, gone = false;
   const esc = (v) => String(v).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]), nm = (k) => KINDS[k].n.replace(/ \(.*/, '');
-  function add(kind) {
+  function add(kind, w, h) {
+    if (PLACES[w]) where = w; if (MODES[h]) how = h;
     if (!N.isOwner() || !KINDS[kind]) return; if (pets.length >= MAX) return X.toast(`${MAX} animals at most`, 'send one away first', 4);
     const [, ahead, side] = PLACES[where], s = Math.max(5, Math.min(X.D.TOTAL_M - 5, X.S().s + X.dir() * (ahead + rnd(-2, 3)))), o = side < 1 ? side : side * (Math.random() < 0.5 ? -1 : 1) * rnd(0.85, 1.2);
     pets.push({ n: ++seq, beast: kind, s, o, hs: s, ho: o, y: rnd(-3, 3), v: 0, pose: 0, how, wait: rnd(1, 4), call: rnd(12, 40), to: null }); last = 0; X.toast(`${KINDS[kind].e} ${esc(nm(kind))} is here`, where === 'woods' ? 'look among the trees ahead' : 'just ahead of you', 4);
@@ -42,7 +43,8 @@ export function makeSpawn(X, N) {
     if (d.how && p) { const k = Object.keys(MODES); p.how = k[(k.indexOf(p.how) + 1) % k.length]; p.hs = p.s; p.ho = p.o; p.to = null; } if (d.say && p) return sound(p); if (d.off) { if (d.off === 'all') pets.length = 0; else pets.splice(pets.indexOf(p), 1); last = 0; }
     draw(); box.scrollTop = y; });
   return {
-    pets, add, open() { if (!N.isOwner()) return; X.closeAll(); draw(); X.show('spawnBox'); box.scrollTop = 0; },
+    pets, add, sound, off(n) { const i = pets.findIndex((p) => p.n === n); if (n === 'all') pets.length = 0; else if (i >= 0) pets.splice(i, 1); last = 0; }, turn(n) { const p = pets.find((q) => q.n === n), k = Object.keys(MODES); if (!p) return; p.how = k[(k.indexOf(p.how) + 1) % k.length]; p.hs = p.s; p.ho = p.o; p.to = null; },
+    kit: () => ({ places: Object.entries(PLACES).map(([k, q]) => [k, q[0]]), modes: Object.entries(MODES), kinds: Object.entries(KINDS).map(([k, q]) => [k, q.e, q.n, q.pet ? 'pet' : q.g || 'wild']) }), open() { if (!N.isOwner()) return; X.closeAll(); draw(); X.show('spawnBox'); box.scrollTop = 0; },
     list: () => pets.map((p) => ({ id: 'w:' + p.n, kind: 'beast', beast: p.beast, name: '', sub: '', s: p.s, d: 1, o: p.o, y: p.y, v: p.v, pose: p.pose })),
     refused() { if (!pets.length) return; gone = true; },
     tick(dt) { if (dt <= 0) return; for (let i = pets.length; i--;) { step(pets[i], Math.min(dt, 0.2)); if (Math.abs(pets[i].s - X.S().s) > 1500) pets.splice(i, 1); }      // left far behind: it goes home

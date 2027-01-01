@@ -131,7 +131,7 @@ export function makeHikers(X) {
 
   /* ---------- the owner: watching a player unseen, and animals to order ---------- */
   const spawn = makeSpawn({ ...X, D, noise, at: (id) => others.at(id), targets: () => [...(S().visit?.watch ? [] : [{ s: S().s, o: X.place().o }]), ...[...N.players.values()].filter((p) => !p.b).map((p) => ({ s: p.s, o: 0.95 * p.d }))] }, N);
-  const watch = makeWatch({ ...X, esc, others, home, spawn: () => spawn.open(), start(p) {
+  const watch = makeWatch({ ...X, esc, others, home, pets: () => spawn, spawn: () => spawn.open(), start(p) {
     const st = S(); if (!X.canGo()) { X.toast('Finish up here first', 'then watch them', 4); return false; } if (!st.visit) { const { journal, logs, ...rest } = st; st.visit = { back: JSON.stringify(rest), notes: journal.length }; }
     const same = !!st.visit.watch; Object.assign(st.visit, { who: p.name, key: '', scout: 1, watch: p.id }); delete st.visit.beast; delete st.visit.sky; st.mode = 'peaceful'; st.energy = 100; st.past = {}; st.back = false; st.route = p.d > 0 ? 'nobo' : 'sobo'; st.leg = 1; delete st.vwx; pose = 0; X.closeAll(); X.jump(Math.max(1, Math.min(D.TOTAL_M - 1, p.s))); if (!same) N.rejoin(); X.save(); paintBack(); lt = 0; return true;
   } }, N);
