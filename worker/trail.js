@@ -192,13 +192,15 @@ export class TrailRoom extends DurableObject {
 
   /* ---- players ---- */
   async fetch(req) {
-    const all = this.ctx.getWebSockets(), ip = req.headers.get('CF-Connecting-IP') || ''; if (all.length >= MAX) return new Response('full', { status: 503 });
+    this.sweep(Date.now()); const all = this.ctx.getWebSockets(), ip = req.headers.get('CF-Connecting-IP') || ''; if (all.length >= MAX) return new Response('full', { status: 503 });
     if (all.filter((w) => this.at(w)?.ip === ip).length >= 6) return new Response('too many', { status: 429 });
     const h = [...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode('at-talk|' + ip)))].slice(0, 10).map((x) => x.toString(16).padStart(2, '0')).join('');      // talk is tied to this, never to the address itself
     const [client, server] = Object.values(new WebSocketPair()); this.ctx.acceptWebSocket(server); this.keep(server, { id: crypto.randomUUID().slice(0, 8), ip, h, n: '', s: 0, d: 1, v: 0, st: 0, g: '', r: 0, c: 0, w: 0 }); return new Response(null, { status: 101, webSocket: client });
   }
   // animals (the owner's animal mode) carry no name, are only ever sent to players close by, and only to games new enough to draw them
   // the owner watching somebody (z) is sent to nobody; they get everything the hiker they follow (f) does
+  // a phone that went to sleep with the game open never says goodbye. A game on the screen reports at least every 25 s, so after 90 s of silence nobody is there (2027-01-01)
+  sweep(now) { for (const w of this.ctx.getWebSockets()) { const a = this.at(w); if (!a?.n || !a.w || now - a.w < 90000) continue; this.bye(w); this.keep(w, { ...a, n: '', g: '', l: [] }); try { w.close(4000, 'silent'); } catch { /* already gone */ } } }
   sees(from, to, near) { return !from.z && (!from.b || (near && to.vv >= 2)); }
   at(ws) { try { return ws.deserializeAttachment(); } catch { return null; } }
   keep(ws, a) { ws.serializeAttachment(a); }
@@ -247,7 +249,7 @@ export class TrailRoom extends DurableObject {
     if (m.t === 'need' && typeof m.id === 'string') { const r = this.ctx.storage.sql.exec('SELECT look FROM looks WHERE id = ?', m.id.slice(0, 8)).toArray()[0]; if (r) this.send(ws, { t: 'l', id: m.id.slice(0, 8), look: JSON.parse(r.look) }); return; }
     if (m.t === 'e') { const k = Math.round(num(m.k, 0, 11)); for (const [w] of this.others(ws, me)) this.send(w, { t: 'e', id: me.id, k }); this.keep(ws, me); }
   }
-  roster(ws, me) { const r = this.others(ws, me, true); this.send(ws, { t: 'r', p: [...r.map(([, a]) => this.pub(a, me)), ...(me.vv >= 2 ? this.ctx.getWebSockets().filter((w) => w !== ws).flatMap((w) => { const a = this.at(w); return a?.l?.length ? this.pets(a).filter((q) => Math.abs(q[2] - me.s) < NEAR) : []; }) : [])] }); }
+  roster(ws, me) { this.sweep(Date.now()); const r = this.others(ws, me, true); this.send(ws, { t: 'r', p: [...r.map(([, a]) => this.pub(a, me)), ...(me.vv >= 2 ? this.ctx.getWebSockets().filter((w) => w !== ws).flatMap((w) => { const a = this.at(w); return a?.l?.length ? this.pets(a).filter((q) => Math.abs(q[2] - me.s) < NEAR) : []; }) : [])] }); }
   bye(ws) { const me = this.at(ws); if (!me) return; this.ctx.storage.sql.exec('DELETE FROM looks WHERE id = ?', me.id); const now = Date.now(), crew = this.crew(ws, me); if (!crew.some(([, a]) => a.n === me.n)) this.stay(me, now); for (const [w, a] of crew) this.away(w, a, now, ws); if (me.n) for (const w of this.ctx.getWebSockets()) if (w !== ws) { if (!me.z) this.send(w, { t: 'x', id: me.id }); for (const q of me.l || []) this.send(w, { t: 'x', id: me.pz + q[0] }); } }
   webSocketClose(ws, code) { this.bye(ws); try { ws.close(code === 1005 || code === 1006 ? 1000 : code, 'bye'); } catch { /* already closed */ } }
   webSocketError(ws) { this.bye(ws); }
