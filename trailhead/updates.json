@@ -1,6 +1,66 @@
 {
- "upto": "v2027.01.01.1555",
+ "upto": "v2027.01.01.1821",
  "updates": [
+  {
+   "date": "2027-01-01",
+   "title": "Movie mode",
+   "big": 1,
+   "shot": "movie-mode",
+   "alt": "A hiker walks a forest trail with nothing else on the screen",
+   "trails": [
+    "at",
+    "pct",
+    "cdt",
+    "ft"
+   ],
+   "text": "The whole trail plays by itself, in first or third person, at your speed. Nothing on the screen and no stops. It slows down only for the sights you picked. Your own hike waits where you left it, and the movie remembers how far you watched."
+  },
+  {
+   "date": "2027-01-01",
+   "title": "Mind the trees",
+   "shot": "hit-a-tree",
+   "alt": "A hiker lies on the ground at the foot of a big tree",
+   "trails": [
+    "at",
+    "pct",
+    "cdt",
+    "ft"
+   ],
+   "text": "Sprint into a trunk and you go down, lie there for two seconds and get up again. At home the same goes for flying."
+  },
+  {
+   "date": "2027-01-01",
+   "title": "Report a problem with one tap",
+   "trails": [
+    "at",
+    "pct",
+    "cdt",
+    "ft"
+   ],
+   "text": "A ladybug button on the hiking screen opens the report, with a picture of what you see."
+  },
+  {
+   "date": "2027-01-01",
+   "title": "Softer view, calmer nights",
+   "trails": [
+    "at",
+    "pct",
+    "cdt",
+    "ft"
+   ],
+   "text": "Trees and leaves between you and the camera now fade out softly instead of showing a hard round hole. Fireflies glow one by one and no longer flash in front of the camera."
+  },
+  {
+   "date": "2027-01-01",
+   "title": "Small things",
+   "trails": [
+    "at",
+    "pct",
+    "cdt",
+    "ft"
+   ],
+   "text": "The run button switches walk, run and sprint with keys and controllers. On a computer the thumb stick is off until you turn it on. In flight at home, let go and you hover at that height. Out of hospital you are rested, with a little food and water."
+  },
   {
    "date": "2027-01-01",
    "title": "Made for the Steam Deck",

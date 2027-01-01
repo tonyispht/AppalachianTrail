@@ -692,6 +692,8 @@ const WILD = {
   snake: { head: '🐍 Bitten by a rattlesnake', days: [3, 6], bill: 900, log: 'Bitten by a timber rattlesnake', intro: 'It burns, then it swells, then your fingers will not close. You sit still, keep the bite low and call 911. The rescue squad carries you out on a litter.', why: 'Antivenom, a drip, and a night of nurses drawing pen lines round the swelling. The doctor says almost everyone who is bitten on the hand was trying to pick it up.' },
   moose: { head: '🫎 Trampled by a moose', days: [5, 8], bill: 760, log: 'Run over by a moose', intro: 'It goes over you like a truck with legs. When you can breathe again it is standing twenty feet off, looking at you, and then it is gone. A trail crew finds you and carries you out.', why: 'Three cracked ribs, a hoofprint on your thigh and a mild concussion. The X-ray technician takes a photo of the hoofprint for the staff room.' }
 };
+// out of hospital: completely rested, nothing hurts, and a little food and water in the pack (owner, 2027-01-01)
+function mended() { S.energy = 100; S.hunger = 0; S.blisters = 0; S.sick = 0; if (S.ache) S.ache = { k: 0, s: 0, h: 0 }; breath.reset(); S.water = Math.max(S.water, Math.min(2, U.cap(S))); S.food = Math.max(S.food, Math.min(1.5, U.foodCap(S))); }
 function collapse(kind) {
   collapsing = true; S.collapses = (S.collapses || 0) + 1;
   track('hospital', { why: kind, mile: Math.round(mile()) }); setTimeout(boardNudge, 100);
@@ -703,12 +705,12 @@ function collapse(kind) {
   const intro = wild ? wild.intro : cold ? 'You stop shivering, which is the bad sign. Your hands will not work and the snow looks like a good place to lie down. Another hiker finds you slumped against a tree, wraps you in a bivy and gets you down to the road for an ambulance.' : thirst ? 'Your vision greys out and your legs fold. You wake up on your back with strangers crouched over you. A day hiker found you and called 911; EMS carried you out to the road.'
     : 'You stop being able to think straight, then the trail tilts and goes dark. You come to with a section hiker shouting your name. They flag down the rescue squad and you are driven off the mountain.';
   trail.note(`${wild ? wild.log : cold ? 'Hypothermia in the storm' : thirst ? 'Collapsed from dehydration' : 'Passed out from exhaustion'} near mile ${m}. ${days} day${days > 1 ? 's' : ''} in hospital.`);
-  field.plugIn(); S.zeros += days; S.day += days; S.hour = 8; relieved(S); S.energy = 70; S.water = Math.min(1, U.cap(S)); S.parch = S.spent = S.chill = S.hunger = 0; S.wet = 0; S.smell = S.soil = S.dirty = S.damp = 0; S.buzz = 0; S.hang = 0; S.cash = Math.max(0, (S.cash || 0) - bill);
+  field.plugIn(); S.zeros += days; S.day += days; S.hour = 8; relieved(S); S.parch = S.spent = S.chill = 0; mended(); S.wet = 0; S.smell = S.soil = S.dirty = S.damp = 0; S.buzz = 0; S.hang = 0; S.cash = Math.max(0, (S.cash || 0) - bill);
   let left = days;
   const draw = () => {
-    $('event').innerHTML = `<h2>${wild ? wild.head : `🚑 ${cold ? 'Hypothermia' : 'You passed out'}`}</h2><p>${intro}</p><p>${why}</p><p>${bill ? `Hospital co-pay: $${bill}. ` : ''}${calm ? 'They keep you <b>one night</b> and send you back to the trail in the morning with a leaflet about wildlife.' : `The doctor says <b>${days} days</b> of rest and proper meals before you hike again.`}</p><p id="recov">Recovering: day <b>${days - left}</b> of ${days}</p>
+    $('event').innerHTML = `<h2>${wild ? wild.head : `🚑 ${cold ? 'Hypothermia' : 'You passed out'}`}</h2><p>${intro}</p><p>${why}</p><p>${bill ? `Hospital co-pay: $${bill}. ` : ''}${calm ? 'They keep you <b>one night</b> and send you back to the trail in the morning with a leaflet about wildlife.' : `The doctor says <b>${days} days</b> of rest and proper meals before you hike again.`} You leave rested, with a little food and water.</p><p id="recov">Recovering: day <b>${days - left}</b> of ${days}</p>
       <div class="choices"><button id="recovGo" ${left > 0 ? 'disabled' : ''}>${left > 0 ? '⏳ Resting…' : '🥾 Back to the trail'}</button></div>`;
-    $('recovGo').onclick = () => { if (left > 0) return; show('event', false); $('bottom').style.visibility = ''; mode = 'hike'; collapsing = false; jump(S.s); hud(); save(); toast(calm ? 'The next morning' : `${days} days later`, 'eat and drink before you set off. Back where you fell', 6); };
+    $('recovGo').onclick = () => { if (left > 0) return; show('event', false); $('bottom').style.visibility = ''; mode = 'hike'; collapsing = false; jump(S.s); hud(); save(); toast(calm ? 'The next morning' : `${days} days later`, 'rested, with a little food and water. Back where you fell', 6); };
   };
   mode = 'event'; draw(); show('event'); $('bottom').style.visibility = 'hidden';
   const iv = setInterval(() => { left--; if (left <= 0) { clearInterval(iv); left = 0; } draw(); }, 700);
@@ -791,11 +793,11 @@ function rescueDone() {
     $('recovGo').onclick = () => {
       if (left > 0 && !peace) return;
       show('event', false); $('bottom').style.visibility = ''; mode = 'hike'; jump(S.s); hud(); save();
-      toast(peace ? 'Next morning' : `${days} days later`, 'back where you fell, on the trail this time', 6);
+      toast(peace ? 'Next morning' : `${days} days later`, 'rested, with a little food and water. Back on the trail where you fell', 6);
     };
   };
   mode = 'event'; draw();
-  field.plugIn(); S.zeros += days; S.day += days; S.hour = 7.5; relieved(S); S.water = Math.max(S.water, Math.min(2, U.cap(S))); S.hunger = 0; S.energy = peace ? 100 : 75; S.cash = Math.max(0, (S.cash || 0) - bill); S.wet = 0; S.blisters = 0; S.buzz = 0; S.hang = 0;
+  field.plugIn(); S.zeros += days; S.day += days; S.hour = 7.5; relieved(S); mended(); S.cash = Math.max(0, (S.cash || 0) - bill); S.wet = 0; S.blisters = 0; S.buzz = 0; S.hang = 0;
   trail.note(peace ? 'Airlifted out after a fall. Back on the trail the next morning.' : `Airlifted out after a fall. ${days} days in recovery before I could hike again.`);
   if (!peace) { const iv = setInterval(() => { left--; if (left <= 0) { clearInterval(iv); left = 0; } draw(); }, 700); }
   save();
