@@ -1,6 +1,19 @@
 {
- "upto": "v2027.01.01.1821",
+ "upto": "v2027.01.01.2009",
  "updates": [
+  {
+   "date": "2027-01-01",
+   "title": "Sunglasses for the low sun",
+   "shot": "sunglasses",
+   "alt": "The low evening sun shines through the forest and the game offers sunglasses",
+   "trails": [
+    "at",
+    "pct",
+    "cdt",
+    "ft"
+   ],
+   "text": "When a low sun shines in your eyes in the morning or evening, the game offers you a pair. Put them on and the glare is softer. A player's idea."
+  },
   {
    "date": "2027-01-01",
    "title": "Movie mode",

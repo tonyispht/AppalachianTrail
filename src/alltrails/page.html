@@ -103,11 +103,11 @@ dl{display:grid;grid-template-columns:minmax(110px,36%) 1fr;gap:0;margin:0;font-
   <section id="games" class="games" aria-label="Players online per game"></section>
   <section id="reports" aria-label="Reports from players"><div class="bar"><h2>Reports from players</h2><div class="seg" id="repSpan" role="group" aria-label="Which reports"></div></div>
   <div class="panel" id="repList"></div>
-  <div class="panel" style="margin-top:10px"><details id="donSetup2"><summary id="fixLink">Let Claude start by itself (not needed)</summary>
-      <p class="small">“Fix with Claude” at a report works without this: it opens Claude with the message filled in, and you press send. With this, even that is not needed. Anthropic does not show the option to everybody yet.</p>
-      <ol><li>Open <a target="_blank" rel="noopener" href="https://claude.ai/code/routines">claude.ai/code/routines</a> and tap <b>Fix a bug report</b>, then the menu next to its name, then <b>Edit</b>.</li>
-      <li>In the row <b>Trigger</b> tap <b>+</b>, then <b>API</b>. Copy the <b>Fire URL</b>. Tap <b>Generate token</b> and copy the token: it is shown only once.</li>
-      <li>Save both here:<form id="fixForm"><input type="url" id="fixUrl" placeholder="Fire URL" aria-label="Fire URL" autocomplete="off"> <input type="password" id="fixTok" placeholder="Token" aria-label="Token" autocomplete="off"> <button>Save</button></form></li></ol>
+  <div class="panel" style="margin-top:10px"><details id="donSetup2"><summary id="fixLink">Let Claude start by itself (set up once)</summary>
+      <p class="small">Do this once. After that one tap on “Fix with Claude” is all: Claude starts, tests, puts it live and tells you when it is done.</p>
+      <ol><li><a class="btn" target="_blank" rel="noopener" href="https://claude.ai/code/routines/trig_017rjSHR94bgwugufzh6FgJs">Open the Claude task</a> in a browser, not in the app. Tap the menu next to its name, then <b>Edit</b>.</li>
+      <li>In the row <b>Trigger</b> tap <b>+</b>, then <b>API</b>, then <b>Generate token</b>. Copy the token: it is shown only once.</li>
+      <li>Paste it here:<form id="fixForm"><input type="password" id="fixTok" placeholder="Token" aria-label="Token" autocomplete="off" required> <button>Save</button><details class="small"><summary>Another task</summary><input type="url" id="fixUrl" value="https://api.anthropic.com/v1/claude_code/routines/trig_017rjSHR94bgwugufzh6FgJs/fire" aria-label="Fire URL" autocomplete="off"></details></form></li></ol>
       <p class="dim small">Claude only works when you tap the button at a report. Nothing runs in between. The player gets no answer until you send it.</p>
       <button type="button" id="fixOff" hidden>Disconnect</button></details><p id="fixMsg" role="status"></p></div></section>
   <section id="donors" aria-label="Donors"><div class="bar"><h2>Donors</h2><span class="dim small" id="donLink"></span></div>
