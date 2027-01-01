@@ -1,6 +1,83 @@
 {
- "upto": "v2027.01.01.0113",
+ "upto": "v2027.01.01.0205",
  "updates": [
+  {
+   "date": "2026-12-31",
+   "title": "Stick out a thumb",
+   "big": 1,
+   "trails": [
+    "at",
+    "pct",
+    "cdt",
+    "ft"
+   ],
+   "text": "Stand at the edge of the road yourself. Make a sign, smile, and wait. How long depends on the hour, the weather, the distance and how you smell."
+  },
+  {
+   "date": "2026-12-31",
+   "title": "Hide the bear canister yourself",
+   "big": 1,
+   "trails": [
+    "at",
+    "pct",
+    "cdt",
+    "ft"
+   ],
+   "text": "Carry it out into the woods and look for the right place: 100 feet from camp, downwind, on level ground and out of sight."
+  },
+  {
+   "date": "2026-12-31",
+   "title": "A hiker’s body",
+   "big": 1,
+   "trails": [
+    "at",
+    "pct",
+    "cdt",
+    "ft"
+   ],
+   "text": "Steep downhills hurt your knees, heavy packs hurt your shoulders, and running too soon hurts your shins. Poles, a lighter pack, stretching and rest all help."
+  },
+  {
+   "date": "2026-12-31",
+   "title": "Boxes from home",
+   "trails": [
+    "at",
+    "pct",
+    "cdt",
+    "ft"
+   ],
+   "text": "Before you leave, pack boxes of food and mail them to the towns ahead. The post office is open 9 to 4:30 and never on Sunday."
+  },
+  {
+   "date": "2026-12-31",
+   "title": "Eyes in the dark",
+   "trails": [
+    "at",
+    "pct",
+    "cdt",
+    "ft"
+   ],
+   "text": "Hike at night and your headlamp finds eyes: deer, raccoons, foxes, and hundreds of tiny spiders. Trail markers are easy to miss in the dark, too."
+  },
+  {
+   "date": "2026-12-31",
+   "title": "Where you pitch matters",
+   "trails": [
+    "at",
+    "pct",
+    "cdt",
+    "ft"
+   ],
+   "text": "Dead limbs, cold low ground, windy ridges and damp creek sides change your night. Small springs can dry up, worn-out shoes slip, and a warm jacket on a long climb leaves you soaked."
+  },
+  {
+   "date": "2026-12-31",
+   "title": "Fixed: trouble beside roads in Florida",
+   "trails": [
+    "ft"
+   ],
+   "text": "The Florida Trail could stutter or freeze beside paved roads. That is fixed."
+  },
   {
    "date": "2026-12-31",
    "title": "Really going to bed",

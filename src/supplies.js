@@ -1,5 +1,6 @@
 // Water, food, pack weight and feet. Pure functions over the saved hike.
 import * as G from './gear.js';
+import { slow, heal } from './ache.js';
 export const FOOD_PER_MILE = 0.14;               // lb: about 2 lb on a 14 mile day
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 export const cap = (S) => (G.packless(S) ? Math.min(S.waterCap, G.PACKLESS_WATER) : S.waterCap);
@@ -13,7 +14,7 @@ export const share = (S) => (S.bw ? weight(S) / S.bw : 0);
 const heavy = (S) => clamp(share(S) - 0.2, 0, 0.5);
 export const packSpeed = (S) => { const o = over(S); return Math.max(0.3, (1 - o * (o < 0 ? 0.004 : 0.008)) * (1 - 0.6 * heavy(S))); };
 export const packDrain = (S) => { const o = over(S); return 1 + o * (o < 0 ? 0.01 : 0.015) + Math.max(0, o - 10) ** 2 * 0.0002 + 1.2 * heavy(S); };
-export const speedFactor = (S) => packSpeed(S) * (S.fresh > 0 ? 1.03 : 1) * (1 - S.blisters * 0.0038) * (dry(S) ? 0.65 : 1) * (S.sick > 0 ? 0.75 : 1) * (S.noro > 0 ? 0.6 : 1);
+export const speedFactor = (S) => packSpeed(S) * slow(S) * (S.fresh > 0 ? 1.03 : 1) * (1 - S.blisters * 0.0038) * (dry(S) ? 0.65 : 1) * (S.sick > 0 ? 0.75 : 1) * (S.noro > 0 ? 0.6 : 1);
 // hiker hunger: the share of what you burn that your body asks you to eat. Three quarters at first (everybody loses weight in the first weeks), nearly all of it
 // from about 420 miles on; a bit more when you have grown thin, less when you are heavier than you were. The balance is in bodyweight.js
 const settled = (S) => { const k = clamp(((S.hiked || 0) / 1609.344 - 120) / 300, 0, 1); return k * k * (3 - 2 * k); };
@@ -69,4 +70,4 @@ export const hungrier = (S, lb) => { S.hunger = clamp((S.hunger || 0) + lb, STUF
 export const fed = (S, lb) => { const h = (S.hunger || 0) - lb * 1.5; if (h < STUFFED && lb > 0) S.overfed = (S.overfed || 0) + Math.min(lb, (STUFFED - h) / 1.5); S.hunger = clamp(h, STUFFED, 2.5); };                                   // three meals and a snack make up a day
 export function eat(S, lb, energy) { const got = Math.min(lb, S.food); S.food -= got; S.ate = (S.ate || 0) + got; fed(S, got); S.energy = Math.min(100, S.energy + energy * (lb ? got / lb : 1)); return got > 0; }
 export function moleskin(S) { S.blisters = Math.max(0, S.blisters - 40); S.moleskin = 8; }
-export function rest(S, amount) { S.blisters = Math.max(0, S.blisters - amount); }
+export function rest(S, amount) { heal(S, amount * 0.9); S.blisters = Math.max(0, S.blisters - amount); }

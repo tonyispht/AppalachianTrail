@@ -47,7 +47,7 @@ function bedMaterial() {
 const never = new Map();                                    // the forest's scanned rocks, set to never fade out
 function rockParts(world, name, vi, lod) { const v = world.species?.[name]?.v; if (!v) return []; const k = name + vi + lod; if (!never.has(k)) { const L = v[vi % v.length].lods, l = L[Math.min(lod, L.length - 1)]; never.set(k, l.map(({ geo, mat }) => { const g = geo.clone(), a = g.attributes.aLod; if (a) for (let i = 0; i < a.count; i++) a.setXY(i, 0, 0); return { geo: g, mat }; })); } return never.get(k); }
 
-export function makeCreeks({ scene, D, groundH, world, getS, getDir, points, falls, dotTex }) {
+export function makeCreeks({ dry, scene, D, groundH, world, getS, getDir, points, falls, dotTex }) {
   const live = new Map(), L = 44, N = 84;
   const cascade = (e) => /falls|cascade/i.test(e.name || '') || falls.some(([m]) => Math.abs(m - e.m) < 0.7);
 
@@ -164,7 +164,7 @@ export function makeCreeks({ scene, D, groundH, world, getS, getDir, points, fal
       const s = getS(), d = getDir();
       for (const e of points) {
         const ahead = (e.s - s) * d, o = live.get(e);
-        if (o === undefined && ahead < 230 && ahead > -40 && !frozen) live.set(e, build(e));
+        if (o === undefined && ahead < 230 && ahead > -40 && !frozen && !dry?.(e)) live.set(e, build(e));
         else if (o !== undefined && (ahead > 330 || ahead < -90)) { if (o) drop(o); live.delete(e); }
       }
       for (const o of live.values()) {

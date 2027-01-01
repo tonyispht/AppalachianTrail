@@ -975,5 +975,5 @@ export class World {
     return Math.max(0, want.length - budget);
   }
 }
-function onRoad(x, z) { for (const p of pads) if (p.road && Math.hypot(x - p.x, z - p.z) < p.r + 0.5) return true; return false; }
+export function onRoad(x, z) { for (const p of pads) if (p.road && Math.hypot(x - p.x, z - p.z) < p.r + 0.5) return true; return false; }
 function onPad(x, z, m) { if (!farBed.fn && LAND.waterK(D.latOf(z), D.lonOf(x)) > 0.4) return true; for (const p of pads) if (p.avoid ? p.avoid(x, z, m) : Math.hypot(x - p.x, z - p.z) < p.r + m) return true; return false; }

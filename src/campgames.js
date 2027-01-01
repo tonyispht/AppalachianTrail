@@ -1,4 +1,4 @@
-// Two small games with your own hiker in them (owner, 2026-12-31): lighting the stove and catching the pot before it boils over, and throwing the line for a bear hang. The same file in all four trail games.
+// Small games with your own hiker in them (owner, 2026-12-31): lighting the stove and catching the pot before it boils over, throwing the line for a bear hang, and carrying the bear canister to a good place. The same file in all four trail games.
 // Both use the scene driver of main.js (X.start, X.panel, X.spot ...): `work` moves the right hand before the body is posed, `film` holds the camera.
 import * as THREE from 'three';
 import { clamp, lerp } from './util.js';
@@ -8,7 +8,7 @@ let softTex = null; const soft = () => { if (!softTex) { const c = document.crea
 const free = (o) => { o.removeFromParent(); o.traverse((q) => { q.geometry?.dispose(); q.material?.dispose?.(); }); };
 const std = (color, roughness = 0.6, metalness = 0) => new THREE.MeshStandardMaterial({ color, roughness, metalness });
 const mesh = (g, geo, mat, x = 0, y = 0, z = 0) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.castShadow = true; g.add(m); return m; }, cyl = (g, mat, a, b, h, x, y, z, n = 20) => mesh(g, new THREE.CylinderGeometry(a, b, h, n), mat, x, y, z);
-if (typeof document !== 'undefined') { const s = document.createElement('style'); s.textContent = '.cgBar{position:relative;height:22px;border-radius:11px;background:rgba(255,255,255,.12);overflow:hidden;margin:6px 0 10px}.cgBar i{position:absolute;top:0;bottom:0}.cgBar .ok{background:rgba(120,200,110,.55)}.cgBar .hot{background:rgba(230,80,50,.45)}.cgBar .at{width:4px;margin-left:-2px;background:#fff;box-shadow:0 0 6px #fff}.cgBar .fill{left:0;background:linear-gradient(90deg,#5b8fb5,#ffb36b)}#hangPad{position:fixed;inset:0;z-index:3;touch-action:none;cursor:grab}'; document.head.append(s); }
+if (typeof document !== 'undefined') { const s = document.createElement('style'); s.textContent = '.cgBar{position:relative;height:22px;border-radius:11px;background:rgba(255,255,255,.12);overflow:hidden;margin:6px 0 10px}.cgBar i{position:absolute;top:0;bottom:0}.cgBar .ok{background:rgba(120,200,110,.55)}.cgBar .hot{background:rgba(230,80,50,.45)}.cgBar .at{width:4px;margin-left:-2px;background:#fff;box-shadow:0 0 6px #fff}.cgBar .fill{left:0;background:linear-gradient(90deg,#5b8fb5,#ffb36b)}#hangPad{position:fixed;inset:0;z-index:3;touch-action:none;cursor:grab}.canL{display:grid;grid-template-columns:1fr 1fr;gap:3px 10px;text-align:left;font-size:13px;margin:4px 0 8px;opacity:.95}.canL .y{color:#bfe6a4}'; document.head.append(s); }
 
 /* ---------- the stove ---------- */
 /** how well the boil was caught: u = 1 the moment it boils. [q, what they say] */
@@ -93,4 +93,54 @@ export async function hangGame3D(X, o) {
   let fin; const over = new Promise((ok) => { fin = ok; });
   function menu() { X.choose(null); X.panel('🐻 Hang your food', `<p>${text}</p>`, mode === 'haul' ? [['cg:tie', '✅ Tie it off'], ['cg:again', '↩️ Throw again']] : mode === 'aim' ? [['cg:throw', '🪨 Throw'], ['cg:ground', '🤷 Leave it on the ground']] : []); if (mode !== 'throw') X.choose((c) => { if (c === 'cg:tie') { q = got.q; fin(); } else if (c === 'cg:ground') { q = 0; fin(); } else if (c === 'cg:again') { mode = 'aim'; got = null; bag.visible = false; lift = 0; text = 'Again.'; menu(); } else toss(); }); }
   menu(); setTimeout(() => X.dark(0), 250); hangGame3D.now = { aim, toss, get state() { return { mode, got, n, limb: (limbY - y) * FT, gust }; } }; await over; hangGame3D.now = null; pad.remove(); X.dark(1); await nap(600); free(G); putBack(); X.end(); X.dark(0); return true;
+}
+
+/* ---------- the bear canister ---------- */
+/** how good a place is. d: feet from camp; slope: rise over run; wet: m to water; path: feet to the trail; cover: m to a trunk or a bush; down: 1 straight downwind of camp, -1 upwind */
+export function judgePlace({ d, slope, wet, path, cover, down, bare }) {
+  const far = d >= 100, flat = slope < 0.2 && wet > 5, hid = bare ? path > 60 : cover < 2 && path > 25, dn = down > 0;
+  const L = [[far, far ? '100 ft from camp' : `${Math.round(d)} of 100 ft from camp`], [flat, wet <= 5 ? 'Too close to water' : slope >= 0.2 ? 'Steep: it would roll' : 'Level, no water'], [dn, dn ? 'Downwind of camp' : 'Upwind of your bed'], [hid, path <= 25 ? 'Too near the trail' : bare ? (hid ? 'Well off the trail' : 'Too near the trail') : hid ? 'Hidden by a tree' : 'Out in the open']];
+  return { q: +(0.4 * clamp((d - 40) / 60, 0, 1) + (flat ? 0.3 : 0) + (dn ? 0.12 : 0) + (hid ? 0.18 : 0)).toFixed(2), L };
+}
+function canModel() {
+  const G = new THREE.Group(), body = std(0x1c1e20, 0.55), rim = std(0x2c3033, 0.5); cyl(G, body, 0.108, 0.108, 0.27, 0, 0.14, 0, 30); cyl(G, rim, 0.111, 0.111, 0.014, 0, 0.012, 0, 30); cyl(G, rim, 0.111, 0.111, 0.03, 0, 0.272, 0, 30); cyl(G, std(0x3a3f43, 0.45), 0.096, 0.1, 0.014, 0, 0.292, 0, 30);
+  for (const a of [0.4, 2.5, 4.6]) cyl(G, std(0xb8bcc0, 0.3, 0.8), 0.012, 0.012, 0.006, Math.cos(a) * 0.07, 0.301, Math.sin(a) * 0.07, 12); for (const y of [0.1, 0.19]) { const s = cyl(G, std(0xf08a2c, 0.7), 0.1092, 0.1092, 0.012, 0, y, 0, 30); s.castShadow = false; } return G;
+}
+/** you carry it out into the woods yourself and set it down. o: { seed, camp: {x, z} or null, keep (what the can stays with till you pack up), onDone({ q, tries }) } */
+export async function canWalk(X, o) {
+  const here = X.here(), camp = o.camp || here, rnd = (n) => { const v = Math.sin((o.seed || 1) * 78.233 + n * 37.7) * 43758.5453; return v - Math.floor(v); }; let q = 0, n = 0; if (!X.start(() => o.onDone({ q, tries: n }))) return false;
+  const nap = (ms) => new Promise((ok) => setTimeout(ok, ms)); X.dark(1); await nap(650); const old = o.keep?.userData.can; if (old) { free(old); o.keep.userData.can = null; }
+  // off you go: the way that is open, out of camp
+  let a0 = X.yaw(), bq = 1e9; for (let i = 0; i < 24; i++) { const a = i * Math.PI / 12, s = Math.sin(a), c = Math.cos(a), px = here.x + s * 7, pz = here.z + c * 7; let w = -Math.hypot(px - camp.x, pz - camp.z) * 0.6 + Math.abs(X.groundH(px, pz) - X.groundH(here.x, here.z)) * 0.5; for (const k of [2, 4, 6]) { w += X.standing(here.x + s * k, here.z + c * k, 1.1).length * 3; if (X.water(here.x + s * k, here.z + c * k).depth > 0.05) w += 8; } if (w < bq) { bq = w; a0 = a; } }
+  const wa = rnd(2) * 6.283, wind = [Math.sin(wa), Math.cos(wa)], can = canModel(); X.scene.add(can); const work = { reach: V(), reachL: V(), show() {}, dispose() {} }, spot = { x: here.x, z: here.z, y: X.groundH(here.x, here.z), yaw: a0, off: true, v: 0, work }; let bare = true; for (const [x, z] of [[0, 0], [22, 0], [-22, 0], [0, 22], [0, -22]]) if (X.standing(here.x + x, here.z + z, 11).length > 1) bare = false;          // desert and balds: nothing to hide it behind
+  let mode = 'walk', k = 0, t = 0, cam = a0, stick = null, keys = {}, seen = '', J = null, turn = a0;
+  const at = (x, z) => { const g = X.groundH(x, z), e = 1.2, slope = Math.hypot(X.groundH(x + e, z) - X.groundH(x - e, z), X.groundH(x, z + e) - X.groundH(x, z - e)) / (2 * e); let wet = 99; for (const r of [0, 2, 4, 5]) for (let i = 0; i < 8 && wet > r; i++) if (X.water(x + Math.sin(i * 0.785) * r, z + Math.cos(i * 0.785) * r).depth > 0.03) wet = r; const d = Math.hypot(x - camp.x, z - camp.z), T = X.standing(x, z, 2.6).reduce((m, w) => Math.min(m, Math.hypot(w.x - x, w.z - z) - w.r), 99); return { ...judgePlace({ d: d * FT, slope, wet, path: X.trail(x, z) * FT, cover: T, bare, down: ((x - camp.x) * wind[0] + (z - camp.z) * wind[1]) / (d || 1) }), g }; };
+  const fwd = (m, s = 0) => V(spot.x + Math.sin(spot.yaw) * m + Math.cos(spot.yaw) * s, 0, spot.z + Math.cos(spot.yaw) * m - Math.sin(spot.yaw) * s), tall = () => X.tall(), down = V(), up = V();
+  work.aim = (dt) => {
+    t += dt; let sx = 0, sy = 0; if (stick) { sx = stick.x; sy = stick.y; } if (keys.ArrowLeft || keys.a) sx = -1; if (keys.ArrowRight || keys.d) sx = 1; if (keys.ArrowUp || keys.w) sy = 1; if (keys.ArrowDown || keys.s) sy = -1; const p = Math.min(1, Math.hypot(sx, sy));
+    if (mode === 'walk' && p > 0.15) {
+      const want = cam - Math.atan2(sx, sy), e = Math.atan2(Math.sin(want - turn), Math.cos(want - turn)); turn += e * Math.min(1, dt * 7); spot.yaw = turn; spot.v = lerp(1.2, 3.4, p); cam += Math.atan2(Math.sin(turn - cam), Math.cos(turn - cam)) * Math.min(1, dt * (Math.abs(sx) > 0.3 ? 1.1 : 0.5));
+      let x = spot.x + Math.sin(turn) * spot.v * dt, z = spot.z + Math.cos(turn) * spot.v * dt; for (const w of X.standing(x, z, 1.4)) { const d = Math.hypot(x - w.x, z - w.z), m = w.r + 0.32; if (d < m && d > 0) { x = w.x + (x - w.x) / d * m; z = w.z + (z - w.z) / d * m; } }
+      const d = Math.hypot(x - camp.x, z - camp.z), dry = X.water(x, z).depth < 0.25; if (dry && d < 62) { spot.x = x; spot.z = z; } else { spot.v = 0; if (d >= 62) tip('Far enough. You want to find it again in the morning.'); }
+    } else spot.v = 0;
+    spot.y = X.groundH(spot.x, spot.z); const h = tall() / 1.75; if (mode === 'down' || mode === 'up') k = Math.min(1, k + dt / 1.3); const u = mode === 'down' ? ease(k) : mode === 'set' ? 1 : mode === 'up' ? 1 - ease(k) : 0; spot.squat = u * 0.9; spot.dig = u > 0.05;
+    const f = fwd(lerp(0.3, 0.52, u) * h); up.set(f.x, spot.y + 0.93 * h + (spot.v ? Math.sin(t * 9) * 0.012 : 0), f.z); down.set(f.x, X.groundH(f.x, f.z) - 0.015, f.z); can.position.lerpVectors(up, down, u); can.rotation.y = spot.yaw;
+    const hy = lerp(0.1, 0.27, u); for (const [r, s] of [[work.reach, -1], [work.reachL, 1]]) { r.copy(fwd(lerp(0.27, 0.5, u) * h, s * 0.125)); r.y = can.position.y + hy; }
+    if (mode === 'down' && k >= 1) { mode = 'set'; X.knock?.(); J = at(can.position.x, can.position.z); menu(); } if (mode === 'up' && k >= 1) { mode = 'walk'; menu(); }
+    if (mode === 'walk') menu(); };
+  const eye = V(), look = V(); let c0 = null, e0 = null; spot.film = { t: 0, stop: false, done: () => false, step(dt, camera) { const tallS = innerWidth < innerHeight, near = mode === 'walk' ? 0 : 1, D = (tallS ? 5.4 : 4.4) - near * 1.4, a = cam + near * 2.3; eye.set(spot.x - Math.sin(a) * D, 0, spot.z - Math.cos(a) * D); eye.y = Math.max(spot.y + 2.5 - near * 0.7, X.groundH(eye.x, eye.z) + 0.8); look.set(spot.x + Math.sin(cam) * (near ? 0.3 : 1.2), spot.y + (tallS ? 0.5 : 0.9) - near * 0.35, spot.z + Math.cos(cam) * (near ? 0.3 : 1.2)); if (!c0) { c0 = look.clone(); e0 = eye.clone(); } const s = 1 - Math.exp(-dt * (near ? 3 : 7)); c0.lerp(look, s); e0.lerp(eye, s); camera.position.copy(e0); camera.lookAt(c0); } };
+  let note = '', noteT = 0; const tip = (s) => { note = s; noteT = t + 4; };
+  const pad = document.createElement('div'); pad.id = 'hangPad'; document.body.append(pad); let c = null; pad.onpointerdown = (e) => { try { pad.setPointerCapture(e.pointerId); } catch { /* a test's finger */ } c = [e.clientX, e.clientY]; stick = { x: 0, y: 0 }; }; pad.onpointermove = (e) => { if (!c) return; const R = 60; stick = { x: clamp((e.clientX - c[0]) / R, -1, 1), y: clamp((c[1] - e.clientY) / R, -1, 1) }; }; pad.onpointerup = pad.onpointercancel = () => { c = stick = null; };
+  const key = (e) => { const d = e.type === 'keydown', w = e.key.length === 1 ? e.key.toLowerCase() : e.key; if (/^(Arrow|[wasd]$)/.test(w)) { keys[w] = d; e.preventDefault(); e.stopPropagation(); } }; addEventListener('keydown', key, true); addEventListener('keyup', key, true);
+  let fin; const over = new Promise((ok) => { fin = ok; });
+  function menu() {
+    const walk = mode === 'walk', P = walk ? at(...(() => { const f = fwd(0.5); return [f.x, f.z]; })()) : J, arrow = ['⬆️', '↗️', '➡️', '↘️', '⬇️', '↙️', '⬅️', '↖️'][Math.round((cam - wa) / 0.7854 + 800) % 8], id = mode + (walk ? arrow : '') + (P ? P.L.map((r) => r.join()).join() : '') + (t < noteT ? note : ''); if (id === seen) return; seen = id; const all = P?.L.every((r) => r[0]);
+    const list = P ? `<div class="canL">${P.L.map(([ok, s]) => `<span class="${ok ? 'y' : ''}">${ok ? '✅' : '⬜'} ${s}</span>`).join('')}</div>` : '', say = t < noteT ? note : walk ? `Hold and drag to walk. The wind blows ${arrow}` : mode === 'set' ? (all ? 'Perfect. Let the bear try.' : P.q > 0.6 ? 'Good enough for most bears.' : 'A bear would thank you for this.') : '';
+    X.panel('🛢️ Hide your bear canister', `<p>${say}</p>${list}`, walk ? [['cg:down', all ? '✅ Set it down here' : '🛢️ Set it down here'], ['cg:camp', '🤷 Just leave it in camp']] : mode === 'set' ? [['cg:leave', '✅ Leave it here'], ['cg:lift', '↩️ Pick it up again']] : []);
+    X.choose(walk || mode === 'set' ? (b) => { if (b === 'cg:down') { mode = 'down'; k = 0; n++; spot.v = 0; menu(); } else if (b === 'cg:lift') { mode = 'up'; k = 0; menu(); } else if (b === 'cg:leave') { q = J.q; fin(true); } else { q = 0; fin(false); } } : null);
+  }
+  X.spot(spot); menu(); setTimeout(() => X.dark(0), 300); canWalk.now = { get state() { return { mode, x: spot.x, z: spot.z, d: Math.hypot(spot.x - camp.x, spot.z - camp.z) * FT, q: J?.q }; }, go(x, y) { stick = x === null ? null : { x, y }; }, face(a) { turn = cam = spot.yaw = a; }, wa };
+  const left = await over; canWalk.now = null; pad.remove(); removeEventListener('keydown', key, true); removeEventListener('keyup', key, true); X.dark(1); await nap(600);
+  if (!left) { const f = V(here.x + 1, 0, here.z + 0.6); can.position.set(f.x, X.groundH(f.x, f.z) - 0.01, f.z); } if (o.keep) { o.keep.attach(can); o.keep.userData.can = can; } else free(can);          // it stands there till you pack up
+  X.end(); X.dark(0); return true;
 }

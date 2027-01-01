@@ -153,8 +153,8 @@ export class Gait {
       hips.position.y -= q * h * 0.56; hips.position.z -= q * h * 0.08;
       B.spine1.quaternion.slerp(new THREE.Quaternion().setFromEuler(new THREE.Euler((st.dig ? 40 : 24) * R, 0, 0)), q * 0.8);
       B.neck.quaternion.slerp(new THREE.Quaternion().setFromEuler(new THREE.Euler(-18 * R + (st.dig ? 26 * R : 0), 0, 0)), q * 0.7);
-      if (st.dig && st.reach) this.reach('R', st.reach, q);      // the hand goes where the tool is
-    } else if (st.reach) this.reach('R', st.reach, this.arK = Math.min(1, (this.arK || 0) + dt * 4)); else this.arK = 0;      // standing: throwing a line over a limb
+      if (st.dig && st.reach) { this.reach('R', st.reach, q); if (st.reachL) this.reach('L', st.reachL, q); }      // the hand goes where the tool is
+    } else if (st.reach) { this.reach('R', st.reach, this.arK = Math.min(1, (this.arK || 0) + dt * 4)); if (st.reachL) this.reach('L', st.reachL, this.arK); } else this.arK = 0;      // standing: throwing a line over a limb
     // in bed, on your back: hands folded on the belly, toes pointed inside the bag
     if (st.bed) {
       const c = (this.bedP ||= new THREE.Vector3());

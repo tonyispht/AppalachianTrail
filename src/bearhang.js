@@ -1,5 +1,5 @@
-// Two small games for the evening in bear country: throwing the line for a bear hang, and hiding a bear canister. Same file for every trail.
-// Both answer with q, 0 to 1: how well the food is put away. Nothing here touches the hike.
+// The drawn bear hang, for where no real tree fits (the real one is in campgames.js). Same file for every trail.
+// It answers with q, 0 to 1: how well the food is put away. Nothing here touches the hike.
 const CSS = '#mini{position:fixed;inset:0;z-index:12;background:rgba(6,10,8,.94);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;padding:10px;box-sizing:border-box;color:#f3efe2;font:14px system-ui,sans-serif;text-align:center}#mini h2{margin:0;font:600 20px Georgia,serif}#mini p{margin:0;max-width:560px;font-size:13px;line-height:1.35;min-height:2.7em}#mini canvas{width:min(94vw,560px,calc((100vh - 220px)*1.25));aspect-ratio:5/4;border-radius:12px;touch-action:none;cursor:crosshair;display:block}#mini .row{display:flex;flex-wrap:wrap;gap:8px;justify-content:center}#mini button{min-height:44px;padding:8px 16px;font:600 14px system-ui,sans-serif;color:#fff;border-radius:12px;border:1px solid rgba(255,255,255,.35);background:rgba(60,80,50,.8)}#mini button.primary{background:#6c8434}#mini button:disabled{opacity:.4}';
 const W = 700, H = 560, clamp = (v, a, b) => Math.max(a, Math.min(b, v)), rng = (s) => () => ((s = (s * 1664525 + 1013904223) >>> 0) / 4294967296);
 function open(title, say, buttons, onKey) {
@@ -48,33 +48,4 @@ export function hangGame({ seed = 1, wind = 0, night = 0, onDone }) {
     if (got) { const by = 2 + (limb - 6) * lift; g.beginPath(); g.moveTo(mx + 18, my - 90); g.lineTo(X(got.x), Y(limb)); g.lineTo(X(got.x), Y(by)); g.stroke(); g.fillStyle = '#b5522e'; g.beginPath(); g.ellipse(X(got.x) + Math.sin(t * 1.6) * 2, Y(by) + 18, 13, 19, 0, 0, 7); g.fill(); g.fillStyle = '#7d3219'; g.fillRect(X(got.x) - 5, Y(by) - 4, 10, 6); }
   }
   menu(); return { throwAt(vx, vy) { aim = [vx, vy]; toss(); }, get state() { return { got, fly: !!fly, n, limb, trunk, gust }; }, tie: () => got && end(got.q), quit: () => end(0) };
-}
-
-/* ---------- the canister: a good place to leave it on the ground ---------- */
-// feet from the middle of camp; y down the picture. Each rule is one line of the verdict
-export function judgeSpot(M, x, y) {
-  const d = Math.hypot(x, y), down = (x * M.wind[0] + y * M.wind[1]) / (d || 1), river = Math.abs(y - M.creek(x)), edge = x * M.edge[0] + y * M.edge[1], bush = M.bush.some(([a, b, r]) => Math.hypot(a - x, b - y) < r + 4), path = Math.abs(y - M.path(x));
-  const L = [[d >= 100, d >= 100 ? 'Far enough from where you sleep' : `Only ${Math.round(d)} ft from camp`, 0.4 * clamp((d - 40) / 60, 0, 1)], [river > 22 && edge < M.drop - 25, river <= 22 ? 'It could roll into the creek' : edge >= M.drop - 25 ? 'One push and it is over the edge' : 'On level ground, nowhere to roll', river > 22 && edge < M.drop - 25 ? 0.3 : 0], [down > 0, down > 0 ? 'Downwind of camp' : 'Upwind: the smell drifts over your bed', down > 0 ? 0.12 : 0], [bush && path > 25, path <= 25 ? 'Right beside the trail, for everybody to find' : bush ? 'Tucked in the brush' : 'Out in the open', bush && path > 25 ? 0.18 : 0]];
-  return { q: +L.reduce((a, r) => a + r[2], 0).toFixed(2), L };
-}
-export function spotMap(seed) {
-  const R = rng(seed * 104729 + 3), a = R() * 6.28, e = -0.4 - R() * 2.2, p1 = R() * 6, p2 = R() * 6, cy = 95 + R() * 25, M = { wind: [Math.cos(a), Math.sin(a)], edge: [Math.cos(e), Math.sin(e)], drop: 125 + R() * 20, creek: (x) => cy + 14 * Math.sin(x / 38 + p1) + x * 0.12, path: (x) => -38 + 12 * Math.sin(x / 60 + p2) - x * 0.1, bush: [], trees: [] };
-  for (let i = 0; i < 60; i++) M.trees.push([(R() * 2 - 1) * 175, (R() * 2 - 1) * 140, 5 + R() * 7]); for (let i = 0; i < 400 && M.bush.length < 9; i++) { const x = (R() * 2 - 1) * 165, y = (R() * 2 - 1) * 130, r = 12 + R() * 8; if (Math.hypot(x, y) > 45 && Math.abs(y - M.creek(x)) > r + 6 && Math.abs(y - M.path(x)) > r + 6 && x * M.edge[0] + y * M.edge[1] < M.drop - 10) M.bush.push([x, y, r]); } return M;
-}
-export function canGame({ seed = 1, night = 0, onDone }) {
-  const M = spotMap(seed), S = 2, X = (x) => W / 2 + x * S, Y = (y) => H / 2 + y * S; let at = null, res = null, n = 0, t = 0, key = [60, -60];
-  const o = open('🛢️ Hide your bear canister', 'Tap the map to set it down. <b>100 ft or more</b> from camp, downwind, on level ground where it cannot roll into the creek or over the edge, and out of sight.', [['🤷 Just leave it in camp', () => end(0)]], (e) => { const k = { ArrowLeft: [-6, 0], ArrowRight: [6, 0], ArrowUp: [0, -6], ArrowDown: [0, 6] }[e.key]; if (k) { e.preventDefault(); key = [clamp(key[0] + k[0], -170, 170), clamp(key[1] + k[1], -135, 135)]; put(...key); } });
-  const end = (q) => { o.close(); onDone({ q, tries: n }); };
-  function put(x, y) { if (!at || Math.hypot(at[0] - x, at[1] - y) > 1) n++; at = key = [x, y]; res = judgeSpot(M, x, y); o.say(res.L.map(([ok, s]) => `${ok ? '✅' : '❌'} ${s}`).join(' &nbsp; ')); o.set([[res.L.every((r) => r[0]) ? '✅ Perfect. Leave it here' : '🛢️ Leave it here', () => end(res.q), true], ['🤷 Just leave it in camp', () => end(0)]]); }
-  o.cv.onpointerdown = (e) => { const [x, y] = o.at(e); put((x - W / 2) / S, (y - H / 2) / S); };
-  o.loop((dt) => {
-    t += dt; const g = o.g; g.fillStyle = '#33432a'; g.fillRect(0, 0, W, H); for (let i = 0; i < 160; i++) { g.fillStyle = i % 2 ? '#3b4c30' : '#2d3b25'; g.fillRect((i * 137) % W, (i * 89) % H, 9, 5); }
-    g.save(); g.translate(W / 2, H / 2); g.rotate(Math.atan2(M.edge[1], M.edge[0])); g.fillStyle = '#6c665a'; g.fillRect(M.drop * S, -900, 14, 1800); g.fillStyle = '#1a1f1d'; g.fillRect(M.drop * S + 14, -900, 900, 1800); g.fillStyle = 'rgba(255,255,255,.5)'; for (let y = -880; y < 880; y += 26) g.fillRect(M.drop * S - 12, y, 12, 2); g.restore();
-    const line = (f, c, w) => { g.strokeStyle = c; g.lineWidth = w; g.beginPath(); for (let x = -180; x <= 180; x += 6) x < -179 ? g.moveTo(X(x), Y(f(x))) : g.lineTo(X(x), Y(f(x))); g.stroke(); }; line(M.creek, '#2f6f92', 22); line(M.creek, '#5aa0bf', 8); line(M.path, '#8a6d48', 9);
-    g.fillStyle = '#f2f0e6'; for (let x = -160; x < 170; x += 55) g.fillRect(X(x) - 2, Y(M.path(x)) - 4, 4, 8); for (const [x, y, r] of M.bush) { g.fillStyle = '#5b7a35'; for (let i = 0; i < 6; i++) { g.beginPath(); g.arc(X(x + Math.cos(i) * r * 0.5), Y(y + Math.sin(i * 1.7) * r * 0.5), r * S * 0.55, 0, 7); g.fill(); } } g.fillStyle = 'rgba(20,38,20,.6)'; for (const [x, y, r] of M.trees) if (Math.hypot(x, y) > 26) { g.beginPath(); g.arc(X(x), Y(y), r, 0, 7); g.fill(); }
-    g.fillStyle = '#c8742a'; g.beginPath(); g.moveTo(X(-11), Y(9)); g.lineTo(X(0), Y(-10)); g.lineTo(X(11), Y(9)); g.fill(); g.fillStyle = '#ffd27a'; g.beginPath(); g.arc(X(19), Y(6), 5 + Math.sin(t * 9), 0, 7); g.fill(); g.setLineDash([8, 9]); g.strokeStyle = 'rgba(255,255,255,.55)'; g.lineWidth = 2; g.beginPath(); g.arc(X(0), Y(0), 100 * S, 0, 7); g.stroke(); g.setLineDash([]); g.fillStyle = '#fff'; g.font = '600 15px system-ui'; g.textAlign = 'center'; g.fillText('100 ft', X(0), Y(0) - 100 * S + 20); g.fillText('camp', X(0), Y(20) + 4);
-    if (night > 0.5) { g.fillStyle = 'rgba(8,14,34,.35)'; g.fillRect(0, 0, W, H); } const wx = 64, wy = 64; g.fillStyle = 'rgba(0,0,0,.5)'; g.beginPath(); g.arc(wx, wy, 44, 0, 7); g.fill(); g.strokeStyle = '#bfe3ff'; g.lineWidth = 5; const [dx, dy] = M.wind; g.beginPath(); g.moveTo(wx - dx * 22, wy - dy * 22); g.lineTo(wx + dx * 22, wy + dy * 22); g.lineTo(wx + dx * 9 - dy * 10, wy + dy * 9 + dx * 10); g.moveTo(wx + dx * 22, wy + dy * 22); g.lineTo(wx + dx * 9 + dy * 10, wy + dy * 9 - dx * 10); g.stroke(); g.fillStyle = '#bfe3ff'; g.fillText('wind', wx, wy + 62);
-    if (at) { const x = X(at[0]), y = Y(at[1]); g.fillStyle = '#15181a'; g.fillRect(x - 9, y - 12, 18, 24); g.fillStyle = '#3f464b'; g.fillRect(x - 9, y - 12, 18, 5); g.strokeStyle = res.q > 0.85 ? '#b6e36a' : '#ffd27a'; g.lineWidth = 3; g.beginPath(); g.arc(x, y, 20 + Math.sin(t * 4) * 2, 0, 7); g.stroke(); }
-  });
-  return { M, put, leave: () => end(res ? res.q : 0) };
 }
