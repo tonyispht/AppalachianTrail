@@ -103,7 +103,8 @@ dl{display:grid;grid-template-columns:minmax(110px,36%) 1fr;gap:0;margin:0;font-
   <section id="games" class="games" aria-label="Players online per game"></section>
   <section id="reports" aria-label="Reports from players"><div class="bar"><h2>Reports from players</h2><div class="seg" id="repSpan" role="group" aria-label="Which reports"></div></div>
   <div class="panel" id="repList"></div>
-  <div class="panel" style="margin-top:10px"><details id="donSetup2"><summary id="fixLink">Connect Claude, to fix reports with one tap</summary>
+  <div class="panel" style="margin-top:10px"><details id="donSetup2"><summary id="fixLink">Let Claude start by itself (not needed)</summary>
+      <p class="small">“Fix with Claude” at a report works without this: it opens Claude with the message filled in, and you press send. With this, even that is not needed. Anthropic does not show the option to everybody yet.</p>
       <ol><li>Open <a target="_blank" rel="noopener" href="https://claude.ai/code/routines">claude.ai/code/routines</a> and tap <b>Fix a bug report</b>, then the menu next to its name, then <b>Edit</b>.</li>
       <li>In the row <b>Trigger</b> tap <b>+</b>, then <b>API</b>. Copy the <b>Fire URL</b>. Tap <b>Generate token</b> and copy the token: it is shown only once.</li>
       <li>Save both here:<form id="fixForm"><input type="url" id="fixUrl" placeholder="Fire URL" aria-label="Fire URL" autocomplete="off"> <input type="password" id="fixTok" placeholder="Token" aria-label="Token" autocomplete="off"> <button>Save</button></form></li></ol>

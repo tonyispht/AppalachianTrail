@@ -201,14 +201,16 @@ function reports() {
 }
 // ready-made beginnings of an answer: a tap puts one in the box, to be changed as you like
 /* ---------- a report goes to Claude with one tap, the result comes back here (owner, 2027-01-01). Nothing is asked of Claude until he taps ---------- */
-let FIX = null, fixAt = 0; const extra = new Map(), fixOf = (r) => FIX?.rows.find((x) => x.label === r.label), busyFix = (x) => x?.state === 'sent' && Date.now() - x.at < 3 * 3600e3;
+let FIX = null, fixAt = 0; const opens = new Map(), ROOM = (ask) => `https://claude.ai/code/new?repo=${encodeURIComponent('tonyispht/BornToLive')}&branch=main&q=${encodeURIComponent(ask)}`;      // the official link that opens Claude with a message filled in
+ const extra = new Map(), fixOf = (r) => FIX?.rows.find((x) => x.label === r.label), busyFix = (x) => x?.state === 'sent' && Date.now() - x.at < 3 * 3600e3;
 async function fixes(now) {
   if (!now && Date.now() - fixAt < 25000) return; fixAt = Date.now(); try { FIX = await call(showcase, 'fix'); } catch { return; }
   for (const r of allReports()) { const x = fixOf(r), k = `${r.g.id}:${r.id}`; if (x?.draft && !r.reply && !drafts.has(k) && x.state !== 'sent') drafts.set(k, x.draft); }      // Claude's answer waits in the box, for the owner to change and send
-  $('#fixLink').textContent = FIX.linked ? 'Claude is connected: open a report and tap “Fix with Claude”' : 'Connect Claude, to fix reports with one tap'; $('#fixOff').hidden = !FIX.linked; reports(); report();
+  $('#fixLink').textContent = FIX.linked ? 'Claude starts by itself: on' : 'Let Claude start by itself (not needed)'; $('#fixOff').hidden = !FIX.linked; reports(); report();
 }
 const fixBox = (r) => { const x = fixOf(r), k = `${r.g.id}:${r.id}`, watch = x?.url ? ` <a target="_blank" rel="noopener" href="${esc(x.url)}">Open the chat</a>` : '', send = (t) => `<label class="small" for="fixSay">Anything Claude should know? <span class="dim">You can leave this empty</span></label><input type="text" id="fixSay" maxlength="1000" value="${esc(extra.get(k) || '')}" placeholder="For example: same as AT-32"><div class="acts"><button data-fix="1">🛠️ ${t}</button></div>`;
-  if (!FIX) return ''; if (!FIX.linked) return '<h3>Fix with Claude</h3><p class="dim small">Not connected yet. The steps are below the list of reports.</p>';
+  if (!FIX) return ''; const go = opens.get(r.label);
+  if (busyFix(x) && !x.url) return `<h3>Fix with Claude</h3>${go ? `<p>Everything is filled in. Open Claude and press send.</p><div class="acts"><a class="btn" target="_blank" rel="noopener" href="${esc(go)}">▶ Open Claude</a><button data-copyfix>📋 Copy the message</button></div>` : `<p>Given to Claude ${esc(when(x.at))}.</p>`}<p class="dim small">You get an alert when it is done, and the suggested answer shows up here.</p><details><summary>Start over</summary>${send('Make a new message')}</details>`;
   if (busyFix(x)) return `<h3>Fix with Claude</h3><p>⏳ Claude has been on it since ${esc(when(x.at))}. You get an alert when it is done.${watch}</p>`;
   if (!x || x.state === 'sent') return `<h3>Fix with Claude</h3>${x ? `<p class="warn">No result came back.${watch}</p>` : ''}${send(x ? 'Try again' : 'Fix with Claude')}`;
   return `<h3>${x.state === 'fixed' ? '✓ Claude fixed it' : x.state === 'ask' ? '❓ Claude has a question' : 'Claude did not change anything'}</h3><p class="mine">${esc(x.note)}</p><p class="dim small">${esc(join([when(x.done_at), x.version && `live in ${x.version}`]))}${watch}</p>${x.draft && !r.reply ? '<p class="small">Claude’s answer to the player is in the box below. Change it as you like, then send it.</p>' : ''}<details><summary>Send it to Claude again</summary>${send('Send again')}</details>`; };
@@ -236,14 +238,15 @@ async function openReport(gid, id) {
 }
 $('#rep').addEventListener('close', () => { opened = null; });
 document.addEventListener('click', async (e) => {
-  if (e.target === $('#rep')) return $('#rep').close(); const b = e.target.closest?.('[data-rep],[data-box],[data-morerep],[data-close2],[data-set],[data-big],[data-ready],[data-answer],[data-fix]'); if (!b) return; const d = b.dataset;
+  if (e.target === $('#rep')) return $('#rep').close(); const b = e.target.closest?.('[data-rep],[data-box],[data-morerep],[data-close2],[data-set],[data-big],[data-ready],[data-answer],[data-fix],[data-copyfix]'); if (!b) return; const d = b.dataset;
   if (d.rep) { const [g, id] = d.rep.split(':'); openReport(g, +id); } else if (d.box) { box2 = d.box; moreReports = 12; reports(); } else if (d.morerep !== undefined) { moreReports += 30; reports(); } else if (d.close2 !== undefined) $('#rep').close(); else if (d.big !== undefined) { e.preventDefault(); b.classList.toggle('big'); }
   else if (d.ready !== undefined) { const T = $('#repText'); T.value = READY[d.ready][1] + T.value; T.dispatchEvent(new Event('input')); T.focus(); T.setSelectionRange(T.value.length, T.value.length); }
   else if (d.answer !== undefined && opened) { const g = byId(opened.g), id = opened.id, T = $('#repText'), text = d.answer === 'x' ? '' : T.value.trim(); if (!text && d.answer !== 'x') return T.focus(); b.disabled = true;
     try { await call(g, 'reports/reply', { method: 'POST', body: JSON.stringify({ id, text, fixed: d.answer === '1' }) }); drafts.delete(`${opened.g}:${id}`); g.mailAt = 0; await mail(g); report(); } catch (x) { alert(`That did not work: ${x.message}`); } b.disabled = false; }
+  else if (d.copyfix !== undefined && opened) { const r = allReports().find((x) => x.g.id === opened.g && x.id === opened.id), u = r && opens.get(r.label); if (u) try { await navigator.clipboard.writeText(new URL(u).searchParams.get('q')); b.textContent = '✓ Copied'; } catch { b.textContent = 'Could not copy'; } }
   else if (d.fix && opened) { const r = allReports().find((x) => x.g.id === opened.g && x.id === opened.id), k = `${opened.g}:${opened.id}`; if (!r) return; b.disabled = true; b.textContent = 'Starting Claude…';
     const { cid, contact, ...info } = r.info, img = pics.get(k) || '';      // no address or hiker number goes along: Claude does not need them
-    try { await call(showcase, 'fix/send', { method: 'POST', body: JSON.stringify({ label: r.label, say: extra.get(k) || '', img, report: { trail: r.g.name, kind: KIND[r.kind], text: r.text, sent: new Date(r.at).toISOString(), ...info } }) }); extra.delete(k); drafts.delete(k); } catch (x) { alert(`That did not work: ${x.message}`); } $('#rep').__h = ''; await fixes(true); report(); }
+    try { const a = await call(showcase, 'fix/send', { method: 'POST', body: JSON.stringify({ label: r.label, again: !FIX.linked, say: extra.get(k) || '', img, report: { trail: r.g.name, kind: KIND[r.kind], text: r.text, sent: new Date(r.at).toISOString(), ...info } }) }); if (a.ask) opens.set(r.label, ROOM(a.ask)); extra.delete(k); drafts.delete(k); } catch (x) { alert(`That did not work: ${x.message}`); } $('#rep').__h = ''; await fixes(true); report(); }
   else if (d.set && opened) { const g = byId(opened.g), id = opened.id; if (d.set === 'delete' && !confirm('Delete this report and its picture? This cannot be undone.')) return; b.disabled = true;
     try { await call(g, 'reports/set', { method: 'POST', body: JSON.stringify({ id, state: d.set }) }); g.mailAt = 0; await mail(g); if (d.set === 'open') report(); else $('#rep').close(); } catch (x) { alert(`That did not work: ${x.message}`); b.disabled = false; } }
 });
