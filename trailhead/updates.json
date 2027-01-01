@@ -11,7 +11,10 @@
     "cdt",
     "ft"
    ],
-   "text": "Stand at the edge of the road yourself. Make a sign, smile, and wait. How long depends on the hour, the weather, the distance and how you smell."
+   "text": "Stand at the edge of the road yourself. Make a sign, smile, and wait. How long depends on the hour, the weather, the distance and how you smell.",
+   "shot": "hitchhike",
+   "phone": 1,
+   "alt": "A hiker stands beside a road with one arm out, a town behind"
   },
   {
    "date": "2026-12-31",
@@ -23,7 +26,10 @@
     "cdt",
     "ft"
    ],
-   "text": "Carry it out into the woods and look for the right place: 100 feet from camp, downwind, on level ground and out of sight."
+   "text": "Carry it out into the woods and look for the right place: 100 feet from camp, downwind, on level ground and out of sight.",
+   "shot": "canister-walk",
+   "phone": 1,
+   "alt": "A hiker kneels to set a black bear canister on the ground"
   },
   {
    "date": "2026-12-31",
