@@ -238,7 +238,7 @@ export function makeFx({ scene, camera, groundH, audio, dotTex }) {
     ATM.uRainbow.value = rbT === 0 ? lerp(ATM.uRainbow.value, 0, Math.min(1, dt * 2)) : life;
   }
 
-  return { update, strike, clear, rainbow(v = 1) { rbT = 10; }, get flyers() { return fly.items.length; } };
+  return { update, strike, clear, rainbow(v = 1) { rbT = 10; }, get flyers() { return fly.items.length; }, get flies() { return fly.items; } };
 }
 
 // wet and sweaty clothes: darken and gloss every material a little, only when the amount changes

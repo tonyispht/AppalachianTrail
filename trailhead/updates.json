@@ -1,6 +1,43 @@
 {
- "upto": "v2027.01.01.0329",
+ "upto": "v2027.01.01.0454",
  "updates": [
+  {
+   "date": "2026-12-31",
+   "title": "Slow down for what you love",
+   "big": 1,
+   "shot": "slow-for",
+   "phone": 1,
+   "alt": "A list of check boxes: overlooks, hikers, mammals, birds, butterflies, snakes, lizards and frogs",
+   "trails": [
+    "at",
+    "pct",
+    "cdt",
+    "ft"
+   ],
+   "text": "Walk at 4× and never miss an overlook again. Check what matters to you, from views to snakes, and the walk drops to 1× when one is near. A player’s idea."
+  },
+  {
+   "date": "2026-12-31",
+   "title": "Bridges you can trust",
+   "shot": "bridge-deck",
+   "phone": 1,
+   "alt": "A hiker in the middle of a wooden footbridge",
+   "trails": [
+    "at",
+    "pct",
+    "cdt"
+   ],
+   "text": "On over 100 footbridges you could step off the side halfway across. Now everybody walks down the middle of the deck. Found by a player at Moore Creek."
+  },
+  {
+   "date": "2026-12-31",
+   "title": "No fireflies out west",
+   "trails": [
+    "pct",
+    "cdt"
+   ],
+   "text": "The fireflies that flash live in the East. Nights on the PCT and the CDT are dark now."
+  },
   {
    "date": "2026-12-31",
    "title": "A smaller headlamp button",

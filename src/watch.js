@@ -1,5 +1,7 @@
 // The owner watches a player without being seen: the camera goes along behind them, nobody is told, and jumps and odd speeds are written down.
 const MPH = 2.23694, clock = (t) => new Date(t).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit', second: '2-digit' }), KIND = { 1: '🥾 Real Hike', 2: '🌿 Peaceful Walk', 3: '⏱ Record attempt' };
+// four hikers at once: a page of its own, so this game gives its memory back
+export const four = () => { location.href = '/AppalachianTrail/four/'; };
 export const FAST = 45;          // m/s along the trail line: running downhill at 4x stays under 24 on real ground, and squeezed bits of the line pass quicker (D.stretchAt)
 
 // X: hikers.js' X plus { esc, others, start(p) puts you in the sandbox, home() }; N = net.js
@@ -20,23 +22,25 @@ export function makeWatch(X, N) {
   }
   function paint() {
     const on = !!id(); if (on !== shown) { shown = on; document.body.classList.toggle('watch', on); bar.classList.toggle('hidden', !on); } if (!on) { text = ''; return; } const p = N.players.get(id()), n = w?.name || X.S().visit.who, h = `<span>👁 <b>${esc(n)}</b><small>${p ? `${p.st === 2 ? '⛺ at camp' : p.v > 0.05 ? `${(p.v * MPH).toFixed(1)} mph` : 'standing'} · ${{ 1: 'Real', 2: 'Peaceful', 3: 'Record' }[p.hm] || 'old version'}` : N.online ? 'looking for them…' : 'connecting…'}</small></span>
-      <button data-w="next" aria-label="Next hiker" title="Next hiker">⏭</button><button data-w="log" aria-label="What they did" class="${w?.flags ? 'bad' : ''}">📋${w?.flags ? ' ' + w.flags : ''}</button><button data-w="pet" aria-label="Spawn an animal">🐾</button><button data-w="stop">✕ Stop</button>`; if (h !== text) { text = h; bar.innerHTML = h; }
+      <button data-w="next" aria-label="Next hiker" title="Next hiker">⏭</button><button data-w="log" aria-label="What they did" class="${w?.flags ? 'bad' : ''}">📋${w?.flags ? ' ' + w.flags : ''}</button><button data-w="four" aria-label="Watch four hikers at once" title="Watch four at once">▦</button><button data-w="pet" aria-label="Spawn an animal">🐾</button><button data-w="stop">✕ Stop</button>`; if (h !== text) { text = h; bar.innerHTML = h; }
   }
   function draw() {
     const p = N.players.get(w.id), min = Math.max(0, Math.round((Date.now() - w.since) / 6e4));
     box.innerHTML = `<h2>👁 ${esc(w.name)}</h2><p>${KIND[w.hm] || 'Playing an older version, so the kind of hike is not known'} · mile <b>${((p?.s ?? w.s) / MI).toFixed(2)}</b> · watched for ${min} min</p><p>Walked ${(w.gone / MI).toFixed(2)} mi while you watched · top speed ${(w.top * MPH).toFixed(1)} mph</p><p class="note">2× and 4× viewing and running are part of the game, so up to about ${Math.round(FAST * MPH)} mph is fine.</p>
       ${w.log.map((q) => `<div class="hkp${q.bad ? ' flag' : ''}"><b>${q.e}</b> <span>${esc(q.x)}</span><small>${clock(q.t)}</small></div>`).join('')}<div class="choices"><button data-close>Close</button></div>`;
   }
-  bar.onclick = (e) => { const a = e.target.closest('button')?.dataset.w; if (a === 'next') next(1); if (a === 'stop') X.home(); if (a === 'pet') X.spawn(); if (a === 'log' && w) { X.closeAll(); draw(); X.show('watchBox'); } };
+  bar.onclick = (e) => { const a = e.target.closest('button')?.dataset.w; if (a === 'next') next(1); if (a === 'stop') X.home(); if (a === 'four') { X.home(); four(); } if (a === 'pet') X.spawn(); if (a === 'log' && w) { X.closeAll(); draw(); X.show('watchBox'); } };
   // tapping a hiker in the woods asks first, so a stray tap never moves you
   function ask(p) { X.closeAll(); box.innerHTML = `<h2>🥾 ${esc(p.name)}</h2><p>Mile ${(p.s / MI).toFixed(1)} · ${KIND[p.hm] || 'another player'}</p><p class="note">They are not told that you are watching. Your own hike waits until you stop.</p><div class="choices"><button data-ask="${esc(p.id)}">👁 Watch silently</button><button data-close>Close</button></div>`; X.show('watchBox'); }
   box.addEventListener('click', (e) => { const k = e.target.closest('button')?.dataset.ask; if (k) { X.closeAll(); start(N.players.get(k)); } });
   window.__watchName = (n) => { const p = [...N.players.values()].find((q) => !q.b && q.name === n); if (p) start(p); else X.toast(`${esc(n)} is not on the shared trail`, 'they may be on the title screen or hiking offline', 5); };
+  // one of the owner's four views (four/): the page around it says whom to follow
+  if (window.__pane) window.__pane.api = { go: (k) => { const p = N.players.get(k); if (p) start(p); return !!p; }, who: () => { const p = N.players.get(id()); return p && { id: p.id, name: p.name, s: p.s, v: p.v, st: p.st, hm: p.hm || 0, shown: !!X.others.at('p:' + p.id), ...(w?.id === p.id ? { since: w.since, gone: w.gone, top: w.top, flags: w.flags, log: w.log } : {}) }; } };
   return { start, ask, paint, id, heard(p, x) { if (w && p?.id === id()) put('💬', `“${x}”`); }, get info() { return w; },
     // keep up with them; true while watching
     tick(dt) {
-      if (!id()) { if (shown) paint(); if (w) w = null; return false; } const p = N.players.get(id()), st = X.S(); if (!p) { if ((lost += dt) > (N.online ? 9 : 40)) { const n = st.visit.who; lost = 0; X.closeAll(); X.home(); X.toast(`${esc(n)} left the trail`, 'you are back on your own hike', 6); } paint(); return true; }
-      lost = 0; w ||= fresh(p); w.name = p.name; check(p); const o = X.others.at('p:' + p.id), want = o?.s ?? p.s; if ((st.route !== 'sobo') !== p.d > 0) { st.route = p.d > 0 ? 'nobo' : 'sobo'; st.back = false; }
+      if (!id()) { if (shown) paint(); if (w) w = null; return false; } const p = N.players.get(id()), st = X.S(); if (!p) { if (window.__pane) { if (N.online) window.__pane.lost += dt; return true; } if ((lost += dt) > (N.online ? 9 : 40)) { const n = st.visit.who; lost = 0; X.closeAll(); X.home(); X.toast(`${esc(n)} left the trail`, 'you are back on your own hike', 6); } paint(); return true; }
+      lost = 0; if (window.__pane) window.__pane.lost = 0; w ||= fresh(p); w.name = p.name; check(p); const o = X.others.at('p:' + p.id), want = o?.s ?? p.s; if ((st.route !== 'sobo') !== p.d > 0) { st.route = p.d > 0 ? 'nobo' : 'sobo'; st.back = false; }
       if (Math.abs(p.s - st.s) > 400) X.jump(p.s); else st.s += (want - st.s) * (o ? 1 : Math.min(1, dt * 2)); paint(); return true;
     } };
 }

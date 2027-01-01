@@ -108,10 +108,13 @@ export function nearestS(lat, lon) {
 }
 export const latOf = (z) => frame.lat0 - z / frame.kz;
 export const lonOf = (x) => frame.lon0 + x / frame.kx;
+// a footbridge is straight where the mapped line bends: while on it, everybody walks the deck (bridges.js). Without this the walker stepped off the side halfway (AT-30)
+export const decks = [];
 export function pathPos(s, out) {
   out.x = (lonAt(s) - frame.lon0) * frame.kx;
   out.z = -(latAt(s) - frame.lat0) * frame.kz;
   out.y = rY(eleAt(s));
+  for (const k of decks) if (s > k.s0 && s < k.s1 && k.frame === frame.id) { const u = (s - k.s0) / (k.s1 - k.s0) * (k.P.length - 1), i = Math.floor(u), a = k.P[i], b = k.P[i + 1]; out.x = a.x + (b.x - a.x) * (u - i); out.z = a.z + (b.z - a.z) * (u - i); break; }
   return out;
 }
 

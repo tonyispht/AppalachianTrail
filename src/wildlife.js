@@ -13,7 +13,7 @@ export function makeWildlife({ scene, camera, groundH }) {
     for (let i = 0; i < n; i++) {
       const an = turkeys ? turkey() : deer(buck, i > 0 && c0.fawns && Math.random() < 0.6), g = an.group, x = cx + (Math.random() - 0.5) * 5, z = cz + (Math.random() - 0.5) * 5;
       g.position.set(x, groundH(x, z), z); g.rotation.y = Math.random() * 6.28; scene.add(g);
-      herd.push({ g, an, ph: Math.random() * 6, state: 'graze', t: 1 + Math.random() * 4, yaw: g.rotation.y, v: 0, head: 0.9, fx: 0, fz: 0 });
+      herd.push({ bird: turkeys, g, an, ph: Math.random() * 6, state: 'graze', t: 1 + Math.random() * 4, yaw: g.rotation.y, v: 0, head: 0.9, fx: 0, fz: 0 });
     }
     age = 0;
   }

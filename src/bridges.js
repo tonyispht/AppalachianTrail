@@ -29,6 +29,7 @@ export function makeBridges({ scene, D, groundH, world, getS, getDir }) {
     // under the deck the ground is what the lidar measured, not the level of the path
     const bed = (x, z, h, t, d) => { const f = D.demFine(D.latOf(z), D.lonOf(x)) - 1.1 * waterK(D.latOf(z), D.lonOf(x)), g = f === f ? Math.min(h, f) : h, k = Math.min(1, Math.min(t, 1 - t) * len / 1.1) * Math.max(0, Math.min(1, (6 - d) / 2.5)); return h + (Math.min(g, by0(t) - 0.45) - h) * k; };
     const by0 = (t) => { const u = t * n, i = Math.min(n - 1, Math.floor(u)); return P[i].y + (P[i + 1].y - P[i].y) * (u - i); };
+    const deck = { s0, s1, P, frame: D.frame.id }; if (!e.car && !e.walk && len < 40) D.decks.push(deck);
     const pad = { x: cx, z: cz, r: 0, reach, bridge: true,
       touch: (x0, z0, w) => P.some((p) => p.x > x0 - 6.5 && p.x < x0 + w + 6.5 && p.z > z0 - 6.5 && p.z < z0 + w + 6.5),      // only the strip along the deck is redrawn
       avoid(x, z, m) { if (Math.hypot(x - cx, z - cz) > reach + m) return false; return at(x, z)[0] < half + 0.4 + m * 0.4; },
@@ -55,11 +56,11 @@ export function makeBridges({ scene, D, groundH, world, getS, getDir }) {
     if (!e.walk) for (const [i, g] of [[0, 1], [n, -1]]) { const [d] = span(i), p = L[i]; M.compose(p.clone().addScaledVector(d, g * 0.15).add(V(0, -0.62, 0)), Q.setFromEuler(new THREE.Euler(0, Math.atan2(d.x, d.z), 0)), One); K.addM('stone', new THREE.BoxGeometry(half * 2 + 0.3, 0.9, 0.55), 0x8d897e, M.clone()); }
     if (len > 24 && e.type !== 11) { const legs = Math.floor(len / 12); for (let k = 1; k < legs; k++) { const i = Math.round(k / legs * n), [, r] = span(i), w = P[i], f = D.demFine(D.latOf(w.z), D.lonOf(w.x)), g = f === f ? f : w.y - 3; if (w.y - g > 0.8) for (const s of [-1, 1]) beam(L[i].clone().addScaledVector(r, s * (half - 0.1)).add(V(0, -0.2, 0)), L[i].clone().addScaledVector(r, s * (half + 0.05)).add(V(0, g - w.y - 0.6, 0)), steel ? 0.2 : 0.16, 0.2, steel ? 0x5e5a52 : 0x6e5f4a); } }
     K.build(mats(), G); G.position.copy(O); scene.add(G);
-    return { pad, G };
+    return { pad, G, deck };
   }
-  function drop(o) { if (o.G) { scene.remove(o.G); o.G.traverse((m) => m.geometry?.dispose()); } const i = pads.indexOf(o.pad); if (i >= 0) pads.splice(i, 1); world.refresh([o.pad]); }
+  function drop(o) { if (o.deck) { const i = D.decks.indexOf(o.deck); if (i >= 0) D.decks.splice(i, 1); } if (o.G) { scene.remove(o.G); o.G.traverse((m) => m.geometry?.dispose()); } const i = pads.indexOf(o.pad); if (i >= 0) pads.splice(i, 1); world.refresh([o.pad]); }
   return {
-    reset() { for (const o of live.values()) { if (o.G) { scene.remove(o.G); o.G.traverse((m) => m.geometry?.dispose()); } const i = pads.indexOf(o.pad); if (i >= 0) pads.splice(i, 1); } live.clear(); }, live,
+    reset() { D.decks.length = 0; for (const o of live.values()) { if (o.G) { scene.remove(o.G); o.G.traverse((m) => m.geometry?.dispose()); } const i = pads.indexOf(o.pad); if (i >= 0) pads.splice(i, 1); } live.clear(); }, live,
     tick() {
       const s = getS(), d = getDir(); let last = -1;
       for (const e of list) { const ahead = (e.s - s) * d, o = live.get(e), more = e.len / 2; if (!o && ahead < 220 + more && ahead > -60 - more) live.set(e, build(e)); else if (o && (ahead > 330 + more || ahead < -110 - more)) { drop(o); live.delete(e); } }

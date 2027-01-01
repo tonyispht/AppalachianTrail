@@ -19,6 +19,7 @@ import { makeTextures, loadPhoto, loadAmbient, loadGenerated } from './textures.
 import { loadScans } from './flora.js';
 import * as BUILD from './build.js';
 import { makeHikers } from './hikers.js';
+import { makeSlow } from './slow.js';
 import { Critter, KINDS, readyBeast } from './menagerie.js';
 import { dexter } from './vanfolk.js';
 import { makeSpirit, spiritBody } from './spirit.js';
@@ -1757,7 +1758,7 @@ let boostId = null, boostT = 0, boostWas = 0, boostKept = 0;
 $('beastBar').addEventListener('pointerdown', (e) => { if (!e.target.closest?.('[data-fly=boost]') || boostId !== null) return; e.preventDefault(); boostId = e.pointerId; boostT = performance.now(); boostWas = flight.F.boost; boostKept = 0; flight.boost(1); hikers?.paintBeast(); });
 for (const ev of ['pointerup', 'pointercancel']) addEventListener(ev, (e) => { if (e.pointerId !== boostId) return; boostId = null; const keep = ev === 'pointerup' && performance.now() - boostT < 260 && !boostWas; boostT = performance.now(); boostKept = keep ? 1 : 0; flight.boost(boostKept); hikers?.paintBeast(); }, true);
 // which way the stick climbs; the same choice as in Born To Live
-let flyInv = 0; try { flyInv = localStorage.getItem('btl.flyinv') === '1' ? 1 : 0; } catch { /* private window */ } $('flySel').value = String(flyInv); $('sightSel').value = String(cfg.sights ? 1 : 0);
+let flyInv = 0; try { flyInv = localStorage.getItem('btl.flyinv') === '1' ? 1 : 0; } catch { /* private window */ } $('flySel').value = String(flyInv);
 $('flySel').onchange = (e) => { flyInv = +e.target.value; try { localStorage.setItem('btl.flyinv', String(flyInv)); } catch { /* private window */ } toast('Flying stick', flyInv ? 'up dives, down climbs' : 'up climbs, down dives', 3); };
 const liftNow = () => (flyInv ? -stick.lift : stick.lift); addEventListener('contextmenu', (e) => { if (flight.air) e.preventDefault(); });
 for (const [id, side] of [['stL', 'L'], ['stR', 'R']]) {
@@ -1815,15 +1816,11 @@ function keepLeft(dt) {
 function waterNow() { if (beastNow() || watchNow() || mode !== 'hike' || !started || fall || bath) return null; const by = creeks ? creeks.nearest(P.x, P.z).dist : 99; if (!roam) return trail.waterHere() || (by < 6 ? trail.waterHere(16, true) : null); return by < 4 ? trail.waterHere(400, true) : null; }
 $('stBack').onclick = () => { if (!roam || mode !== 'hike') return; if (flight.air) { flight.goHome(); return toast('Flying back to the trail', 'steer to do something else', 4); } const near = nearest(roam.x, roam.z, 400); if (!near || near.d > 212) { backToPath(); return toast('Back on the trail', 'you were a long way out', 4); } roam.auto = true; roam.drunk = 0; setWalking(true); toast('Heading back to the trail', 'follow your nose', 3); };
 $('mile').onclick = () => { cfg.mini = !cfg.mini; $('hud').classList.toggle('mini', cfg.mini); drawProfile.dirty = true; save(); };
-// ☰ > World > Slow for sights: at 2x and 4x the walk drops to 1x while somebody or an animal is close, so there is time to look and to talk. At most 9 seconds for each
-const sights = new Map(); let sightK = 0;
-function sightTick(dt) {
-  sightK = 0; if (!cfg.sights || cfg.pace <= 1 || mode !== 'hike' || !walking || flight.flying) return; const near = [];
-  for (const w of passers?.live || []) if (Math.abs(w.s - S.s) < 20 && (w.s - S.s) * dir() > -3) near.push(w); for (const a of smallWild?.live || []) if (Math.hypot(a.x - P.x, a.z - P.z) < 13) near.push(a); for (const a of wildlife?.near?.(26) || []) near.push(a);
-  for (const o of near) { const k = sights.get(o) || 0; if (k < 9) { sights.set(o, k + dt); sightK = 1; } } if (sights.size > 40) sights.delete(sights.keys().next().value);
-}
+// ☰ > World > Slow down for: what fast viewing (2x, 4x) drops to 1x for, picked from a list (slow.js)
+let sightK = 0, slow = null;
+function sightTick(dt) { sightK = !slow || cfg.pace <= 1 || mode !== 'hike' || !walking || flight.flying ? 0 : slow.tick(dt); }
 const paceNow = () => (sightK ? 1 : cfg.pace);
-$('sightSel').onchange = (e) => { cfg.sights = +e.target.value; save(); toast('Slow for sights', cfg.sights ? 'fast viewing drops to 1× while people or animals are near' : 'off', 4); };
+slow = makeSlow({ D, cfg, S: () => S, P: () => P, dir, passers: () => passers?.live || [], small: () => smallWild?.live || [], herd: () => wildlife?.near?.(26) || [], hawks: () => raptors?.live || [], flies: () => fx?.flies || [], box: $('anyBox'), show: () => show('anyBox'), closeAll, save, toast, label: $('sightBtn') }); $('sightBtn').onclick = () => slow.open();
 // look left, look right, and back: 👀 beside a road (a player's wish, 2026-12-29). Drivers do stop for hikers; this shows what is coming
 let glance = null; const CARS_SEE = 95;
 function lookBoth() { if (glance || mode !== 'hike') return; if (walking) setWalking(false); glance = { t: 0, y: yawOff, p: pitchOff }; }
@@ -2508,7 +2505,7 @@ function step(dt) {
     for (let a = 0; a < 3; a++) { const c = a === 0 ? camera.position.x : a === 1 ? camera.position.y : camera.position.z, r = a === 1 ? 3 : 12; let d = motePos[k + a] - c; if (d > r) motePos[k + a] -= r * 2; else if (d < -r) motePos[k + a] += r * 2; }
   }
   moteGeo.attributes.position.needsUpdate = true;
-  motes.visible = !(flight.flying && flight.F.alt > 22) && rainA < 0.15 && snowA < 0.1 && seasonNow.snow < 0.3;
+  motes.visible = !(flight.flying && flight.F.alt > 22) && rainA < 0.15 && snowA < 0.1 && seasonNow.snow < 0.3 && (nightNow < 0.35 || tempNow > 45);      // fireflies stay down on cold nights
   fallRain(dt, freezing ? 0 : rainA);
   fallSnow(t, Math.max(freezing ? rainA : 0, snowA), blizA);
   { const wo = blizA * 0.85 + snowA * 0.06; if (Math.abs(wo - whiteoutK) > 0.01) { whiteoutK = wo; $('whiteout').style.opacity = wo.toFixed(2); } }
