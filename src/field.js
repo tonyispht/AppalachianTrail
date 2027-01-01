@@ -8,6 +8,7 @@ import { bearCountry } from './culture.js';
 import { bearStore, bearSafe } from './bearstore.js';
 import { LOCAL } from './local.js';
 import { hangGame, canGame } from './bearhang.js';
+import { hangGame3D } from './campgames.js';
 import { SONGS, CHORDS, playSong, strum } from './ukulele.js';
 import { seatLog } from './sitting.js';
 import { BEAM } from './headlamp.js';
@@ -19,6 +20,7 @@ const TUNED = ['A bird answers. Then thinks better of it.', 'Your fingers are co
 const CROWD = ['Three people know the words. Nobody knows the same ones.', 'Somebody drums along on a bear can.', 'The whole camp goes quiet, and then asks for another.', 'A man who has not spoken all evening turns out to sing beautifully.'];
 
 export function makeField(X) {
+  const hangBag = async (o) => { let ok = false; try { ok = X.stage && await hangGame3D(X.stage(), o); } catch (e) { console.warn('hang', e); ok = X.busy(); } if (ok === false) hangGame(o); };      // your own hiker at a real tree; the drawn game where no tree fits
   const S = () => X.S(), real = () => S().mode !== 'peaceful', phone = () => Gear.has(S(), 'phone'), now = () => X.abs();
   const energy = (n) => { const s = S(); s.energy = clamp(s.energy + n, 0, 100); };
 
@@ -102,7 +104,7 @@ export function makeField(X) {
   const notice = () => { const a = X.active(), low = X.low(); return `${!a.wild && outbreak(a.data.m) ? '<p class="warn">📋 A note is taped to ${LOCAL.post}: <b>“NORO here this week. Three people sick. Wash your hands with soap, do not share food, and sleep in your own tent.”</b></p>' : ''}${S().noro > 0 && !a.wild ? '<p class="warn">🤢 You have norovirus. Out of kindness to the others, camp a little way off (⛺).</p>' : ''}${low <= 34 && risky() && !a.tucked ? `<p class="note">🧊 About ${Math.round(low)}°F tonight. A water filter that freezes is ruined.</p>` : ''}`; };
   function act(k) {
     if (!k.startsWith('f:')) return false; k = k.slice(2); const s = S(), a = X.active(), back = () => X.redraw(); if (!a) return true;
-    if (k === 'store') { const w = where(); if (w) { a.hung = 1; X.hours(0.05); X.toast('🐻 Food put away', STORE[w][1], 5); back(); } else if (has('bear', 'can')) canGame({ seed: Math.round(a.data.m * 10) + Math.floor(s.day), night: X.sky().night, onDone: ({ q, tries }) => { a.canQ = q; X.hours(Math.min(0.5, 0.05 * Math.max(1, tries))); back(); } }); else hangGame({ seed: Math.round(a.data.m * 10) + Math.floor(s.day), wind: X.sky().wind, night: X.sky().night, onDone: ({ q, throws }) => { a.hung = q * (has('bear', 'hang') ? 1 : 0.75) || false; if (q && !has('bear', 'hang')) X.toast('🐻 Food hung', 'in a stuff sack on a tent cord. A hang bag from the gear list holds better', 5); X.hours(Math.min(0.6, 0.05 + 0.04 * throws)); if (q === 1) { s.hangs = (s.hangs || 0) + 1; X.toast(throws === 1 ? '🐻 First throw!' : '🐻 A perfect hang', throws === 1 ? 'and of course nobody was watching' : `it took ${throws} throws, and nobody has to know`, 5); } back(); } }); }
+    if (k === 'store') { const w = where(); if (w) { a.hung = 1; X.hours(0.05); X.toast('🐻 Food put away', STORE[w][1], 5); back(); } else if (has('bear', 'can')) canGame({ seed: Math.round(a.data.m * 10) + Math.floor(s.day), night: X.sky().night, onDone: ({ q, tries }) => { a.canQ = q; X.hours(Math.min(0.5, 0.05 * Math.max(1, tries))); back(); } }); else hangBag({ seed: Math.round(a.data.m * 10) + Math.floor(s.day), wind: X.sky().wind, night: X.sky().night, onDone: ({ q, throws }) => { a.hung = q * (has('bear', 'hang') ? 1 : 0.75) || false; if (q && !has('bear', 'hang')) X.toast('🐻 Food hung', 'in a stuff sack on a tent cord. A hang bag from the gear list holds better', 5); X.hours(Math.min(0.6, 0.05 + 0.04 * throws)); if (q === 1) { s.hangs = (s.hangs || 0) + 1; X.toast(throws === 1 ? '🐻 First throw!' : '🐻 A perfect hang', throws === 1 ? 'and of course nobody was watching' : `it took ${throws} throws, and nobody has to know`, 5); } back(); } }); }
     else if (k === 'tuck') { a.tucked = !a.tucked; back(); } else if (k === 'wash') { washHands(); back(); } else if (k === 'air') { a.airing = true; X.toast('⛺ Hung up to dry', 'over the rafters, dripping quietly on nobody in particular', 4); back(); }
     else if (k === 'sun') { const r = dryOut(); X.hours(r.hrs); X.toast(r.ok ? '☀️ Drying out' : '💧 Still wet', r.say, 5); back(); }
     else if (k === 'dry') { const c = drying(X.sky()), h = Math.min(2.5, a.damp / c); X.hours(h); a.damp = Math.max(0, a.damp - h * c); a.wetIn = Math.max(0, (a.wetIn || 0) - h * c); X.toast('☀️ Drying out', a.damp > 0.1 ? 'better, but not dry' : 'dry, inside and out', 4); back(); }

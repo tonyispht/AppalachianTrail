@@ -1,6 +1,58 @@
 {
- "upto": "v2026.12.31.2306",
+ "upto": "v2027.01.01.0031",
  "updates": [
+  {
+   "date": "2026-12-31",
+   "title": "Light your own stove",
+   "big": 1,
+   "shot": "stove",
+   "phone": 1,
+   "alt": "A hiker crouches by a stove as a burst of flame goes up",
+   "trails": [
+    "at",
+    "pct",
+    "cdt",
+    "ft"
+   ],
+   "text": "Open the gas, spark it at the right moment, and turn it off before the pot boils over. Wait too long and there goes an eyebrow. There are two new stoves as well: the Jetboil Flash and the MSR PocketRocket 2."
+  },
+  {
+   "date": "2026-12-31",
+   "title": "Throw your own bear hang",
+   "big": 1,
+   "shot": "bear-hang",
+   "phone": 1,
+   "alt": "A hiker hauls a food bag up on a line thrown over the limb of a tree",
+   "trails": [
+    "at",
+    "pct",
+    "cdt",
+    "ft"
+   ],
+   "text": "Your own hiker now throws the line over a real limb, and hauls the food bag up hand over hand."
+  },
+  {
+   "date": "2026-12-31",
+   "title": "A compass, so you never walk back by mistake",
+   "trails": [
+    "at",
+    "pct",
+    "cdt",
+    "ft"
+   ],
+   "text": "It runs along the top of the screen. An orange mark shows the way your hike goes, and points back to the trail when you have wandered off."
+  },
+  {
+   "date": "2026-12-31",
+   "title": "Camps in the woods, and a few surprises",
+   "trails": [
+    "at",
+    "pct",
+    "cdt",
+    "ft"
+   ],
+   "text": "Some hikers camp back in the trees, almost out of sight. Go and say hello. Also: very hungry hikers see things, squirrels steal socks, and a cat hole is not always as private as you hoped."
+  },
   {
    "date": "2026-12-31",
    "title": "Lightning you can see",

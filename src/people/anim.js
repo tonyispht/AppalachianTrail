@@ -154,7 +154,7 @@ export class Gait {
       B.spine1.quaternion.slerp(new THREE.Quaternion().setFromEuler(new THREE.Euler((st.dig ? 40 : 24) * R, 0, 0)), q * 0.8);
       B.neck.quaternion.slerp(new THREE.Quaternion().setFromEuler(new THREE.Euler(-18 * R + (st.dig ? 26 * R : 0), 0, 0)), q * 0.7);
       if (st.dig && st.reach) this.reach('R', st.reach, q);      // the hand goes where the tool is
-    }
+    } else if (st.reach) this.reach('R', st.reach, this.arK = Math.min(1, (this.arK || 0) + dt * 4)); else this.arK = 0;      // standing: throwing a line over a limb
     // sitting in a chair: thighs forward, shins down, hips lowered until the feet are flat on the ground; the right arm can hold a mug
     this.sit = (this.sit || 0) + ((st.sit || 0) - (this.sit || 0)) * Math.min(1, dt * 4);
     const qs = this.sit;

@@ -481,7 +481,7 @@ export class World {
       if (!tint && SPTINT[name]) { const t = SPTINT[name], j = 0.9 + R() * 0.2; tint = [t[0] * j, t[1] * j, t[2] * j]; }
       if (tint) a.c.push(tint[0], tint[1], tint[2]);
       else { const h = R(); a.c.push(0.78 + h * 0.4, 0.82 + h * 0.2 + R() * 0.16, 0.78 + R() * 0.26); }
-      if (clears.length && !TRUNKS[name] && clears.some((c) => (x - c.x) ** 2 + (z - c.z) ** 2 < (COVERS.has(name) ? c.r : c.r + 1.5) ** 2)) { a.m.length -= 16; a.c.length -= 3; a.v.pop(); if (!a.v.length) delete items[name]; }          // after the dice are thrown, so nothing else moves
+      if (clears.length && clears.some((c) => (c.all ? !(Math.hypot(x - c.keep.x, z - c.keep.z) < 0.5) : !TRUNKS[name]) && (x - c.x) ** 2 + (z - c.z) ** 2 < (COVERS.has(name) ? c.r : c.r + 1.5) ** 2)) { a.m.length -= 16; a.c.length -= 3; a.v.pop(); if (!a.v.length) delete items[name]; }          // after the dice are thrown, so nothing else moves
     };
     // anything whose branches would reach into the walking space is stood further back, or left out
     const stand = (name, x, h, z, d, yaw, s, sy, rx, rz, tint) => {

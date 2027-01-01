@@ -37,6 +37,7 @@ export function makeAudio() {
     if (p) { p.pan.value = pan; o.connect(g).connect(p).connect(master); } else o.connect(g).connect(master);
     o.start(t); o.stop(t + dur + 0.02);
   }
+  let gasOn = false, bubT = 0;
   let pantT = 0.2, pantIn = false;
   function burst(freq, q, dur, vol) {
     const t = ctx.currentTime, s = ctx.createBufferSource(), f = ctx.createBiquadFilter(), g = ctx.createGain();
@@ -62,6 +63,12 @@ export function makeAudio() {
     get on() { return on; },
     // hard breathing: in, out, slower as it settles
     pant(dt, k) { if (!ctx || !k) { pantT = 0.2; return; } if ((pantT -= dt) > 0) return; pantIn = !pantIn; pantT = pantIn ? 0.42 : 0.62 - 0.12 * k; burst(pantIn ? 1500 : 900, 0.8, pantIn ? 0.3 : 0.42, (pantIn ? 0.05 : 0.08) * (0.5 + 0.5 * k)); },
+    // small sounds of the camp games
+    blip(k, v = 0.5) {
+      if (!ctx) return; if (k === 'gas') { gasOn = true; const go = () => { if (!gasOn) return; burst(5200, 0.7, 0.16, 0.05); setTimeout(go, 90); }; return go(); } gasOn = false;
+      if (k === 'click') { burst(3200, 3, 0.03, 0.2); setTimeout(() => ctx && burst(2300, 3, 0.03, 0.14), 50); } else if (k === 'whoomp') { burst(170, 0.5, 0.35 + 0.5 * v, 0.35 + 0.5 * v); burst(700, 0.4, 0.3, 0.12 * v + 0.05); } else if (k === 'hiss') { for (let i = 0; i < 8; i++) setTimeout(() => ctx && burst(4200 + Math.random() * 2500, 0.6, 0.2, 0.09), i * 120); } else if (k === 'swish') burst(1500, 0.8, 0.22, 0.12); else if (k === 'knock') { burst(420, 5, 0.09, 0.5); burst(900, 4, 0.05, 0.2); } else if (k === 'thud') burst(130, 1, 0.16, 0.4);
+    },
+    bubble(dt, k) { if (!ctx || k <= 0 || (bubT -= dt) > 0) return; bubT = 0.05 + Math.random() * 0.16 / k; burst(260 + Math.random() * 420, 7, 0.06, 0.05 + 0.09 * k); },
     thunder(delay = 0) {                                       // a low roll that fades away
       if (!ctx || snd?.thunder(delay)) return;
       const t = ctx.currentTime + delay, s = ctx.createBufferSource(), f = ctx.createBiquadFilter(), g = ctx.createGain();

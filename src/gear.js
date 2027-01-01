@@ -8,7 +8,7 @@ export const ITEMS = [
   ['bag', 'Sleep', 'Sleeping bag or quilt', 'Without it, cold nights leave you tired.', [['down', 'Down bag', 32, 300], ['quilt', 'Down quilt', 20, 250], ['synth', 'Synthetic bag', 52, 55]]],
   ['pad', 'Sleep', 'Sleeping pad', 'Without it, you wake a bit stiff.', [['air', 'Inflatable pad', 16, 160], ['foam', 'Foam pad', 14, 25]]],
   ['comfort', 'Sleep', 'Sleep comforts', 'You rest better on a short night.', [['plugs', 'Earplugs and eye mask', 0.6, 8], ['pillow', 'Inflatable pillow', 2.5, 40], ['liner', 'Silk bag liner', 4.5, 65]]],
-  ['stove', 'Kitchen', 'Stove and fuel', 'Without it you cold soak. A canister or a bottle of alcohol lasts about eleven hot dinners; a wood burner needs dry sticks.', [['gas', 'Gas canister stove', 14, 55], ['alcohol', 'Alcohol stove', 6, 15], ['wood', 'Wood burner', 7, 20]]],
+  ['stove', 'Kitchen', 'Stove and fuel', 'Without it you cold soak. A canister or a bottle of alcohol lasts about eleven hot dinners; a wood burner needs dry sticks.', [['gas', 'Gas canister stove', 14, 55], ['jetboil', 'Jetboil Flash', 21, 145], ['rocket', 'MSR PocketRocket 2', 10, 50], ['alcohol', 'Alcohol stove', 6, 15], ['wood', 'Wood burner', 7, 20]]],
   ['pot', 'Kitchen', 'Pot', '', [['ti', 'Small pot', 5, 30], ['big', 'Big pot', 14, 15]]],
   ['spoon', 'Kitchen', 'Spoon', '', [['spoon', 'Long spoon', 1, 5]]],
   ['knife', 'Kitchen', 'Knife', '', [['small', 'Small knife', 2, 20], ['fixed', 'Fixed blade', 7, 50]]],

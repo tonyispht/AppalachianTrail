@@ -28,6 +28,8 @@ import { makeRaptors } from './raptors.js';
 import { isOwner } from './net.js';
 import { startOffline, showOffline } from './offline.js';
 import { startReport } from './report.js';
+import { stoveGame } from './campgames.js';
+import { makeJests, jestLine, awkward } from './jests.js';
 import { makeBreath } from './breath.js';
 import { balance, startWeight, weightLine, weightStats } from './bodyweight.js';
 import { startDonor, isDonor, patchOn, sewPatch } from './donor.js';
@@ -354,6 +356,7 @@ function hangTag(pack, n) {
   const c = document.createElement('canvas'); c.width = 128; c.height = 128; const g = c.getContext('2d'); g.fillStyle = '#e07a1f'; g.beginPath(); g.moveTo(64, 6); g.quadraticCurveTo(116, 48, 118, 108); g.quadraticCurveTo(64, 130, 10, 108); g.quadraticCurveTo(12, 48, 64, 6); g.fill(); g.strokeStyle = '#fff4dc'; g.lineWidth = 6; g.stroke(); g.fillStyle = '#fff4dc'; g.textAlign = 'center'; g.font = 'bold 34px sans-serif'; g.fillText(String(n), 64, 98); g.font = 'bold 26px sans-serif'; g.fillText('A.T.', 64, 62);
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; const m = new THREE.Mesh(new THREE.PlaneGeometry(0.085, 0.085), new THREE.MeshStandardMaterial({ map: t, alphaTest: 0.5, roughness: 0.5, side: THREE.DoubleSide })); m.position.set(b.max.x * 0.55, b.min.y + (b.max.y - b.min.y) * 0.62, b.min.z - 0.012); m.rotation.y = Math.PI; m.rotation.z = 0.12; pack.add(m);
 }
+let jests = null;
 // breath: a long run leaves you winded for a while (breath.js). Only on a Real Hike, and never for a bird
 const breath = makeBreath(); let sprintK = 0;
 function breathe(dt, moving) {
@@ -406,7 +409,7 @@ function rebase() {
   if (away) { D.setFrameAt(S.s, away[0], away[1]); roam.x = roam.z = 0; if (flight.air) { flight.shift(0, 0); rush.lost(); } } else D.setFrame(S.s); world.reset(); buildPathIndex(S.s); world.setVistas(S.s);
   heading = away ? roam.yaw : dirAt(S.s);
   if (ro) { const q = D.pathPos(S.s, {}); roam.x = q.x + ro[0]; roam.z = q.z + ro[1]; heading = roam.yaw; }
-  passers?.reset(); creeks?.reset(); bridges?.reset(); lakes?.reset(); water?.reset(); fx?.clear(); wildlife?.clear(); smallWild?.clear(); raptors?.clear(); waves?.clear();
+  jests?.reset(); passers?.reset(); creeks?.reset(); bridges?.reset(); lakes?.reset(); water?.reset(); fx?.clear(); wildlife?.clear(); smallWild?.clear(); raptors?.clear(); waves?.clear();
 }
 let ambT = 6, ambTalk = [];
 const sites = new Map();
@@ -1041,7 +1044,8 @@ function catHole() {
     } else {
       bathSpot = { ...sp, yaw, squat: 1, off: true };
       bathPanel('💩 …', `<p>${pick(['You squat over the hole, knees creaking. The birds keep singing. So does your stomach.', 'Squatting over a cat hole: the most honest moment on the trail.', 'Thighs burning, you balance over the hole and admire a nearby fern.'])}</p>`);
-      await bathWait(5);
+      const guest = Math.random() < 0.4 || window.__awk ? awkward({ scene, groundH, say: (l) => toast(l, 'a day hiker, very friendly', 5) }, sp, yaw) : null;
+      if (guest) { bathSpot.work = { aim(dt) { guest.tick(dt); }, show() {}, dispose() {} }; await bathWait(8.5); bathPanel('💩 …', `<p>${guest.back}</p>`); await bathWait(3); guest.end(); S.awkward = (S.awkward || 0) + 1; if (S.awkward === 1) trail.note('Met a very friendly day hiker at the worst possible moment.'); } else await bathWait(5);
     }
     addHours(0.12); S.poo = 0; S.pee = Math.min(S.pee, 10);
     const tp = Gear.has(S, 'trowel') || !Gear.counts(S);
@@ -1058,7 +1062,7 @@ function catHole() {
   bath.go = go;
 }
 $('event').addEventListener('click', (ev) => {
-  const k = ev.target.dataset?.bath; if (!k || !bath || breaks.click(k) || field.click(k)) return;
+  const k = ev.target.dataset?.bath; if (k?.startsWith('cg:') && bath) { const f = bath.game; bath.game = null; if (f) f(k); return; } if (!k || !bath || breaks.click(k) || field.click(k)) return;
   if (k === 'back') return bathEnd(bath.after);
   if (k === 'privy') { const pv = privyNear(); if (pv) usePrivy(pv); return; }
   if (k === 'pee') return void pee();
@@ -1092,7 +1096,15 @@ const breaks = makeBreaks({
 });
 // tonight's low, the ukulele, the phone, wet tents and the rest of field.js
 const lowTonight = () => J.temperature(trail.date(), D.latAt(S.s), D.eleAt(S.s), 4, 0) + airNow();
+// the stage for the games with your own hiker (campgames.js)
+const stage = () => ({
+  get scene() { return scene; }, groundH, here: here3, yaw: () => playerYaw ?? heading + Math.PI, standing: (x, z, r) => world.standing(x, z, r), start(after) { if (bath) return false; const at = mode; bathStart(() => { mode = at; if (at === 'arrive') show('arrive'); after(); }); show('arrive', false); return true; }, end: () => bathEnd(bath?.after), panel: bathPanel, spot(v) { bathSpot = v; }, choose(f) { if (bath) bath.game = f; },
+  // room to throw: brush and trees make way, but for the one that is used. Returns what puts them back
+  room(L) { const own = L.map((c) => ({ ...c, all: true })), again = () => { world.refresh(own.map((c) => ({ x: c.x, z: c.z, r: c.r, reach: c.r + 14 }))); world.update(P.x, P.z, S.s, 25); world.compose(P.x, P.z); shadowT = 0; }; clears.push(...own); again(); return () => { for (const c of own) { const i = clears.indexOf(c); if (i >= 0) clears.splice(i, 1); } again(); }; }, dark: (v) => { $('fade').style.opacity = v; },
+  click: () => audio.blip?.('click'), gas: (on) => audio.blip?.(on ? 'gas' : 'stop'), whoomp: (k) => audio.blip?.('whoomp', k), hiss: () => audio.blip?.('hiss'), bubble: (dt, k) => audio.bubble?.(dt, k), swish: () => audio.blip?.('swish'), knock: () => audio.blip?.('knock'), thud: () => audio.blip?.('thud')
+});
 const field = makeField({
+  stage,
   S: () => S, get scene() { return scene; }, get audio() { return audio; }, toast, save: () => save(), note: (m) => trail.note(m), abs: () => absHour(), hours: (h) => addHours(h), date: () => trail.date(), low: lowTonight,
   sky: () => ({ rain: rainA, snow: snowA, night: ATM.uNight.value, temp: tempNow, hour: S.hour, wind: Math.min(1, ATM.uWind?.value || 0) }), active: () => active, people: () => (mode === 'hike' || !active ? 0 : active.social?.count || 0), asleep: () => !!camp?.sleeping, resting: () => mode === 'camp' || mode === 'arrive' || !!townScene, inTown: () => !!townScene,
   redraw: () => arrivePanel(), gut: (k) => eat(k), free: () => mode === 'hike' && started && !beastNow() && !watchNow() && !townWalk && !townScene && !fall && !rescue && !bath && !clean, deep: () => swimOn || wade.depth > 0.12, busy: () => !!bath,
@@ -1308,13 +1320,17 @@ function kitchen(msg) {
     <div class="choices">${Food.table(S, S.hour).map((q) => `<button data-act="k:${q.k}"${q.off ? ' disabled' : ''}>${q.label}</button>`).join('')}${S.dog && !S.dogOut ? `<button data-act="k:feeddog">${petWords(S.dog.kind).icon} Feed ${DOGS[S.dog.kind].name}</button><button data-act="k:petdog">🐾 Pet ${DOGS[S.dog.kind].name}</button>` : ''}<button data-act="back">⬅️ Back to ${active.wild ? 'camp' : 'the shelter'}</button></div>`;
 }
 const dogFed = (lb) => { S.dogHunger = Math.max(0, (S.dogHunger || 0) - lb * 1.6); S.dogAsk = S.dogHunger + 0.7; };
-function cookItem(k) {
+function cookItem(k, cooked = null) {
   if (k === 'feeddog' || k === 'petdog') {
     const W = petWords(S.dog.kind), nm = W.name, lb = W.cat ? 0.15 : 0.4;
     if (k === 'feeddog') { if (S.food < lb && S.mode !== 'peaceful') return kitchen(`Not enough food left to feed ${nm}.`); if (S.mode !== 'peaceful') S.food -= lb; dogFed(lb); dog?.wagTail(4); addHours(0.1); return kitchen(W.cat ? `${nm} eats ${W.their} dinner, then sits and washes ${W.their} face.` : `${nm} wolfs down ${W.their} dinner and licks the bowl clean.`); }
     dog?.wagTail(5); return kitchen(W.cat ? `${nm} climbs into your lap and purrs. Best part of the day.` : `${nm} leans against your leg. Best part of the day.`);
   }
+  // something hot: light the stove yourself, once per meal time (or skip it)
+  const hotK = Food.foodOf(k)?.fuel && !Food.noFlame(S, cookWet()), slot = Math.floor(S.day) * 4 + Math.floor(S.hour / 6), sv = S.gear.stove?.v;
+  if (hotK && sv !== 'wood' && !cooked && S.stoveAt !== slot && cfg.view === 'third' && !beastNow() && !spiritNow()) { S.stoveAt = slot; return void stoveGame(stage(), { kind: sv, wind: Math.min(1, ATM.uWind?.value || 0), cold: tempNow < 30, onDone: (g) => { mode = 'arrive'; show('arrive'); cookItem(k, g); } }).catch((e) => { console.warn('stove', e); if (bath) bathEnd(bath.after); }); }
   const m = Food.eatFood(S, k, { wet: cookWet(), temp: tempNow }); if (!m) return kitchen('Not enough food left in your bag for that.');
+  if (cooked && !cooked.skip) { if (cooked.over && S.mode !== 'peaceful') S.water = Math.max(0, S.water - 0.2); S.energy = Math.max(0, Math.min(100, S.energy + (cooked.q === 1 ? 5 : (cooked.q - 1) * 8))); if (cooked.singed) { S.singed = (S.singed || 0) + 1; if (S.singed === 1) trail.note('Lit the stove. Lost some eyebrow.'); } }
   eat(m.gut); if (m.meal) S.meals++;
   S.coffees = (S.coffees || 0) + (k === 'coffee' ? 1 : 0);
   addHours(m.hrs); toast(Food.foodOf(k).n.replace(/^\S+\s/, ''), clockText(S.hour), 2.5); save();
@@ -2406,10 +2422,10 @@ function step(dt) {
   if (active?.social && (active.social.count || 0) > 1 && mode === 'arrive' && S.hour >= 16 && toastT <= 0) {      // hikers at the shelter talk among themselves
     ambT -= dt; if (ambT <= 0) { if (!ambTalk.length) ambTalk = fireTalk(); const [w, l] = ambTalk.shift(); toast(`“${l}”`, w, 5); ambT = ambTalk.length ? 5.5 : 16 + Math.random() * 12; }
   }
-  if (passers && mode !== 'title' && mode !== 'camp') passers.tick(dt, { s: S.s, d: dir(), pace: paceNow(), busy: mode !== 'hike' }, (behind, star) => { if (star) { dixieSeen(S); if (!beastNow() && !watchNow() && !farOut) toast('📹 Is that Dixie from Homemade Wanderlust?', 'tap her to say hello', 7); return; } if (toastT <= 0 && !watchNow() && !farOut) { const l = beastNow() ? beastSeen() : passerSays(behind); if (l) toast(l, behind ? 'a hiker passes you' : 'a hiker passes', Math.min(7, 3 + l.length / 28)); } });
+  if (passers && mode !== 'title' && mode !== 'camp') passers.tick(dt, { s: S.s, d: dir(), pace: paceNow(), busy: mode !== 'hike' }, (behind, star) => { if (star) { dixieSeen(S); if (!beastNow() && !watchNow() && !farOut) toast('📹 Is that Dixie from Homemade Wanderlust?', 'tap her to say hello', 7); return; } if (toastT <= 0 && !watchNow() && !farOut) { const j = beastNow() || behind ? null : jestLine(S, U.weight(S)); if (j) toast(j[0], j[1], Math.min(7, 3 + j[0].length / 28)); const l = j ? '' : beastNow() ? beastSeen() : passerSays(behind); if (l) toast(l, behind ? 'a hiker passes you' : 'a hiker passes', Math.min(7, 3 + l.length / 28)); } });
   trail.moments.people(dt, started && !watchNow() && (mode === 'hike' || mode === 'event') && !roam && !fall && !townWalk && !townScene, mode === 'hike' && walking ? curSpeed : 0, !!active && Math.abs(active.s - S.s) < 45);
   if (window.__shot && (active || window.__shot.site)) { const sv = window.__shot, Gb = sv.site ? [...sites.values()].find((o) => o.site.kind === sv.site)?.G : active.G; if (Gb) { const e = Gb.localToWorld(new THREE.Vector3(sv.eye[0], 0, sv.eye[2])), a = Gb.localToWorld(new THREE.Vector3(sv.at[0], 0, sv.at[2])); if (sv.site) { e.y = groundH(e.x, e.z) + sv.eye[1]; a.y = groundH(a.x, a.z) + sv.at[1]; } else { e.y = Gb.localToWorld(new THREE.Vector3(0, sv.eye[1], 0)).y; a.y = Gb.localToWorld(new THREE.Vector3(0, sv.at[1], 0)).y; } camera.position.copy(e); camera.lookAt(a); } }   // test-only camera
-  miceTick(dt); breathe(dt, curSpeed > 0.2);
+  miceTick(dt); breathe(dt, curSpeed > 0.2); jests?.tick(dt, curSpeed > 0.2);
   if (fall) fallTick(dt);
   if (rescue) rescueTick(dt);
   filmTick(dt); blurNow(cfg.view === 'third');
@@ -2560,6 +2576,11 @@ async function boot() {
     }
   });
   await lp(78, 'Filling the shelters…');
+  jests = makeJests({ view: () => heading + yawOff, scene, D, world, groundH, drawnH: (x, z) => world.drawnH(x, z), S: () => S, P: () => P, dir, toast, note: (x) => trail.note(x), U, hunger: () => U.hunger(S), night: () => nightNow, roam: () => !!roam,
+    free: () => started && mode === 'hike' && !bath && !townWalk && !trailerOn && !clean && !beastNow() && !watchNow() && !flight.air && !fall && !rescue && !S.visit && !S.fest,
+    clear: (s) => !SHELTERS.some((h) => Math.abs(h.m * D.MI - s) < 260) && !trail.points.some((q) => q.kind === 'town' && Math.abs(q.s - s) < 420),
+    bed: (o) => bedOf({ bed: { ...o, col: { tent: ['#c8742a', '#5f7a35', '#2f7f8f', '#8a7558', '#2f5a3c'][o.n % 5], trim: '#3a3f45', ham: ['#2f7f8f', '#b5322e', '#5f7a35'][o.n % 3], tarpC: ['#5f7a35', '#8a7558', '#3a3f45'][o.n % 3], bag: '#2f5f9f' } } }),
+    meet(line, gift, take) { bathStart(); bath.was = false; bathPanel('⛺ A hidden camp', `<p>${line}</p>`, [['cg:gift', gift], ['cg:bye', '👋 Leave them in peace']]); bath.game = (k) => { if (k === 'cg:gift') { take(); addHours(0.15); save(); } bathEnd(bath.after); }; } });
   fx = makeFx({ scene, camera, groundH, audio, dotTex: T.dot });
   lakes = makeLakes({ scene, D, groundH }); water = makeWater({ scene, D, groundH });
   waves = makeWaves({ scene, waterAt, trunks: (x, z, r) => { const o = [], q = world.trunkNear(x, z, r); if (q) o.push({ x: q.x, z: q.z, r: q.r }); return o; }, level: cfg.quality });
