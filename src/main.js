@@ -28,6 +28,7 @@ import { makeFlight, isBird, flyOf } from './flight.js';
 import { makeRush } from './rush.js';
 import { makeRaptors } from './raptors.js';
 import { isOwner } from './net.js';
+import { wayRound } from './around.js';
 import { startOffline, showOffline } from './offline.js';
 import { startReport } from './report.js';
 import { stoveGame } from './campgames.js';
@@ -1003,7 +1004,9 @@ function bathroom(after) {
 async function usePrivy(pv) {
   const from = here3(), door = { ...pv.door, y: groundH(pv.door.x, pv.door.z) }, yaw = Math.atan2(pv.box.x - door.x, pv.box.z - door.z);
   bathPanel('🚽 To the privy', `<p>${pv.far ? `A ${Math.round(pv.far)} m side trail to ${esc(pv.name)} privy.` : `Over to the ${esc(pv.name)} privy.`}</p>`);
-  await bathWalk([from, door]);
+  // round the shelter, the tents, the fire and the trees, never through them (report AT-42)
+  const way = wayRound(from, door, [active?.G, active?.social?.group, ...privyObjs.values()], { trunks: world.standing((from.x + door.x) / 2, (from.z + door.z) / 2, Math.min(30, Math.hypot(door.x - from.x, door.z - from.z) / 2 + 5)), ground: groundH });
+  await bathWalk(way);
   bathSpot = { ...door, yaw, hide: true };
   bathPanel('🚽 Occupied', `<p>${pick(PRIVY_LINE)}</p>`);
   await bathWait(3.5);
@@ -1011,7 +1014,7 @@ async function usePrivy(pv) {
   S.pee = 0; S.poo = 0; S.privies = (S.privies || 0) + 1; if (active && !active.wild) field.expose(field.outbreak(active.data.m) ? 0.15 : 0.004);
   if (!Gear.has(S, 'trowel') && Gear.counts(S) && Math.random() < 0.4) toast('🧻 No toilet paper here', 'thank goodness for the privy’s emergency roll', 4);
   bathSpot = { ...door, yaw: yaw + Math.PI };
-  await bathWalk([door, from]);
+  await bathWalk([...way].reverse());
   bathEnd(bath.after);
   toast('Much better', 'onward', 3);
 }
