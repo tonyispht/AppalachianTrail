@@ -1,6 +1,17 @@
 {
- "upto": "v2027.01.02.0200",
+ "upto": "v2027.01.02.0248",
  "updates": [
+  {
+   "date": "2027-01-01",
+   "title": "Everybody stays on the boards",
+   "trails": [
+    "at",
+    "pct",
+    "cdt",
+    "ft"
+   ],
+   "text": "On boardwalks and footbridges the other hikers, your friends and your own hikers now walk on the boards, not beside them in the bog. When somebody comes the other way, you step aside a little. A player's report."
+  },
   {
    "date": "2027-01-01",
    "title": "Meet Miss Janet together",

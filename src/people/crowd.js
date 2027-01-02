@@ -37,7 +37,7 @@ export function makePassers({ D, scene, groundH, guest = () => null }) {
     D.pathPos(s, P); D.pathPos(Math.max(0, s - 2), A); D.pathPos(Math.min(D.TOTAL_M, s + 2), B);
     const len = Math.hypot(B.x - A.x, B.z - A.z) || 1, fx = (B.x - A.x) / len * w.dir, fz = (B.z - A.z) / len * w.dir;
     // keep to the right of the path as you pass
-    const x = P.x - fz * w.side, z = P.z + fx * w.side;
+    const side = D.lane(s, w.side), x = P.x - fz * side, z = P.z + fx * side;      // on a boardwalk: on the boards
     w.p.group.position.set(x, groundH(x, z), z);
     const want = Math.atan2(fx, fz);
     w.yaw = w.yaw === undefined ? want : w.yaw + Math.atan2(Math.sin(want - w.yaw), Math.cos(want - w.yaw)) * 0.15;

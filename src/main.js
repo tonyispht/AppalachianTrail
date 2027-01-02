@@ -1815,9 +1815,11 @@ function speedLook(dt, third) {
 function backToPath() { farOut = 0; noRoam(); D.pathPos(S.s, P); heading = dirAt(S.s); yawOff = 0; playerYaw = null; rebase(); warm(); }
 // where the trail follows a road you walk on its left shoulder, facing the cars, not down the middle (AT-24). laneK: metres to the left of the path; it comes and goes at a walk
 let laneK = 0, laneD = 1;
+// on a boardwalk there is just room for two: you step to the right for somebody who comes towards you, to the left for somebody who passes you (AT-51)
+function makeWay() { if (D.lane(S.s, 2) > 1.2) return 0; const w = passers?.live.find((q) => Math.abs(q.s - S.s) * D.stretchAt(S.s) < 7), r = D.lane(S.s, 0.45); return w ? (w.dir === dir() ? r : -r) : 0; }
 function keepLeft(dt) {
   if (dir() !== laneD) { laneD = dir(); laneK = -laneK; } if (roam || farOut || fall) { laneK = 0; return; }
-  const a = dirAt(S.s), fx = -Math.sin(a), fz = -Math.cos(a), want = started && !trailerOn ? trail.shoulder(P, fx, fz) : 0, q = Math.max(1.3, walking ? curSpeed * 0.8 : 0) * dt; laneK += clamp(want - laneK, -q, q); if (Math.abs(laneK) < 0.02) return;
+  const a = dirAt(S.s), fx = -Math.sin(a), fz = -Math.cos(a), want = started && !trailerOn ? trail.shoulder(P, fx, fz) || makeWay() : 0, q = Math.max(1.3, walking ? curSpeed * 0.8 : 0) * dt; laneK += clamp(want - laneK, -q, q); if (Math.abs(laneK) < 0.02) return;
   const y = groundH(P.x, P.z); P.x += fz * laneK; P.z -= fx * laneK; P.y += groundH(P.x, P.z) - y;
 }
 function waterNow() { if (beastNow() || watchNow() || mode !== 'hike' || !started || fall || bath) return null; const by = creeks ? creeks.nearest(P.x, P.z).dist : 99; if (!roam) return trail.waterHere() || (by < 6 ? trail.waterHere(16, true) : null); return by < 4 ? trail.waterHere(400, true) : null; }

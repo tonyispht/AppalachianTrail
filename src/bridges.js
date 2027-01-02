@@ -17,6 +17,7 @@ export function treadAt(mi) { const T = FEAT.tread; let a = 0, b = T.length - 1;
 
 export function makeBridges({ scene, D, groundH, world, getS, getDir }) {
   const live = new Map(), list = BRIDGES.map((b) => ({ ...b, s: b.m * D.MI }));
+  D.addNarrow(list.filter((e) => !e.car).map((e) => { const len = Math.max(2, Math.min(e.len, 900)); return [e.s - len / 2, e.s + len / 2, Math.max(0.24, e.wide / 2)]; }));
   function build(e) {
     const len = Math.max(2, Math.min(e.len, 900)), s0 = Math.max(4, e.s - len / 2), s1 = Math.min(D.TOTAL_M - 4, s0 + len), half = Math.max(0.24, Math.min(e.wide, 3.6) / 2), R = rng(Math.round(e.m * 1000)), n = Math.max(2, Math.ceil(len / 1.2)), P = [];
     for (let i = 0; i <= n; i++) P.push(D.pathPos(s0 + (s1 - s0) * i / n, {}));

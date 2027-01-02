@@ -110,6 +110,15 @@ export const latOf = (z) => frame.lat0 - z / frame.kz;
 export const lonOf = (x) => frame.lon0 + x / frame.kx;
 // a footbridge is straight where the mapped line bends: while on it, everybody walks the deck (bridges.js). Without this the walker stepped off the side halfway (AT-30)
 export const decks = [];
+// where the way is only as wide as its boards (a boardwalk, a footbridge): [from, to, half the width], metres along the trail, filled by bridges.js.
+// lane(s, off): how far to the side of the path somebody may really walk there. Everybody but you used to walk beside the boards, in the bog (AT-51)
+export const narrow = [];
+export function addNarrow(list) { narrow.length = 0; narrow.push(...list.filter((q) => q[2] < 1.3).sort((a, b) => a[0] - b[0])); }
+export function lane(s, off) {
+  let a = 0, b = narrow.length; while (a < b) { const c = (a + b) >> 1; if (narrow[c][0] < s + 4) a = c + 1; else b = c; }
+  let room = Math.abs(off); for (let i = a - 1; i >= 0 && i > a - 5; i--) { const [s0, s1, half] = narrow[i]; room = Math.min(room, Math.max(0, half - 0.16) + Math.max(0, s0 - s - 1, s - s1 - 1) * 0.35); }
+  return Math.sign(off) * room;
+}
 export function pathPos(s, out) {
   out.x = (lonAt(s) - frame.lon0) * frame.kx;
   out.z = -(latAt(s) - frame.lat0) * frame.kz;
