@@ -1,6 +1,17 @@
 {
- "upto": "v2027.01.02.0508",
+ "upto": "v2027.01.02.0535",
  "updates": [
+  {
+   "date": "2027-01-02",
+   "title": "Partners who watch where they walk",
+   "trails": [
+    "at",
+    "pct",
+    "cdt",
+    "ft"
+   ],
+   "text": "Hiking partners copied every small step to the side or back that you made with the stick, and hiked sideways and backwards. Now they walk the trail on their own, wait when you fall behind, and come back only when you really turn round."
+  },
   {
    "date": "2027-01-01",
    "title": "Your ideas, built in",
