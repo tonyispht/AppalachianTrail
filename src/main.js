@@ -1826,7 +1826,9 @@ function keepLeft(dt) {
   const a = dirAt(S.s), fx = -Math.sin(a), fz = -Math.cos(a), want = started && !trailerOn ? trail.shoulder(P, fx, fz) || makeWay() : 0, q = Math.max(1.3, walking ? curSpeed * 0.8 : 0) * dt; laneK += clamp(want - laneK, -q, q); if (Math.abs(laneK) < 0.02) return;
   const y = groundH(P.x, P.z); P.x += fz * laneK; P.z -= fx * laneK; P.y += groundH(P.x, P.z) - y;
 }
-function waterNow() { if (beastNow() || watchNow() || mode !== 'hike' || !started || fall || bath) return null; const by = creeks ? creeks.nearest(P.x, P.z).dist : 99; if (!roam) return trail.waterHere() || (by < 6 ? trail.waterHere(16, true) : null); return by < 4 ? trail.waterHere(400, true) : null; }
+// a pond or lake the map draws but the water list does not know: you can stand in it, so you can drink from it (PCT-13)
+function pond() { if (!(wade.depth > 0.1 || [[2.4, 0], [-2.4, 0], [0, 2.4], [0, -2.4]].some(([x, z]) => waterAt(P.x + x, P.z + z).depth > 0.1))) return null; return { kind: 'water', src: 'lake', name: 'The water’s edge', m: mile(), s: S.s, flow: 2, off: 0 }; }
+function waterNow() { if (beastNow() || watchNow() || mode !== 'hike' || !started || fall || bath) return null; const by = creeks ? creeks.nearest(P.x, P.z).dist : 99; if (!roam) return trail.waterHere() || (by < 6 ? trail.waterHere(16, true) : null) || pond(); return (by < 4 ? trail.waterHere(400, true) : null) || pond(); }
 $('stBack').onclick = () => { if (!roam || mode !== 'hike') return; if (flight.air) { flight.goHome(); return toast('Flying back to the trail', 'steer to do something else', 4); } const near = nearest(roam.x, roam.z, 400); if (!near || near.d > 212) { backToPath(); return toast('Back on the trail', 'you were a long way out', 4); } roam.auto = true; roam.drunk = 0; setWalking(true); toast('Heading back to the trail', 'follow your nose', 3); };
 $('mile').onclick = () => { cfg.mini = !cfg.mini; $('hud').classList.toggle('mini', cfg.mini); drawProfile.dirty = true; save(); };
 // ☰ > World > Slow down for: what fast viewing (2x, 4x) drops to 1x for, picked from a list (slow.js)

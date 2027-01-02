@@ -1,6 +1,36 @@
 {
- "upto": "v2027.01.02.0352",
+ "upto": "v2027.01.02.0423",
  "updates": [
+  {
+   "date": "2027-01-01",
+   "title": "Body weight that fits the miles",
+   "trails": [
+    "at",
+    "pct",
+    "cdt",
+    "ft"
+   ],
+   "text": "On 25 to 30 miles a day hikers were slowly getting heavier, because they ate to get their energy back. Now a hard-working body hardly stores any of it. Lazy weeks with a full food bag still show on the scale.",
+   "more": [
+    "Hikers who had become too heavy come down again as they walk"
+   ]
+  },
+  {
+   "date": "2027-01-01",
+   "title": "Partners, camera, ponds and Belden",
+   "trails": [
+    "at",
+    "pct",
+    "cdt",
+    "ft"
+   ],
+   "text": "Five more fixes from players' reports. A partner who takes a week off stays away a week, and the view comes back behind you after a look around.",
+   "more": [
+    "Lakes and ponds on the A.T., PCT and CDT fill your bottles",
+    "The road at Belden on the PCT no longer runs off the bridge into the river",
+    "If a tablet runs out of graphics memory, the hike is saved and starts again with lighter graphics"
+   ]
+  },
   {
    "date": "2027-01-01",
    "title": "Roads that fit the land",
