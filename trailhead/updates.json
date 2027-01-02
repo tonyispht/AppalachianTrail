@@ -1,6 +1,17 @@
 {
- "upto": "v2027.01.02.0423",
+ "upto": "v2027.01.02.0434",
  "updates": [
+  {
+   "date": "2027-01-01",
+   "title": "The clock waits for you",
+   "trails": [
+    "at",
+    "pct",
+    "cdt",
+    "ft"
+   ],
+   "text": "On a Peaceful Walk the day used to race on while you looked at a menu or the game was loading. Now it waits, and standing still at 4x no longer makes the day four times as short."
+  },
   {
    "date": "2027-01-01",
    "title": "Body weight that fits the miles",

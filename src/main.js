@@ -285,6 +285,8 @@ const wxFree = () => TEST || TRAILER || S.mode === 'peaceful';
 // the clock (time of day, length of a day, time standing still) may be set on a Peaceful Walk only; a Real Hike that is visiting someone looks peaceful but is not
 let visitOf = null, visitFree = false;
 const clockFree = () => { if (!S.visit) return S.mode === 'peaceful'; if (visitOf !== S.visit) { visitOf = S.visit; visitFree = guideOk(); } return visitFree; };
+// Peaceful Walk, standing still: a day takes the minutes that were chosen, also at 4x (it took a quarter of them), and the clock waits while a menu is open or the game is loading (PCT-15)
+const clockHeld = () => clockFree() && !!document.querySelector('.modal:not(.hidden),#sheet:not(.hidden),#trlLoad,#reportBox,#replyBox,#donorBox,dialog[open]');
 const DAY_LEN = 1440, dayLen = () => (clockFree() ? cfg.dayLen : DAY_LEN);      // minutes for a day while you stand still; 1440 = real time, the same clock as hiking
 const wx = () => (!wxFree() ? 'auto' : S.visit && S.vwx && cfg.weather === 'auto' ? S.vwx : cfg.weather);      // while you visit a real hiker: the weather they really have
 const NOWX = { rain: 0, snow: 0, blizzard: 0, sky: 0, air: 0, wind: 0, thunder: 1, mist: 0, inCloud: 0 }, dryT = (h) => J.temperature(trail.date(), D.latAt(S.s), D.eleAt(S.s), (S.hour + h) % 24, 0);
@@ -2229,7 +2231,7 @@ function step(dt) {
   if (mode === 'hike') {
     if (walking) advance(dt);
     else { curSpeed = 0; if (started) S.restSec += dt; }
-    if (!walking && dayLen()) { const h = S.hour + dt * cfg.pace * 24 / (dayLen() * 60); if (h >= 24) S.day++; S.hour = h % 24; }
+    if (!walking && dayLen() && !clockHeld()) { const h = S.hour + dt * (clockFree() ? 1 : cfg.pace) * 24 / (dayLen() * 60); if (h >= 24) S.day++; S.hour = h % 24; }
   } else if (mode === 'camp') {
     camp.t += dt;
     if (camp.sleeping) {
