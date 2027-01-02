@@ -1,6 +1,28 @@
 {
- "upto": "v2027.01.02.0434",
+ "upto": "v2027.01.02.0508",
  "updates": [
+  {
+   "date": "2027-01-01",
+   "title": "Your ideas, built in",
+   "trails": [
+    "at",
+    "pct",
+    "cdt",
+    "ft"
+   ],
+   "big": 1,
+   "text": "Six wishes from players in one update. The bug net from your pack can be worn, hiking partners share food and gear, and every meal is your choice: cook it or cold soak it.",
+   "more": [
+    "The bug net goes over your hat, and a plain hat comes with it if you have none",
+    "A partner can carry half the shelter or the stove and pot, and hands it back when you part",
+    "Cold soaking saves fuel and time, a hot meal picks you up more",
+    "Hang a wet tent on a line between your poles and sit beside it while it dries",
+    "Yellow snow. You asked for it",
+    "On the A.T. in southern Pennsylvania, somebody may have a gift for you"
+   ],
+   "shot": "bug-net",
+   "alt": "A hiker on the trail in a brimmed hat with a bug net down to the shoulders"
+  },
   {
    "date": "2027-01-01",
    "title": "The clock waits for you",

@@ -98,6 +98,7 @@ import { makePassers } from './people/crowd.js';
 import { passerLine } from './passerby.js';
 import { makeFullBtn } from './fullscreen.js';
 import { dixieNext, seen as dixieSeen } from './dixie.js';
+import { spoonNext, hangSpoon, isSpoon } from './spoonman.js';
 import { makeTutorial } from './tutorial.js';
 import { openCreator } from './people/creator.js';
 import B from '../data/blobs.js';
@@ -350,11 +351,11 @@ function ensurePlayer(force) {
   const old = player, low = cfg.quality === 'low';
   const fine = cfg.quality === 'high' || cfg.quality === 'ultra';
   player = new Person(S.look, { pack: spec, lamp, res: low ? 256 : 512, skinRes: low ? 512 : 1024, div: low ? 2 : 1, skinDiv: low ? 4 : fine ? 1 : 2 });
-  player.onbuild = () => { if (S.tag && player.pack) hangTag(player.pack, S.tag); if (patchOn()) sewPatch(player, true); sewBadge(player); breaks.hang(player); };
+  player.onbuild = () => { if (S.tag && player.pack) hangTag(player.pack, S.tag); if (S.spoon && player.pack) hangSpoon(player.pack); if (patchOn()) sewPatch(player, true); sewBadge(player); breaks.hang(player); };
   // a rebuilt model takes over the old one's place at once (it used to be hidden for a frame: a flash)
   if (old) { player.group.visible = old.group.visible; player.group.position.copy(old.group.position); player.group.rotation.copy(old.group.rotation); } else player.group.visible = false;
   scene.add(player.group);
-  if (S.tag && player.pack) hangTag(player.pack, S.tag); if (patchOn()) sewPatch(player, true); sewBadge(player); breaks.hang(player);
+  if (S.tag && player.pack) hangTag(player.pack, S.tag); if (S.spoon && player.pack) hangSpoon(player.pack); if (patchOn()) sewPatch(player, true); sewBadge(player); breaks.hang(player);
   if (old) old.dispose();
 }
 // the numbered tag thru-hikers hang on their packs: a small rounded triangle on a cord
@@ -1024,6 +1025,13 @@ async function usePrivy(pv) {
   bathEnd(bath.after);
   toast('Much better', 'onward', 3);
 }
+// the yellow spot in the snow (a player's wish, AT-56): it spreads while you stand there and stays as long as the other marks
+function yellowSnow(x, z, yaw) {
+  if (ATM.uSnow.value < 0.3) return null; const c = document.createElement('canvas'); c.width = c.height = 64; const g = c.getContext('2d'); for (let i = 0; i < 9; i++) { const a = i * 2.4, r = i ? 9 + (i % 3) * 3 : 0, X = 32 + Math.cos(a) * r, Y = 32 + Math.sin(a) * r, q = g.createRadialGradient(X, Y, 1, X, Y, i ? 13 : 19); q.addColorStop(0, 'rgba(236,196,40,.85)'); q.addColorStop(0.6, 'rgba(240,206,70,.5)'); q.addColorStop(1, 'rgba(244,222,120,0)'); g.fillStyle = q; g.fillRect(0, 0, 64, 64); }
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; const geo = new THREE.PlaneGeometry(0.84, 0.84, 12, 12), A = geo.attributes.position, cx = x + Math.sin(yaw) * 0.62, cz = z + Math.cos(yaw) * 0.62, y0 = drawnH(cx, cz); for (let i = 0; i < A.count; i++) { const u = A.getX(i), v = A.getY(i) * 1.25, px = u * Math.cos(yaw) + v * Math.sin(yaw), pz = -u * Math.sin(yaw) + v * Math.cos(yaw); A.setXYZ(i, px, drawnH(cx + px, cz + pz) - y0 + 0.012, pz); } geo.computeVertexNormals();
+  const m = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ map: t, transparent: true, depthWrite: false, roughness: 0.55, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2, side: THREE.DoubleSide })); m.position.set(cx, y0, cz); m.receiveShadow = true; m.material.opacity = 0; scene.add(m); bathMarks.push(m); if (bathMarks.length > 6) bathMarks.shift().removeFromParent(); return m;
+}
+const SNOW_LINE = ['You try to write your name. You run out after two letters.', 'You aim for a heart. It looks more like a potato.', 'Now everybody will know which snow not to eat.', 'Steam rises. The snow turns yellow. Nature is beautiful.'];
 async function pee() {
   const from = here3();
   let spot = from, yaw = roam ? -roam.yaw : 0;
@@ -1037,8 +1045,8 @@ async function pee() {
     spot = { x: from.x + Math.sin(a) * l, z: from.z + Math.cos(a) * l }; spot.y = groundH(spot.x, spot.z); yaw = a; bathPanel('🌲 Away from camp', '<p>You pick a tree well away from the tent.</p>'); await bathWalk([from, spot]);
   } else yaw = playerYaw ?? 0;
   bathSpot = { ...spot, yaw };
-  bathPanel('🌲 Ahh', `<p>${pick(TREE_LINE)}</p>`);
-  await bathWait(2.5); addHours(0.05); S.pee = 0;
+  const spotty = yellowSnow(spot.x, spot.z, yaw); if (spotty) pitchOff = Math.min(pitchOff, -0.3); bathPanel(spotty ? '🟡 Ahh' : '🌲 Ahh', `<p>${pick(spotty ? SNOW_LINE : TREE_LINE)}</p>`);
+  if (spotty) for (let i = 1; i <= 10; i++) { spotty.material.opacity = i / 10; await bathWait(0.32); } else await bathWait(2.5); addHours(0.05); S.pee = 0;
   if (!roam || spot !== from) { bathSpot = null; await bathWalk([spot, from]); }
   bathEnd(bath.after);
 }
@@ -1138,7 +1146,7 @@ const breaks = makeBreaks({
   start(after) { bathStart(after); return true; }, end: () => bathEnd(bath?.after), panel: bathPanel, walk: bathWalk, wait: bathWait, here: here3, spot(v) { if (v !== undefined) bathSpot = v; return bathSpot; }, dark: (v) => { $('fade').style.opacity = v; },
   standing: (x, z, r) => world.standing(x, z, r), creekNear: () => !!creeks && creeks.nearest(P.x, P.z).dist < 13, splash(x, z) { waves?.splash(x, z, 0.12); wetSound(0.12, 0); },
   sky: () => ({ rain: rainA, snow: snowA, night: ATM.uNight.value, temp: tempNow }), clock: () => clockText(S.hour), hours: (h) => addHours(h), gut: (k) => eat(k), stove: () => Gear.has(S, 'stove'),
-  pet: () => (S.dog && !S.dogOut ? { name: petWords(S.dog.kind).name, icon: petWords(S.dog.kind).icon } : null), dogFed: (lb) => dogFed(lb), wag: () => dog?.wagTail(4), wetTent: () => field.canDry(), dryTent: () => field.dryOut(), toast, note: (m) => trail.note(m), save
+  pet: () => (S.dog && !S.dogOut ? { name: petWords(S.dog.kind).name, icon: petWords(S.dog.kind).icon } : null), dogFed: (lb) => dogFed(lb), wag: () => dog?.wagTail(4), wetTent: () => field.canDry(), dryTent: () => field.dryOut(), dryTime: () => field.dryTime(), toast, note: (m) => trail.note(m), save
 });
 // tonight's low, the ukulele, the phone, wet tents and the rest of field.js
 const lowTonight = () => J.temperature(trail.date(), D.latAt(S.s), D.eleAt(S.s), 4, 0) + airNow() + (active?.sense?.cold || 0);
@@ -1153,7 +1161,7 @@ const field = makeField({
   stage,
   S: () => S, get scene() { return scene; }, get audio() { return audio; }, toast, save: () => save(), note: (m) => trail.note(m), abs: () => absHour(), hours: (h) => addHours(h), date: () => trail.date(), low: lowTonight,
   sky: () => ({ rain: rainA, snow: snowA, night: ATM.uNight.value, temp: tempNow, hour: S.hour, wind: Math.min(1, ATM.uWind?.value || 0) }), active: () => active, people: () => (mode === 'hike' || !active ? 0 : active.social?.count || 0), asleep: () => !!camp?.sleeping, resting: () => mode === 'camp' || mode === 'arrive' || !!townScene, inTown: () => !!townScene,
-  redraw: () => arrivePanel(), gut: (k) => eat(k), free: () => mode === 'hike' && started && !beastNow() && !watchNow() && !townWalk && !townScene && !fall && !rescue && !bath && !clean, deep: () => swimOn || wade.depth > 0.12, busy: () => !!bath,
+  airTent: () => breaks.lunch(true), redraw: () => arrivePanel(), gut: (k) => eat(k), free: () => mode === 'hike' && started && !beastNow() && !watchNow() && !townWalk && !townScene && !fall && !rescue && !bath && !clean, deep: () => swimOn || wade.depth > 0.12, busy: () => !!bath,
   start(after) { bathStart(after); return true; }, end: () => bathEnd(bath?.after), panel: bathPanel, here: here3, spot(v) { if (v !== undefined) bathSpot = v; return bathSpot; }, yaw: () => playerYaw ?? heading + Math.PI, tall: () => player?.height || 1.75
 });
 // somebody plays at the fire: softer from further away. Returns how long the tune lasts, 0 when it is out of earshot
@@ -1311,7 +1319,7 @@ $('arrive').addEventListener('click', (ev) => {
     if (act !== 'sleep') { camp.hours = 0.4; S.meals++; }
     show('hud', false); show('camp');
     $('camp').innerHTML = act === 'sleep' ? `<h2>A night at ${active.data.n}</h2><p id="campText">${active.wild ? inBed(active.kind, active.fireOk) : `${active.wild && !active.fireOk ? 'Boots off. Not a sound but the woods.' : 'Boots off. The fire crackles.'}`}</p><div class="choices"><button id="campGo">Go to sleep</button></div>`
-      : `<h2>Lunch at ${active.data.n}</h2><p id="campText">${S.food > 0 ? (!Food.noFlame(S) ? 'A hot lunch off the stove, tortillas and cold spring water.' : 'Cold-soaked noodles, peanut butter and cold spring water.') : 'Your food bag is empty. Water will have to do.'}</p><div class="choices"><button id="campGo">Shoulder the pack</button></div>`;
+      : `<h2>Lunch at ${active.data.n}</h2><p id="campText">${S.food > 0 ? (!Food.noFlame(S) && !Food.soaking(S) ? 'A hot lunch off the stove, tortillas and cold spring water.' : 'Cold-soaked noodles, peanut butter and cold spring water.') : 'Your food bag is empty. Water will have to do.'}</p><div class="choices"><button id="campGo">Shoulder the pack</button></div>`;
     if (act === 'sleep') wakeRow($('campGo').parentNode, { cfg, now: S.hour, rise: sunNow.rise, clock: clockText, real: S.mode !== 'peaceful', onset: (h) => { camp.hours = h; } });
     if (act === 'sleep') beforeBed();
     $('fade').style.opacity = 0;
@@ -1363,8 +1371,8 @@ const cookWet = () => Math.max(rainA, snowA * 0.6, (S.wet || 0) * 0.6) * (active
 function kitchen(msg) {
   const sh = active.data, cold = Food.noFlame(S, cookWet());
   active.lit = true;
-  $('arrive').innerHTML = `<h2>Cooking at ${sh.n}</h2><p>${clockText(S.hour)} · ⚡${Math.round(S.energy)}% · 🥪 ${S.food.toFixed(1)} lb of food${cold ? ` · ${cold}: cold-soaked tonight` : S.mode === 'peaceful' ? ' · 🔥 stove' : ` · 🔥 fuel ${S.gear.stove.v === 'wood' ? 'from the woods' : Math.ceil(S.fuel) + '%'}`}</p>${msg ? `<p>${msg}</p>` : ''}
-    <div class="choices">${Food.table(S, S.hour).map((q) => `<button data-act="k:${q.k}"${q.off ? ' disabled' : ''}>${q.label}</button>`).join('')}${S.dog && !S.dogOut ? `<button data-act="k:feeddog">${petWords(S.dog.kind).icon} Feed ${DOGS[S.dog.kind].name}</button><button data-act="k:petdog">🐾 Pet ${DOGS[S.dog.kind].name}</button>` : ''}<button data-act="back">⬅️ Back to ${active.wild ? 'camp' : 'the shelter'}</button></div>`;
+  $('arrive').innerHTML = `<h2>Cooking at ${sh.n}</h2><p>${clockText(S.hour)} · ⚡${Math.round(S.energy)}% · 🥪 ${S.food.toFixed(1)} lb of food${Food.soaking(S) ? ' · 🧊 cold soaking' : cold ? ` · ${cold}: cold-soaked tonight` : S.mode === 'peaceful' ? ' · 🔥 stove' : ` · 🔥 fuel ${S.gear.stove.v === 'wood' ? 'from the woods' : Math.ceil(S.fuel) + '%'}`}</p>${msg ? `<p>${msg}</p>` : ''}
+    <div class="choices">${Food.soakRow(S).map((q) => `<button data-act="k:${q.k}">${q.label}</button>`).join('')}${Food.table(S, S.hour).map((q) => `<button data-act="k:${q.k}"${q.off ? ' disabled' : ''}>${q.label}</button>`).join('')}${S.dog && !S.dogOut ? `<button data-act="k:feeddog">${petWords(S.dog.kind).icon} Feed ${DOGS[S.dog.kind].name}</button><button data-act="k:petdog">🐾 Pet ${DOGS[S.dog.kind].name}</button>` : ''}<button data-act="back">⬅️ Back to ${active.wild ? 'camp' : 'the shelter'}</button></div>`;
 }
 const dogFed = (lb) => { S.dogHunger = Math.max(0, (S.dogHunger || 0) - lb * 1.6); S.dogAsk = S.dogHunger + 0.7; };
 function cookItem(k, cooked = null) {
@@ -1373,8 +1381,9 @@ function cookItem(k, cooked = null) {
     if (k === 'feeddog') { if (S.food < lb && S.mode !== 'peaceful') return kitchen(`Not enough food left to feed ${nm}.`); if (S.mode !== 'peaceful') S.food -= lb; dogFed(lb); dog?.wagTail(4); addHours(0.1); return kitchen(W.cat ? `${nm} eats ${W.their} dinner, then sits and washes ${W.their} face.` : `${nm} wolfs down ${W.their} dinner and licks the bowl clean.`); }
     dog?.wagTail(5); return kitchen(W.cat ? `${nm} climbs into your lap and purrs. Best part of the day.` : `${nm} leans against your leg. Best part of the day.`);
   }
+  if (k === 'soak') { kitchen(Food.flipSoak(S)); return save(); }
   // something hot: light the stove yourself, once per meal time (or skip it)
-  const hotK = Food.foodOf(k)?.fuel && !Food.noFlame(S, cookWet()), slot = Math.floor(S.day) * 4 + Math.floor(S.hour / 6), sv = S.gear.stove?.v;
+  const hotK = Food.foodOf(k)?.fuel && !Food.soaking(S) && !Food.noFlame(S, cookWet()), slot = Math.floor(S.day) * 4 + Math.floor(S.hour / 6), sv = S.gear.stove?.v;
   if (hotK && sv !== 'wood' && !cooked && S.stoveAt !== slot && cfg.view === 'third' && !beastNow() && !spiritNow()) { S.stoveAt = slot; return void stoveGame(stage(), { kind: sv, wind: Math.min(1, ATM.uWind?.value || 0), cold: tempNow < 30, onDone: (g) => { mode = 'arrive'; show('arrive'); cookItem(k, g); } }).catch((e) => { console.warn('stove', e); if (bath) bathEnd(bath.after); }); }
   const m = Food.eatFood(S, k, { wet: cookWet(), temp: tempNow }); if (!m) return kitchen('Not enough food left in your bag for that.');
   if (cooked && !cooked.skip) { if (cooked.over && S.mode !== 'peaceful') S.water = Math.max(0, S.water - 0.2); S.energy = Math.max(0, Math.min(100, S.energy + (cooked.q === 1 ? 5 : (cooked.q - 1) * 8))); if (cooked.singed) { S.singed = (S.singed || 0) + 1; if (S.singed === 1) trail.note('Lit the stove. Lost some eyebrow.'); } }
@@ -2049,7 +2058,7 @@ $('view').addEventListener('pointerup', (e) => {
   if (flight.air) return tapBranch(e.clientX, e.clientY);
   {                                                              // an animal under the finger (generous: they are small on a phone)
     const v = new THREE.Vector3(), near = (p, up, far) => { if (Math.hypot(p.x - P.x, p.z - P.z) > far) return false; v.set(p.x, p.y + up, p.z).project(camera); return Math.abs(v.z) < 1 && Math.hypot(e.clientX - (v.x + 1) / 2 * r.width - r.left, e.clientY - (1 - v.y) / 2 * r.height - r.top) < Math.max(38, r.height * 0.055); };
-    if (!beastNow() && !watchNow() && !roam) { { const w = passers?.live.find((q) => q.star && near(q.p.group.position, 1, 30)); if (w) return trail.dixie(w); } if (trail.moments.tapFriend(near)) return; if (trail.tapWild(near)) return; const a = smallWild?.live.find((q) => q.mode !== 'climb' && near(q.c.group.position, 0.08, 15)); if (a) { setWalking(false); return trail.meet(a.kind, KINDS[a.kind], () => { a.mode = 'go'; }); } }
+    if (!beastNow() && !watchNow() && !roam) { { const w = passers?.live.find((q) => q.star && near(q.p.group.position, 1, 30)); if (w) return isSpoon(w.star) ? trail.spoonman(w) : trail.dixie(w); } if (trail.moments.tapFriend(near)) return; if (trail.tapWild(near)) return; const a = smallWild?.live.find((q) => q.mode !== 'climb' && near(q.c.group.position, 0.08, 15)); if (a) { setWalking(false); return trail.meet(a.kind, KINDS[a.kind], () => { a.mode = 'go'; }); } }
   }
   { const te = trail.tapTown(ray); if (te) return trail.openTown(te); }          // tap a shop or the depot to open its menus
   if (!active?.post) return;
@@ -2481,7 +2490,7 @@ function step(dt) {
   if (active?.social && (active.social.count || 0) > 1 && mode === 'arrive' && S.hour >= 16 && toastT <= 0) {      // hikers at the shelter talk among themselves
     ambT -= dt; if (ambT <= 0) { if (!ambTalk.length) ambTalk = fireTalk(); const [w, l] = ambTalk.shift(); toast(`“${l}”`, w, 5); ambT = ambTalk.length ? 5.5 : 16 + Math.random() * 12; }
   }
-  if (passers && mode !== 'title' && mode !== 'camp') passers.tick(dt, { s: S.s, d: dir(), pace: paceNow(), busy: mode !== 'hike' }, (behind, star) => { if (star) { dixieSeen(S); if (!beastNow() && !watchNow() && !farOut) toast('📹 Is that Dixie from Homemade Wanderlust?', 'tap her to say hello', 7); return; } if ((toastT <= 0 || talking()) && !watchNow() && !farOut) { const j = beastNow() || behind || toastT > 0 ? null : jestLine(S, U.weight(S)); if (j) toast(j[0], j[1], Math.min(7, 3 + j[0].length / 28)); const l = j ? '' : beastNow() ? beastSeen() : passerSays(behind); if (l) toast(l, behind ? 'a hiker passes you' : 'a hiker passes', Math.min(7, 3 + l.length / 28)); } });
+  if (passers && mode !== 'title' && mode !== 'camp') passers.tick(dt, { s: S.s, d: dir(), pace: paceNow(), busy: mode !== 'hike' }, (behind, star) => { if (isSpoon(star)) { if (!beastNow() && !watchNow() && !farOut) toast('🥄 A barefoot man with a pocket full of wood shavings', 'tap him to say hello', 8); return; } if (star) { dixieSeen(S); if (!beastNow() && !watchNow() && !farOut) toast('📹 Is that Dixie from Homemade Wanderlust?', 'tap her to say hello', 7); return; } if ((toastT <= 0 || talking()) && !watchNow() && !farOut) { const j = beastNow() || behind || toastT > 0 ? null : jestLine(S, U.weight(S)); if (j) toast(j[0], j[1], Math.min(7, 3 + j[0].length / 28)); const l = j ? '' : beastNow() ? beastSeen() : passerSays(behind); if (l) toast(l, behind ? 'a hiker passes you' : 'a hiker passes', Math.min(7, 3 + l.length / 28)); } });
   trail.moments.people(dt, started && !watchNow() && (mode === 'hike' || mode === 'event') && !roam && !fall && !townWalk && !townScene, mode === 'hike' && walking ? curSpeed : 0, !!active && Math.abs(active.s - S.s) < 45);
   if (window.__shot && (active || window.__shot.site)) { const sv = window.__shot, Gb = sv.site ? [...sites.values()].find((o) => o.site.kind === sv.site)?.G : active.G; if (Gb) { const e = Gb.localToWorld(new THREE.Vector3(sv.eye[0], 0, sv.eye[2])), a = Gb.localToWorld(new THREE.Vector3(sv.at[0], 0, sv.at[2])); if (sv.site) { e.y = groundH(e.x, e.z) + sv.eye[1]; a.y = groundH(a.x, a.z) + sv.at[1]; } else { e.y = Gb.localToWorld(new THREE.Vector3(0, sv.eye[1], 0)).y; a.y = Gb.localToWorld(new THREE.Vector3(0, sv.at[1], 0)).y; } camera.position.copy(e); camera.lookAt(a); } }   // test-only camera
   miceTick(dt); breathe(dt, curSpeed > 0.2); jests?.tick(dt, curSpeed > 0.2); realism?.tick(dt, started && mode === 'hike' && !bath && !townWalk && !trailerOn && !clean && !beastNow() && !watchNow() && !flight.air && !fall && !rescue && !S.visit && !S.fest);
@@ -2618,6 +2627,7 @@ async function boot() {
   moteMat.map = T.dot; moteMat.needsUpdate = true;
   flakeMat.map = T.dot; flakeMat.size = 0.075;
   trail = createTrail({
+    hangSpoon() { if (player?.pack) hangSpoon(player.pack); },
     get real() { return realism; }, D, scene, world, toast, setWalking, save, washRow: (e) => breaks.row(e), washDue: (e) => breaks.due(e), field, wave: () => { cheerT = 1.8; if (spiritNow()) spiritCall(); }, selfie: (sign) => selfieShot(sign), walkingNow: () => walking, wash: () => breaks.wash(), passTime(h) { const x = S.hour + h; if (x >= 24) S.day++; S.hour = x % 24; },
     get S() { return S; }, pairCode: () => (hikers?.pair.key().startsWith('on:') ? hikers.pair.share()?.[0] || '' : ''), where: () => { const q = townScene?.stand || P; return { x: q.x, y: groundH(q.x, q.z) + 1.55, z: q.z }; }, townScene(t) {
       townScene = t; yawOff = pitchOff = 0; tcam.zoom = 1; tcam.px = tcam.pz = 0; document.body.classList.toggle('town', !!t);
@@ -2675,7 +2685,7 @@ async function boot() {
   town.env = { renderer, scene, camera, lights, audio, quality: () => cfg.quality, fest: () => trail.fest.info(), hour: () => S.hour, setHour: (h) => { S.hour = h; }, onParadeEnd: () => { if (mode === 'hike' || mode === 'event') toast('🎉 The parade rolls into the park', 'music, food trucks and a talent show until dark', 6); } };
   D.setFrame(S.s); buildPathIndex(S.s); world.setVistas(S.s);
   if (TRAILER) { S = Object.assign(fresh(), { mode: 'peaceful', name: 'Hypno', look: JSON.parse(JSON.stringify(presetById('hypno').look)) }); Gear.preset(S, 'hypno'); cfg.cine = 0; cfg.view = 'third'; cfg.weather = 'clear'; }
-  ensurePlayer(); passers = makePassers({ D, scene, groundH, guest: () => (beastNow() || watchNow() || TRAILER ? null : dixieNext(S, tempNow)) });
+  ensurePlayer(); passers = makePassers({ D, scene, groundH, guest: () => (beastNow() || watchNow() || TRAILER ? null : spoonNext(S, mile()) || dixieNext(S, tempNow)) });
   spirit = makeSpirit({ box: $('boardBox'), S: () => S, scene, audio, toast, note: (x) => trail.note(x), closeAll, show: () => show('boardBox'), panel: () => !$('boardBox').classList.contains('hidden') && !!$('boardBox').querySelector('.spT'), track, url: GAME_URL, trail: 'Appalachian Trail', short: HERE, owner: isOwner, sharing: !TEST && !TRAILER && !PREVIEW, name: () => S.name, call: spiritCall, shot: (w, h) => (spiritNow() && (self ||= readyBeast(spiritNow()) ? newSelf(spiritNow()) : null) ? spiritShot(w, h) : portrait()),
     changed() { if (started) save(); }, at() { const on = !!self && !beastNow(), g = on ? self.group : player?.group; return { x: g ? g.position.x : P.x, y: g ? g.position.y : 0, z: g ? g.position.z : P.z, h: on ? self.h : (player?.height || 1.75), shown: on && g.visible }; },
     env: () => (!started || mode === 'title' || TRAILER || S.visit || S.fest ? null : { hour: S.hour, rise: sunNow.rise, set: sunNow.set, night: nightNow, rain: rainA, fog: fogNow, temp: tempNow, lb: U.weight(S), run: running, grade: roam ? 0 : D.gradeAt(S.s) * dir(), stand: mode === 'hike' && !walking && !townWalk && !bath && !fall && !rescue, wild: !!active?.wild, town: !!townScene, day: trail.day() }) });

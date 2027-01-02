@@ -53,21 +53,28 @@ export function noFlame(S, wet = 0) {
 export function burn(S, pct, tempF = 60) { if (real(S) && S.gear?.stove?.v !== 'wood') S.fuel = Math.max(0, (S.fuel ?? 100) - pct * (tempF < 25 ? 1.6 : 1)); }
 export const fuelWord = (S) => (!Gear.has(S, 'stove') ? 'no stove' : S.gear.stove.v === 'wood' ? 'sticks, wherever there are dry ones' : `${Math.ceil(S.fuel ?? 100)}% · about ${Math.floor((S.fuel ?? 100) / 9)} hot dinners`);
 
+// cook or cold soak: the player's choice at every stop (AT-39). Soaked food has been softening in a jar while you walked: no fuel, no waiting, but less comfort than a hot meal.
+// Without a stove you always soak. Out of fuel or with wet sticks it was not planned, so it takes longer.
+export const soaking = (S) => !!S.soak || !Gear.has(S, 'stove');
+export const soakRow = (S) => (Gear.has(S, 'stove') ? [{ k: 'soak', label: S.soak ? '🧊 Cold soaking (tap to cook)' : '🔥 Cooking (tap to cold soak)' }] : []);
+export const flipSoak = (S) => { S.soak = S.soak ? 0 : 1; return S.soak ? 'Cold soaking: no fuel and a shorter stop. A hot meal picks you up more.' : 'Stove out. Hot food takes longer and burns fuel, but it picks you up more.'; };
+
 /* ---------- eating ---------- */
 // what to offer at this hour: [{ k, label, off }], the fitting things first
 export function table(S, hour) {
   tidy(S); const slot = hour > 4 && hour < 10.5 ? 'b' : hour >= 10.5 && hour < 16 ? 'l' : hour >= 16 && hour < 21 ? 'd' : 's', p = S.pantry, all = real(S) ? Object.keys(p) : Object.keys(FOODS);
   const rank = (k) => (FOODS[k].t.includes(slot) ? 0 : FOODS[k].t.includes('s') ? 1 : 2), L = all.sort((a, b) => rank(a) - rank(b) || FOODS[b].k - FOODS[a].k), fit = L.filter((k) => !rank(k)).slice(0, 6), more = L.filter((k) => rank(k)).slice(0, Math.max(2, 7 - fit.length));
-  const row = (k) => ({ k, label: `${FOODS[k].n}${real(S) ? ` ×${p[k]}` : ''}`, off: false });
+  const row = (k) => ({ k, label: `${FOODS[k].n}${real(S) ? ` ×${p[k]}` : ''}${FOODS[k].fuel ? (soaking(S) ? ' 🧊' : ' 🔥') : ''}`, off: false });
   return [...fit.map(row), { k: 'coffee', label: EXTRA.coffee.n, off: real(S) && S.food < 0.03 }, ...more.map(row), ...(real(S) && loose(S) >= ODDS ? [{ k: 'odds', label: EXTRA.odds.n, off: false }] : [])];
 }
 // eats one; returns { hrs, gut, say, hot, meal } or null when there is none
 export function eatFood(S, k, { wet = 0, temp = 60 } = {}) {
   const f = foodOf(k); if (!f) return null; tidy(S); if (real(S) && (FOODS[k] ? !(S.pantry[k] > 0) : S.food < f.lb - 0.001)) return null;
-  const why = f.fuel ? noFlame(S, wet) : null, hot = !!f.fuel && !why;
+  const soak = !!f.fuel && soaking(S), why = f.fuel && !soak ? noFlame(S, wet) : null, hot = !!f.fuel && !why && !soak;
   if (real(S) && FOODS[k] && !--S.pantry[k]) delete S.pantry[k];
-  U.eat(S, f.lb, (f.e ?? f.k / 34) * (f.fuel && !hot ? 0.65 : 1)); if (real(S) && f.k) S.bonusKcal = (S.bonusKcal || 0) + f.k - f.lb * KCAL;          // rich food fills you better than its weight says
+  U.eat(S, f.lb, (f.e ?? f.k / 34) * (soak ? 0.8 : f.fuel && !hot ? 0.65 : 1)); if (real(S) && f.k) S.bonusKcal = (S.bonusKcal || 0) + f.k - f.lb * KCAL;          // rich food fills you better than its weight says
   if (hot) burn(S, f.fuel, temp);
-  return { hrs: f.hrs + (f.fuel && !hot ? 0.3 : 0), gut: f.g, hot, meal: !!FOODS[k] && !/^s$/.test(f.t), say: f.fuel && !hot ? `${f.cold}${why === 'no stove' ? '' : ` (${why[0].toUpperCase()}${why.slice(1)}.)`}` : f.say };
+  const nice = S.spoon && f.fuel && k !== 'coffee' && Math.random() < 0.25 ? ' It tastes better off a spoon somebody carved for you.' : '';
+  return { hrs: soak ? Math.min(f.hrs, 0.2) : f.hrs + (f.fuel && !hot ? 0.3 : 0), gut: f.g, hot, meal: !!FOODS[k] && !/^s$/.test(f.t), say: (f.fuel && !hot ? `${f.cold}${soak ? '' : ` (${why[0].toUpperCase()}${why.slice(1)}.)`}` : f.say) + nice };
 }
 export const buy = (S, k) => { (S.pantry ||= {})[k] = (S.pantry[k] || 0) + 1; S.food += FOODS[k].lb; };

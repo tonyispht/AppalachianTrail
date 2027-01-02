@@ -7,6 +7,7 @@ import * as U from './supplies.js';
 import * as Gear from './gear.js';
 import { groundH, waterAt } from './world.js';
 import { seatLog } from './sitting.js';
+import { airing } from './airing.js';
 import * as Food from './food.js';
 
 const pick = (a) => a[Math.floor(Math.random() * a.length)];
@@ -51,20 +52,25 @@ export function makeBreaks(X) {
   function table(msg) {
     const s = S(), pet = X.pet(), none = real() && s.food < 0.15;
     X.panel(`🥪 ${word()} on the trail`, `<p>${X.clock()} · ⚡${Math.round(s.energy)}% · 🥪 ${s.food.toFixed(1)} lb of food</p><p>${none && !msg ? 'Your food bag is empty. At least the seat is free.' : msg || L.line}</p>`, [
-      ...Food.table(s, s.hour).map((q) => ['br:' + q.k, q.label, q.off]),
-      ...(X.wetTent?.() ? [['br:dry', '⛺ Spread your wet tent out to dry']] : []),
+      ...(X.wetTent?.() ? [['br:dry', `⛺ Dry the wet tent (about ${X.dryTime()})`]] : []),
+      ...Food.soakRow(s).map((q) => ['br:' + q.k, q.label]), ...Food.table(s, s.hour).map((q) => ['br:' + q.k, q.label, q.off]),
       ...(pet ? [['br:feed', `${pet.icon} Share a bite with ${pet.name}`, real() && s.food < 0.15]] : []),
       ['br:go', '🎒 Pack up and walk on']
     ]);
   }
-  async function lunch() {
-    if (!X.free()) return;
+  async function lunch(dry) {          // dry: you stop to dry the tent (from the pack)
+    if (!X.free()) return dry === true ? X.toast('⛺ Not here', 'stop at a sunny spot on the trail', 4) : undefined;
     if (X.deep()) return X.toast('Not in the water', 'find somewhere dry to sit', 3);
     if (!X.start()) return;
     const from = X.here(), at = seatSpot(); L = { from, line: pick(SIT[mood()]), ate: 0 };
     X.panel('🥪 Time for a break', '<p>You look for a good place to sit.</p>');
     if (Math.hypot(at.x - from.x, at.z - from.z) > 0.3) await X.walk([from, at]);
-    L.log = seatLog(X.scene, at, X.tall(), 0.9); X.spot({ ...at, sit: true }); table();
+    L.log = seatLog(X.scene, at, X.tall(), 0.9); X.spot({ ...at, sit: true }); if (dry === true) dryIt(); else table();
+  }
+  // the tent hangs on a line between your two poles while you sit in the sun beside it (a player's wish, AT-43)
+  async function dryIt() {
+    const l = L, r = X.dryTent(); if (!r.hrs) return table(r.say); l.tent ||= airing(X.scene, X.spot(), X.standing);
+    X.panel('☀️ Drying the tent', '<p>You shake it out, hang it on a line between your poles, and sit down to wait.</p>'); await X.wait(3.2); if (L !== l || l.leaving) return; absorb(r.hrs); table(r.say); X.save();
   }
   function eatIt(k) {
     const s = S(), c = X.sky(), m = Food.eatFood(s, k, { wet: Math.max(c.rain, c.snow * 0.6, (s.wet || 0) * 0.6), temp: c.temp }); if (!m) return table('Not enough food left in your bag for that.');
@@ -78,7 +84,7 @@ export function makeBreaks(X) {
     table(`${pet.name} takes it very gently, then checks your other hand, just in case.`);
   }
   async function packUp() {
-    const l = L; if (!l || l.leaving) return; l.leaving = true; const at = X.spot(); X.spot(null); l.log?.dispose(); l.log = null;
+    const l = L; if (!l || l.leaving) return; l.leaving = true; const at = X.spot(); X.spot(null); l.log?.dispose(); l.log = null; l.tent?.dispose(); l.tent = null;
     if (at && Math.hypot(at.x - l.from.x, at.z - l.from.z) > 0.3) { X.panel('🎒 Pack on', '<p>Crumbs packed out, boots laced.</p>'); await X.walk([at, l.from]); }
     L = null; X.end(); if (l.ate) X.toast('Back on your feet', 'fed and rested', 3); X.save();
   }
@@ -176,6 +182,6 @@ export function makeBreaks(X) {
   function soil(n) { const s = S(); s.soil = Math.max(s.soil || 0, n); s.smell = Math.min(100, Math.max(n > 1 ? 85 : 35, (s.smell || 0) + (n > 1 ? 40 : 20))); said = null; return canChange() ? 'Tap 🧻 to change into your spare clothes, then wash these at the next water (💧).' : spare() ? 'Wash them at the next water (💧).' : 'No spare clothes in your pack, either. Rinse off at the next water (💧).'; }
   return {
     lunch, wash, row, washable, change, canChange, soil, hang, tick, frame, passing, chip, due: (e) => !!(S().soil || S().dirty) && washable(e), chafe: () => (S().soil > 1 ? 0.93 : 1),
-    click(k) { if (k === 'br:change') { change(); return true; } if (!k.startsWith('br:')) return false; if (!L || L.leaving || !X.spot()) return true; k = k.slice(3); if (k === 'go') packUp(); else if (k === 'dry') { const r = X.dryTent(); if (r.hrs) absorb(r.hrs); table(r.say); } else if (k === 'feed') feed(); else eatIt(k); return true; }
+    click(k) { if (k === 'br:change') { change(); return true; } if (!k.startsWith('br:')) return false; if (!L || L.leaving || !X.spot()) return true; k = k.slice(3); if (k === 'go') packUp(); else if (k === 'dry') dryIt(); else if (k === 'soak') { table(Food.flipSoak(S())); X.save(); } else if (k === 'feed') feed(); else eatIt(k); return true; }
   };
 }

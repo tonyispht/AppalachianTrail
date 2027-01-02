@@ -5,7 +5,11 @@ export const FOOD_PER_MILE = 0.14;               // lb: about 2 lb on a 14 mile 
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 export const cap = (S) => (G.packless(S) ? Math.min(S.waterCap, G.PACKLESS_WATER) : S.waterCap);
 export const foodCap = (S) => (G.packless(S) ? G.PACKLESS_FOOD : 40);   // no pack: a few pounds in the pockets
-export const weight = (S) => (S.slack ? 5 + Math.min(S.food, 2) : G.totals(S).lb + S.food + (S.tentWet || 0) * 1.3) + S.water * 2.2;      // slackpacking: the hostel van has the rest
+// a hiking partner carries part of what you share (AT-47): S.split = { id, k }. Worked out from what you own right now, and only while that partner is with you
+export const SPLIT = { shelter: [['shelter'], 0.45, 'half the shelter'], kitchen: [['stove', 'pot'], 1, 'the stove and the pot'] };
+export const splitOf = (S, k) => { const q = SPLIT[k]; return q ? q[0].reduce((a, id) => a + (G.has(S, id) ? G.ozOf(S, id) / 16 : 0), 0) * q[1] : 0; };
+export const splitLb = (S) => (S.split && (S.tram || []).some((x) => x.id === S.split.id) ? splitOf(S, S.split.k) : 0);
+export const weight = (S) => (S.slack ? 5 + Math.min(S.food, 2) : G.totals(S).lb + S.food + (S.tentWet || 0) * 1.3 - splitLb(S)) + S.water * 2.2;      // slackpacking: the hostel van has the rest
 export const shoeWear = (S) => 1 + Math.max(0, (S.shoeMi || 0) - 400) / 250;                                      // worn-out shoes rub
 // every pound counts (owner's rule, 2026-12-26): 22 lb is an ordinary pack = 100%; lighter is a little easier, heavier costs more and more
 const over = (S) => Math.max(8, weight(S)) - 22;
