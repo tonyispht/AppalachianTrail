@@ -1,5 +1,6 @@
 // Life at a shelter: hikers standing round the fire and tents pitched around the clearing.
 // Evenings are busy (shelters fill up), midday is quiet. Everyone is built lazily, one person per frame.
+import { onRoad } from './world.js';
 import * as THREE from 'three';
 import { hiker, built, spare } from './people/crowd.js';
 import { Kit, tentAt, mats } from './build.js';
@@ -75,7 +76,7 @@ export function makeSocial(scene, shelter, hour, groundH, seed = 1, friends = []
     if (keep.some(([x, z, r]) => Math.hypot(x - lx, z - lz) < r)) continue;
     if (placed.some(([x, z]) => Math.hypot(x - lx, z - lz) < 3.5)) continue;
     const w = world(lx, 0, lz), gy = groundH(w.x, w.z);
-    if (Math.abs(gy - G.position.y) > 0.9) continue;                      // not on a slope
+    if (Math.abs(gy - G.position.y) > 0.9 || onRoad(w.x, w.z, 2)) continue;                      // not on a slope, nor on a road (AT-54)
     placed.push([lx, lz]);
     const tt = tent(TENT_COLORS[Math.floor(R() * TENT_COLORS.length)], R);
     tt.position.set(w.x, gy, w.z); tt.rotation.y = yawG + Math.atan2(-lx, -lz) + (R() - 0.5) * 1.4; group.add(tt);

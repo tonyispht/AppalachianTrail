@@ -1,6 +1,35 @@
 {
- "upto": "v2027.01.02.0248",
+ "upto": "v2027.01.02.0352",
  "updates": [
+  {
+   "date": "2027-01-01",
+   "title": "Roads that fit the land",
+   "trails": [
+    "at",
+    "pct",
+    "cdt",
+    "ft"
+   ],
+   "big": 1,
+   "text": "Where the trail follows a road or crosses it several times, the road is now one smooth road at the height of the trail. Players had found landslides on the asphalt, roads on top of each other and cars falling off the edge.",
+   "more": [
+    "Signs and tents keep off the road",
+    "A boardwalk stops at a road and goes on behind it",
+    "Drives and service roads have no painted lines",
+    "No more long waits where one road meets the trail many times"
+   ]
+  },
+  {
+   "date": "2027-01-01",
+   "title": "Back from camp, and talking hikers",
+   "trails": [
+    "at",
+    "pct",
+    "cdt",
+    "ft"
+   ],
+   "text": "After a night off the trail, Walk takes you on the way you were going. And when a friend and a passing hiker talk at once, both lines can be read. Both from players' reports."
+  },
   {
    "date": "2027-01-01",
    "title": "Everybody stays on the boards",

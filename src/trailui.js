@@ -898,5 +898,5 @@ export function createTrail(G) {
 
   // for tests (van2.py): the crossing miles where the van is due, alone (code '') or as a pair with this code, and where it is drawn right now
   const vans = (code = G.pairCode?.() || '', st = S()) => ({ code, due: roadOnly.filter((e) => vanHere(roadOnly, st, code, e)).map((e) => e.m), drawn: roadOnly.filter((e) => roads.vanOf(e)).map((e) => e.m) });
-  return { vans, dry: isDry, sections, dixie, roadHere, tapWild, meet, townHere, waterHere, openWater: (e, walking) => atWater(e, true, walking), depotOf: (e) => roads.depotOf(e), shoulder: (q, fx, fz) => roads.shoulder(q, fx, fz), fest, moments, tapTown, openTown, next, fire, tick, refresh, reset, turn, focus, setup, packSheet, logbook, journal, planner, snapshot, selfie: (t) => selfie(t), note, ahead: ahead2, day, date, temp, season, sun, prog, dir, points, water, ask, done };
+  return { roads, vans, dry: isDry, sections, dixie, roadHere, tapWild, meet, townHere, waterHere, openWater: (e, walking) => atWater(e, true, walking), depotOf: (e) => roads.depotOf(e), shoulder: (q, fx, fz) => roads.shoulder(q, fx, fz), fest, moments, tapTown, openTown, next, fire, tick, refresh, reset, turn, focus, setup, packSheet, logbook, journal, planner, snapshot, selfie: (t) => selfie(t), note, ahead: ahead2, day, date, temp, season, sun, prog, dir, points, water, ask, done };
 }

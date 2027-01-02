@@ -438,7 +438,11 @@ function ensureShelter() {
   if (active && (!active.social || active.social.eve !== isEvening(S.hour)) && Math.abs(S.s - active.s) < 220) { active.social?.dispose(); active.social = makeSocial(scene, active, S.hour, groundH, S.day, (S.tram || []).map((x) => x.id), fireTune); if (active.orbit?.seat) active.social.clearOf(active.orbit.seat); }
 }
 
-function toast(title, sub = '', secs = 5) { $('toast').innerHTML = title + (sub ? `<small>${sub}</small>` : ''); $('toast').style.opacity = 1; toastT = secs; }
+// two people talking: the second line goes below the first instead of over it, each for its own time (AT-44)
+let said = []; const talking = () => toastT > 0 && said.length > 0 && said.length < 2;
+function saidShow() { $('toast').innerHTML = said.map((q, i) => `<div${i ? ' style="margin-top:7px;padding-top:7px;border-top:1px solid #ffffff38"' : ''}>${q.h}</div>`).join(''); }
+function saidTick(dt) { if (!said.length) return; for (const q of said) q.t -= dt; const left = said.filter((q) => q.t > 0); if (left.length && left.length < said.length) { said = left; saidShow(); } else if (!left.length) said = []; }
+function toast(title, sub = '', secs = 5) { if (/^“/.test(title)) { said = (toastT > 0 ? said.filter((q) => q.t > 0.8).slice(-1) : []).concat({ h: title + (sub ? `<small>${sub}</small>` : ''), t: secs }); saidShow(); $('toast').style.opacity = 1; toastT = Math.max(...said.map((q) => q.t)); return; } said = []; $('toast').innerHTML = title + (sub ? `<small>${sub}</small>` : ''); $('toast').style.opacity = 1; toastT = secs; }
 
 // everything a passing hiker could remark on right now
 const beastSeen = () => { if (birdNow()) return flight.F.alt > 14 ? '' : ['“Oh wow. Oh WOW. Look at that.”', '“Don’t move. Don’t. Move.”', '“That has to be good luck.”', 'The hiker stops dead and fumbles for a phone.', '“Hello up there.”'][Math.floor(Math.random() * 5)]; if (KINDS[S.visit.beast]?.g === 'snake') return ['“SNAKE! Snake. Snake snake snake.”', '“Nope. Nope nope nope.”', 'The hiker leaps a full yard sideways.', '“Oh, you’re a pretty one. I’ll just… go around.”'][Math.floor(Math.random() * 4)]; const big = /bear|cub|moose/.test(S.visit.beast), l = big ? ['“Whoa. Easy… easy… I’m just going to back up now.”', '“HEY BEAR! …please.”', '“Nobody at camp is going to believe this.”', 'The hiker freezes, then slowly raises both trekking poles.'] : ['“Oh! Hello, you.”', '“Shh, look, look!”', '“I wish I had my camera out.”', '“Well, aren’t you something.”']; return l[Math.floor(Math.random() * l.length)]; };
@@ -2473,7 +2477,7 @@ function step(dt) {
   if (active?.social && (active.social.count || 0) > 1 && mode === 'arrive' && S.hour >= 16 && toastT <= 0) {      // hikers at the shelter talk among themselves
     ambT -= dt; if (ambT <= 0) { if (!ambTalk.length) ambTalk = fireTalk(); const [w, l] = ambTalk.shift(); toast(`“${l}”`, w, 5); ambT = ambTalk.length ? 5.5 : 16 + Math.random() * 12; }
   }
-  if (passers && mode !== 'title' && mode !== 'camp') passers.tick(dt, { s: S.s, d: dir(), pace: paceNow(), busy: mode !== 'hike' }, (behind, star) => { if (star) { dixieSeen(S); if (!beastNow() && !watchNow() && !farOut) toast('📹 Is that Dixie from Homemade Wanderlust?', 'tap her to say hello', 7); return; } if (toastT <= 0 && !watchNow() && !farOut) { const j = beastNow() || behind ? null : jestLine(S, U.weight(S)); if (j) toast(j[0], j[1], Math.min(7, 3 + j[0].length / 28)); const l = j ? '' : beastNow() ? beastSeen() : passerSays(behind); if (l) toast(l, behind ? 'a hiker passes you' : 'a hiker passes', Math.min(7, 3 + l.length / 28)); } });
+  if (passers && mode !== 'title' && mode !== 'camp') passers.tick(dt, { s: S.s, d: dir(), pace: paceNow(), busy: mode !== 'hike' }, (behind, star) => { if (star) { dixieSeen(S); if (!beastNow() && !watchNow() && !farOut) toast('📹 Is that Dixie from Homemade Wanderlust?', 'tap her to say hello', 7); return; } if ((toastT <= 0 || talking()) && !watchNow() && !farOut) { const j = beastNow() || behind || toastT > 0 ? null : jestLine(S, U.weight(S)); if (j) toast(j[0], j[1], Math.min(7, 3 + j[0].length / 28)); const l = j ? '' : beastNow() ? beastSeen() : passerSays(behind); if (l) toast(l, behind ? 'a hiker passes you' : 'a hiker passes', Math.min(7, 3 + l.length / 28)); } });
   trail.moments.people(dt, started && !watchNow() && (mode === 'hike' || mode === 'event') && !roam && !fall && !townWalk && !townScene, mode === 'hike' && walking ? curSpeed : 0, !!active && Math.abs(active.s - S.s) < 45);
   if (window.__shot && (active || window.__shot.site)) { const sv = window.__shot, Gb = sv.site ? [...sites.values()].find((o) => o.site.kind === sv.site)?.G : active.G; if (Gb) { const e = Gb.localToWorld(new THREE.Vector3(sv.eye[0], 0, sv.eye[2])), a = Gb.localToWorld(new THREE.Vector3(sv.at[0], 0, sv.at[2])); if (sv.site) { e.y = groundH(e.x, e.z) + sv.eye[1]; a.y = groundH(a.x, a.z) + sv.at[1]; } else { e.y = Gb.localToWorld(new THREE.Vector3(0, sv.eye[1], 0)).y; a.y = Gb.localToWorld(new THREE.Vector3(0, sv.at[1], 0)).y; } camera.position.copy(e); camera.lookAt(a); } }   // test-only camera
   miceTick(dt); breathe(dt, curSpeed > 0.2); jests?.tick(dt, curSpeed > 0.2); realism?.tick(dt, started && mode === 'hike' && !bath && !townWalk && !trailerOn && !clean && !beastNow() && !watchNow() && !flight.air && !fall && !rescue && !S.visit && !S.fest);
@@ -2569,7 +2573,7 @@ function step(dt) {
   }
   if (!noRender) { ease.tick(dt); post.render(scene, camera, farScene, farCam, night); }
 
-  if ((toastT -= dt) <= 0) $('toast').style.opacity = 0;
+  saidTick(dt); if ((toastT -= dt) <= 0) $('toast').style.opacity = 0;
   if ((hudT -= dt) <= 0) { hudT = 0.25; hud(); }
   if ((saveT -= dt) <= 0 && started) { saveT = 3; save(); ensurePlayer(); }
 }
@@ -2733,7 +2737,7 @@ async function boot() {
       get trailer() { return trailer; }, get town() { return town.live; },
       tscene(i) { trailer.setup(i); trailer.pose(i, 0); for (let k = 0; k < 6; k++) { t += 0.2; step(0.05); } shadowT = 0; step(0.0001); },
       tframe(i, ts, sim = 0.1) { trailer.pose(i, ts); noRender = true; t += sim; step(sim); noRender = false; shadowT = 0; step(0.0001); },
-      get dog() { return dog; }, DOGS, get audio() { return audio; }, passerSays, boardSnapshot, get self() { return self; }, Critter, get smallWild() { return smallWild; }, get tour() { return tour; }, pads, finish, finishCard, walk(v) { setWalking(v); }, turn: turnAround, setRun: setRunning, view: setView, get player() { return player; }, get passers() { return passers; }, creator, ensurePlayer,
+      get dog() { return dog; }, DOGS, get audio() { return audio; }, passerSays, toast, boardSnapshot, get self() { return self; }, Critter, get smallWild() { return smallWild; }, get tour() { return tour; }, pads, finish, finishCard, walk(v) { setWalking(v); }, turn: turnAround, setRun: setRunning, view: setView, get player() { return player; }, get passers() { return passers; }, creator, ensurePlayer,
       get flight() { return flight; }, stick, get spirit() { return spirit; }, get env() { return S; }, flyDo, takeOff, fly(u, d) { upK = u; dnK = d; }, get raptors() { return raptors; }, get farOut() { return farOut; }, steer(v) { steerL = v > 0; steerR = v < 0; }, get roam() { return roam; }, setRoam(x, z, yaw) { roam = null; mode = 'hike'; P.x = x; P.z = z; startRoam(yaw); }, get fall() { return fall; }, startFall, get rescue() { return rescue; }, get noRush() { return noRush; }, collapse, field, Food, selfieShot, kitchen, arrivePanel, wear: (k) => { rainA = k; },  healthTick, arrive, setNoRush, noRushTick, drinkTick, yellowTo, bathroom, eat, get bath() { return bath; }, privyNear, needsTick
     };
     window.__booted = true;
