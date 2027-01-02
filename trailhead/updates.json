@@ -1,6 +1,21 @@
 {
- "upto": "v2027.01.02.0544",
+ "upto": "v2027.01.02.0644",
  "updates": [
+  {
+   "date": "2027-01-02",
+   "title": "A private spot, every time",
+   "trails": [
+    "at",
+    "pct",
+    "cdt",
+    "ft"
+   ],
+   "text": "No more wandering about for a cat hole between switchbacks. Tap 🧻 and your hiker walks to a spot well away from every bit of trail, and back to where you stood.",
+   "more": [
+    "Nobody walks in on you any more, unless you dig right beside the trail.",
+    "After a night at camp you wake up needing to go, but with time to do it."
+   ]
+  },
   {
    "date": "2027-01-02",
    "title": "Partners who watch where they walk",

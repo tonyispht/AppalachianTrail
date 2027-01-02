@@ -915,12 +915,13 @@ function needsTick() { if (beastNow() || watchNow()) return;
   if (dw > 0 && dw < 1.5) S.gutP += dw * 26;                                      // what you drink comes back out
   if (df > 0 && df < 2) S.gutB += df * 16;                                        // and so does what you eat
   if (!dh) return;
-  const bz = Math.min(4, S.buzz || 0), sleep = camp?.sleeping ? 0.5 : 1, tp = Math.min(S.gutP, S.gutP * 0.8 * dh * (1 + 0.35 * bz)), tb = Math.min(S.gutB, S.gutB * 0.17 * dh * (1 + 0.3 * bz));          // bz: alcohol hurries both along, the bladder most
+  const bz = Math.min(4, S.buzz || 0), sleep = camp?.sleeping ? 0.5 : 1, tp = Math.min(S.gutP, S.gutP * 0.8 * dh * (1 + 0.35 * bz)), tb = Math.min(S.gutB, S.gutB * 0.17 * dh * sleep * (1 + 0.3 * bz)), pee0 = S.pee, poo0 = S.poo;          // bz: alcohol hurries both along, the bladder most
   S.gutP -= tp; S.gutB -= tb;
-  S.pee = Math.min(100, S.pee + tp + (3.2 + 4 * bz) * dh * sleep); S.poo = Math.min(100, S.poo + tb + (1.1 + 0.8 * bz) * dh);
+  S.pee = Math.min(100, S.pee + tp + (3.2 + 4 * bz) * dh * sleep); S.poo = Math.min(100, S.poo + tb + (1.1 + 0.8 * bz) * dh * sleep);
+  if (camp?.sleeping) { S.pee = Math.min(S.pee, Math.max(pee0, 80)); S.poo = Math.min(S.poo, Math.max(poo0, 65)); }          // you wake up needing to go, with time to do it (a player's report: full the moment she woke up)
   const peace = S.mode === 'peaceful';
   for (const [k, lv, title, sub] of [['pee', 72, '🚻 You need to pee', 'step off the trail, or find a privy (🧻)'], ['pee', 92, '🚻 You REALLY need to pee', 'like, now'],
-    ['poo', 66, '💩 Nature is calling', 'a privy, or a cat hole 200 ft off the trail (🧻)'], ['poo', 88, '💩 Nature is CALLING', 'you are doing the urgent shuffle']]) {
+    ['poo', 66, '💩 Nature is calling', 'tap 🧻: a privy, or a private spot for a cat hole'], ['poo', 88, '💩 Nature is CALLING', 'you are doing the urgent shuffle']]) {
     const mk = k + lv;
     if (S[k] >= lv && !S.needMark[mk]) { S.needMark[mk] = 1; if (mode === 'hike' || mode === 'arrive') toast(title, sub, 6); }
     if (S[k] < lv - 15) S.needMark[mk] = 0;
@@ -1000,10 +1001,10 @@ function bathroom(after) {
   const stomach = S.gutB > 12 ? ' (lunch is still on its way down)' : '';
   bathPanel('🧻 Nature calls', `<p>💧 Bladder ${Math.round(S.pee)}%${bar(S.pee, '#e8c547')}💩 Bowels ${Math.round(S.poo)}%${stomach}${bar(S.poo, '#9a6a3a')}</p>
     <p style="font-size:11.5px;opacity:.85">${pv ? `🚽 ${esc(pv.name)} privy is right here.` : `Next privy ahead: ${ahead ? `${esc(ahead[1])}, ${ahead[0].toFixed(1)} mi` : 'none listed'}${back ? ` · behind you: ${back[0].toFixed(1)} mi` : ''}.`}
-    ${roam ? ` You are ${Math.round(d)} m off the trail.` : ''} Leave No Trace: pee and dig cat holes at least 200 ft (about 60 m, 70 big steps) from the trail, water and camp.</p>`, [
+    ${roam ? ` You are ${Math.round(d)} m from the nearest bit of trail.` : ''} Leave No Trace: pee and dig cat holes at least 200 ft (about 60 m, 70 big steps) from the trail, water and camp.</p>`, [
     ...(pv ? [['privy', `🚽 Use the privy${pv.far ? ` (${Math.round(pv.far)} m side trail)` : ''}`]] : []),
     ['pee', roam ? '🌲 Pee behind a tree' : '🌲 Step off the trail to pee'],
-    ['cat', roam ? `💩 Dig a cat hole${byCamp() ? ', well away from camp' : d < 60 ? ' (too close to the trail)' : ''}` : '💩 Dig a cat hole (go off the trail first)', !roam],
+...(!byCamp() && d >= 60 ? [['cat', '💩 Dig a cat hole right here']] : [['far', byCamp() ? '💩 Walk out of sight of camp and dig a cat hole' : '💩 Find a private spot and dig a cat hole'], ...(roam && !byCamp() ? [['cat', '🙈 Dig right here (too close to the trail)']] : [])]),
     ...(breaks.canChange() ? [['br:change', '👕 Change into your spare clothes']] : []),
     ['back', '⬅️ Never mind']
   ]);
@@ -1051,36 +1052,38 @@ async function pee() {
   bathEnd(bath.after);
 }
 // from a camp of your own you go a good way into the woods first, out of sight of the tent, the fire and the trail, and walk back when done
-const byCamp = () => !!active?.wild && !!roam && Math.hypot(P.x - active.site.x, P.z - active.site.z) < 45;
+const byCamp = () => !!active?.wild && Math.hypot(P.x - active.site.x, P.z - active.site.z) < 45;
 const putAt = (q) => { roam = q; P.x = q.x; P.z = q.z; P.y = groundH(q.x, q.z); heading = q.yaw; playerYaw = camY = null; yawOff = pitchOff = 0; world.update(P.x, P.z, S.s, 1); world.update(P.x, P.z, S.s, 25); world.compose(P.x, P.z); shadowT = 0; };
 const bathFade = (v) => { $('fade').style.opacity = v; return bathWait(0.7); };
+// Anywhere else too (2027-01-02, a player's report: she walked and walked and kept crossing switchbacks): the place furthest from every bit of trail, up to 180 m out
 async function intoWoods() {
-  const home = roam, c = active.site, from = here3(); let b = null, bq = 1e9;
-  for (const r of [64, 76, 88]) for (let i = 0; i < 24; i++) {
+  const own = byCamp(), from = here3(), home = roam, look = heading, s0 = S.s, c = own ? active.site : from; let b = null, bq = 1e9;
+  for (const r of [64, 76, 88, 110, 140, 180]) for (let i = 0; i < 24; i++) {
     const a = i * Math.PI / 12, x = c.x + Math.sin(a) * r, z = c.z + Math.cos(a) * r, n = nearest(x, z, 260); if (!n || n.d > 215) continue;
-    const g = groundH(x, z), q = Math.max(0, 60 - n.d) * 0.3 + (waterAt(x, z).depth > 0.01 ? 60 : 0) + Math.abs(g - groundH(c.x, c.z)) * 0.5 + Math.abs(groundH(x + 1, z) - g) * 9 + Math.abs(groundH(x, z + 1) - g) * 9 + r * 0.02; if (q < bq) { bq = q; b = { x, z, a }; }
+    const g = groundH(x, z), q = Math.max(0, 62 - n.d) * 0.6 + (waterAt(x, z).depth > 0.01 ? 60 : 0) + Math.abs(g - groundH(c.x, c.z)) * 0.5 + Math.abs(groundH(x + 1, z) - g) * 9 + Math.abs(groundH(x, z + 1) - g) * 9 + r * 0.02; if (q < bq) { bq = q; b = { x, z, a, d: n.d }; }
   }
   if (!b) return null;
   const way = (x, z, m) => { const q = { x: x + Math.sin(b.a) * m, z: z + Math.cos(b.a) * m }; q.y = groundH(q.x, q.z); return q; };
   // round the tent, not through it
-  const s = [-1, 1].map((k) => way(c.x + Math.cos(b.a) * 3.4 * k, c.z - Math.sin(b.a) * 3.4 * k, 0)).sort((p, q) => Math.hypot(p.x - from.x, p.z - from.z) - Math.hypot(q.x - from.x, q.z - from.z))[0], ahead = (from.x - c.x) * Math.sin(b.a) + (from.z - c.z) * Math.cos(b.a) > 1, out = ahead ? [from, way(from.x, from.z, 9)] : [from, s, way(s.x, s.z, 9)];
+  const s = [-1, 1].map((k) => way(c.x + Math.cos(b.a) * 3.4 * k, c.z - Math.sin(b.a) * 3.4 * k, 0)).sort((p, q) => Math.hypot(p.x - from.x, p.z - from.z) - Math.hypot(q.x - from.x, q.z - from.z))[0], ahead = (from.x - c.x) * Math.sin(b.a) + (from.z - c.z) * Math.cos(b.a) > 1, out = ahead || !own ? [from, way(from.x, from.z, 9)] : [from, s, way(s.x, s.z, 9)];
   // and round the fire
-  const f = active.fire.position; for (let i = out.length - 1; i > 0; i--) { const p = out[i - 1], q = out[i], l = Math.hypot(q.x - p.x, q.z - p.z) || 1, dx = (q.x - p.x) / l, dz = (q.z - p.z) / l, u = (f.x - p.x) * dx + (f.z - p.z) * dz, o = (f.x - p.x) * dz - (f.z - p.z) * dx; if (u > 0.3 && u < l && Math.abs(o) < 1.4) { const k = o > 0 ? -1.6 : 1.6, w = { x: f.x + dz * k, z: f.z - dx * k }; w.y = groundH(w.x, w.z); out.splice(i, 0, w); } }
-  bathPanel('🌲 Into the woods', `<p>Seventy big steps from camp, trail and water. You take the ${Gear.has(S, 'trowel') ? 'trowel' : 'long way round the ferns'} and go.</p>`);
+  const f = own ? active.fire.position : null; if (f) for (let i = out.length - 1; i > 0; i--) { const p = out[i - 1], q = out[i], l = Math.hypot(q.x - p.x, q.z - p.z) || 1, dx = (q.x - p.x) / l, dz = (q.z - p.z) / l, u = (f.x - p.x) * dx + (f.z - p.z) * dz, o = (f.x - p.x) * dz - (f.z - p.z) * dx; if (u > 0.3 && u < l && Math.abs(o) < 1.4) { const k = o > 0 ? -1.6 : 1.6, w = { x: f.x + dz * k, z: f.z - dx * k }; w.y = groundH(w.x, w.z); out.splice(i, 0, w); } }
+  bathPanel('🌲 Into the woods', `<p>${b.d >= 60 ? `Seventy big steps from ${own ? 'camp, ' : ''}trail and water.` : 'The trail winds about on every side here. You pick the most hidden spot there is.'} You take the ${Gear.has(S, 'trowel') ? 'trowel' : 'long way round the ferns'} and go.</p>`);
   await bathWalk(out); bathSpot = { ...out[out.length - 1], yaw: b.a }; await bathFade(1);
   // a clear bit of ground there, no trunk within reach
-  putAt({ ...home, x: b.x, z: b.z, yaw: b.a + Math.PI }); let best = null, q0 = -1;
+  putAt({ ...(home || { t: 0, slope: 0, auto: false, drunk: 0 }), x: b.x, z: b.z, yaw: b.a + Math.PI }); let best = null, q0 = -1;
   for (let i = 0; i < 40; i++) { const r = Math.sqrt(i) * 0.8, a = i * 2.4, x = b.x + Math.sin(a) * r, z = b.z + Math.cos(a) * r; if (waterAt(x, z).depth > 0.01) continue; const q = Math.min(2.2, ...world.standing(x, z, 4).map((w) => Math.hypot(w.x - x, w.z - z) - w.r)) - r * 0.03; if (q > q0) { q0 = q; best = { x, z }; } }
   if (best) putAt({ ...roam, ...best }); addHours(0.05); bathSpot = { ...here3(), yaw: b.a, off: true }; await bathFade(0);
   return async () => {
-    bathSpot = { ...here3(), yaw: b.a + Math.PI }; await bathFade(1); putAt(home); addHours(0.05); bathPanel('🏕️ Back to camp', '<p>Clean hands first. Then the rest of the day.</p>');
+    bathSpot = { ...here3(), yaw: b.a + Math.PI }; await bathFade(1); putAt(home || { ...from, yaw: look }); if (!home) { roam = null; heading = look; S.s = s0; }          // S.s follows you in the woods: no free metres for a cat hole
+    addHours(0.05); bathPanel(own ? '🏕️ Back to camp' : '🥾 Back to where you were', '<p>Clean hands first. Then the rest of the day.</p>');
     townWalk = null; bathSpot = null; const w = bathWalk([...out].reverse()); $('fade').style.opacity = 0; await w;
   };
 }
-function catHole() {
-  const camped = byCamp(), n = nearest(roam.x, roam.z, 400), d = n ? n.d : 0; let sp = here3(), yaw = roam.yaw + Math.PI, back2 = null;
+function catHole(far) {
+  const camped = far || byCamp(), n = nearest(P.x, P.z, 400), d = n ? n.d : 0; let sp = here3(), yaw = (roam ? roam.yaw : heading) + Math.PI, back2 = null;
   const go = async () => {
-    if (camped) { back2 = await intoWoods(); sp = here3(); yaw = roam.yaw + Math.PI; }
+    if (camped) { back2 = await intoWoods(); sp = here3(); if (roam) yaw = roam.yaw + Math.PI; }
     const trowel = Gear.has(S, 'trowel') || !Gear.counts(S);
     const kind = trowel ? 'trowel' : 'stick', fx = Math.sin(yaw), fz = Math.cos(yaw), hx = sp.x - fx * 0.05, hz = sp.z - fz * 0.05, hole = makeHole(scene, hx, hz, yaw, groundH), scratch = () => audio.step(false, 0, ATM.uSnow.value, false);
     // kneeling behind it to dig, then a step forward to squat over it. The pack comes off for all of this
@@ -1098,7 +1101,7 @@ function catHole() {
     } else {
       bathSpot = { ...sp, yaw, squat: 1, off: true };
       bathPanel('💩 …', `<p>${pick(['You squat over the hole, knees creaking. The birds keep singing. So does your stomach.', 'Squatting over a cat hole: the most honest moment on the trail.', 'Thighs burning, you balance over the hole and admire a nearby fern.'])}</p>`);
-      const guest = Math.random() < 0.4 || window.__awk ? awkward({ scene, groundH, say: (l) => toast(l, 'a day hiker, very friendly', 5) }, sp, yaw) : null;
+      const guest = !camped && d < 60 && Math.random() < 0.4 || window.__awk ? awkward({ scene, groundH, say: (l) => toast(l, 'a day hiker, very friendly', 5) }, sp, yaw) : null;
       if (guest) { bathSpot.work = { aim(dt) { guest.tick(dt); }, show() {}, dispose() {} }; await bathWait(8.5); bathPanel('💩 …', `<p>${guest.back}</p>`); await bathWait(3); guest.end(); S.awkward = (S.awkward || 0) + 1; if (S.awkward === 1) trail.note('Met a very friendly day hiker at the worst possible moment.'); } else await bathWait(5);
     }
     addHours(0.12); S.poo = 0; S.pee = Math.min(S.pee, 10);
@@ -1111,7 +1114,7 @@ function catHole() {
     S.catholes = (S.catholes || 0) + 1; if (back2) await back2(); bathSpot = null;
     bathEnd(bath.after); toast('Covered and disguised', 'with a stick standing in it, so nobody digs there again', 4);
   };
-  if (d < 60 && !camped) bathPanel('💩 Too close', `<p>You are only ${Math.round(d)} m (${Math.round(d * 3.28)} ft) from the trail. Leave No Trace says at least 200 ft, away from water and camp too. Steer a bit further into the woods.</p>`, [['anyway', '🙈 Dig here anyway'], ['back', '⬅️ Go further']]);
+  if (d < 60 && !camped) bathPanel('💩 Too close', `<p>You are only ${Math.round(d)} m (${Math.round(d * 3.28)} ft) from the trail, and somebody may walk by. Leave No Trace says at least 200 ft, away from water and camp too.</p>`, [['far', '🥾 Take me to a private spot'], ['anyway', '🙈 Dig here anyway'], ['back', '⬅️ Never mind']]);
   else go();
   bath.go = go;
 }
@@ -1120,6 +1123,7 @@ $('event').addEventListener('click', (ev) => {
   if (k === 'back') return bathEnd(bath.after);
   if (k === 'privy') { const pv = privyNear(); if (pv) usePrivy(pv); return; }
   if (k === 'pee') return void pee();
+  if (k === 'far') return void catHole(true);
   if (k === 'cat') return void (roam && catHole());
   if (k === 'anyway') { S.lnt = (S.lnt || 0) + 1; trail.note('Dug a cat hole too close to the trail. Sorry, Leave No Trace.'); return void bath.go(); }
   if ((k === 'squat' || k === 'cover' || k === 'view') && bath.choice) { const r = bath.choice; bath.choice = null; r(k); }
@@ -1515,7 +1519,7 @@ function morning() {
   text = off + text + trail.moments.morning();
   $('campText').textContent = text; const b = $('campGo'); b.disabled = false; b.textContent = 'Hit the trail'; save();
   const row = document.createElement('div'); row.className = 'choices'; row.id = 'campMorning';
-  row.innerHTML = `${Food.table(S, 8).filter((q) => !q.off).sort((a, b) => (b.k === 'coffee') - (a.k === 'coffee')).slice(0, 4).map((q) => `<button data-mk="${q.k}">${q.label}</button>`).join('')}${active?.privy ? '<button id="campPrivy">🚽 Use the privy</button>' : active?.wild ? '<button id="campPrivy">🧻 Bathroom</button>' : ''}<button id="campWear">👕 Change clothes</button>${S.type === 'fkt' ? '' : `<button id="campZero">🛋️ ${camp.zero ? 'Another zero day' : 'Take a zero day'}</button>`}`;
+  row.innerHTML = `${Food.table(S, 8).filter((q) => !q.off).sort((a, b) => (b.k === 'coffee') - (a.k === 'coffee')).slice(0, 4).map((q) => `<button data-mk="${q.k}">${q.label}</button>`).join('')}${active?.privy ? '<button id="campPrivy">🚽 Use the privy</button>' : active?.wild ? `<button id="campPrivy">🧻 ${S.poo >= 55 || S.pee >= 70 ? 'Bathroom (you need to go)' : 'Bathroom'}</button>` : ''}<button id="campWear">👕 Change clothes</button>${S.type === 'fkt' ? '' : `<button id="campZero">🛋️ ${camp.zero ? 'Another zero day' : 'Take a zero day'}</button>`}`;
   b.parentNode.insertBefore(row, b);
 }
 function leaveCamp() {
