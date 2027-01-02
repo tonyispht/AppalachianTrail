@@ -2606,7 +2606,7 @@ async function boot() {
   flakeMat.map = T.dot; flakeMat.size = 0.075;
   trail = createTrail({
     get real() { return realism; }, D, scene, world, toast, setWalking, save, washRow: (e) => breaks.row(e), washDue: (e) => breaks.due(e), field, wave: () => { cheerT = 1.8; if (spiritNow()) spiritCall(); }, selfie: (sign) => selfieShot(sign), walkingNow: () => walking, wash: () => breaks.wash(), passTime(h) { const x = S.hour + h; if (x >= 24) S.day++; S.hour = x % 24; },
-    get S() { return S; }, where: () => { const q = townScene?.stand || P; return { x: q.x, y: groundH(q.x, q.z) + 1.55, z: q.z }; }, townScene(t) {
+    get S() { return S; }, pairCode: () => (hikers?.pair.key().startsWith('on:') ? hikers.pair.share()?.[0] || '' : ''), where: () => { const q = townScene?.stand || P; return { x: q.x, y: groundH(q.x, q.z) + 1.55, z: q.z }; }, townScene(t) {
       townScene = t; yawOff = pitchOff = 0; tcam.zoom = 1; tcam.px = tcam.pz = 0; document.body.classList.toggle('town', !!t);
       let b = $('peekBtn'); if (!b) { b = document.createElement('button'); b.id = 'peekBtn'; document.body.appendChild(b); const ev = $('event'), place = () => { const peek = ev.classList.contains('peek') || !ev.offsetHeight; b.style.bottom = peek ? '' : `calc(${ev.offsetHeight}px + max(8px, env(safe-area-inset-bottom)) + 8px)`; }; b.onclick = () => { const p = ev.classList.toggle('peek'); b.textContent = p ? '🗨️ Menu' : '👀 Look around'; place(); }; b._place = place; if (window.ResizeObserver) new ResizeObserver(place).observe(ev); }
       $('event').classList.remove('peek'); b.textContent = '👀 Look around'; if (b._place) b._place();
@@ -2735,6 +2735,7 @@ async function boot() {
     window.__ready = true;
     return;
   }
+  window.__vans = (code, st) => trail.vans(code, st);
   window.__booted = true;
   requestAnimationFrame((n) => { last = n; frame(n); });
 }

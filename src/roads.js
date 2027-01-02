@@ -268,6 +268,7 @@ export function makeRoads({ scene, D, groundH, world, getS, getDir, crossText, h
         const ahead = (e.s - s) * d, o = live.get(e);
         if (ahead < 3500 && ahead > -400 && !asked.has(e)) { asked.add(e); const la = D.latAt(e.s), lo = D.lonAt(e.s); roadsAt(la, lo).then(() => { if (!small(e)) buildingsAt(la, lo); }); }
         if (o && !o.real && !o.tried && ahead > 150 && cached('r', D.latAt(e.s), D.lonAt(e.s), 260)?.length) { drop(o); live.delete(e); continue; }   // the real road arrived: rebuild it out of sight (once: when the map's road is too far off to use, trying again would rebuild it every frame)
+        if (o && vanAt && ahead > 150 && !!o.van !== !!vanAt(e)) { drop(o); live.delete(e); continue; }      // the van has come or gone (morning, evening, hiking together with somebody): rebuilt out of sight, like the real road above
         if (!o && ahead < 250 && ahead > -40) live.set(e, build(e));
         else if (o && (ahead > 330 || ahead < -80) && (Math.abs(ahead) > 900 || o.away())) { drop(o); live.delete(e); }
       }

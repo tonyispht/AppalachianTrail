@@ -1,6 +1,25 @@
 {
- "upto": "v2027.01.01.2009",
+ "upto": "v2027.01.01.2318",
  "updates": [
+  {
+   "date": "2027-01-01",
+   "title": "Meet Miss Janet together",
+   "trails": [
+    "at"
+   ],
+   "text": "Hiking with a friend on the Appalachian Trail? You both find Miss Janet’s van at the same road crossing now, whatever the time of day is for each of you."
+  },
+  {
+   "date": "2027-01-01",
+   "title": "Status bars in Firefox",
+   "trails": [
+    "at",
+    "pct",
+    "cdt",
+    "ft"
+   ],
+   "text": "In Firefox the dark plate behind the little status bars now lies behind all of them. A player's report."
+  },
   {
    "date": "2027-01-01",
    "title": "Sunglasses for the low sun",

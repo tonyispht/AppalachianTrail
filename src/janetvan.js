@@ -17,6 +17,10 @@ export function vansOf(roads, seed) {
   had = { k, set }; return set;
 }
 export const up = (S) => S.hour > 6.8 && S.hour < 20;      // she sleeps too
+// Hiking together (pair.js; the owner's wish, 1 January 2027): two players who keep each other's pace see the van at the same crossings.
+// Its places then come from the code the two share instead of from one's own hike. Each of them has a clock of their own, so for a pair she is there at any hour.
+export const pairSeed = (code) => { let h = 2166136261; for (let i = 0; i < code.length; i++) h = Math.imul(h ^ code.charCodeAt(i), 16777619); return 1 + (h >>> 0) % 1e9; };
+export const vanHere = (roads, S, code, e) => (code ? true : up(S)) && vansOf(roads, code ? pairSeed(code) : S.wseed).has(e);
 
 export function atVan({ G, S, ask, done, note, selfie, calm, dir, bag, esc, usd, petDexter, leave }, e, spot) {
   const st = S(), J = (st.janet ||= { visits: 0, nights: 0, meals: 0 }), at = e.name, pet = st.dog && !st.dogOut ? petWords(st.dog.kind) : null, now = { drink: 0, sit: 0, pets: 0 };

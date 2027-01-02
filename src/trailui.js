@@ -35,7 +35,7 @@ import { makeRoads } from './roads.js';
 import { SNAP, ROADS } from './crossings.js';
 import { keep } from './store.js';
 import ROADX from '../data/roads.json';
-import { vansOf, up as vanUp, atVan } from './janetvan.js';
+import { vanHere, atVan } from './janetvan.js';
 import FEAT from '../data/features.json';
 import { meetWild } from './wildmeet.js';
 import { DOGS, petWords } from './dog.js';
@@ -733,7 +733,7 @@ export function createTrail(G) {
   }
   const moments = makeMoments({ G, S, ask, done, note, calm, MI, date, esc, snapshot, selfie: (text) => selfie(text), sheet, setSacts: (o) => { sacts = o; }, closeSheet, dir, HIKERS: C.HIKERS, points, prog, total: TOTAL, leave, fade: (e) => { const o = objs.get(e); if (o) o.gone = 1; }, crossings: () => [...roadPts] });
   points.brooks = brooks.map(([m, name, src, c]) => ({ kind: 'water', m, name, src, s: m * MI, ...mapped(c) }));      // little unnamed runs: drawn, but no stop
-  const roads = makeRoads({ scene, D, groundH, world: G.world, getS: () => S().s, getDir: () => dir(), crossText: (e) => (TOWNS[e.m]?.cross || e.name).replace(/\s*·.*/, ''), hasDepot: (e) => (TOWNS[e.m] ? (TOWNS[e.m].depot ? 'depot' : (TOWNS[e.m].name || e.name)) : null), vanAt: (e) => e.kind === 'road' && vanUp(S()) && vansOf(roadOnly, S().wseed).has(e), you: () => G.where?.() });
+  const roads = makeRoads({ scene, D, groundH, world: G.world, getS: () => S().s, getDir: () => dir(), crossText: (e) => (TOWNS[e.m]?.cross || e.name).replace(/\s*·.*/, ''), hasDepot: (e) => (TOWNS[e.m] ? (TOWNS[e.m].depot ? 'depot' : (TOWNS[e.m].name || e.name)) : null), vanAt: (e) => e.kind === 'road' && vanHere(roadOnly, S(), G.pairCode?.() || '', e), you: () => G.where?.() });
   const roadPts = [...points.filter((e) => e.kind === 'town' && e.m !== 471), ...roadOnly].sort((a, b) => a.s - b.s);
   const townD = points.find((e) => e.kind === 'town' && e.m === 471);
   fest = makeFestival({ G, S, ask, done, note, calm, MI, dateRaw, esc, snapshot, hikers: C.HIKERS, tag: (back) => moments.tagRow(back), shops: () => atTown(townD, true) });
@@ -896,5 +896,7 @@ export function createTrail(G) {
     sacts = { csv: () => download('AT itinerary.csv', 'text/csv', toCSV(days)), same: () => { S().plan = null; G.save(); planner(); }, close: closeSheet };
   }
 
-  return { dry: isDry, sections, dixie, roadHere, tapWild, meet, townHere, waterHere, openWater: (e, walking) => atWater(e, true, walking), depotOf: (e) => roads.depotOf(e), shoulder: (q, fx, fz) => roads.shoulder(q, fx, fz), fest, moments, tapTown, openTown, next, fire, tick, refresh, reset, turn, focus, setup, packSheet, logbook, journal, planner, snapshot, selfie: (t) => selfie(t), note, ahead: ahead2, day, date, temp, season, sun, prog, dir, points, water, ask, done };
+  // for tests (van2.py): the crossing miles where the van is due, alone (code '') or as a pair with this code, and where it is drawn right now
+  const vans = (code = G.pairCode?.() || '', st = S()) => ({ code, due: roadOnly.filter((e) => vanHere(roadOnly, st, code, e)).map((e) => e.m), drawn: roadOnly.filter((e) => roads.vanOf(e)).map((e) => e.m) });
+  return { vans, dry: isDry, sections, dixie, roadHere, tapWild, meet, townHere, waterHere, openWater: (e, walking) => atWater(e, true, walking), depotOf: (e) => roads.depotOf(e), shoulder: (q, fx, fz) => roads.shoulder(q, fx, fz), fest, moments, tapTown, openTown, next, fire, tick, refresh, reset, turn, focus, setup, packSheet, logbook, journal, planner, snapshot, selfie: (t) => selfie(t), note, ahead: ahead2, day, date, temp, season, sun, prog, dir, points, water, ask, done };
 }
